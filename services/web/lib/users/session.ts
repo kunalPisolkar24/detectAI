@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server"
 import { getToken } from "next-auth/jwt"
 
 import { unstable_update } from "@/auth"
@@ -83,4 +84,21 @@ export async function withFreshAccessToken<T>(
     console.error("users service call failed after refresh", error)
     return { ok: false, status: 401 }
   }
+}
+
+function unauthorized(status = 401): NextResponse {
+  return NextResponse.json({ error: "Unauthorized" }, { status })
+}
+
+export async function withAuth(
+  request: Request,
+  handler: (accessToken: string) => Promise<Response>,
+): Promise<Response> {
+  const tokens = await readSessionTokens(request)
+  if (!tokens) return unauthorized()
+
+  const result = await withFreshAccessToken(tokens, handler)
+  if (!result.ok) return unauthorized(result.status)
+
+  return result.value
 }
