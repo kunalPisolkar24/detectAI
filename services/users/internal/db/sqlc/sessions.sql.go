@@ -12,6 +12,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cleanupExpiredSessions = `-- name: CleanupExpiredSessions :one
+SELECT sessions_cleanup_expired($1)
+`
+
+func (q *Queries) CleanupExpiredSessions(ctx context.Context, batchLimit int32) (int32, error) {
+	row := q.db.QueryRow(ctx, cleanupExpiredSessions, batchLimit)
+	var sessions_cleanup_expired int32
+	err := row.Scan(&sessions_cleanup_expired)
+	return sessions_cleanup_expired, err
+}
+
 const createSession = `-- name: CreateSession :exec
 SELECT sessions_create($1, $2, $3, $4)
 `
@@ -30,15 +41,6 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 		arg.TokenHash,
 		arg.ExpiresAt,
 	)
-	return err
-}
-
-const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
-SELECT sessions_delete_expired($1)
-`
-
-func (q *Queries) DeleteExpiredSessions(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteExpiredSessions, userID)
 	return err
 }
 

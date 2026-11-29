@@ -18,7 +18,7 @@ type SessionRepository interface {
 	RotateSession(ctx context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error
 	RevokeSession(ctx context.Context, id, userID uuid.UUID) error
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
-	DeleteExpiredSessions(ctx context.Context, userID uuid.UUID) error
+	CleanupExpiredSessions(ctx context.Context, limit int) (int, error)
 }
 
 func (r *Postgres) RegisterUser(ctx context.Context, user models.User, session models.Session) error {
@@ -93,6 +93,10 @@ func (r *Postgres) RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUI
 	return wrap("revoke all sessions for user", r.queries.RevokeAllSessionsForUser(ctx, userID), nil, nil)
 }
 
-func (r *Postgres) DeleteExpiredSessions(ctx context.Context, userID uuid.UUID) error {
-	return wrap("delete expired sessions", r.queries.DeleteExpiredSessions(ctx, userID), nil, nil)
+func (r *Postgres) CleanupExpiredSessions(ctx context.Context, limit int) (int, error) {
+	deleted, err := r.queries.CleanupExpiredSessions(ctx, int32(limit))
+	if err != nil {
+		return 0, wrap("cleanup expired sessions", err, nil, nil)
+	}
+	return int(deleted), nil
 }

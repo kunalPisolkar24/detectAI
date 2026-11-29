@@ -40,5 +40,5 @@ SELECT sessions_revoke(sqlc.arg(id), sqlc.arg(user_id));
 -- name: RevokeAllSessionsForUser :exec
 SELECT sessions_revoke_all_for_user(sqlc.arg(user_id));
 
--- name: DeleteExpiredSessions :exec
-SELECT sessions_delete_expired(sqlc.arg(user_id));
+-- name: CleanupExpiredSessions :one
+SELECT sessions_cleanup_expired(sqlc.arg(batch_limit));

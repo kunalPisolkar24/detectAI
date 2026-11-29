@@ -114,12 +114,6 @@ RETURNS void LANGUAGE sql AS $$
     WHERE s.user_id = bumped.id AND s.revoked_at IS NULL;
 $$;
 
-CREATE OR REPLACE FUNCTION sessions_delete_expired(p_user_id uuid)
-RETURNS void LANGUAGE sql AS $$
-    DELETE FROM sessions s
-    WHERE s.user_id = p_user_id AND s.expires_at <= now();
-$$;
-
 CREATE OR REPLACE FUNCTION sessions_cleanup_expired(p_limit integer)
 RETURNS integer LANGUAGE sql AS $$
     WITH stale AS (

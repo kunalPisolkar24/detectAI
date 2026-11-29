@@ -11,10 +11,10 @@ import (
 )
 
 type Querier interface {
+	CleanupExpiredSessions(ctx context.Context, batchLimit int32) (int32, error)
 	CreateAuthIdentity(ctx context.Context, arg CreateAuthIdentityParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
 	DeleteAuthIdentity(ctx context.Context, id uuid.UUID) error
-	DeleteExpiredSessions(ctx context.Context, userID uuid.UUID) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	GetAuthIdentity(ctx context.Context, arg GetAuthIdentityParams) (GetAuthIdentityRow, error)
 	GetCredentialsByEmail(ctx context.Context, email string) (GetCredentialsByEmailRow, error)
