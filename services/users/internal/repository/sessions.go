@@ -12,7 +12,7 @@ import (
 )
 
 type SessionRepository interface {
-	RegisterUser(ctx context.Context, user models.User, session models.Session) error
+	RegisterUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID) error
 	CreateSession(ctx context.Context, session models.Session) error
 	GetSessionByID(ctx context.Context, id uuid.UUID) (models.SessionLookup, error)
 	RotateSession(ctx context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error
@@ -21,9 +21,10 @@ type SessionRepository interface {
 	CleanupExpiredSessions(ctx context.Context, limit int) (int, error)
 }
 
-func (r *Postgres) RegisterUser(ctx context.Context, user models.User, session models.Session) error {
+func (r *Postgres) RegisterUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID) error {
 	err := r.queries.RegisterUser(ctx, sqlc.RegisterUserParams{
 		ID:           user.ID,
+		IdentityID:   identityID,
 		Email:        user.Email,
 		PasswordHash: text(user.PasswordHash),
 		FirstName:    text(user.FirstName),

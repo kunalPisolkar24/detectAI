@@ -42,11 +42,17 @@ func (s *CachedSessions) GetSessionByID(ctx context.Context, id uuid.UUID) (mode
 	})
 }
 
-func (s *CachedSessions) RegisterUser(ctx context.Context, user models.User, session models.Session) error {
+func (s *CachedSessions) RegisterUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID) error {
 	_, err := within(ctx, s.queryTimeout, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, s.repo.RegisterUser(ctx, user, session)
+		return struct{}{}, s.repo.RegisterUser(ctx, user, session, identityID)
 	})
-	return err
+	if err != nil {
+		return err
+	}
+
+	email := keys.EmailResource(user.Email)
+	s.invalidate(ctx, keys.DataKey(email), keys.MissKey(email))
+	return nil
 }
 
 func (s *CachedSessions) CreateSession(ctx context.Context, session models.Session) error {

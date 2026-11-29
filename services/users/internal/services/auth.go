@@ -66,7 +66,7 @@ func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstNam
 	if err != nil {
 		return AuthSession{}, err
 	}
-	if err := s.sessions.RegisterUser(ctx, user, session); err != nil {
+	if err := s.sessions.RegisterUser(ctx, user, session, uuid.New()); err != nil {
 		return AuthSession{}, err
 	}
 

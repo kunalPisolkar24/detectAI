@@ -10,12 +10,13 @@ import (
 type Provider string
 
 const (
-	ProviderGoogle Provider = "google"
-	ProviderGitHub Provider = "github"
+	ProviderCredential Provider = "credential"
+	ProviderGoogle     Provider = "google"
+	ProviderGitHub     Provider = "github"
 )
 
 func (p Provider) Valid() bool {
-	return p == ProviderGoogle || p == ProviderGitHub
+	return p == ProviderCredential || p == ProviderGoogle || p == ProviderGitHub
 }
 
 type Identity struct {
@@ -24,6 +25,7 @@ type Identity struct {
 	Provider          Provider
 	ProviderAccountID string
 	ProviderEmail     sql.NullString
+	PasswordHash      sql.NullString
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }

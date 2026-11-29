@@ -25,6 +25,7 @@ func (r *Postgres) CreateAuthIdentity(ctx context.Context, identity models.Ident
 		Provider:          string(identity.Provider),
 		ProviderAccountID: identity.ProviderAccountID,
 		ProviderEmail:     text(identity.ProviderEmail),
+		PasswordHash:      text(identity.PasswordHash),
 	})
 	return wrap("create auth identity", err, models.ErrNotFound, models.ErrConflict)
 }
