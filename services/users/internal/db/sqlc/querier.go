@@ -12,20 +12,21 @@ import (
 
 type Querier interface {
 	CreateAuthIdentity(ctx context.Context, arg CreateAuthIdentityParams) error
-	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error
+	CreateSession(ctx context.Context, arg CreateSessionParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	DeleteAuthIdentity(ctx context.Context, id uuid.UUID) error
-	DeleteExpiredRefreshTokens(ctx context.Context, userID uuid.UUID) error
+	DeleteExpiredSessions(ctx context.Context, userID uuid.UUID) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	GetAuthIdentity(ctx context.Context, arg GetAuthIdentityParams) (GetAuthIdentityRow, error)
 	GetCredentialsByEmail(ctx context.Context, email string) (GetCredentialsByEmailRow, error)
-	GetRefreshToken(ctx context.Context, tokenHash []byte) (GetRefreshTokenRow, error)
+	GetSessionByID(ctx context.Context, id uuid.UUID) (GetSessionByIDRow, error)
 	GetUserByEmail(ctx context.Context, email string) (GetUserByEmailRow, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
 	ListAuthIdentitiesForUser(ctx context.Context, userID uuid.UUID) ([]ListAuthIdentitiesForUserRow, error)
-	RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
-	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) error
-	RotateRefreshToken(ctx context.Context, arg RotateRefreshTokenParams) (bool, error)
+	RegisterUser(ctx context.Context, arg RegisterUserParams) error
+	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
+	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
+	RotateSession(ctx context.Context, arg RotateSessionParams) (bool, error)
 	SetEmailVerified(ctx context.Context, arg SetEmailVerifiedParams) error
 	UpdateAuthIdentityEmail(ctx context.Context, arg UpdateAuthIdentityEmailParams) error
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error

@@ -19,7 +19,7 @@ type AuthIdentity struct {
 	UpdatedAt         pgtype.Timestamptz
 }
 
-type RefreshToken struct {
+type Session struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
 	TokenHash []byte
