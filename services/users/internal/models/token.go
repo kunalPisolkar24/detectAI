@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-type RefreshToken struct {
+type Session struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
 	TokenHash []byte
@@ -17,7 +17,7 @@ type RefreshToken struct {
 	UpdatedAt time.Time
 }
 
-type RefreshTokenLookup struct {
-	Token        RefreshToken
+type SessionLookup struct {
+	Session      Session
 	TokenVersion int
 }

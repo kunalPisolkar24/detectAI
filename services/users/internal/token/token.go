@@ -10,9 +10,8 @@ import (
 )
 
 var (
-	ErrInvalidToken        = errors.New("token: invalid access token")
-	ErrInvalidRefreshToken = errors.New("token: invalid refresh token")
-	ErrInvalidKey          = errors.New("token: invalid key")
+	ErrInvalidToken = errors.New("token: invalid access token")
+	ErrInvalidKey   = errors.New("token: invalid key")
 	ErrInvalidTTL          = errors.New("token: invalid token TTL")
 )
 

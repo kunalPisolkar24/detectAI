@@ -13,26 +13,12 @@ import (
 )
 
 type UserRepository interface {
-	CreateUser(ctx context.Context, user models.User) error
 	GetUserByID(ctx context.Context, id uuid.UUID) (models.User, error)
 	GetUserByEmail(ctx context.Context, email string) (models.User, error)
 	GetCredentialsByEmail(ctx context.Context, email string) (models.Credentials, error)
 	UpdateUserProfile(ctx context.Context, id uuid.UUID, name, firstName, lastName, image string) error
 	SetEmailVerified(ctx context.Context, id uuid.UUID, verifiedAt time.Time) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error
-}
-
-func (r *Postgres) CreateUser(ctx context.Context, user models.User) error {
-	err := r.queries.CreateUser(ctx, sqlc.CreateUserParams{
-		ID:           user.ID,
-		Email:        user.Email,
-		PasswordHash: text(user.PasswordHash),
-		FirstName:    text(user.FirstName),
-		LastName:     text(user.LastName),
-		Name:         text(user.Name),
-		Image:        text(user.Image),
-	})
-	return wrap("create user", err, nil, models.ErrEmailTaken)
 }
 
 func (r *Postgres) GetUserByID(ctx context.Context, id uuid.UUID) (models.User, error) {

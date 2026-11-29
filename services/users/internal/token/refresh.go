@@ -3,7 +3,6 @@ package token
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"fmt"
 	"time"
 )
@@ -11,7 +10,6 @@ import (
 const refreshTokenBytes = 32
 
 type RefreshToken struct {
-	Value     string
 	Hash      []byte
 	ExpiresAt time.Time
 }
@@ -33,23 +31,9 @@ func (r *RefreshTokens) New() (RefreshToken, error) {
 	if _, err := rand.Read(raw); err != nil {
 		return RefreshToken{}, fmt.Errorf("token: generate refresh token: %w", err)
 	}
-	value := base64.RawURLEncoding.EncodeToString(raw)
+	sum := sha256.Sum256(raw)
 	return RefreshToken{
-		Value:     value,
-		Hash:      digest(value),
+		Hash:      sum[:],
 		ExpiresAt: r.now().UTC().Add(r.ttl),
 	}, nil
-}
-
-func (r *RefreshTokens) Hash(raw string) ([]byte, error) {
-	decoded, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil || len(decoded) != refreshTokenBytes {
-		return nil, ErrInvalidRefreshToken
-	}
-	return digest(raw), nil
-}
-
-func digest(raw string) []byte {
-	sum := sha256.Sum256([]byte(raw))
-	return sum[:]
 }

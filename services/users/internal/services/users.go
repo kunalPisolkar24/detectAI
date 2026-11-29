@@ -2,14 +2,12 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"github.com/google/uuid"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/token"
 )
 
 type UserCacheInvalidator interface {
@@ -17,28 +15,30 @@ type UserCacheInvalidator interface {
 }
 
 type UserService struct {
-	users         repository.UserRepository
-	refresh       repository.RefreshTokenRepository
-	refreshTokens *token.RefreshTokens
-	cache         UserCacheInvalidator
+	users    repository.UserRepository
+	sessions repository.SessionRepository
+	cache    UserCacheInvalidator
 }
 
 func (s *UserService) GetMe(ctx context.Context, id uuid.UUID) (models.User, error) {
 	return s.users.GetUserByID(ctx, id)
 }
 
-func (s *UserService) Logout(ctx context.Context, userID uuid.UUID, raw string) error {
-	hash, err := s.refreshTokens.Hash(raw)
-	if err != nil {
-		return fmt.Errorf("services: logout: %w", models.ErrInvalidToken)
+func (s *UserService) Logout(ctx context.Context, userID, sessionID uuid.UUID) error {
+	if err := s.sessions.RevokeSession(ctx, sessionID, userID); err != nil {
+		return err
 	}
-	return s.refresh.RevokeRefreshToken(ctx, hash, userID)
+	return s.invalidateCache(ctx, userID)
 }
 
 func (s *UserService) LogoutAll(ctx context.Context, userID uuid.UUID) error {
-	if err := s.refresh.RevokeAllRefreshTokensForUser(ctx, userID); err != nil {
+	if err := s.sessions.RevokeAllSessionsForUser(ctx, userID); err != nil {
 		return err
 	}
+	return s.invalidateCache(ctx, userID)
+}
+
+func (s *UserService) invalidateCache(ctx context.Context, userID uuid.UUID) error {
 	if err := s.cache.Invalidate(ctx, userID); err != nil {
 		slog.Warn("services: logout cache invalidation failed", "user", userID, "error", err)
 	}

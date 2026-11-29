@@ -23,7 +23,7 @@ type Postgres struct {
 var (
 	_ UserRepository         = (*Postgres)(nil)
 	_ AuthIdentityRepository = (*Postgres)(nil)
-	_ RefreshTokenRepository = (*Postgres)(nil)
+	_ SessionRepository      = (*Postgres)(nil)
 )
 
 func New(queries sqlc.Querier) *Postgres {

@@ -31,32 +31,34 @@ func NewCachedUsers(
 
 func NewAuthService(
 	users repository.UserRepository,
-	refresh repository.RefreshTokenRepository,
+	sessions repository.SessionRepository,
 	hasher password.Hasher,
 	access token.AccessIssuer,
 	refreshTokens *token.RefreshTokens,
 	accessTTL time.Duration,
+	locker lock.Locker,
+	lockPolicy lock.Policy,
 ) *AuthService {
 	return &AuthService{
 		users:         users,
-		refresh:       refresh,
+		sessions:      sessions,
 		hasher:        hasher,
 		access:        access,
 		refreshTokens: refreshTokens,
 		accessTTL:     accessTTL,
+		locker:        locker,
+		lockPolicy:    lockPolicy,
 	}
 }
 
 func NewUserService(
 	users repository.UserRepository,
-	refresh repository.RefreshTokenRepository,
-	refreshTokens *token.RefreshTokens,
+	sessions repository.SessionRepository,
 	cache UserCacheInvalidator,
 ) *UserService {
 	return &UserService{
-		users:         users,
-		refresh:       refresh,
-		refreshTokens: refreshTokens,
-		cache:         cache,
+		users:    users,
+		sessions: sessions,
+		cache:    cache,
 	}
 }

@@ -13,7 +13,6 @@ import (
 type Querier interface {
 	CreateAuthIdentity(ctx context.Context, arg CreateAuthIdentityParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
-	CreateUser(ctx context.Context, arg CreateUserParams) error
 	DeleteAuthIdentity(ctx context.Context, id uuid.UUID) error
 	DeleteExpiredSessions(ctx context.Context, userID uuid.UUID) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error

@@ -8,9 +8,9 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/kunalPisolkar24/detectAI/services/users/proto;usersv1";
 
 service AuthService {
-  rpc Register(RegisterRequest) returns (User);
-  rpc Login(LoginRequest) returns (AuthTokens);
-  rpc Refresh(RefreshRequest) returns (AuthTokens);
+  rpc Register(RegisterRequest) returns (AuthSession);
+  rpc Login(LoginRequest) returns (AuthSession);
+  rpc Refresh(RefreshRequest) returns (AccessToken);
 }
 
 service UserService {
@@ -50,9 +50,12 @@ message User {
   google.protobuf.Timestamp created_at = 8;
 }
 
-message AuthTokens {
+message AuthSession {
+  string session_id = 1;
+  User user = 2;
+}
+
+message AccessToken {
   string access_token = 1;
-  string refresh_token = 2;
-  int64 expires_in = 3;
-  User user = 4;
+  int64 expires_in = 2;
 }

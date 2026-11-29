@@ -26,8 +26,7 @@ func connectError(err error) error {
 	switch {
 	case errors.Is(err, services.ErrInvalidCredentials),
 		errors.Is(err, models.ErrInvalidToken),
-		errors.Is(err, token.ErrInvalidToken),
-		errors.Is(err, token.ErrInvalidRefreshToken):
+		errors.Is(err, token.ErrInvalidToken):
 		code, message = connect.CodeUnauthenticated, "authentication failed"
 	case errors.Is(err, models.ErrEmailTaken), errors.Is(err, models.ErrConflict):
 		code, message = connect.CodeAlreadyExists, "already exists"

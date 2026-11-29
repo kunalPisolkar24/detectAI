@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
 	"log"
 	"net/http"
 	"strconv"
@@ -47,14 +46,6 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	publicKey, ok := cfg.TokenPrivateKey.Public().(ed25519.PublicKey)
-	if !ok {
-		log.Fatal("config: token signing key is not Ed25519")
-	}
-	accessVerifier, err := token.NewAccessVerifier(publicKey)
-	if err != nil {
-		log.Fatal(err)
-	}
 	refreshTokens, err := token.NewRefreshTokens(cfg.RefreshTokenTTL)
 	if err != nil {
 		log.Fatal(err)
@@ -64,10 +55,12 @@ func main() {
 	cachedUsers := services.NewCachedUsers(
 		repo, plane.Store, plane.Locker, lock.NewPolicy(cfg.LockTTL), cfg.QueryTimeout, coalescer.NewFlightGroup(),
 	)
+	lockPolicy := lock.NewPolicy(cfg.LockTTL)
 	authService := services.NewAuthService(
-		cachedUsers, repo, password.New(), accessIssuer, refreshTokens, cfg.AccessTokenTTL,
+		cachedUsers, repo, password.New(), accessIssuer, refreshTokens,
+		cfg.AccessTokenTTL, plane.Locker, lockPolicy,
 	)
-	userService := services.NewUserService(cachedUsers, repo, refreshTokens, cachedUsers)
+	userService := services.NewUserService(cachedUsers, repo, cachedUsers)
 
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
@@ -75,7 +68,7 @@ func main() {
 	limits := handlers.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
 	srv := &http.Server{
 		Addr:      ":" + strconv.Itoa(cfg.Port),
-		Handler:   router.New(dbClient, handlers.NewAuth(authService), handlers.NewUser(userService), cfg.APIKey, accessVerifier, cachedUsers, plane.Limiter, limits),
+		Handler:   router.New(dbClient, handlers.NewAuth(authService), handlers.NewUser(userService), cfg.APIKey, repo, plane.Limiter, limits),
 		Protocols: protocols,
 	}
 

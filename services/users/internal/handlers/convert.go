@@ -21,11 +21,16 @@ func userProto(user models.User) *usersv1.User {
 	}
 }
 
-func tokensProto(tokens services.AuthTokens) *usersv1.AuthTokens {
-	return &usersv1.AuthTokens{
-		AccessToken:  tokens.AccessToken,
-		RefreshToken: tokens.RefreshToken,
-		ExpiresIn:    int64(tokens.ExpiresIn.Seconds()),
-		User:         userProto(tokens.User),
+func authSessionProto(session services.AuthSession) *usersv1.AuthSession {
+	return &usersv1.AuthSession{
+		SessionId: session.SessionID.String(),
+		User:      userProto(session.User),
+	}
+}
+
+func accessTokenProto(token services.AccessToken) *usersv1.AccessToken {
+	return &usersv1.AccessToken{
+		AccessToken: token.Value,
+		ExpiresIn:   int64(token.ExpiresIn.Seconds()),
 	}
 }

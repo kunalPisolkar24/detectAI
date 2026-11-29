@@ -387,30 +387,28 @@ func (x *User) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-type AuthTokens struct {
+type AuthSession struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	AccessToken   string                 `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
-	RefreshToken  string                 `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
-	ExpiresIn     int64                  `protobuf:"varint,3,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
-	User          *User                  `protobuf:"bytes,4,opt,name=user,proto3" json:"user,omitempty"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	User          *User                  `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AuthTokens) Reset() {
-	*x = AuthTokens{}
+func (x *AuthSession) Reset() {
+	*x = AuthSession{}
 	mi := &file_user_service_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AuthTokens) String() string {
+func (x *AuthSession) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AuthTokens) ProtoMessage() {}
+func (*AuthSession) ProtoMessage() {}
 
-func (x *AuthTokens) ProtoReflect() protoreflect.Message {
+func (x *AuthSession) ProtoReflect() protoreflect.Message {
 	mi := &file_user_service_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -422,37 +420,75 @@ func (x *AuthTokens) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AuthTokens.ProtoReflect.Descriptor instead.
-func (*AuthTokens) Descriptor() ([]byte, []int) {
+// Deprecated: Use AuthSession.ProtoReflect.Descriptor instead.
+func (*AuthSession) Descriptor() ([]byte, []int) {
 	return file_user_service_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *AuthTokens) GetAccessToken() string {
+func (x *AuthSession) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *AuthSession) GetUser() *User {
+	if x != nil {
+		return x.User
+	}
+	return nil
+}
+
+type AccessToken struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccessToken   string                 `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
+	ExpiresIn     int64                  `protobuf:"varint,2,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccessToken) Reset() {
+	*x = AccessToken{}
+	mi := &file_user_service_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccessToken) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccessToken) ProtoMessage() {}
+
+func (x *AccessToken) ProtoReflect() protoreflect.Message {
+	mi := &file_user_service_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccessToken.ProtoReflect.Descriptor instead.
+func (*AccessToken) Descriptor() ([]byte, []int) {
+	return file_user_service_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *AccessToken) GetAccessToken() string {
 	if x != nil {
 		return x.AccessToken
 	}
 	return ""
 }
 
-func (x *AuthTokens) GetRefreshToken() string {
-	if x != nil {
-		return x.RefreshToken
-	}
-	return ""
-}
-
-func (x *AuthTokens) GetExpiresIn() int64 {
+func (x *AccessToken) GetExpiresIn() int64 {
 	if x != nil {
 		return x.ExpiresIn
 	}
 	return 0
-}
-
-func (x *AuthTokens) GetUser() *User {
-	if x != nil {
-		return x.User
-	}
-	return nil
 }
 
 var File_user_service_proto protoreflect.FileDescriptor
@@ -483,18 +519,19 @@ const file_user_service_proto_rawDesc = "" +
 	"\x05image\x18\x06 \x01(\tR\x05image\x12%\n" +
 	"\x0eemail_verified\x18\a \x01(\bR\remailVerified\x129\n" +
 	"\n" +
-	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x97\x01\n" +
+	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"P\n" +
+	"\vAuthSession\x12\x1d\n" +
 	"\n" +
-	"AuthTokens\x12!\n" +
-	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12#\n" +
-	"\rrefresh_token\x18\x02 \x01(\tR\frefreshToken\x12\x1d\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\"\n" +
+	"\x04user\x18\x02 \x01(\v2\x0e.users.v1.UserR\x04user\"O\n" +
+	"\vAccessToken\x12!\n" +
+	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1d\n" +
 	"\n" +
-	"expires_in\x18\x03 \x01(\x03R\texpiresIn\x12\"\n" +
-	"\x04user\x18\x04 \x01(\v2\x0e.users.v1.UserR\x04user2\xb6\x01\n" +
-	"\vAuthService\x125\n" +
-	"\bRegister\x12\x19.users.v1.RegisterRequest\x1a\x0e.users.v1.User\x125\n" +
-	"\x05Login\x12\x16.users.v1.LoginRequest\x1a\x14.users.v1.AuthTokens\x129\n" +
-	"\aRefresh\x12\x18.users.v1.RefreshRequest\x1a\x14.users.v1.AuthTokens2\xba\x01\n" +
+	"expires_in\x18\x02 \x01(\x03R\texpiresIn2\xbf\x01\n" +
+	"\vAuthService\x12<\n" +
+	"\bRegister\x12\x19.users.v1.RegisterRequest\x1a\x15.users.v1.AuthSession\x126\n" +
+	"\x05Login\x12\x16.users.v1.LoginRequest\x1a\x15.users.v1.AuthSession\x12:\n" +
+	"\aRefresh\x12\x18.users.v1.RefreshRequest\x1a\x15.users.v1.AccessToken2\xba\x01\n" +
 	"\vUserService\x12/\n" +
 	"\x05GetMe\x12\x16.users.v1.GetMeRequest\x1a\x0e.users.v1.User\x129\n" +
 	"\x06Logout\x12\x17.users.v1.LogoutRequest\x1a\x16.google.protobuf.Empty\x12?\n" +
@@ -512,7 +549,7 @@ func file_user_service_proto_rawDescGZIP() []byte {
 	return file_user_service_proto_rawDescData
 }
 
-var file_user_service_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_user_service_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_user_service_proto_goTypes = []any{
 	(*RegisterRequest)(nil),       // 0: users.v1.RegisterRequest
 	(*LoginRequest)(nil),          // 1: users.v1.LoginRequest
@@ -521,30 +558,31 @@ var file_user_service_proto_goTypes = []any{
 	(*LogoutRequest)(nil),         // 4: users.v1.LogoutRequest
 	(*LogoutAllRequest)(nil),      // 5: users.v1.LogoutAllRequest
 	(*User)(nil),                  // 6: users.v1.User
-	(*AuthTokens)(nil),            // 7: users.v1.AuthTokens
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),         // 9: google.protobuf.Empty
+	(*AuthSession)(nil),           // 7: users.v1.AuthSession
+	(*AccessToken)(nil),           // 8: users.v1.AccessToken
+	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),         // 10: google.protobuf.Empty
 }
 var file_user_service_proto_depIdxs = []int32{
-	8, // 0: users.v1.User.created_at:type_name -> google.protobuf.Timestamp
-	6, // 1: users.v1.AuthTokens.user:type_name -> users.v1.User
-	0, // 2: users.v1.AuthService.Register:input_type -> users.v1.RegisterRequest
-	1, // 3: users.v1.AuthService.Login:input_type -> users.v1.LoginRequest
-	2, // 4: users.v1.AuthService.Refresh:input_type -> users.v1.RefreshRequest
-	3, // 5: users.v1.UserService.GetMe:input_type -> users.v1.GetMeRequest
-	4, // 6: users.v1.UserService.Logout:input_type -> users.v1.LogoutRequest
-	5, // 7: users.v1.UserService.LogoutAll:input_type -> users.v1.LogoutAllRequest
-	6, // 8: users.v1.AuthService.Register:output_type -> users.v1.User
-	7, // 9: users.v1.AuthService.Login:output_type -> users.v1.AuthTokens
-	7, // 10: users.v1.AuthService.Refresh:output_type -> users.v1.AuthTokens
-	6, // 11: users.v1.UserService.GetMe:output_type -> users.v1.User
-	9, // 12: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
-	9, // 13: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
-	8, // [8:14] is the sub-list for method output_type
-	2, // [2:8] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	9,  // 0: users.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	6,  // 1: users.v1.AuthSession.user:type_name -> users.v1.User
+	0,  // 2: users.v1.AuthService.Register:input_type -> users.v1.RegisterRequest
+	1,  // 3: users.v1.AuthService.Login:input_type -> users.v1.LoginRequest
+	2,  // 4: users.v1.AuthService.Refresh:input_type -> users.v1.RefreshRequest
+	3,  // 5: users.v1.UserService.GetMe:input_type -> users.v1.GetMeRequest
+	4,  // 6: users.v1.UserService.Logout:input_type -> users.v1.LogoutRequest
+	5,  // 7: users.v1.UserService.LogoutAll:input_type -> users.v1.LogoutAllRequest
+	7,  // 8: users.v1.AuthService.Register:output_type -> users.v1.AuthSession
+	7,  // 9: users.v1.AuthService.Login:output_type -> users.v1.AuthSession
+	8,  // 10: users.v1.AuthService.Refresh:output_type -> users.v1.AccessToken
+	6,  // 11: users.v1.UserService.GetMe:output_type -> users.v1.User
+	10, // 12: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
+	10, // 13: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
+	8,  // [8:14] is the sub-list for method output_type
+	2,  // [2:8] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_user_service_proto_init() }
@@ -558,7 +596,7 @@ func file_user_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_service_proto_rawDesc), len(file_user_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

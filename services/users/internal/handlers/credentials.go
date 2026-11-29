@@ -5,14 +5,19 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 )
 
-const refreshTokenHeader = "X-Refresh-Token"
+const sessionIDHeader = "X-Session-Id"
 
-func refreshToken(header http.Header) (string, error) {
-	raw := header.Get(refreshTokenHeader)
+func sessionID(header http.Header) (uuid.UUID, error) {
+	raw := header.Get(sessionIDHeader)
 	if raw == "" {
-		return "", connect.NewError(connect.CodeUnauthenticated, errors.New("refresh token required"))
+		return uuid.Nil, connect.NewError(connect.CodeUnauthenticated, errors.New("session id required"))
 	}
-	return raw, nil
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.Nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid session id"))
+	}
+	return id, nil
 }

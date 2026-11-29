@@ -3,18 +3,17 @@ package handlers
 import (
 	"context"
 	"errors"
-	"strings"
+	"time"
 
 	connectrpc "connectrpc.com/connect"
 	"github.com/google/uuid"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/token"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
 )
 
-type UserLookup interface {
-	GetUserByID(ctx context.Context, id uuid.UUID) (models.User, error)
+type SessionLookup interface {
+	GetSessionByID(ctx context.Context, id uuid.UUID) (models.SessionLookup, error)
 }
 
 type userIDContextKey struct{}
@@ -28,41 +27,36 @@ var authenticatedProcedures = map[string]bool{
 	usersv1connect.UserServiceGetMeProcedure:     true,
 	usersv1connect.UserServiceLogoutProcedure:    true,
 	usersv1connect.UserServiceLogoutAllProcedure: true,
+	usersv1connect.AuthServiceRefreshProcedure:   true,
 }
 
-func NewUserAuthInterceptor(verifier token.AccessVerifier, lookup UserLookup) connectrpc.UnaryInterceptorFunc {
+func NewUserAuthInterceptor(sessions SessionLookup) connectrpc.UnaryInterceptorFunc {
 	return func(next connectrpc.UnaryFunc) connectrpc.UnaryFunc {
 		return func(ctx context.Context, req connectrpc.AnyRequest) (connectrpc.AnyResponse, error) {
 			if !authenticatedProcedures[req.Spec().Procedure] {
 				return next(ctx, req)
 			}
-			raw := bearer(req.Header().Get("Authorization"))
-			if raw == "" || verifier == nil || lookup == nil {
+
+			id, err := sessionID(req.Header())
+			if err != nil {
+				return nil, err
+			}
+			if sessions == nil {
 				return nil, unauthenticated()
 			}
-			claims, err := verifier.Verify(raw)
+
+			lookup, err := sessions.GetSessionByID(ctx, id)
 			if err != nil {
-				return nil, connectError(err)
-			}
-			user, err := lookup.GetUserByID(ctx, claims.UserID)
-			if err != nil {
-				if errors.Is(err, models.ErrNotFound) {
+				if errors.Is(err, models.ErrInvalidToken) || errors.Is(err, models.ErrNotFound) {
 					return nil, unauthenticated()
 				}
 				return nil, connectError(err)
 			}
-			if user.TokenVersion != claims.Version {
+			if lookup.Session.RevokedAt.Valid || !lookup.Session.ExpiresAt.After(time.Now()) {
 				return nil, unauthenticated()
 			}
-			return next(context.WithValue(ctx, userIDContextKey{}, claims.UserID), req)
+
+			return next(context.WithValue(ctx, userIDContextKey{}, lookup.Session.UserID), req)
 		}
 	}
-}
-
-func bearer(value string) string {
-	parts := strings.Fields(value)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-		return ""
-	}
-	return parts[1]
 }

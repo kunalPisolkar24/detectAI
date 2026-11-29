@@ -44,11 +44,11 @@ func (u *User) Logout(ctx context.Context, req *connect.Request[usersv1.LogoutRe
 	if !ok {
 		return nil, unauthenticated()
 	}
-	raw, err := refreshToken(req.Header())
+	id, err := sessionID(req.Header())
 	if err != nil {
 		return nil, err
 	}
-	if err := u.users.Logout(ctx, userID, raw); err != nil {
+	if err := u.users.Logout(ctx, userID, id); err != nil {
 		return nil, connectError(err)
 	}
 	return connect.NewResponse(&emptypb.Empty{}), nil

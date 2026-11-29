@@ -1,14 +1,3 @@
--- name: CreateUser :exec
-SELECT users_create(
-    sqlc.arg(id),
-    sqlc.arg(email),
-    sqlc.arg(password_hash),
-    sqlc.arg(first_name),
-    sqlc.arg(last_name),
-    sqlc.arg(name),
-    sqlc.arg(image)
-);
-
 -- name: GetUserByID :one
 SELECT u.id::uuid AS id,
        u.email::text AS email,

@@ -38,24 +38,6 @@ type CachedUsers struct {
 
 var _ repository.UserRepository = (*CachedUsers)(nil)
 
-func (s *CachedUsers) CreateUser(ctx context.Context, user models.User) error {
-	userResource := keys.UserResource(user.ID.String())
-	emailResource := keys.EmailResource(user.Email)
-
-	return s.write(ctx, userResource, func(ctx context.Context) error {
-		return s.write(ctx, emailResource, func(ctx context.Context) error {
-			_, err := within(ctx, s.queryTimeout, func(ctx context.Context) (struct{}, error) {
-				return struct{}{}, s.repo.CreateUser(ctx, user)
-			})
-			if err != nil {
-				return err
-			}
-			s.invalidate(ctx, keys.MissKey(userResource), keys.MissKey(emailResource))
-			return nil
-		})
-	})
-}
-
 func (s *CachedUsers) GetCredentialsByEmail(ctx context.Context, email string) (models.Credentials, error) {
 	resource := keys.EmailResource(email)
 	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("credentials", resource), func(ctx context.Context) (models.Credentials, error) {

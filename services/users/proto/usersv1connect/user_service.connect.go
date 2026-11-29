@@ -52,9 +52,9 @@ const (
 
 // AuthServiceClient is a client for the users.v1.AuthService service.
 type AuthServiceClient interface {
-	Register(context.Context, *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.User], error)
-	Login(context.Context, *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthTokens], error)
-	Refresh(context.Context, *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AuthTokens], error)
+	Register(context.Context, *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.AuthSession], error)
+	Login(context.Context, *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthSession], error)
+	Refresh(context.Context, *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AccessToken], error)
 }
 
 // NewAuthServiceClient constructs a client for the users.v1.AuthService service. By default, it
@@ -68,19 +68,19 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 	baseURL = strings.TrimRight(baseURL, "/")
 	authServiceMethods := proto.File_user_service_proto.Services().ByName("AuthService").Methods()
 	return &authServiceClient{
-		register: connect.NewClient[proto.RegisterRequest, proto.User](
+		register: connect.NewClient[proto.RegisterRequest, proto.AuthSession](
 			httpClient,
 			baseURL+AuthServiceRegisterProcedure,
 			connect.WithSchema(authServiceMethods.ByName("Register")),
 			connect.WithClientOptions(opts...),
 		),
-		login: connect.NewClient[proto.LoginRequest, proto.AuthTokens](
+		login: connect.NewClient[proto.LoginRequest, proto.AuthSession](
 			httpClient,
 			baseURL+AuthServiceLoginProcedure,
 			connect.WithSchema(authServiceMethods.ByName("Login")),
 			connect.WithClientOptions(opts...),
 		),
-		refresh: connect.NewClient[proto.RefreshRequest, proto.AuthTokens](
+		refresh: connect.NewClient[proto.RefreshRequest, proto.AccessToken](
 			httpClient,
 			baseURL+AuthServiceRefreshProcedure,
 			connect.WithSchema(authServiceMethods.ByName("Refresh")),
@@ -91,31 +91,31 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // authServiceClient implements AuthServiceClient.
 type authServiceClient struct {
-	register *connect.Client[proto.RegisterRequest, proto.User]
-	login    *connect.Client[proto.LoginRequest, proto.AuthTokens]
-	refresh  *connect.Client[proto.RefreshRequest, proto.AuthTokens]
+	register *connect.Client[proto.RegisterRequest, proto.AuthSession]
+	login    *connect.Client[proto.LoginRequest, proto.AuthSession]
+	refresh  *connect.Client[proto.RefreshRequest, proto.AccessToken]
 }
 
 // Register calls users.v1.AuthService.Register.
-func (c *authServiceClient) Register(ctx context.Context, req *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.User], error) {
+func (c *authServiceClient) Register(ctx context.Context, req *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.AuthSession], error) {
 	return c.register.CallUnary(ctx, req)
 }
 
 // Login calls users.v1.AuthService.Login.
-func (c *authServiceClient) Login(ctx context.Context, req *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthTokens], error) {
+func (c *authServiceClient) Login(ctx context.Context, req *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthSession], error) {
 	return c.login.CallUnary(ctx, req)
 }
 
 // Refresh calls users.v1.AuthService.Refresh.
-func (c *authServiceClient) Refresh(ctx context.Context, req *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AuthTokens], error) {
+func (c *authServiceClient) Refresh(ctx context.Context, req *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AccessToken], error) {
 	return c.refresh.CallUnary(ctx, req)
 }
 
 // AuthServiceHandler is an implementation of the users.v1.AuthService service.
 type AuthServiceHandler interface {
-	Register(context.Context, *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.User], error)
-	Login(context.Context, *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthTokens], error)
-	Refresh(context.Context, *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AuthTokens], error)
+	Register(context.Context, *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.AuthSession], error)
+	Login(context.Context, *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthSession], error)
+	Refresh(context.Context, *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AccessToken], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -160,15 +160,15 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 // UnimplementedAuthServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAuthServiceHandler struct{}
 
-func (UnimplementedAuthServiceHandler) Register(context.Context, *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.User], error) {
+func (UnimplementedAuthServiceHandler) Register(context.Context, *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.AuthSession], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.AuthService.Register is not implemented"))
 }
 
-func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthTokens], error) {
+func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthSession], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.AuthService.Login is not implemented"))
 }
 
-func (UnimplementedAuthServiceHandler) Refresh(context.Context, *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AuthTokens], error) {
+func (UnimplementedAuthServiceHandler) Refresh(context.Context, *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AccessToken], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.AuthService.Refresh is not implemented"))
 }
 
