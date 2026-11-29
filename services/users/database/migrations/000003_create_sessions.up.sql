@@ -11,12 +11,27 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_active_user_idx
     ON sessions (user_id, expires_at) WHERE revoked_at IS NULL;
 
+CREATE INDEX IF NOT EXISTS sessions_expired_global_idx
+    ON sessions (expires_at) WHERE revoked_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS sessions_revoked_global_idx
+    ON sessions (revoked_at) WHERE revoked_at IS NOT NULL;
+
 CREATE OR REPLACE FUNCTION sessions_create(
     p_id uuid,
     p_user_id uuid,
     p_token_hash bytea,
     p_expires_at timestamptz
 ) RETURNS void LANGUAGE sql AS $$
+    WITH cleaned AS (
+        DELETE FROM sessions s
+        WHERE s.user_id = p_user_id
+          AND (
+              s.expires_at <= now()
+              OR (s.revoked_at IS NOT NULL AND s.revoked_at < now() - interval '7 days')
+          )
+        RETURNING s.id
+    )
     INSERT INTO sessions (id, user_id, token_hash, expires_at)
     VALUES (p_id, p_user_id, p_token_hash, p_expires_at);
 $$;
@@ -103,4 +118,20 @@ CREATE OR REPLACE FUNCTION sessions_delete_expired(p_user_id uuid)
 RETURNS void LANGUAGE sql AS $$
     DELETE FROM sessions s
     WHERE s.user_id = p_user_id AND s.expires_at <= now();
+$$;
+
+CREATE OR REPLACE FUNCTION sessions_cleanup_expired(p_limit integer)
+RETURNS integer LANGUAGE sql AS $$
+    WITH stale AS (
+        SELECT id
+        FROM sessions
+        WHERE expires_at <= now()
+           OR (revoked_at IS NOT NULL AND revoked_at < now() - interval '7 days')
+        LIMIT LEAST(GREATEST(p_limit, 1), 10000)
+    ),
+    deleted AS (
+        DELETE FROM sessions s USING stale WHERE s.id = stale.id
+        RETURNING s.id
+    )
+    SELECT count(*)::integer FROM deleted;
 $$;

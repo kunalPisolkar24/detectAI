@@ -1,3 +1,4 @@
+DROP FUNCTION IF EXISTS sessions_cleanup_expired(integer);
 DROP FUNCTION IF EXISTS sessions_delete_expired(uuid);
 DROP FUNCTION IF EXISTS sessions_revoke_all_for_user(uuid);
 DROP FUNCTION IF EXISTS sessions_revoke(uuid, uuid);
