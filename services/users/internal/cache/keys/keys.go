@@ -8,9 +8,11 @@ import (
 )
 
 const (
-	UserTTL     = time.Hour
-	EmailTTL    = time.Hour
-	NegativeTTL = time.Minute
+	UserTTL         = time.Hour
+	EmailTTL        = time.Hour
+	SessionTTL      = 5 * time.Minute
+	SessionEpochTTL = 24 * time.Hour
+	NegativeTTL     = time.Minute
 
 	keyPrefix        = "users:"
 	lockSegment      = "lock:"
@@ -30,6 +32,18 @@ func UserResource(id string) string {
 
 func EmailResource(email string) string {
 	return "email:" + emailHash(email)
+}
+
+func SessionResource(id string) string {
+	return "session:" + id
+}
+
+func SessionEpochResource(userID string) string {
+	return "session_epoch:" + userID
+}
+
+func RefreshResource(id string) string {
+	return "refresh:" + id
 }
 
 func LockKey(resource string) string {

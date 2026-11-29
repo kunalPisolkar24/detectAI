@@ -29,6 +29,24 @@ func NewCachedUsers(
 	}
 }
 
+func NewCachedSessions(
+	repo repository.SessionRepository,
+	store store.Store,
+	locker lock.Locker,
+	policy lock.Policy,
+	queryTimeout time.Duration,
+	flights coalescer.Coalescer,
+) *CachedSessions {
+	return &CachedSessions{
+		repo:         repo,
+		store:        store,
+		locker:       locker,
+		policy:       policy,
+		queryTimeout: queryTimeout,
+		flights:      flights,
+	}
+}
+
 func NewAuthService(
 	users repository.UserRepository,
 	sessions repository.SessionRepository,

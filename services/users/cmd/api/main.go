@@ -52,15 +52,19 @@ func main() {
 	}
 
 	repo := repository.New(sqlc.New(dbClient.Pool()))
-	cachedUsers := services.NewCachedUsers(
-		repo, plane.Store, plane.Locker, lock.NewPolicy(cfg.LockTTL), cfg.QueryTimeout, coalescer.NewFlightGroup(),
-	)
 	lockPolicy := lock.NewPolicy(cfg.LockTTL)
+	flights := coalescer.NewFlightGroup()
+	cachedUsers := services.NewCachedUsers(
+		repo, plane.Store, plane.Locker, lockPolicy, cfg.QueryTimeout, flights,
+	)
+	cachedSessions := services.NewCachedSessions(
+		repo, plane.Store, plane.Locker, lockPolicy, cfg.QueryTimeout, flights,
+	)
 	authService := services.NewAuthService(
-		cachedUsers, repo, password.New(), accessIssuer, refreshTokens,
+		cachedUsers, cachedSessions, password.New(), accessIssuer, refreshTokens,
 		cfg.AccessTokenTTL, plane.Locker, lockPolicy,
 	)
-	userService := services.NewUserService(cachedUsers, repo, cachedUsers)
+	userService := services.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
@@ -68,7 +72,7 @@ func main() {
 	limits := handlers.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
 	srv := &http.Server{
 		Addr:      ":" + strconv.Itoa(cfg.Port),
-		Handler:   router.New(dbClient, handlers.NewAuth(authService), handlers.NewUser(userService), cfg.APIKey, repo, plane.Limiter, limits),
+		Handler:   router.New(dbClient, handlers.NewAuth(authService), handlers.NewUser(userService), cfg.APIKey, cachedSessions, plane.Limiter, limits),
 		Protocols: protocols,
 	}
 

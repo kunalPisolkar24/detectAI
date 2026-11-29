@@ -116,7 +116,7 @@ func (s *AuthService) Login(ctx context.Context, email, rawPassword string) (Aut
 }
 
 func (s *AuthService) Refresh(ctx context.Context, sessionID uuid.UUID) (AccessToken, error) {
-	resource := "session:" + sessionID.String()
+	resource := keys.RefreshResource(sessionID.String())
 	return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.lockPolicy, func(ctx context.Context) (AccessToken, error) {
 		lookup, err := s.sessions.GetSessionByID(ctx, sessionID)
 		if err != nil {
