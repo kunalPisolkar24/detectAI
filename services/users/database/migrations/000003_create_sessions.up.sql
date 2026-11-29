@@ -128,6 +128,7 @@ RETURNS integer LANGUAGE sql AS $$
         WHERE expires_at <= now()
            OR (revoked_at IS NOT NULL AND revoked_at < now() - interval '7 days')
         LIMIT LEAST(GREATEST(p_limit, 1), 10000)
+        FOR UPDATE SKIP LOCKED
     ),
     deleted AS (
         DELETE FROM sessions s USING stale WHERE s.id = stale.id
