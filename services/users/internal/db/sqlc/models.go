@@ -15,6 +15,7 @@ type AuthIdentity struct {
 	Provider          string
 	ProviderAccountID string
 	ProviderEmail     pgtype.Text
+	PasswordHash      pgtype.Text
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
 }
@@ -37,7 +38,6 @@ type User struct {
 	LastName        pgtype.Text
 	Image           pgtype.Text
 	EmailVerifiedAt pgtype.Timestamptz
-	PasswordHash    pgtype.Text
 	TokenVersion    int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz

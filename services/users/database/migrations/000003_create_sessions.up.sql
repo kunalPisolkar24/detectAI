@@ -38,6 +38,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION register_user(
     p_id uuid,
+    p_identity_id uuid,
     p_email text,
     p_password_hash text,
     p_first_name text,
@@ -49,7 +50,8 @@ CREATE OR REPLACE FUNCTION register_user(
     p_expires_at timestamptz
 ) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM users_create(p_id, p_email, p_password_hash, p_first_name, p_last_name, p_name, p_image);
+    PERFORM users_create(p_id, p_email, p_first_name, p_last_name, p_name, p_image);
+    PERFORM auth_identities_create(p_identity_id, p_id, 'credential', lower(p_email), p_email, p_password_hash);
     PERFORM sessions_create(p_session_id, p_id, p_token_hash, p_expires_at);
 END;
 $$;

@@ -4,7 +4,8 @@ SELECT auth_identities_create(
     sqlc.arg(user_id),
     sqlc.arg(provider),
     sqlc.arg(provider_account_id),
-    sqlc.arg(provider_email)
+    sqlc.arg(provider_email),
+    sqlc.arg(password_hash)
 );
 
 -- name: GetAuthIdentity :one

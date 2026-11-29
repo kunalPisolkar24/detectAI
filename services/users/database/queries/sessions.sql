@@ -1,6 +1,7 @@
 -- name: RegisterUser :exec
 SELECT register_user(
     sqlc.arg(id),
+    sqlc.arg(identity_id),
     sqlc.arg(email),
     sqlc.arg(password_hash),
     sqlc.arg(first_name),

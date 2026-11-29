@@ -94,12 +94,14 @@ SELECT register_user(
     $7,
     $8,
     $9,
-    $10
+    $10,
+    $11
 )
 `
 
 type RegisterUserParams struct {
 	ID           uuid.UUID
+	IdentityID   uuid.UUID
 	Email        string
 	PasswordHash string
 	FirstName    string
@@ -114,6 +116,7 @@ type RegisterUserParams struct {
 func (q *Queries) RegisterUser(ctx context.Context, arg RegisterUserParams) error {
 	_, err := q.db.Exec(ctx, registerUser,
 		arg.ID,
+		arg.IdentityID,
 		arg.Email,
 		arg.PasswordHash,
 		arg.FirstName,

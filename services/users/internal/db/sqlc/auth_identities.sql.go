@@ -18,7 +18,8 @@ SELECT auth_identities_create(
     $2,
     $3,
     $4,
-    $5
+    $5,
+    $6
 )
 `
 
@@ -28,6 +29,7 @@ type CreateAuthIdentityParams struct {
 	Provider          string
 	ProviderAccountID string
 	ProviderEmail     string
+	PasswordHash      string
 }
 
 func (q *Queries) CreateAuthIdentity(ctx context.Context, arg CreateAuthIdentityParams) error {
@@ -37,6 +39,7 @@ func (q *Queries) CreateAuthIdentity(ctx context.Context, arg CreateAuthIdentity
 		arg.Provider,
 		arg.ProviderAccountID,
 		arg.ProviderEmail,
+		arg.PasswordHash,
 	)
 	return err
 }
