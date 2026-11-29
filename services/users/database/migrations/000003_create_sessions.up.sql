@@ -61,28 +61,21 @@ CREATE OR REPLACE FUNCTION sessions_rotate(
     p_new_hash bytea,
     p_expected_version integer,
     p_new_expires_at timestamptz
-) RETURNS boolean LANGUAGE plpgsql AS $$
-DECLARE
-    v_user_id uuid;
-BEGIN
-    UPDATE sessions s
-    SET token_hash = p_new_hash,
-        expires_at = p_new_expires_at,
-        updated_at = now()
-    FROM users u
-    WHERE s.id = p_id
-      AND u.id = s.user_id
-      AND u.token_version = p_expected_version
-      AND s.revoked_at IS NULL
-      AND s.expires_at > now()
-    RETURNING s.user_id INTO v_user_id;
-
-    IF NOT FOUND THEN
-        RETURN false;
-    END IF;
-
-    RETURN true;
-END;
+) RETURNS boolean LANGUAGE sql AS $$
+    WITH rotated AS (
+        UPDATE sessions s
+        SET token_hash = p_new_hash,
+            expires_at = p_new_expires_at,
+            updated_at = now()
+        FROM users u
+        WHERE s.id = p_id
+          AND u.id = s.user_id
+          AND u.token_version = p_expected_version
+          AND s.revoked_at IS NULL
+          AND s.expires_at > now()
+        RETURNING s.id
+    )
+    SELECT EXISTS (SELECT 1 FROM rotated);
 $$;
 
 CREATE OR REPLACE FUNCTION sessions_revoke(p_id uuid, p_user_id uuid)
@@ -93,16 +86,17 @@ RETURNS void LANGUAGE sql AS $$
 $$;
 
 CREATE OR REPLACE FUNCTION sessions_revoke_all_for_user(p_user_id uuid)
-RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-    UPDATE users u
-    SET token_version = u.token_version + 1, updated_at = now()
-    WHERE u.id = p_user_id;
-
+RETURNS void LANGUAGE sql AS $$
+    WITH bumped AS (
+        UPDATE users u
+        SET token_version = u.token_version + 1, updated_at = now()
+        WHERE u.id = p_user_id
+        RETURNING u.id
+    )
     UPDATE sessions s
     SET revoked_at = now(), updated_at = now()
-    WHERE s.user_id = p_user_id AND s.revoked_at IS NULL;
-END;
+    FROM bumped
+    WHERE s.user_id = bumped.id AND s.revoked_at IS NULL;
 $$;
 
 CREATE OR REPLACE FUNCTION sessions_delete_expired(p_user_id uuid)
