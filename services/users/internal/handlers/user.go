@@ -67,3 +67,14 @@ func (u *User) LogoutAll(ctx context.Context, req *connect.Request[usersv1.Logou
 	}
 	return connect.NewResponse(&emptypb.Empty{}), nil
 }
+
+func (u *User) Cleanup(ctx context.Context, req *connect.Request[usersv1.CleanupRequest]) (*connect.Response[usersv1.CleanupResponse], error) {
+	if u.users == nil {
+		return nil, unimplemented()
+	}
+	deleted, err := u.users.Cleanup(ctx, int(req.Msg.GetBatchLimit()))
+	if err != nil {
+		return nil, connectError(err)
+	}
+	return connect.NewResponse(&usersv1.CleanupResponse{Deleted: int32(deleted)}), nil
+}

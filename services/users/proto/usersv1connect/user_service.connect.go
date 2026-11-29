@@ -48,6 +48,8 @@ const (
 	UserServiceLogoutProcedure = "/users.v1.UserService/Logout"
 	// UserServiceLogoutAllProcedure is the fully-qualified name of the UserService's LogoutAll RPC.
 	UserServiceLogoutAllProcedure = "/users.v1.UserService/LogoutAll"
+	// UserServiceCleanupProcedure is the fully-qualified name of the UserService's Cleanup RPC.
+	UserServiceCleanupProcedure = "/users.v1.UserService/Cleanup"
 )
 
 // AuthServiceClient is a client for the users.v1.AuthService service.
@@ -177,6 +179,7 @@ type UserServiceClient interface {
 	GetMe(context.Context, *connect.Request[proto.GetMeRequest]) (*connect.Response[proto.User], error)
 	Logout(context.Context, *connect.Request[proto.LogoutRequest]) (*connect.Response[emptypb.Empty], error)
 	LogoutAll(context.Context, *connect.Request[proto.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error)
+	Cleanup(context.Context, *connect.Request[proto.CleanupRequest]) (*connect.Response[proto.CleanupResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the users.v1.UserService service. By default, it
@@ -208,6 +211,12 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("LogoutAll")),
 			connect.WithClientOptions(opts...),
 		),
+		cleanup: connect.NewClient[proto.CleanupRequest, proto.CleanupResponse](
+			httpClient,
+			baseURL+UserServiceCleanupProcedure,
+			connect.WithSchema(userServiceMethods.ByName("Cleanup")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -216,6 +225,7 @@ type userServiceClient struct {
 	getMe     *connect.Client[proto.GetMeRequest, proto.User]
 	logout    *connect.Client[proto.LogoutRequest, emptypb.Empty]
 	logoutAll *connect.Client[proto.LogoutAllRequest, emptypb.Empty]
+	cleanup   *connect.Client[proto.CleanupRequest, proto.CleanupResponse]
 }
 
 // GetMe calls users.v1.UserService.GetMe.
@@ -233,11 +243,17 @@ func (c *userServiceClient) LogoutAll(ctx context.Context, req *connect.Request[
 	return c.logoutAll.CallUnary(ctx, req)
 }
 
+// Cleanup calls users.v1.UserService.Cleanup.
+func (c *userServiceClient) Cleanup(ctx context.Context, req *connect.Request[proto.CleanupRequest]) (*connect.Response[proto.CleanupResponse], error) {
+	return c.cleanup.CallUnary(ctx, req)
+}
+
 // UserServiceHandler is an implementation of the users.v1.UserService service.
 type UserServiceHandler interface {
 	GetMe(context.Context, *connect.Request[proto.GetMeRequest]) (*connect.Response[proto.User], error)
 	Logout(context.Context, *connect.Request[proto.LogoutRequest]) (*connect.Response[emptypb.Empty], error)
 	LogoutAll(context.Context, *connect.Request[proto.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error)
+	Cleanup(context.Context, *connect.Request[proto.CleanupRequest]) (*connect.Response[proto.CleanupResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -265,6 +281,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("LogoutAll")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceCleanupHandler := connect.NewUnaryHandler(
+		UserServiceCleanupProcedure,
+		svc.Cleanup,
+		connect.WithSchema(userServiceMethods.ByName("Cleanup")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/users.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceGetMeProcedure:
@@ -273,6 +295,8 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceLogoutHandler.ServeHTTP(w, r)
 		case UserServiceLogoutAllProcedure:
 			userServiceLogoutAllHandler.ServeHTTP(w, r)
+		case UserServiceCleanupProcedure:
+			userServiceCleanupHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -292,4 +316,8 @@ func (UnimplementedUserServiceHandler) Logout(context.Context, *connect.Request[
 
 func (UnimplementedUserServiceHandler) LogoutAll(context.Context, *connect.Request[proto.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.LogoutAll is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) Cleanup(context.Context, *connect.Request[proto.CleanupRequest]) (*connect.Response[proto.CleanupResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.Cleanup is not implemented"))
 }

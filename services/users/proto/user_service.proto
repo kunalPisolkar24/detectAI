@@ -17,6 +17,7 @@ service UserService {
   rpc GetMe(GetMeRequest) returns (User);
   rpc Logout(LogoutRequest) returns (google.protobuf.Empty);
   rpc LogoutAll(LogoutAllRequest) returns (google.protobuf.Empty);
+  rpc Cleanup(CleanupRequest) returns (CleanupResponse);
 }
 
 message RegisterRequest {
@@ -38,6 +39,14 @@ message GetMeRequest {}
 message LogoutRequest {}
 
 message LogoutAllRequest {}
+
+message CleanupRequest {
+  int32 batch_limit = 1;
+}
+
+message CleanupResponse {
+  int32 deleted = 1;
+}
 
 message User {
   string id = 1;

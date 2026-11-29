@@ -10,6 +10,8 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 
+const maxCleanupBatch = 10000
+
 type UserCacheInvalidator interface {
 	Invalidate(ctx context.Context, id uuid.UUID) error
 }
@@ -36,6 +38,13 @@ func (s *UserService) LogoutAll(ctx context.Context, userID uuid.UUID) error {
 		return err
 	}
 	return s.invalidateCache(ctx, userID)
+}
+
+func (s *UserService) Cleanup(ctx context.Context, batchLimit int) (int, error) {
+	if batchLimit < 1 || batchLimit > maxCleanupBatch {
+		return 0, ErrInvalidInput
+	}
+	return s.sessions.CleanupExpiredSessions(ctx, batchLimit)
 }
 
 func (s *UserService) invalidateCache(ctx context.Context, userID uuid.UUID) error {
