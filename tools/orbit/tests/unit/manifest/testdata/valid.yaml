@@ -1,0 +1,100 @@
+version: 1
+
+defaults:
+  region: ap-southeast-2
+  recovery_window: 30
+
+planes:
+  floci:
+    endpoint: http://localhost:4566
+  aws: {}
+  dev:
+    infra_compose:
+      - infra/docker/redis/compose.yml
+    compose:
+      document-parser: services/document-parser/infra/compose.yml
+    outputs:
+      queue_urls:
+        payment_events.fifo: http://localhost:9324/000000000000/payment_events.fifo
+
+schema:
+  resources:
+    sqs_queue:
+      attributes:
+        name: {type: string, required: true}
+        dlq: {type: string, ref: sqs_queue}
+        max_receive_count: {type: int, min: 1, max: 1000}
+    secrets_blob:
+      attributes:
+        keys: {type: list, required: true}
+    ssm_parameters:
+      attributes:
+        keys: {type: list, required: true}
+    aurora_cluster:
+      attributes:
+        name: {type: string, required: true}
+        engine_version: {type: string}
+        min_acu: {type: float, min: 0.5}
+        max_acu: {type: float, max: 128}
+        storage_encrypted: {type: bool}
+
+stacks:
+  - name: infra
+    slug: infra
+    driver: terraform
+    values: infra/envs/.env
+    terraform: infra/terraform
+    resources:
+      - type: sqs_queue
+        name: payment_events.fifo
+        attributes:
+          dlq: payment_events_dlq.fifo
+          max_receive_count: 5
+      - type: sqs_queue
+        name: payment_events_dlq.fifo
+      - type: aurora_cluster
+        name: detectai-dev-users
+        attributes:
+          engine_version: "16.4"
+          min_acu: 0.5
+          max_acu: 1
+          storage_encrypted: true
+
+  - name: document-parser
+    slug: document-parser
+    driver: terraform
+    values: services/document-parser/infra/.env
+    terraform: secrets/terraform
+    tags: [service]
+    resources:
+      - type: secrets_blob
+        name: detectai/document-parser/secrets
+        attributes:
+          keys: [API_KEY, NEW_RELIC_LICENSE_KEY]
+      - type: ssm_parameters
+        name: /detectai/document-parser/
+        attributes:
+          keys: [UPLOAD_LIMIT_BYTES, OTEL_EXPORTER_OTLP_ENDPOINT, QUEUE_URL]
+    rules:
+      - kind: min_length
+        key: API_KEY
+        value: 16
+      - kind: required_with
+        trigger: OTEL_EXPORTER_OTLP_ENDPOINT
+        key: NEW_RELIC_LICENSE_KEY
+        min_length: 16
+      - kind: url
+        key: OTEL_EXPORTER_OTLP_ENDPOINT
+        schemes: [http, https]
+    consumes:
+      - key: QUEUE_URL
+        stack: infra
+        output: queue_urls
+        item: payment_events.fifo
+
+  - name: observability
+    slug: observability
+    driver: terraform
+    values: observability/envs/.env
+    terraform: observability/terraform
+    depends_on: [document-parser]

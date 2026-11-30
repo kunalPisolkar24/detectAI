@@ -1,0 +1,6 @@
+version: 1
+stacks:
+  - name: svc
+    slug: svc
+    driver: terraform
+    custom: nope

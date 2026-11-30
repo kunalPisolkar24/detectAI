@@ -1,0 +1,22 @@
+version: 1
+schema:
+  resources:
+    blob:
+      attributes:
+        keys: {type: list}
+stacks:
+  - name: svc
+    slug: svc
+    driver: terraform
+    resources:
+      - type: blob
+        name: b
+        attributes:
+          keys: [API_KEY]
+    rules:
+      - kind: min_length
+        key: OTHER
+      - kind: required_with
+        trigger: MISSING
+        key: API_KEY
+        min_length: 16

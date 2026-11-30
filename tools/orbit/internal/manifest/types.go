@@ -1,0 +1,71 @@
+package manifest
+
+type Manifest struct {
+	Version  int                    `yaml:"version"`
+	Defaults Defaults               `yaml:"defaults"`
+	Planes   map[string]PlaneConfig `yaml:"planes"`
+	Schema   Schema                 `yaml:"schema"`
+	Stacks   []Stack                `yaml:"stacks"`
+}
+
+type Defaults struct {
+	Region         string `yaml:"region"`
+	RecoveryWindow int    `yaml:"recovery_window"`
+}
+
+type PlaneConfig struct {
+	Endpoint     string                       `yaml:"endpoint"`
+	InfraCompose []string                     `yaml:"infra_compose"`
+	Compose      map[string]string            `yaml:"compose"`
+	Outputs      map[string]map[string]string `yaml:"outputs"`
+}
+
+type Schema struct {
+	Resources map[string]ResourceSchema `yaml:"resources"`
+}
+
+type ResourceSchema struct {
+	Attributes map[string]FieldSchema `yaml:"attributes"`
+}
+
+type FieldSchema struct {
+	Type     string   `yaml:"type"`
+	Required bool     `yaml:"required"`
+	Pattern  string   `yaml:"pattern"`
+	Enum     []string `yaml:"enum"`
+	Min      *float64 `yaml:"min"`
+	Max      *float64 `yaml:"max"`
+	Ref      string   `yaml:"ref"`
+}
+
+type Stack struct {
+	Name          string     `yaml:"name"`
+	Slug          string     `yaml:"slug"`
+	Driver        string     `yaml:"driver"`
+	Region        string     `yaml:"region"`
+	ValuesFile    string     `yaml:"values"`
+	TerraformRoot string     `yaml:"terraform"`
+	Tags          []string   `yaml:"tags"`
+	DependsOn     []string   `yaml:"depends_on"`
+	Consumes      []Binding  `yaml:"consumes"`
+	Resources     []Resource `yaml:"resources"`
+	Rules         []Rule     `yaml:"rules"`
+}
+
+type Resource struct {
+	Type       string         `yaml:"type"`
+	Name       string         `yaml:"name"`
+	Attributes map[string]any `yaml:"attributes"`
+}
+
+type Rule struct {
+	Kind   string         `yaml:"kind"`
+	Params map[string]any `yaml:",inline"`
+}
+
+type Binding struct {
+	Key    string `yaml:"key"`
+	Stack  string `yaml:"stack"`
+	Output string `yaml:"output"`
+	Item   string `yaml:"item"`
+}

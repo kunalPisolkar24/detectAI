@@ -2,15 +2,15 @@
 
 help-local:
 	@echo "Local commands (mk/local.mk):"
-	@echo "  build    go build -o orbit ."
+	@echo "  build    go build -o orbit ./cmd/orbit"
 	@echo "  fmt      gofmt -w ."
 	@echo "  tidy     go mod tidy"
 	@echo "  vet      go vet ./..."
-	@echo "  run      go run ."
+	@echo "  run      go run ./cmd/orbit"
 	@echo ""
 
 build:
-	go build -o orbit .
+	go build -o orbit ./cmd/orbit
 
 fmt:
 	gofmt -w .
@@ -22,4 +22,4 @@ vet:
 	go vet ./...
 
 run:
-	go run .
+	go run ./cmd/orbit

@@ -1,0 +1,11 @@
+version: 1
+stacks:
+  - name: svc
+    slug: svc
+    driver: terraform
+    depends_on: [nope]
+    consumes:
+      - key: K
+        stack: nope
+        output: out
+        item: x
