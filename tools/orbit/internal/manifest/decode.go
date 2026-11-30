@@ -21,7 +21,7 @@ func Load(path string) (*Manifest, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if errs := Validate(m); len(errs) > 0 {
-		return nil, errs
+		return nil, &errs
 	}
 	m.Dir = filepath.Dir(path)
 	return m, nil
