@@ -83,6 +83,59 @@ func (q *Queries) GetSessionByID(ctx context.Context, id uuid.UUID) (GetSessionB
 	return i, err
 }
 
+const registerOAuthUser = `-- name: RegisterOAuthUser :exec
+SELECT register_oauth_user(
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6,
+    $7,
+    $8,
+    $9,
+    $10,
+    $11,
+    $12,
+    $13
+)
+`
+
+type RegisterOAuthUserParams struct {
+	ID                uuid.UUID
+	IdentityID        uuid.UUID
+	Email             string
+	EmailVerifiedAt   pgtype.Timestamptz
+	FirstName         string
+	LastName          string
+	Name              string
+	Image             string
+	Provider          string
+	ProviderAccountID string
+	SessionID         uuid.UUID
+	TokenHash         []byte
+	ExpiresAt         pgtype.Timestamptz
+}
+
+func (q *Queries) RegisterOAuthUser(ctx context.Context, arg RegisterOAuthUserParams) error {
+	_, err := q.db.Exec(ctx, registerOAuthUser,
+		arg.ID,
+		arg.IdentityID,
+		arg.Email,
+		arg.EmailVerifiedAt,
+		arg.FirstName,
+		arg.LastName,
+		arg.Name,
+		arg.Image,
+		arg.Provider,
+		arg.ProviderAccountID,
+		arg.SessionID,
+		arg.TokenHash,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const registerUser = `-- name: RegisterUser :exec
 SELECT register_user(
     $1,

@@ -22,6 +22,7 @@ type Querier interface {
 	GetUserByEmail(ctx context.Context, email string) (GetUserByEmailRow, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
 	ListAuthIdentitiesForUser(ctx context.Context, userID uuid.UUID) ([]ListAuthIdentitiesForUserRow, error)
+	RegisterOAuthUser(ctx context.Context, arg RegisterOAuthUserParams) error
 	RegisterUser(ctx context.Context, arg RegisterUserParams) error
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) error

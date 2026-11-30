@@ -56,6 +56,33 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION register_oauth_user(
+    p_id uuid,
+    p_identity_id uuid,
+    p_email text,
+    p_email_verified_at timestamptz,
+    p_first_name text,
+    p_last_name text,
+    p_name text,
+    p_image text,
+    p_provider text,
+    p_provider_account_id text,
+    p_session_id uuid,
+    p_token_hash bytea,
+    p_expires_at timestamptz
+) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM users_create(p_id, p_email, p_first_name, p_last_name, p_name, p_image);
+    IF p_email_verified_at IS NOT NULL THEN
+        PERFORM users_set_email_verified(p_id, p_email_verified_at);
+    END IF;
+    PERFORM auth_identities_create(
+        p_identity_id, p_id, p_provider, p_provider_account_id, lower(p_email), ''
+    );
+    PERFORM sessions_create(p_session_id, p_id, p_token_hash, p_expires_at);
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION sessions_get_by_id(p_id uuid)
 RETURNS TABLE (
     id uuid,

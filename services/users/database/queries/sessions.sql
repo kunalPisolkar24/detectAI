@@ -13,6 +13,23 @@ SELECT register_user(
     sqlc.arg(expires_at)
 );
 
+-- name: RegisterOAuthUser :exec
+SELECT register_oauth_user(
+    sqlc.arg(id),
+    sqlc.arg(identity_id),
+    sqlc.arg(email),
+    sqlc.arg(email_verified_at),
+    sqlc.arg(first_name),
+    sqlc.arg(last_name),
+    sqlc.arg(name),
+    sqlc.arg(image),
+    sqlc.arg(provider),
+    sqlc.arg(provider_account_id),
+    sqlc.arg(session_id),
+    sqlc.arg(token_hash),
+    sqlc.arg(expires_at)
+);
+
 -- name: CreateSession :exec
 SELECT sessions_create(sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(token_hash), sqlc.arg(expires_at));
 
