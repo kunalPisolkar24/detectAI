@@ -1,0 +1,144 @@
+package driver_test
+
+import (
+	"context"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+)
+
+func TestPlanRunsInitThenPlan(t *testing.T) {
+	runner := &fakeRunner{results: []driver.Result{{}, {Stdout: "plan output"}}}
+	d := driver.NewTerraform(runner)
+	stack := manifest.Stack{Name: "svc", TerraformRoot: "secrets/terraform"}
+	env := map[string]string{"TF_VAR_blob": "{}"}
+
+	result, err := d.Plan(context.Background(), stack, testBackend(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Stdout != "plan output" {
+		t.Errorf("stdout = %q", result.Stdout)
+	}
+	if len(runner.calls) != 2 {
+		t.Fatalf("calls = %d, want 2", len(runner.calls))
+	}
+	if runner.calls[0].name != "terraform" || runner.calls[1].name != "terraform" {
+		t.Errorf("unexpected command names: %+v", runner.calls)
+	}
+	assertArgs(t, runner.calls[0].args, []string{
+		"-chdir=secrets/terraform", "init", "-reconfigure",
+		"-backend-config=bucket=state-bucket",
+		"-backend-config=key=svc/terraform.tfstate",
+		"-backend-config=region=ap-southeast-2",
+		"-backend-config=encrypt=true",
+		"-backend-config=use_lockfile=true",
+	})
+	assertArgs(t, runner.calls[1].args, []string{
+		"-chdir=secrets/terraform", "plan", "-input=false",
+	})
+	if runner.calls[1].env["TF_VAR_blob"] != "{}" {
+		t.Errorf("env overlay was not passed through: %+v", runner.calls[1].env)
+	}
+}
+
+func TestApplyAndDestroyArguments(t *testing.T) {
+	stack := manifest.Stack{Name: "svc", TerraformRoot: "infra/terraform"}
+	for _, tc := range []struct {
+		name string
+		run  func(driver.Driver) (driver.Result, error)
+		want []string
+	}{
+		{"apply", func(d driver.Driver) (driver.Result, error) {
+			return d.Apply(context.Background(), stack, testBackend(), nil)
+		}, []string{"-chdir=infra/terraform", "apply", "-input=false"}},
+		{"destroy", func(d driver.Driver) (driver.Result, error) {
+			return d.Destroy(context.Background(), stack, testBackend(), nil)
+		}, []string{"-chdir=infra/terraform", "destroy", "-input=false", "-auto-approve"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := &fakeRunner{}
+			if _, err := tc.run(driver.NewTerraform(runner)); err != nil {
+				t.Fatal(err)
+			}
+			if len(runner.calls) != 2 {
+				t.Fatalf("calls = %d, want 2", len(runner.calls))
+			}
+			assertArgs(t, runner.calls[1].args, tc.want)
+		})
+	}
+}
+
+func TestEmulatorBackendFlags(t *testing.T) {
+	runner := &fakeRunner{}
+	backend := testBackend()
+	backend.Endpoint = "http://localhost:4566"
+	stack := manifest.Stack{Name: "svc", TerraformRoot: "infra/terraform"}
+
+	if _, err := driver.NewTerraform(runner).Plan(context.Background(), stack, backend, nil); err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(runner.calls[0].args, "\n")
+	for _, want := range []string{
+		"-backend-config=encrypt=false",
+		"-backend-config=use_path_style=true",
+		`-backend-config=endpoints={s3="http://localhost:4566"}`,
+	} {
+		if !strings.Contains(args, want) {
+			t.Errorf("init args do not contain %q: %v", want, runner.calls[0].args)
+		}
+	}
+	if strings.Contains(args, "use_lockfile") {
+		t.Errorf("emulator plane should not use a lockfile: %v", runner.calls[0].args)
+	}
+}
+
+func TestInitFailureStopsBeforeVerb(t *testing.T) {
+	runner := &fakeRunner{results: []driver.Result{{ExitCode: 1}}}
+	d := driver.NewTerraform(runner)
+	stack := manifest.Stack{Name: "svc", TerraformRoot: "infra/terraform"}
+
+	result, err := d.Apply(context.Background(), stack, testBackend(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ExitCode != 1 {
+		t.Errorf("exit code = %d, want 1", result.ExitCode)
+	}
+	if len(runner.calls) != 1 {
+		t.Errorf("calls = %d, want 1 (the verb must not run)", len(runner.calls))
+	}
+}
+
+func TestNoTerraformRoot(t *testing.T) {
+	runner := &fakeRunner{}
+	d := driver.NewTerraform(runner)
+	if _, err := d.Plan(context.Background(), manifest.Stack{Name: "svc"}, testBackend(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := runner.calls[0].args[0]; got != "init" {
+		t.Errorf("first arg = %q, want init", got)
+	}
+}
+
+func TestExecRunnerCapturesOutput(t *testing.T) {
+	path, err := exec.LookPath("echo")
+	if err != nil {
+		t.Skip("echo not on PATH")
+	}
+	result, err := (driver.ExecRunner{}).Run(
+		context.Background(), path, []string{"orbit"}, map[string]string{"ORBIT_TEST": "1"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ExitCode != 0 {
+		t.Errorf("exit code = %d, want 0", result.ExitCode)
+	}
+	if strings.TrimSpace(result.Stdout) != "orbit" {
+		t.Errorf("stdout = %q, want orbit", result.Stdout)
+	}
+}
