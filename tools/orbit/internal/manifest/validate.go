@@ -11,7 +11,14 @@ var (
 	slugRE   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	regionRE = regexp.MustCompile(`^[a-z]{2}-[a-z]+-[0-9]+$`)
 	keyRE    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
+	tfVarRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
+
+var manifestSources = map[string]bool{
+	"region": true, "slug": true, "recovery_window": true, "plane_endpoint": true,
+}
+
+var injectFormats = map[string]bool{"": true, "raw": true, "json": true, "csv_json": true}
 
 const maxSlugLength = 34
 
@@ -29,19 +36,24 @@ type stackIndex struct {
 }
 
 type validator struct {
-	m         *Manifest
-	errs      Errors
-	names     map[string]bool
-	seenNames map[string]bool
-	seenSlugs map[string]bool
+	m          *Manifest
+	errs       Errors
+	names      map[string]bool
+	planeNames map[string]bool
+	seenNames  map[string]bool
+	seenSlugs  map[string]bool
 }
 
 func Validate(m *Manifest) Errors {
 	v := &validator{
-		m:         m,
-		names:     make(map[string]bool, len(m.Stacks)),
-		seenNames: map[string]bool{},
-		seenSlugs: map[string]bool{},
+		m:          m,
+		names:      make(map[string]bool, len(m.Stacks)),
+		planeNames: make(map[string]bool, len(m.Planes)),
+		seenNames:  map[string]bool{},
+		seenSlugs:  map[string]bool{},
+	}
+	for name := range m.Planes {
+		v.planeNames[name] = true
 	}
 	for _, stack := range m.Stacks {
 		if stack.Name != "" {
@@ -71,17 +83,21 @@ func (v *validator) manifest() {
 		v.add("defaults.recovery_window", "must be 0 or between 7 and 30, got %d", window)
 	}
 
-	planeNames := make(map[string]bool, len(m.Planes))
-	for name := range m.Planes {
-		planeNames[name] = true
-	}
 	for _, resourceType := range slices.Sorted(maps.Keys(m.Schema.Resources)) {
-		for i, plane := range m.Schema.Resources[resourceType].Planes {
-			if !planeNames[plane] {
+		schema := m.Schema.Resources[resourceType]
+		for i, plane := range schema.Planes {
+			if !v.planeNames[plane] {
 				v.add(fmt.Sprintf("schema.resources.%s.planes[%d]", resourceType, i), "%q is not a declared plane", plane)
 			}
 		}
+		if schema.TFVar != "" && !tfVarRE.MatchString(schema.TFVar) {
+			v.add("schema.resources."+resourceType+".tf_var", "%q is not a variable name", schema.TFVar)
+		}
+		if schema.TFVarShape != "" && schema.TFVarShape != "ledger" && schema.TFVarShape != "values" {
+			v.add("schema.resources."+resourceType+".tf_var_shape", "%q must be ledger or values", schema.TFVarShape)
+		}
 	}
+	v.injectRules("defaults.inject", m.Defaults.Inject)
 }
 
 func (v *validator) stack(i int, stack Stack) {
@@ -92,6 +108,7 @@ func (v *validator) stack(i int, stack Stack) {
 	v.dependsOn(base, stack)
 	v.consumes(base, stack, index)
 	v.rules(base, stack, index)
+	v.injectRules(base+".inject", stack.Inject)
 }
 
 func (v *validator) identity(base string, stack Stack) {
@@ -303,6 +320,53 @@ func (v *validator) rules(base string, stack Stack, index stackIndex) {
 			}
 		}
 	}
+}
+
+func (v *validator) injectRules(base string, rules []InjectRule) {
+	for i, rule := range rules {
+		rbase := fmt.Sprintf("%s[%d]", base, i)
+		if rule.Var == "" {
+			v.add(rbase+".var", "is required")
+		}
+		sources := 0
+		if rule.Value != nil {
+			sources++
+			if !isScalar(rule.Value) {
+				v.add(rbase+".value", "must be a scalar")
+			}
+		}
+		if rule.Values != "" {
+			sources++
+		}
+		if rule.Manifest != "" {
+			sources++
+			if !manifestSources[rule.Manifest] {
+				v.add(rbase+".manifest", "unknown source %q", rule.Manifest)
+			}
+		}
+		if sources != 1 {
+			v.add(rbase, "needs exactly one source: value, values, or manifest")
+		}
+		if rule.Default != nil && !isScalar(rule.Default) {
+			v.add(rbase+".default", "must be a scalar")
+		}
+		if !injectFormats[rule.Format] {
+			v.add(rbase+".format", "must be raw, json, or csv_json")
+		}
+		for j, plane := range rule.Planes {
+			if !v.planeNames[plane] {
+				v.add(fmt.Sprintf("%s.planes[%d]", rbase, j), "%q is not a declared plane", plane)
+			}
+		}
+	}
+}
+
+func isScalar(v any) bool {
+	switch v.(type) {
+	case string, int, float64, bool:
+		return true
+	}
+	return false
 }
 
 func asString(v any) (string, bool) {

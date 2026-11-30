@@ -10,8 +10,19 @@ type Manifest struct {
 }
 
 type Defaults struct {
-	Region         string `yaml:"region"`
-	RecoveryWindow int    `yaml:"recovery_window"`
+	Region         string       `yaml:"region"`
+	RecoveryWindow int          `yaml:"recovery_window"`
+	Inject         []InjectRule `yaml:"inject"`
+}
+
+type InjectRule struct {
+	Var      string   `yaml:"var"`
+	Value    any      `yaml:"value"`
+	Values   string   `yaml:"values"`
+	Manifest string   `yaml:"manifest"`
+	Planes   []string `yaml:"planes"`
+	Default  any      `yaml:"default"`
+	Format   string   `yaml:"format"`
 }
 
 type PlaneConfig struct {
@@ -27,6 +38,8 @@ type Schema struct {
 
 type ResourceSchema struct {
 	Planes     []string               `yaml:"planes"`
+	TFVar      string                 `yaml:"tf_var"`
+	TFVarShape string                 `yaml:"tf_var_shape"`
 	Attributes map[string]FieldSchema `yaml:"attributes"`
 }
 
@@ -41,17 +54,18 @@ type FieldSchema struct {
 }
 
 type Stack struct {
-	Name          string     `yaml:"name"`
-	Slug          string     `yaml:"slug"`
-	Driver        string     `yaml:"driver"`
-	Region        string     `yaml:"region"`
-	ValuesFile    string     `yaml:"values"`
-	TerraformRoot string     `yaml:"terraform"`
-	Tags          []string   `yaml:"tags"`
-	DependsOn     []string   `yaml:"depends_on"`
-	Consumes      []Binding  `yaml:"consumes"`
-	Resources     []Resource `yaml:"resources"`
-	Rules         []Rule     `yaml:"rules"`
+	Name          string       `yaml:"name"`
+	Slug          string       `yaml:"slug"`
+	Driver        string       `yaml:"driver"`
+	Region        string       `yaml:"region"`
+	ValuesFile    string       `yaml:"values"`
+	TerraformRoot string       `yaml:"terraform"`
+	Tags          []string     `yaml:"tags"`
+	DependsOn     []string     `yaml:"depends_on"`
+	Consumes      []Binding    `yaml:"consumes"`
+	Resources     []Resource   `yaml:"resources"`
+	Rules         []Rule       `yaml:"rules"`
+	Inject        []InjectRule `yaml:"inject"`
 }
 
 type Resource struct {
