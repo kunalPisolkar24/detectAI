@@ -76,3 +76,11 @@ export function getMe(sessionId: string): Promise<UsersServiceUser> {
     "X-Session-Id": sessionId,
   })
 }
+
+export async function logout(sessionId: string): Promise<void> {
+  await call<object>(`${USER_PROCEDURES}/Logout`, {}, { "X-Session-Id": sessionId })
+}
+
+export async function logoutAll(sessionId: string): Promise<void> {
+  await call<object>(`${USER_PROCEDURES}/LogoutAll`, {}, { "X-Session-Id": sessionId })
+}
