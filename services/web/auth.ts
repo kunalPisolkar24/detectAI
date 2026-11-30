@@ -30,7 +30,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   session: { strategy: "jwt" },
   secret: env.auth.secret,
-  pages: { signIn: "/login" },
+  pages: { signIn: "/login", error: "/login" },
   callbacks: {
     jwt({ token, user }) {
       const credentialUser = user as TokenUser | undefined

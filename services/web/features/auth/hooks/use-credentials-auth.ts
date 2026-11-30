@@ -20,14 +20,22 @@ export function useCredentialsAuth(intent: "login" | "signup") {
 
   const mutation = useMutation({
     mutationFn: async (values: CredentialsAuthValues) => {
-      const result = await signIn("credentials", {
-        ...values,
-        intent,
-        redirect: false,
-      })
+      let result
+      try {
+        result = await signIn("credentials", {
+          ...values,
+          intent,
+          redirect: false,
+        })
+      } catch {
+        throw new Error(AUTH_ERROR_MESSAGES.service_unavailable)
+      }
 
-      if (!result?.ok) {
-        throw new Error(AUTH_ERROR_MESSAGES[result?.code ?? ""] ?? AUTH_ERROR_MESSAGES.unknown)
+      if (result?.error) {
+        const code =
+          result.code ??
+          (result.error === "CredentialsSignin" ? "invalid_credentials" : "unknown")
+        throw new Error(AUTH_ERROR_MESSAGES[code] ?? AUTH_ERROR_MESSAGES.unknown)
       }
 
       return result
