@@ -2,6 +2,7 @@
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { ErrorPill } from "@/components/ui/error-pill"
 import { TurnstileWidget } from "@/components/ui/turnstile"
 import { AUTH_COPY } from "@/features/auth/constants"
 import type { TurnstileState } from "@/features/auth/hooks/use-turnstile"
@@ -41,7 +42,7 @@ export function TurnstileField({ turnstile }: TurnstileFieldProps) {
       )}
       {errorMessage && isConfigured ? (
         <div className="flex w-full flex-col items-center gap-2">
-          <p className="text-center text-sm text-destructive">{errorMessage}</p>
+          <ErrorPill>{errorMessage}</ErrorPill>
           <Button type="button" variant="outline" size="sm" onClick={reset}>
             {AUTH_COPY.turnstile.retry}
           </Button>

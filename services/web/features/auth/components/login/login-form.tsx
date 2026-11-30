@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { ErrorPill } from "@/components/ui/error-pill"
 import {
   Form,
   FormControl,
@@ -104,9 +105,7 @@ export function LoginForm() {
             <TurnstileField turnstile={turnstile} />
           </div>
           {turnstile.errorMessage || auth.errorMessage ? (
-            <p className="text-center text-sm text-destructive">
-              {turnstile.errorMessage ?? auth.errorMessage}
-            </p>
+            <ErrorPill>{turnstile.errorMessage ?? auth.errorMessage}</ErrorPill>
           ) : null}
           <Button
             type="submit"
