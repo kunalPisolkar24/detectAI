@@ -10,8 +10,7 @@ export const useTurnstile = () => {
   const [key, setKey] = useState(0)
   const [errorCode, setErrorCode] = useState<string | null>(null)
 
-  const { siteKey } = publicEnv.turnstile
-  const isConfigured = !publicEnv.turnstile.isTestKey
+  const { siteKey, isConfigured } = publicEnv.turnstile
 
   const reset = useCallback(() => {
     setToken(null)

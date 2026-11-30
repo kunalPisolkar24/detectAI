@@ -30,10 +30,17 @@ const PREVIEW_SECRET_KEY = "1x0000000000000000000000000000000AA"
 const DEV_AUTH_SECRET = "dev-auth-secret-not-for-production-32chars"
 const PREVIEW_AUTH_SECRET = "preview-auth-secret-not-for-production-32chars"
 
-export const TEST_TURNSTILE_SITE_KEYS = new Set([
-  PREVIEW_SITE_KEY,
+export const PLACEHOLDER_TURNSTILE_SITE_KEYS = new Set([
   "mock-turnstile-site-key-not-configured",
   "dummy",
+])
+
+export const TURNSTILE_TEST_SITE_KEYS = new Set([
+  PREVIEW_SITE_KEY,
+  "2x00000000000000000000AB",
+  "1x00000000000000000000BB",
+  "2x00000000000000000000BB",
+  "3x00000000000000000000FF",
 ])
 
 const TEST_TURNSTILE_SECRET_KEYS = new Set([PREVIEW_SECRET_KEY])
@@ -85,11 +92,20 @@ export type RawServerEnv = {
 
 export function parsePublicEnv(raw: RawPublicEnv): PublicConfig {
   const envType = envTypeSchema.parse(raw.envType)
+  const siteKey =
+    envType === "prod"
+      ? raw.siteKey
+      : envType === "preview"
+        ? PREVIEW_SITE_KEY
+        : (raw.siteKey ?? PREVIEW_SITE_KEY)
 
-  return publicSchema.parse({
-    envType,
-    siteKey: raw.siteKey ?? (envType === "prod" ? undefined : PREVIEW_SITE_KEY),
-  })
+  const config = publicSchema.parse({ envType, siteKey })
+
+  if (envType === "prod" && TURNSTILE_TEST_SITE_KEYS.has(config.siteKey)) {
+    throw new Error("Invalid web configuration:\n- NEXT_PUBLIC_TURNSTILE_SITE_KEY must be a real key in prod")
+  }
+
+  return config
 }
 
 function assertDeploymentGuards(config: ServerConfig, vercelEnv: string | undefined): void {
@@ -128,7 +144,8 @@ export function parseServerEnv(raw: RawServerEnv, vercelEnv?: string): ServerCon
     githubSecret: raw.githubSecret ?? defaults?.githubSecret,
     googleId: raw.googleId ?? defaults?.googleId,
     googleSecret: raw.googleSecret ?? defaults?.googleSecret,
-    turnstileSecretKey: raw.turnstileSecretKey ?? defaults?.turnstileSecretKey,
+    turnstileSecretKey:
+      envType === "preview" ? PREVIEW_SECRET_KEY : (raw.turnstileSecretKey ?? defaults?.turnstileSecretKey),
     usersServiceUrl: raw.usersServiceUrl ?? defaults?.usersServiceUrl,
     usersServiceApiKey: raw.usersServiceApiKey ?? defaults?.usersServiceApiKey,
   })

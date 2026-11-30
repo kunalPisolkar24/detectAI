@@ -1,4 +1,4 @@
-import { parsePublicEnv, TEST_TURNSTILE_SITE_KEYS } from "./schema"
+import { parsePublicEnv, PLACEHOLDER_TURNSTILE_SITE_KEYS } from "./schema"
 
 const parsed = parsePublicEnv({
   envType: process.env.NEXT_PUBLIC_ENV_TYPE,
@@ -11,6 +11,6 @@ export const publicEnv = {
   envType: parsed.envType,
   turnstile: {
     siteKey,
-    isTestKey: TEST_TURNSTILE_SITE_KEYS.has(siteKey),
+    isConfigured: !PLACEHOLDER_TURNSTILE_SITE_KEYS.has(siteKey),
   },
 }
