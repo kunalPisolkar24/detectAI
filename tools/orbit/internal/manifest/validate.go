@@ -35,6 +35,18 @@ func Validate(m *Manifest) Errors {
 		add("defaults.recovery_window", "must be 0 or between 7 and 30, got %d", window)
 	}
 
+	planeNames := make(map[string]bool, len(m.Planes))
+	for name := range m.Planes {
+		planeNames[name] = true
+	}
+	for resourceType, schema := range m.Schema.Resources {
+		for i, plane := range schema.Planes {
+			if !planeNames[plane] {
+				add(fmt.Sprintf("schema.resources.%s.planes[%d]", resourceType, i), "%q is not a declared plane", plane)
+			}
+		}
+	}
+
 	names := make(map[string]bool, len(m.Stacks))
 	for _, stack := range m.Stacks {
 		if stack.Name != "" {

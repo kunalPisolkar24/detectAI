@@ -78,6 +78,14 @@ func TestRepositoryCatalogDetails(t *testing.T) {
 			t.Errorf("infra is missing a %s resource", resourceType)
 		}
 	}
+	for _, plane := range []string{"floci", "dev"} {
+		if got := len(manifest.ResourcesForPlane(m, infra, plane)); got != 4 {
+			t.Errorf("infra resources on %s = %d, want 4", plane, got)
+		}
+	}
+	if got := len(manifest.ResourcesForPlane(m, infra, "aws")); got != 5 {
+		t.Errorf("infra resources on aws = %d, want 5", got)
+	}
 
 	if len(stacks["observability"].DependsOn) != 5 {
 		t.Errorf("observability depends_on = %d, want 5", len(stacks["observability"].DependsOn))

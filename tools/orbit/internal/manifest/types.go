@@ -26,6 +26,7 @@ type Schema struct {
 }
 
 type ResourceSchema struct {
+	Planes     []string               `yaml:"planes"`
 	Attributes map[string]FieldSchema `yaml:"attributes"`
 }
 
