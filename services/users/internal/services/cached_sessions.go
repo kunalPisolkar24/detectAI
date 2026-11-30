@@ -55,6 +55,19 @@ func (s *CachedSessions) RegisterUser(ctx context.Context, user models.User, ses
 	return nil
 }
 
+func (s *CachedSessions) RegisterOAuthUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider models.Provider, providerAccountID string) error {
+	_, err := within(ctx, s.queryTimeout, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, s.repo.RegisterOAuthUser(ctx, user, session, identityID, emailVerifiedAt, provider, providerAccountID)
+	})
+	if err != nil {
+		return err
+	}
+
+	email := keys.EmailResource(user.Email)
+	s.invalidate(ctx, keys.DataKey(email), keys.MissKey(email))
+	return nil
+}
+
 func (s *CachedSessions) CreateSession(ctx context.Context, session models.Session) error {
 	_, err := within(ctx, s.queryTimeout, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, s.repo.CreateSession(ctx, session)

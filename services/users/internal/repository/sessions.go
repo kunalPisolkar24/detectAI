@@ -13,6 +13,7 @@ import (
 
 type SessionRepository interface {
 	RegisterUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID) error
+	RegisterOAuthUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider models.Provider, providerAccountID string) error
 	CreateSession(ctx context.Context, session models.Session) error
 	GetSessionByID(ctx context.Context, id uuid.UUID) (models.SessionLookup, error)
 	RotateSession(ctx context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error
@@ -36,6 +37,25 @@ func (r *Postgres) RegisterUser(ctx context.Context, user models.User, session m
 		ExpiresAt:    timestamp(session.ExpiresAt),
 	})
 	return wrap("register user", err, nil, models.ErrEmailTaken)
+}
+
+func (r *Postgres) RegisterOAuthUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider models.Provider, providerAccountID string) error {
+	err := r.queries.RegisterOAuthUser(ctx, sqlc.RegisterOAuthUserParams{
+		ID:                user.ID,
+		IdentityID:        identityID,
+		Email:             user.Email,
+		EmailVerifiedAt:   timestamp(emailVerifiedAt),
+		FirstName:         text(user.FirstName),
+		LastName:          text(user.LastName),
+		Name:              text(user.Name),
+		Image:             text(user.Image),
+		Provider:          string(provider),
+		ProviderAccountID: providerAccountID,
+		SessionID:         session.ID,
+		TokenHash:         session.TokenHash,
+		ExpiresAt:         timestamp(session.ExpiresAt),
+	})
+	return wrap("register oauth user", err, nil, models.ErrConflict)
 }
 
 func (r *Postgres) CreateSession(ctx context.Context, session models.Session) error {
