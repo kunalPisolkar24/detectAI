@@ -26,7 +26,12 @@ import { useCredentialsAuth } from "@/features/auth/hooks/use-credentials-auth"
 import { useTurnstile } from "@/features/auth/hooks/use-turnstile"
 import { LoginSchema, type LoginValues } from "@/features/auth/schemas/auth"
 
-export function LoginForm() {
+interface LoginFormProps {
+  callbackUrl?: string
+  initialError?: string | null
+}
+
+export function LoginForm({ callbackUrl, initialError }: LoginFormProps) {
   const [rememberMe, setRememberMe] = useState(false)
   const turnstile = useTurnstile()
   const auth = useCredentialsAuth("login")
@@ -53,7 +58,9 @@ export function LoginForm() {
       title={AUTH_COPY.login.title}
       backHref={AUTH_COPY.login.backHref}
       backLabel={AUTH_COPY.login.backLabel}
+      callbackUrl={callbackUrl}
     >
+      {initialError ? <ErrorPill>{initialError}</ErrorPill> : null}
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <FormField

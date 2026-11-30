@@ -43,6 +43,9 @@ export const AUTH_ERROR_MESSAGES: Record<string, string> = {
   email_taken: "An account with this email already exists.",
   captcha_failed: "Verification failed. Retry to continue.",
   service_unavailable: "Authentication is unavailable right now. Please try again.",
+  verification_failed: "We could not verify your social account. Please try again.",
+  email_unverified: "Use a social account with a verified email address.",
+  provider_linked: "This social account is already linked to another account.",
   unknown: "Something went wrong. Please try again.",
 }
 

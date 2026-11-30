@@ -21,6 +21,7 @@ export class UsersServiceError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    readonly oauthError?: string,
   ) {
     super(message)
     this.name = "UsersServiceError"
@@ -44,7 +45,7 @@ async function call<T>(
     return await client.call<T>(procedure, body, headers)
   } catch (error) {
     if (error instanceof ConnectError) {
-      throw new UsersServiceError(error.code, error.message)
+      throw new UsersServiceError(error.code, error.message, error.oauthError)
     }
     throw error
   }
@@ -69,6 +70,18 @@ export function login(input: { email: string; password: string }): Promise<AuthS
     email: input.email,
     password: input.password,
   })
+}
+
+export type OAuthSignInInput =
+  | { provider: "google"; idToken: string }
+  | { provider: "github"; accessToken: string }
+
+export function oauthSignIn(input: OAuthSignInInput): Promise<AuthSession> {
+  const body =
+    input.provider === "google"
+      ? { provider: "OAUTH_PROVIDER_GOOGLE", idToken: input.idToken }
+      : { provider: "OAUTH_PROVIDER_GITHUB", accessToken: input.accessToken }
+  return call<AuthSession>(`${AUTH_PROCEDURES}/OAuthSignIn`, body)
 }
 
 export function getMe(sessionId: string): Promise<UsersServiceUser> {

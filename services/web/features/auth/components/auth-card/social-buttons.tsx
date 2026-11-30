@@ -1,45 +1,65 @@
 "use client"
 
+import { useState } from "react"
 import { Github01Icon, GoogleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { signIn } from "next-auth/react"
 
 import { Button } from "@/components/ui/button"
-import { AUTH_COPY } from "@/features/auth/constants"
+import { ErrorPill } from "@/components/ui/error-pill"
+import { AUTH_COPY, AUTH_ERROR_MESSAGES } from "@/features/auth/constants"
 
-export function SocialButtons() {
+type Provider = "google" | "github"
+
+export function SocialButtons({ callbackUrl }: { callbackUrl?: string }) {
+  const [pending, setPending] = useState<Provider | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const start = (provider: Provider) => {
+    setPending(provider)
+    setError(null)
+    void signIn(provider, { callbackUrl: callbackUrl ?? "/" })
+      .catch(() => setError(AUTH_ERROR_MESSAGES.service_unavailable))
+      .finally(() => setPending(null))
+  }
+
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        className="w-full"
-        onClick={() => signIn("google")}
-      >
-        <HugeiconsIcon
-          icon={GoogleIcon}
-          size={24}
-          aria-hidden="true"
-          className="size-6"
-        />
-        {AUTH_COPY.social.google}
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        className="w-full"
-        onClick={() => signIn("github")}
-      >
-        <HugeiconsIcon
-          icon={Github01Icon}
-          size={24}
-          aria-hidden="true"
-          className="size-6"
-        />
-        {AUTH_COPY.social.github}
-      </Button>
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          disabled={pending !== null}
+          onClick={() => start("google")}
+        >
+          <HugeiconsIcon
+            icon={GoogleIcon}
+            size={24}
+            aria-hidden="true"
+            className="size-6"
+          />
+          {pending === "google" ? AUTH_COPY.login.submitting : AUTH_COPY.social.google}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          disabled={pending !== null}
+          onClick={() => start("github")}
+        >
+          <HugeiconsIcon
+            icon={Github01Icon}
+            size={24}
+            aria-hidden="true"
+            className="size-6"
+          />
+          {pending === "github" ? AUTH_COPY.login.submitting : AUTH_COPY.social.github}
+        </Button>
+      </div>
+      {error ? <ErrorPill>{error}</ErrorPill> : null}
     </div>
   )
 }

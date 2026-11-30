@@ -7,7 +7,7 @@ import {
   type LoginValues,
   type SignupValues,
 } from "@/features/auth/schemas/auth"
-import { login, register, UsersServiceError } from "@/lib/users/client"
+import { login, oauthSignIn, register, UsersServiceError } from "@/lib/users/client"
 
 export type AuthCredentials = {
   email?: unknown
@@ -43,6 +43,24 @@ function serviceFailure(error: unknown, registration: boolean): never {
     }
   }
   console.error("users service authentication failed", error)
+  fail("service_unavailable")
+}
+
+function oauthServiceFailure(error: unknown): never {
+  if (error instanceof UsersServiceError) {
+    switch (error.oauthError ?? error.code) {
+      case "verification_failed":
+      case "unauthenticated":
+        fail("verification_failed")
+      case "email_unverified":
+      case "failed_precondition":
+        fail("email_unverified")
+      case "provider_linked":
+      case "already_exists":
+        fail("provider_linked")
+    }
+  }
+  console.error("oauth authentication failed", error)
   fail("service_unavailable")
 }
 
@@ -112,4 +130,35 @@ export async function authenticate(credentials: AuthCredentials): Promise<Authen
   const registration = credentials.intent === "signup"
   const values = parseCredentials(credentials, registration)
   return exchange(values, registration, asText(credentials.turnstileToken))
+}
+
+export type OAuthAccount = {
+  provider?: string | null
+  id_token?: string | null
+  access_token?: string | null
+}
+
+export async function authenticateOAuth(account: OAuthAccount): Promise<AuthenticatedUser> {
+  const input =
+    account.provider === "google" && account.id_token
+      ? ({ provider: "google", idToken: account.id_token } as const)
+      : account.provider === "github" && account.access_token
+        ? ({ provider: "github", accessToken: account.access_token } as const)
+        : null
+  if (!input) fail("verification_failed")
+
+  const session = await oauthSignIn(input).catch(oauthServiceFailure)
+  const user = session.user
+  const name =
+    user.name?.trim() ||
+    [user.firstName, user.lastName].filter(Boolean).join(" ").trim() ||
+    user.email
+
+  return {
+    id: user.id,
+    email: user.email,
+    name,
+    image: user.image ?? null,
+    sessionId: session.sessionId,
+  }
 }

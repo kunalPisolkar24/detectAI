@@ -3,7 +3,7 @@ import Credentials from "next-auth/providers/credentials"
 import GitHub from "next-auth/providers/github"
 import Google from "next-auth/providers/google"
 
-import { authenticate } from "@/features/auth/services/auth"
+import { authenticate, authenticateOAuth } from "@/features/auth/services/auth"
 import { env } from "@/lib/config/env"
 
 type TokenUser = {
@@ -32,7 +32,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: env.auth.secret,
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user, account }) {
+      if (account && (account.provider === "google" || account.provider === "github")) {
+        const oauthUser = await authenticateOAuth(account)
+        token.sessionId = oauthUser.sessionId
+        token.sub = oauthUser.id
+        token.name = oauthUser.name
+        token.email = oauthUser.email
+        token.picture = oauthUser.image
+        return token
+      }
+
       const credentialUser = user as TokenUser | undefined
       if (credentialUser?.sessionId) {
         token.sessionId = credentialUser.sessionId

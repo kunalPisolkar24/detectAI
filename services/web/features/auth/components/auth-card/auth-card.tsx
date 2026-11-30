@@ -15,6 +15,7 @@ interface AuthCardProps {
   backLabel: string
   children: ReactNode
   showSocial?: boolean
+  callbackUrl?: string
 }
 
 export function AuthCard({
@@ -24,6 +25,7 @@ export function AuthCard({
   backLabel,
   children,
   showSocial = true,
+  callbackUrl,
 }: AuthCardProps) {
   return (
     <GlassPanel elevated className="w-full">
@@ -31,7 +33,7 @@ export function AuthCard({
         <AuthHeader label={label} title={title} />
         {showSocial && (
           <div className="space-y-4">
-            <SocialButtons />
+            <SocialButtons callbackUrl={callbackUrl} />
             <div className="flex items-center gap-3">
               <GradientDivider className="flex-1" />
               <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">

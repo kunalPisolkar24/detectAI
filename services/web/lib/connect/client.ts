@@ -8,6 +8,7 @@ export class ConnectError extends Error {
     readonly code: string,
     message: string,
     readonly status: number,
+    readonly oauthError?: string,
   ) {
     super(message)
     this.name = "ConnectError"
@@ -51,6 +52,7 @@ export function createConnectClient({
           payload?.code ?? "unknown",
           payload?.message ?? `service returned ${response.status}`,
           response.status,
+          response.headers.get("oauth-error") ?? undefined,
         )
       }
 
