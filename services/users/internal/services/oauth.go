@@ -1,0 +1,173 @@
+package services
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/token"
+)
+
+var (
+	ErrOAuthVerification    = errors.New("services: oauth verification failed")
+	ErrOAuthEmailUnverified = errors.New("services: oauth email unverified")
+	ErrOAuthProviderLinked  = errors.New("services: oauth provider already linked")
+)
+
+type OAuthVerifier interface {
+	Verify(ctx context.Context, provider models.Provider, credential string) (models.OAuthProfile, error)
+}
+
+type OAuthService struct {
+	users         repository.UserRepository
+	identities    repository.AuthIdentityRepository
+	sessions      repository.SessionRepository
+	verifier      OAuthVerifier
+	refreshTokens *token.RefreshTokens
+}
+
+func NewOAuthService(
+	users repository.UserRepository,
+	identities repository.AuthIdentityRepository,
+	sessions repository.SessionRepository,
+	verifier OAuthVerifier,
+	refreshTokens *token.RefreshTokens,
+) *OAuthService {
+	return &OAuthService{
+		users:         users,
+		identities:    identities,
+		sessions:      sessions,
+		verifier:      verifier,
+		refreshTokens: refreshTokens,
+	}
+}
+
+func (s *OAuthService) SignIn(ctx context.Context, provider models.Provider, credential string) (AuthSession, error) {
+	if !provider.IsOAuth() || strings.TrimSpace(credential) == "" {
+		return AuthSession{}, ErrInvalidInput
+	}
+
+	profile, err := s.verifier.Verify(ctx, provider, credential)
+	if err != nil {
+		slog.Warn("services: oauth verification failed", "provider", provider, "error", err)
+		return AuthSession{}, fmt.Errorf("services: verify oauth: %w", ErrOAuthVerification)
+	}
+
+	email := strings.ToLower(strings.TrimSpace(profile.Email))
+	if profile.ProviderAccountID == "" || email == "" {
+		return AuthSession{}, ErrInvalidInput
+	}
+	if !profile.EmailVerified {
+		return AuthSession{}, ErrOAuthEmailUnverified
+	}
+
+	identity, err := s.identities.GetAuthIdentity(ctx, provider, profile.ProviderAccountID)
+	if err == nil {
+		user, err := s.users.GetUserByID(ctx, identity.UserID)
+		if err != nil {
+			return AuthSession{}, err
+		}
+		return s.newSessionFor(ctx, user)
+	}
+	if !errors.Is(err, models.ErrNotFound) {
+		return AuthSession{}, err
+	}
+
+	user, err := s.users.GetUserByEmail(ctx, email)
+	if err == nil {
+		return s.linkAndSignIn(ctx, user, provider, profile, email)
+	}
+	if !errors.Is(err, models.ErrNotFound) {
+		return AuthSession{}, err
+	}
+	return s.registerAndSignIn(ctx, provider, profile, email)
+}
+
+func (s *OAuthService) linkAndSignIn(ctx context.Context, user models.User, provider models.Provider, profile models.OAuthProfile, email string) (AuthSession, error) {
+	err := s.identities.CreateAuthIdentity(ctx, models.Identity{
+		ID:                uuid.New(),
+		UserID:            user.ID,
+		Provider:          provider,
+		ProviderAccountID: profile.ProviderAccountID,
+		ProviderEmail:     sql.NullString{String: email, Valid: true},
+	})
+	if err != nil {
+		if errors.Is(err, models.ErrConflict) {
+			return AuthSession{}, ErrOAuthProviderLinked
+		}
+		return AuthSession{}, err
+	}
+
+	if !user.EmailVerifiedAt.Valid {
+		if err := s.users.SetEmailVerified(ctx, user.ID, time.Now()); err != nil {
+			return AuthSession{}, err
+		}
+		user, err = s.users.GetUserByID(ctx, user.ID)
+		if err != nil {
+			return AuthSession{}, err
+		}
+	}
+	return s.newSessionFor(ctx, user)
+}
+
+func (s *OAuthService) registerAndSignIn(ctx context.Context, provider models.Provider, profile models.OAuthProfile, email string) (AuthSession, error) {
+	userID := uuid.New()
+	session, err := newSession(s.refreshTokens, userID)
+	if err != nil {
+		return AuthSession{}, err
+	}
+
+	verifiedAt := time.Now()
+	user := models.User{
+		ID:              userID,
+		Email:           email,
+		FirstName:       nullableString(profile.FirstName),
+		LastName:        nullableString(profile.LastName),
+		Name:            nullableString(profile.Name),
+		Image:           nullableString(profile.Image),
+		EmailVerifiedAt: sql.NullTime{Time: verifiedAt, Valid: true},
+	}
+	err = s.sessions.RegisterOAuthUser(ctx, user, session, uuid.New(), verifiedAt, provider, profile.ProviderAccountID)
+	if err != nil {
+		if errors.Is(err, models.ErrConflict) {
+			return s.existingIdentitySession(ctx, provider, profile)
+		}
+		return AuthSession{}, err
+	}
+	return AuthSession{SessionID: session.ID, User: user}, nil
+}
+
+func (s *OAuthService) existingIdentitySession(ctx context.Context, provider models.Provider, profile models.OAuthProfile) (AuthSession, error) {
+	identity, err := s.identities.GetAuthIdentity(ctx, provider, profile.ProviderAccountID)
+	if err != nil {
+		return AuthSession{}, err
+	}
+	user, err := s.users.GetUserByID(ctx, identity.UserID)
+	if err != nil {
+		return AuthSession{}, err
+	}
+	return s.newSessionFor(ctx, user)
+}
+
+func (s *OAuthService) newSessionFor(ctx context.Context, user models.User) (AuthSession, error) {
+	session, err := newSession(s.refreshTokens, user.ID)
+	if err != nil {
+		return AuthSession{}, err
+	}
+	if err := s.sessions.CreateSession(ctx, session); err != nil {
+		return AuthSession{}, err
+	}
+	return AuthSession{SessionID: session.ID, User: user}, nil
+}
+
+func nullableString(value string) sql.NullString {
+	return sql.NullString{String: value, Valid: value != ""}
+}

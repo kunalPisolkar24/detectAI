@@ -62,7 +62,7 @@ func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstNam
 		LastName:     sql.NullString{String: lastName, Valid: lastName != ""},
 		PasswordHash: sql.NullString{String: hash, Valid: true},
 	}
-	session, err := s.newSession(user.ID)
+	session, err := newSession(s.refreshTokens, user.ID)
 	if err != nil {
 		return AuthSession{}, err
 	}
@@ -104,7 +104,7 @@ func (s *AuthService) Login(ctx context.Context, email, rawPassword string) (Aut
 		return AuthSession{}, err
 	}
 
-	session, err := s.newSession(user.ID)
+	session, err := newSession(s.refreshTokens, user.ID)
 	if err != nil {
 		return AuthSession{}, err
 	}
@@ -145,8 +145,8 @@ func (s *AuthService) Refresh(ctx context.Context, sessionID uuid.UUID) (AccessT
 	})
 }
 
-func (s *AuthService) newSession(userID uuid.UUID) (models.Session, error) {
-	refresh, err := s.refreshTokens.New()
+func newSession(refreshTokens *token.RefreshTokens, userID uuid.UUID) (models.Session, error) {
+	refresh, err := refreshTokens.New()
 	if err != nil {
 		return models.Session{}, fmt.Errorf("services: issue refresh token: %w", err)
 	}

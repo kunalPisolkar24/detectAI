@@ -15,6 +15,7 @@ type Config struct {
 	Port              int
 	DrainTimeout      time.Duration
 	APIKey            string
+	GoogleClientID    string
 	DatabaseURL       string
 	RedisEndpoint     string
 	TokenPrivateKey   ed25519.PrivateKey
@@ -72,6 +73,9 @@ func Resolve(source Source) (Config, error) {
 		return Config{}, err
 	}
 	if err := resolveAPIKey(source, &cfg); err != nil {
+		return Config{}, err
+	}
+	if err := resolveGoogleClientID(source, &cfg); err != nil {
 		return Config{}, err
 	}
 	if err := resolveTokenSigningKey(source, &cfg); err != nil {
@@ -179,6 +183,17 @@ func resolveAPIKey(source Source, cfg *Config) error {
 		return fmt.Errorf("config: API_KEY must be at least %d characters", minCredentialChars)
 	}
 	cfg.APIKey = key
+	return nil
+}
+
+// resolveGoogleClientID reads the audience expected on Google ID tokens so a
+// token issued to another client cannot be used to sign in.
+func resolveGoogleClientID(source Source, cfg *Config) error {
+	raw, ok := source.Get("GOOGLE_CLIENT_ID")
+	if !ok || strings.TrimSpace(raw) == "" {
+		return fmt.Errorf("config: GOOGLE_CLIENT_ID is required; set it in infra/.env (dev) or the SSM plane (prod)")
+	}
+	cfg.GoogleClientID = strings.TrimSpace(raw)
 	return nil
 }
 

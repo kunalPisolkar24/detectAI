@@ -324,6 +324,7 @@ stacks:
         name: /detectai/users/
         attributes:
           keys:
+            - GOOGLE_CLIENT_ID
             - PORT
             - DRAIN_TIMEOUT
             - REDIS_ENDPOINT
