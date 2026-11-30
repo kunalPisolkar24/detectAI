@@ -40,6 +40,20 @@ func TestValidationCollectsEveryError(t *testing.T) {
 	}
 }
 
+func TestValidationErrorOrderIsStable(t *testing.T) {
+	_, err := manifest.Load(fixture("bad_resource.yaml"))
+	if err == nil {
+		t.Fatal("expected validation errors")
+	}
+	want := "error: stacks[0].resources[0].type: unknown resource type \"unknown_type\"\n" +
+		"error: stacks[0].resources[1].attributes.engine: must be one of [redis]\n" +
+		"error: stacks[0].resources[1].attributes.max_gb: must be at most 5\n" +
+		"error: stacks[0].resources[2].name: duplicate resource name \"two\""
+	if err.Error() != want {
+		t.Errorf("errors =\n%s\nwant\n%s", err, want)
+	}
+}
+
 func TestDefaultsValidation(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "bad-defaults.yaml", `version: 2
 defaults:
