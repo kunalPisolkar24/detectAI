@@ -1,0 +1,366 @@
+version: 1
+
+defaults:
+  region: ap-southeast-2
+  recovery_window: 30
+
+planes:
+  floci:
+    endpoint: http://localhost:4566
+  aws: {}
+  dev:
+    infra_compose:
+      - infra/docker/postgres/compose.yml
+      - infra/docker/redis/compose.yml
+      - infra/docker/elasticmq/compose.yml
+      - infra/docker/mongo/compose.yml
+    compose:
+      chats: services/chats/infra/compose.yml
+      document-parser: services/document-parser/infra/compose.yml
+      inference: services/inference/infra/compose.yml
+      payment-webhook: services/payment-webhook/infra/compose.yml
+      users: services/users/infra/compose.yml
+      web: services/web/slop/infra/compose.yml
+    outputs:
+      queue_urls:
+        payment_events.fifo: http://localhost:9324/000000000000/payment_events.fifo
+      cache_endpoint_urls:
+        detectai-dev-cache: redis://localhost:6379
+
+schema:
+  resources:
+    sqs_queue:
+      attributes:
+        name: {type: string, required: true}
+        dlq: {type: string, ref: sqs_queue}
+        max_receive_count: {type: int, min: 1, max: 1000}
+    elasticache_serverless:
+      attributes:
+        name: {type: string, required: true}
+        engine: {type: string, enum: [redis]}
+        major_engine_version: {type: string}
+        max_data_storage_gb: {type: int, min: 1, max: 5000}
+        max_ecpu_per_second: {type: int, min: 1000, max: 15000000}
+    mongodbatlas_cluster:
+      attributes:
+        name: {type: string, required: true}
+        region: {type: string, pattern: '^[A-Z]{2}_[A-Z]+_[0-9]+$'}
+        tier: {type: string, enum: [M0]}
+    aurora_cluster:
+      attributes:
+        name: {type: string, required: true}
+        engine: {type: string, enum: [aurora-postgresql]}
+        engine_version: {type: string}
+        database_name: {type: string}
+        port: {type: int, min: 1, max: 65535}
+        min_acu: {type: float, min: 0.5}
+        max_acu: {type: float, max: 128}
+        num_read_replicas: {type: int, min: 0, max: 15}
+        storage_encrypted: {type: bool}
+        backup_retention_days: {type: int, min: 1, max: 35}
+        deletion_protection: {type: bool}
+        skip_final_snapshot: {type: bool}
+    secrets_blob:
+      attributes:
+        keys: {type: list, required: true}
+    ssm_parameters:
+      attributes:
+        keys: {type: list, required: true}
+
+stacks:
+  - name: infra
+    slug: infra
+    driver: terraform
+    values: infra/envs/.env
+    terraform: infra/terraform
+    resources:
+      - type: sqs_queue
+        name: payment_events.fifo
+        attributes:
+          dlq: payment_events_dlq.fifo
+          max_receive_count: 5
+      - type: sqs_queue
+        name: payment_events_dlq.fifo
+      - type: elasticache_serverless
+        name: detectai-dev-cache
+        attributes:
+          engine: redis
+          major_engine_version: "7"
+          max_data_storage_gb: 5
+          max_ecpu_per_second: 5000
+      - type: mongodbatlas_cluster
+        name: detectai-dev-mongo
+        attributes:
+          region: AP_SOUTHEAST_2
+          tier: M0
+      - type: aurora_cluster
+        name: detectai-dev-users
+        attributes:
+          engine: aurora-postgresql
+          engine_version: "16.4"
+          database_name: users_db
+          port: 5432
+          min_acu: 0.5
+          max_acu: 1
+          num_read_replicas: 0
+          storage_encrypted: true
+          backup_retention_days: 7
+          deletion_protection: false
+          skip_final_snapshot: true
+
+  - name: observability
+    slug: observability
+    driver: terraform
+    values: observability/envs/.env
+    terraform: observability/terraform
+    depends_on: [chats, document-parser, inference, payment-webhook, users]
+
+  - name: chats
+    slug: chats
+    driver: terraform
+    values: services/chats/infra/.env
+    terraform: secrets/terraform
+    tags: [service]
+    resources:
+      - type: secrets_blob
+        name: detectai/chats/secrets
+        attributes:
+          keys: [NEW_RELIC_LICENSE_KEY, MONGO_URI, API_KEY]
+      - type: ssm_parameters
+        name: /detectai/chats/
+        attributes:
+          keys:
+            - PORT
+            - DRAIN_TIMEOUT
+            - MONGO_DATABASE
+            - REDIS_ENDPOINT
+            - OTEL_EXPORTER_OTLP_ENDPOINT
+            - OTEL_SERVICE_NAME
+            - OTEL_SERVICE_VERSION
+            - OTEL_TRACE_SAMPLE_RATIO
+            - RATE_LIMIT_READ_MAX
+            - RATE_LIMIT_CREATE_MAX
+            - RATE_LIMIT_WRITE_MAX
+            - LOCK_TTL
+    rules:
+      - kind: min_length
+        key: NEW_RELIC_LICENSE_KEY
+        value: 16
+      - kind: min_length
+        key: MONGO_URI
+        value: 16
+      - kind: min_length
+        key: API_KEY
+        value: 16
+      - kind: required_with
+        trigger: OTEL_EXPORTER_OTLP_ENDPOINT
+        key: NEW_RELIC_LICENSE_KEY
+        min_length: 16
+      - kind: url
+        key: OTEL_EXPORTER_OTLP_ENDPOINT
+        schemes: [http, https]
+    consumes:
+      - key: MONGO_URI
+        stack: infra
+        output: atlas_connection_uris
+        item: detectai-dev-mongo
+      - key: REDIS_ENDPOINT
+        stack: infra
+        output: cache_endpoint_urls
+        item: detectai-dev-cache
+
+  - name: document-parser
+    slug: document-parser
+    driver: terraform
+    values: services/document-parser/infra/.env
+    terraform: secrets/terraform
+    tags: [service]
+    resources:
+      - type: secrets_blob
+        name: detectai/document-parser/secrets
+        attributes:
+          keys: [API_KEY, NEW_RELIC_LICENSE_KEY]
+      - type: ssm_parameters
+        name: /detectai/document-parser/
+        attributes:
+          keys:
+            - UPLOAD_LIMIT_BYTES
+            - MAX_PDF_PAGES
+            - DOCX_MAX_UNCOMPRESSED_BYTES
+            - OUTPUT_CHAR_LIMIT
+            - PROCESSING_BUDGET_SECONDS
+            - HEADER_REPETITION_RATIO
+            - REPETITION_MIN_PAGES
+            - HEADER_EDGE_ZONE_RATIO
+            - EDGE_ZONE_RATIO
+            - EDGE_TOLERANCE_RATIO
+            - FOLIO_MONOTONIC_RATIO
+            - OTEL_EXPORTER_OTLP_ENDPOINT
+            - OTEL_SERVICE_NAME
+            - OTEL_SERVICE_VERSION
+            - OTEL_TRACE_SAMPLE_RATIO
+    rules:
+      - kind: min_length
+        key: API_KEY
+        value: 16
+      - kind: required_with
+        trigger: OTEL_EXPORTER_OTLP_ENDPOINT
+        key: NEW_RELIC_LICENSE_KEY
+        min_length: 16
+      - kind: url
+        key: OTEL_EXPORTER_OTLP_ENDPOINT
+        schemes: [http, https]
+
+  - name: inference
+    slug: inference
+    driver: terraform
+    values: services/inference/infra/.env
+    terraform: secrets/terraform
+    tags: [service]
+    resources:
+      - type: secrets_blob
+        name: detectai/inference/secrets
+        attributes:
+          keys: [API_KEY, HF_TOKEN, NEW_RELIC_LICENSE_KEY]
+      - type: ssm_parameters
+        name: /detectai/inference/
+        attributes:
+          keys:
+            - GRPC_PORT
+            - LOG_LEVEL
+            - MAX_TEXT_CHARS
+            - CHUNK_TOKEN_LIMIT
+            - CHUNK_TOKEN_OVERLAP
+            - INFERENCE_BATCH_SIZE
+            - MAX_CONCURRENT_BATCHES
+            - MAX_INFLIGHT_REQUESTS
+            - FLARE_BATCH_SIZE
+            - SPARK_BATCH_SIZE
+            - FLARE_MAX_SEQUENCE_LENGTH
+            - SPARK_MAX_SEQUENCE_LENGTH
+            - AI_DETECTION_THRESHOLD
+            - INFERENCE_PROVIDERS
+            - ORT_INTRA_OP_THREADS
+            - MODEL_CACHE_DIR
+            - ENABLED_MODELS
+            - FLARE_MODEL_REPO
+            - FLARE_MODEL_REVISION
+            - FLARE_MODEL_DIR
+            - SPARK_MODEL_REPO
+            - SPARK_MODEL_REVISION
+            - SPARK_MODEL_DIR
+            - OTEL_EXPORTER_OTLP_ENDPOINT
+            - OTEL_SERVICE_NAME
+            - OTEL_SERVICE_VERSION
+            - OTEL_TRACE_SAMPLE_RATIO
+    rules:
+      - kind: min_length
+        key: API_KEY
+        value: 16
+      - kind: required_with
+        trigger: OTEL_EXPORTER_OTLP_ENDPOINT
+        key: NEW_RELIC_LICENSE_KEY
+        min_length: 16
+      - kind: url
+        key: OTEL_EXPORTER_OTLP_ENDPOINT
+        schemes: [http, https]
+
+  - name: payment-webhook
+    slug: payment-webhook
+    driver: terraform
+    values: services/payment-webhook/infra/.env
+    terraform: secrets/terraform
+    tags: [service]
+    resources:
+      - type: secrets_blob
+        name: detectai/payment-webhook/secrets
+        attributes:
+          keys: [PADDLE_WEBHOOK_SECRET, NEW_RELIC_LICENSE_KEY]
+      - type: ssm_parameters
+        name: /detectai/payment-webhook/
+        attributes:
+          keys:
+            - PORT
+            - DRAIN_TIMEOUT
+            - MAX_BODY_BYTES
+            - QUEUE_URL
+            - PUBLISH_BUDGET
+            - OTEL_EXPORTER_OTLP_ENDPOINT
+            - OTEL_SERVICE_NAME
+            - OTEL_SERVICE_VERSION
+            - OTEL_TRACE_SAMPLE_RATIO
+    rules:
+      - kind: min_length
+        key: PADDLE_WEBHOOK_SECRET
+        value: 16
+      - kind: min_length
+        key: NEW_RELIC_LICENSE_KEY
+        value: 16
+      - kind: required_with
+        trigger: OTEL_EXPORTER_OTLP_ENDPOINT
+        key: NEW_RELIC_LICENSE_KEY
+        min_length: 16
+      - kind: url
+        key: OTEL_EXPORTER_OTLP_ENDPOINT
+        schemes: [http, https]
+    consumes:
+      - key: QUEUE_URL
+        stack: infra
+        output: queue_urls
+        item: payment_events.fifo
+
+  - name: users
+    slug: users
+    driver: terraform
+    values: services/users/infra/.env
+    terraform: secrets/terraform
+    tags: [service]
+    resources:
+      - type: secrets_blob
+        name: detectai/users/secrets
+        attributes:
+          keys: [API_KEY, DATABASE_URL, TOKEN_SIGNING_KEY]
+      - type: ssm_parameters
+        name: /detectai/users/
+        attributes:
+          keys:
+            - PORT
+            - DRAIN_TIMEOUT
+            - REDIS_ENDPOINT
+            - ACCESS_TOKEN_TTL
+            - REFRESH_TOKEN_TTL
+            - QUERY_TIMEOUT
+            - LOCK_TTL
+            - RATE_LIMIT_READ_MAX
+            - RATE_LIMIT_WRITE_MAX
+    rules:
+      - kind: min_length
+        key: API_KEY
+        value: 16
+      - kind: min_length
+        key: DATABASE_URL
+        value: 16
+      - kind: min_length
+        key: TOKEN_SIGNING_KEY
+        value: 43
+    consumes:
+      - key: DATABASE_URL
+        stack: infra
+        output: db_connection_urls
+        item: detectai-dev-users
+      - key: REDIS_ENDPOINT
+        stack: infra
+        output: cache_endpoint_urls
+        item: detectai-dev-cache
+
+  - name: web
+    slug: web
+    driver: terraform
+    values: services/web/slop/.env
+    tags: [service, in-progress]
+
+  - name: workers
+    slug: workers
+    driver: terraform
+    values: services/workers/infra/.env
+    tags: [service, in-progress]
