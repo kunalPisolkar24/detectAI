@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -22,6 +23,7 @@ func Load(path string) (*Manifest, error) {
 	if errs := Validate(m); len(errs) > 0 {
 		return nil, errs
 	}
+	m.Dir = filepath.Dir(path)
 	return m, nil
 }
 

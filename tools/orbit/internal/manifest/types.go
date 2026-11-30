@@ -6,6 +6,7 @@ type Manifest struct {
 	Planes   map[string]PlaneConfig `yaml:"planes"`
 	Schema   Schema                 `yaml:"schema"`
 	Stacks   []Stack                `yaml:"stacks"`
+	Dir      string                 `yaml:"-"`
 }
 
 type Defaults struct {
