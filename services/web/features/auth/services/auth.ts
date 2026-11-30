@@ -28,7 +28,11 @@ export type AuthenticatedUser = {
 }
 
 function fail(code: string): never {
-  throw Object.assign(new CredentialsSignin(), { code })
+  const error = new CredentialsSignin()
+  error.message = `authentication failed: ${code}`
+  // Expected failures are already shown in the UI; Auth.js otherwise dumps the stack.
+  delete error.stack
+  throw Object.assign(error, { code })
 }
 
 function serviceFailure(error: unknown, registration: boolean): never {
