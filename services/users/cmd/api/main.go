@@ -14,6 +14,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers"
+	oauthverifier "github.com/kunalPisolkar24/detectAI/services/users/internal/oauth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/router"
@@ -66,13 +67,19 @@ func main() {
 	)
 	userService := services.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 
+	verifier, err := oauthverifier.New(cfg.GoogleClientID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	oauthService := services.NewOAuthService(cachedUsers, repo, cachedSessions, verifier, refreshTokens)
+
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 
 	limits := handlers.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
 	srv := &http.Server{
 		Addr:      ":" + strconv.Itoa(cfg.Port),
-		Handler:   router.New(dbClient, handlers.NewAuth(authService), handlers.NewUser(userService), cfg.APIKey, cachedSessions, plane.Limiter, limits),
+		Handler:   router.New(dbClient, handlers.NewAuth(authService, oauthService), handlers.NewUser(userService), cfg.APIKey, cachedSessions, plane.Limiter, limits),
 		Protocols: protocols,
 	}
 

@@ -27,12 +27,13 @@ const (
 
 // A procedure that is not listed is not limited.
 var scopeByProcedure = map[string]scope{
-	usersv1connect.UserServiceGetMeProcedure:     scopeRead,
-	usersv1connect.AuthServiceRegisterProcedure:  scopeWrite,
-	usersv1connect.AuthServiceLoginProcedure:     scopeWrite,
-	usersv1connect.AuthServiceRefreshProcedure:   scopeWrite,
-	usersv1connect.UserServiceLogoutProcedure:    scopeWrite,
-	usersv1connect.UserServiceLogoutAllProcedure: scopeWrite,
+	usersv1connect.UserServiceGetMeProcedure:       scopeRead,
+	usersv1connect.AuthServiceRegisterProcedure:    scopeWrite,
+	usersv1connect.AuthServiceLoginProcedure:       scopeWrite,
+	usersv1connect.AuthServiceRefreshProcedure:     scopeWrite,
+	usersv1connect.AuthServiceOAuthSignInProcedure: scopeWrite,
+	usersv1connect.UserServiceLogoutProcedure:      scopeWrite,
+	usersv1connect.UserServiceLogoutAllProcedure:   scopeWrite,
 }
 
 type Limits struct {

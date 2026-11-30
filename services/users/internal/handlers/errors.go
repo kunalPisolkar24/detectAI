@@ -22,12 +22,18 @@ func connectError(err error) error {
 	}
 
 	var code connect.Code
-	var message string
+	var message, oauthCode string
 	switch {
+	case errors.Is(err, services.ErrOAuthVerification):
+		code, message, oauthCode = connect.CodeUnauthenticated, "authentication failed", "verification_failed"
 	case errors.Is(err, services.ErrInvalidCredentials),
 		errors.Is(err, models.ErrInvalidToken),
 		errors.Is(err, token.ErrInvalidToken):
 		code, message = connect.CodeUnauthenticated, "authentication failed"
+	case errors.Is(err, services.ErrOAuthEmailUnverified):
+		code, message, oauthCode = connect.CodeFailedPrecondition, "email unverified", "email_unverified"
+	case errors.Is(err, services.ErrOAuthProviderLinked):
+		code, message, oauthCode = connect.CodeAlreadyExists, "already exists", "provider_linked"
 	case errors.Is(err, models.ErrEmailTaken), errors.Is(err, models.ErrConflict):
 		code, message = connect.CodeAlreadyExists, "already exists"
 	case errors.Is(err, models.ErrNotFound):
@@ -40,5 +46,9 @@ func connectError(err error) error {
 		slog.Warn("handler: unexpected service error", "error", err)
 		code, message = connect.CodeInternal, "internal error"
 	}
-	return connect.NewError(code, errors.New(message))
+	result := connect.NewError(code, errors.New(message))
+	if oauthCode != "" {
+		result.Meta().Set("oauth-error", oauthCode)
+	}
+	return result
 }

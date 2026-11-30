@@ -11,6 +11,21 @@ service AuthService {
   rpc Register(RegisterRequest) returns (AuthSession);
   rpc Login(LoginRequest) returns (AuthSession);
   rpc Refresh(RefreshRequest) returns (AccessToken);
+  rpc OAuthSignIn(OAuthSignInRequest) returns (AuthSession);
+}
+
+enum OAuthProvider {
+  OAUTH_PROVIDER_UNSPECIFIED = 0;
+  OAUTH_PROVIDER_GOOGLE = 1;
+  OAUTH_PROVIDER_GITHUB = 2;
+}
+
+message OAuthSignInRequest {
+  OAuthProvider provider = 1;
+  oneof proof {
+    string id_token = 2;
+    string access_token = 3;
+  }
 }
 
 service UserService {

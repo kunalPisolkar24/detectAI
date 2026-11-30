@@ -42,6 +42,8 @@ const (
 	AuthServiceLoginProcedure = "/users.v1.AuthService/Login"
 	// AuthServiceRefreshProcedure is the fully-qualified name of the AuthService's Refresh RPC.
 	AuthServiceRefreshProcedure = "/users.v1.AuthService/Refresh"
+	// AuthServiceOAuthSignInProcedure is the fully-qualified name of the AuthService's OAuthSignIn RPC.
+	AuthServiceOAuthSignInProcedure = "/users.v1.AuthService/OAuthSignIn"
 	// UserServiceGetMeProcedure is the fully-qualified name of the UserService's GetMe RPC.
 	UserServiceGetMeProcedure = "/users.v1.UserService/GetMe"
 	// UserServiceLogoutProcedure is the fully-qualified name of the UserService's Logout RPC.
@@ -57,6 +59,7 @@ type AuthServiceClient interface {
 	Register(context.Context, *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.AuthSession], error)
 	Login(context.Context, *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthSession], error)
 	Refresh(context.Context, *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AccessToken], error)
+	OAuthSignIn(context.Context, *connect.Request[proto.OAuthSignInRequest]) (*connect.Response[proto.AuthSession], error)
 }
 
 // NewAuthServiceClient constructs a client for the users.v1.AuthService service. By default, it
@@ -88,14 +91,21 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("Refresh")),
 			connect.WithClientOptions(opts...),
 		),
+		oAuthSignIn: connect.NewClient[proto.OAuthSignInRequest, proto.AuthSession](
+			httpClient,
+			baseURL+AuthServiceOAuthSignInProcedure,
+			connect.WithSchema(authServiceMethods.ByName("OAuthSignIn")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // authServiceClient implements AuthServiceClient.
 type authServiceClient struct {
-	register *connect.Client[proto.RegisterRequest, proto.AuthSession]
-	login    *connect.Client[proto.LoginRequest, proto.AuthSession]
-	refresh  *connect.Client[proto.RefreshRequest, proto.AccessToken]
+	register    *connect.Client[proto.RegisterRequest, proto.AuthSession]
+	login       *connect.Client[proto.LoginRequest, proto.AuthSession]
+	refresh     *connect.Client[proto.RefreshRequest, proto.AccessToken]
+	oAuthSignIn *connect.Client[proto.OAuthSignInRequest, proto.AuthSession]
 }
 
 // Register calls users.v1.AuthService.Register.
@@ -113,11 +123,17 @@ func (c *authServiceClient) Refresh(ctx context.Context, req *connect.Request[pr
 	return c.refresh.CallUnary(ctx, req)
 }
 
+// OAuthSignIn calls users.v1.AuthService.OAuthSignIn.
+func (c *authServiceClient) OAuthSignIn(ctx context.Context, req *connect.Request[proto.OAuthSignInRequest]) (*connect.Response[proto.AuthSession], error) {
+	return c.oAuthSignIn.CallUnary(ctx, req)
+}
+
 // AuthServiceHandler is an implementation of the users.v1.AuthService service.
 type AuthServiceHandler interface {
 	Register(context.Context, *connect.Request[proto.RegisterRequest]) (*connect.Response[proto.AuthSession], error)
 	Login(context.Context, *connect.Request[proto.LoginRequest]) (*connect.Response[proto.AuthSession], error)
 	Refresh(context.Context, *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AccessToken], error)
+	OAuthSignIn(context.Context, *connect.Request[proto.OAuthSignInRequest]) (*connect.Response[proto.AuthSession], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -145,6 +161,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("Refresh")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceOAuthSignInHandler := connect.NewUnaryHandler(
+		AuthServiceOAuthSignInProcedure,
+		svc.OAuthSignIn,
+		connect.WithSchema(authServiceMethods.ByName("OAuthSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/users.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceRegisterProcedure:
@@ -153,6 +175,8 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceLoginHandler.ServeHTTP(w, r)
 		case AuthServiceRefreshProcedure:
 			authServiceRefreshHandler.ServeHTTP(w, r)
+		case AuthServiceOAuthSignInProcedure:
+			authServiceOAuthSignInHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -172,6 +196,10 @@ func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[p
 
 func (UnimplementedAuthServiceHandler) Refresh(context.Context, *connect.Request[proto.RefreshRequest]) (*connect.Response[proto.AccessToken], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.AuthService.Refresh is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) OAuthSignIn(context.Context, *connect.Request[proto.OAuthSignInRequest]) (*connect.Response[proto.AuthSession], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.AuthService.OAuthSignIn is not implemented"))
 }
 
 // UserServiceClient is a client for the users.v1.UserService service.
