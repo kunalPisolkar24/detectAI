@@ -24,9 +24,7 @@ export type AuthenticatedUser = {
   email: string
   name: string
   image?: string | null
-  accessToken: string
-  refreshToken: string
-  expiresAt: number
+  sessionId: string
 }
 
 function fail(code: string): never {
@@ -79,32 +77,30 @@ async function exchange(
 
   const email = values.email.trim().toLowerCase()
 
-  if (registration && "firstName" in values && "lastName" in values) {
-    await register({
-      email,
-      password: values.password,
-      firstName: values.firstName,
-      lastName: values.lastName,
-    }).catch((error: unknown) => serviceFailure(error, true))
-  }
+  const session =
+    registration && "firstName" in values && "lastName" in values
+      ? await register({
+          email,
+          password: values.password,
+          firstName: values.firstName,
+          lastName: values.lastName,
+        }).catch((error: unknown) => serviceFailure(error, true))
+      : await login({ email, password: values.password }).catch((error: unknown) =>
+          serviceFailure(error, false),
+        )
 
-  const tokens = await login({ email, password: values.password }).catch((error: unknown) =>
-    serviceFailure(error, false),
-  )
-
+  const user = session.user
   const name =
-    tokens.user.name?.trim() ||
-    [tokens.user.firstName, tokens.user.lastName].filter(Boolean).join(" ").trim() ||
+    user.name?.trim() ||
+    [user.firstName, user.lastName].filter(Boolean).join(" ").trim() ||
     email
 
   return {
-    id: tokens.user.id,
-    email: tokens.user.email,
+    id: user.id,
+    email: user.email,
     name,
-    image: tokens.user.image ?? null,
-    accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken,
-    expiresAt: Date.now() + tokens.expiresIn * 1000,
+    image: user.image ?? null,
+    sessionId: session.sessionId,
   }
 }
 

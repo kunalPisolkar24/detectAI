@@ -5,8 +5,8 @@ import { getMe } from "@/lib/users/client"
 import { withAuth } from "@/lib/users/session"
 
 export function GET(request: NextRequest) {
-  return withAuth(request, async (accessToken) => {
-    const user = await getMe(accessToken)
+  return withAuth(request, async (sessionId) => {
+    const user = await getMe(sessionId)
     const name =
       user.name?.trim() ||
       [user.firstName, user.lastName].filter(Boolean).join(" ").trim() ||

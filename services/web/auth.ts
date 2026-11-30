@@ -8,12 +8,10 @@ import { env } from "@/lib/config/env"
 
 type TokenUser = {
   id?: string
-  accessToken?: string
-  refreshToken?: string
-  expiresAt?: number
+  sessionId?: string
 }
 
-export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
+export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     GitHub({ clientId: env.auth.github.id, clientSecret: env.auth.github.secret }),
     Google({ clientId: env.auth.google.id, clientSecret: env.auth.google.secret }),
@@ -34,23 +32,10 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   secret: env.auth.secret,
   pages: { signIn: "/login" },
   callbacks: {
-    jwt({ token, user, session }) {
-      if (session && typeof session === "object") {
-        const update = session as {
-          accessToken?: unknown
-          refreshToken?: unknown
-          expiresAt?: unknown
-        }
-        if (typeof update.accessToken === "string") token.accessToken = update.accessToken
-        if (typeof update.refreshToken === "string") token.refreshToken = update.refreshToken
-        if (typeof update.expiresAt === "number") token.expiresAt = update.expiresAt
-      }
-
+    jwt({ token, user }) {
       const credentialUser = user as TokenUser | undefined
-      if (credentialUser?.accessToken && credentialUser.refreshToken && credentialUser.expiresAt) {
-        token.accessToken = credentialUser.accessToken
-        token.refreshToken = credentialUser.refreshToken
-        token.expiresAt = credentialUser.expiresAt
+      if (credentialUser?.sessionId) {
+        token.sessionId = credentialUser.sessionId
       }
       return token
     },

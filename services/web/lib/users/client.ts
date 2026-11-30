@@ -12,14 +12,10 @@ export type UsersServiceUser = {
   createdAt?: string
 }
 
-export type AuthTokens = {
-  accessToken: string
-  refreshToken: string
-  expiresIn: number
+export type AuthSession = {
+  sessionId: string
   user: UsersServiceUser
 }
-
-type WireAuthTokens = Omit<AuthTokens, "expiresIn"> & { expiresIn: string | number }
 
 export class UsersServiceError extends Error {
   constructor(
@@ -54,17 +50,13 @@ async function call<T>(
   }
 }
 
-function toAuthTokens(wire: WireAuthTokens): AuthTokens {
-  return { ...wire, expiresIn: Number(wire.expiresIn) }
-}
-
 export function register(input: {
   email: string
   password: string
   firstName: string
   lastName: string
-}): Promise<UsersServiceUser> {
-  return call<UsersServiceUser>(`${AUTH_PROCEDURES}/Register`, {
+}): Promise<AuthSession> {
+  return call<AuthSession>(`${AUTH_PROCEDURES}/Register`, {
     email: input.email,
     password: input.password,
     firstName: input.firstName,
@@ -72,28 +64,15 @@ export function register(input: {
   })
 }
 
-export async function login(input: {
-  email: string
-  password: string
-}): Promise<AuthTokens> {
-  const wire = await call<WireAuthTokens>(`${AUTH_PROCEDURES}/Login`, {
+export function login(input: { email: string; password: string }): Promise<AuthSession> {
+  return call<AuthSession>(`${AUTH_PROCEDURES}/Login`, {
     email: input.email,
     password: input.password,
   })
-  return toAuthTokens(wire)
 }
 
-export async function refresh(refreshToken: string): Promise<AuthTokens> {
-  const wire = await call<WireAuthTokens>(
-    `${AUTH_PROCEDURES}/Refresh`,
-    {},
-    { "X-Refresh-Token": refreshToken },
-  )
-  return toAuthTokens(wire)
-}
-
-export function getMe(accessToken: string): Promise<UsersServiceUser> {
+export function getMe(sessionId: string): Promise<UsersServiceUser> {
   return call<UsersServiceUser>(`${USER_PROCEDURES}/GetMe`, {}, {
-    Authorization: `Bearer ${accessToken}`,
+    "X-Session-Id": sessionId,
   })
 }
