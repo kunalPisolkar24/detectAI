@@ -19,6 +19,7 @@ type runResultMsg struct {
 type Model struct {
 	manifest *manifest.Manifest
 	runner   Runner
+	accounts AccountResolver
 
 	screen   screen
 	cursor   int
@@ -31,8 +32,8 @@ type Model struct {
 	runErr  error
 }
 
-func New(m *manifest.Manifest, runner Runner) *Model {
-	return &Model{manifest: m, runner: runner, selected: map[string]bool{}}
+func New(m *manifest.Manifest, runner Runner, accounts AccountResolver) *Model {
+	return &Model{manifest: m, runner: runner, accounts: accounts, selected: map[string]bool{}}
 }
 
 func (m *Model) Init() tea.Cmd {
@@ -139,10 +140,14 @@ func (m *Model) runCmd() tea.Cmd {
 			selected = append(selected, stack)
 		}
 	}
-	plane, verb, runner := planes[m.plane], verbs[m.verb], m.runner
-	account := accountFor(plane)
+	plane, verb, runner, accounts := planes[m.plane], verbs[m.verb], m.runner, m.accounts
 	return func() tea.Msg {
-		results, err := runner.Run(context.Background(), selected, plane, verb, account)
+		ctx := context.Background()
+		account, err := accounts.Resolve(ctx, plane)
+		if err != nil {
+			return runResultMsg{err: err}
+		}
+		results, err := runner.Run(ctx, selected, plane, verb, account)
 		return runResultMsg{results: results, err: err}
 	}
 }

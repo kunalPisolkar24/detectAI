@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
@@ -34,6 +38,7 @@ func findManifest() (string, error) {
 }
 
 func main() {
+	ctx := context.Background()
 	path, err := findManifest()
 	if err != nil {
 		fail(err)
@@ -42,6 +47,12 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+
+	awsConfig, err := config.LoadDefaultConfig(ctx)
+	if err != nil {
+		fail(fmt.Errorf("load AWS config: %w", err))
+	}
+	accounts := &carrier.Resolver{STS: sts.NewFromConfig(awsConfig)}
 
 	provider := outputs.Chain{
 		outputs.Static{Manifest: m},
@@ -53,9 +64,10 @@ func main() {
 			values.EnvFileSource{},
 			values.BindingSource{Provider: provider},
 		}},
-		Driver: driver.NewTerraform(driver.ExecRunner{}),
+		Driver:      driver.NewTerraform(driver.ExecRunner{}),
+		Credentials: carrier.Basic{},
 	}
-	if _, err := tea.NewProgram(tui.New(m, runner)).Run(); err != nil {
+	if _, err := tea.NewProgram(tui.New(m, runner, accounts)).Run(); err != nil {
 		fail(err)
 	}
 }

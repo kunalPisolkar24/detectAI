@@ -2,9 +2,11 @@ package engine_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
@@ -75,9 +77,10 @@ func emptySource(_ context.Context, _ manifest.Stack, _ values.LoadContext) (val
 
 func runner(m *manifest.Manifest, source values.ValueSource, d driver.Driver) *engine.Runner {
 	return &engine.Runner{
-		Manifest: m,
-		Resolver: &values.Resolver{Sources: []values.ValueSource{source}},
-		Driver:   d,
+		Manifest:    m,
+		Resolver:    &values.Resolver{Sources: []values.ValueSource{source}},
+		Driver:      d,
+		Credentials: carrier.Basic{},
 	}
 }
 
@@ -188,6 +191,31 @@ func TestFlociCredentialOverlay(t *testing.T) {
 	}
 	if d.calls[0].env["AWS_ACCESS_KEY_ID"] != "test" {
 		t.Errorf("floci credentials were not injected: %v", d.calls[0].env)
+	}
+}
+
+func TestCredentialFailureSkipsRun(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{}
+	want := errors.New("no credentials")
+	r := &engine.Runner{
+		Manifest:    m,
+		Resolver:    &values.Resolver{Sources: []values.ValueSource{values.SourceFunc(emptySource)}},
+		Driver:      d,
+		Credentials: &fakeCredentials{err: want},
+	}
+	results, err := r.Run(context.Background(), m.Stacks, "aws", "plan", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("results = %+v", results)
+	}
+	if !errors.Is(results[0].Err, want) {
+		t.Errorf("err = %v, want %v", results[0].Err, want)
+	}
+	if len(d.calls) != 0 {
+		t.Errorf("driver should not run when credentials fail: %v", d.calls)
 	}
 }
 

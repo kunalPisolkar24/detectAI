@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/inject"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
@@ -11,9 +12,10 @@ import (
 )
 
 type Runner struct {
-	Manifest *manifest.Manifest
-	Resolver *values.Resolver
-	Driver   driver.Driver
+	Manifest    *manifest.Manifest
+	Resolver    *values.Resolver
+	Driver      driver.Driver
+	Credentials carrier.Credentials
 }
 
 type Result struct {
@@ -74,7 +76,13 @@ func (r *Runner) runStack(
 		result.Err = err
 		return result
 	}
-	for key, value := range credentials(plane) {
+	overlay, err := r.Credentials.For(ctx, plane, stack)
+	if err != nil {
+		result.Status = "failed"
+		result.Err = err
+		return result
+	}
+	for key, value := range overlay {
 		built.Env[key] = value
 	}
 

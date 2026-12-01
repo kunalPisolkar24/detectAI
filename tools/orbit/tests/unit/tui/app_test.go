@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,7 +12,7 @@ import (
 )
 
 func TestNavigationAndSelection(t *testing.T) {
-	app := tui.New(loadCatalog(t), &fakeRunner{})
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeAccountResolver{})
 
 	if app.Screen() != "plane" {
 		t.Fatalf("screen = %q, want plane", app.Screen())
@@ -44,7 +45,8 @@ func TestNavigationAndSelection(t *testing.T) {
 
 func TestRunProducesSummary(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{Stack: "first", Status: "applied"}}}
-	app := tui.New(loadCatalog(t), runner)
+	accounts := &fakeAccountResolver{account: "123456789012"}
+	app := tui.New(loadCatalog(t), runner, accounts)
 	app, _ = press(t, app, key(tea.KeyDown))
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
@@ -70,16 +72,40 @@ func TestRunProducesSummary(t *testing.T) {
 	if len(runner.stacks) != 1 || runner.stacks[0] != "first" {
 		t.Errorf("runner got stacks %v", runner.stacks)
 	}
-	if runner.account != "000000000000" {
+	if runner.account != "123456789012" {
 		t.Errorf("account = %q", runner.account)
+	}
+	if len(accounts.planes) != 1 || accounts.planes[0] != "aws" {
+		t.Errorf("account resolver got planes %v", accounts.planes)
 	}
 	if view := app.View().Content; !strings.Contains(view, "applied") {
 		t.Errorf("summary view does not show the result: %q", view)
 	}
 }
 
+func TestAccountResolutionErrorSurfaces(t *testing.T) {
+	accounts := &fakeAccountResolver{err: errors.New("no AWS identity")}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, accounts)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyEnter))
+
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	if cmd == nil {
+		t.Fatal("entering the verb screen should start a run")
+	}
+	app, _ = press(t, app, cmd())
+
+	if app.Screen() != "summary" {
+		t.Errorf("screen = %q, want summary", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "no AWS identity") {
+		t.Errorf("summary does not show the account error: %q", view)
+	}
+}
+
 func TestEscapeGoesBack(t *testing.T) {
-	app := tui.New(loadCatalog(t), &fakeRunner{})
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeAccountResolver{})
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
 	app, _ = press(t, app, key(tea.KeyEnter))
@@ -93,7 +119,7 @@ func TestEscapeGoesBack(t *testing.T) {
 }
 
 func TestQuitCommand(t *testing.T) {
-	app := tui.New(loadCatalog(t), &fakeRunner{})
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeAccountResolver{})
 	_, cmd := press(t, app, key('q'))
 	if cmd == nil {
 		t.Fatal("q should return a quit command")
@@ -104,7 +130,7 @@ func TestQuitCommand(t *testing.T) {
 }
 
 func TestStacksViewShowsCatalog(t *testing.T) {
-	app := tui.New(loadCatalog(t), &fakeRunner{})
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeAccountResolver{})
 	app, _ = press(t, app, key(tea.KeyEnter))
 	view := app.View().Content
 	for _, name := range []string{"first", "second"} {

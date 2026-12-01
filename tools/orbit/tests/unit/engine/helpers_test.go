@@ -55,6 +55,19 @@ func loadManifest(t *testing.T, content string) *manifest.Manifest {
 	return m
 }
 
+type fakeCredentials struct {
+	calls []string
+	err   error
+}
+
+func (f *fakeCredentials) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {
+	f.calls = append(f.calls, plane+"/"+stack.Name)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return map[string]string{"CREDENTIAL": plane}, nil
+}
+
 func calledStacks(f *fakeDriver) []string {
 	names := make([]string, 0, len(f.calls))
 	for _, call := range f.calls {

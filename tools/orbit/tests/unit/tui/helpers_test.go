@@ -43,6 +43,23 @@ func (f *fakeRunner) Run(_ context.Context, stacks []manifest.Stack, plane, verb
 	return f.results, nil
 }
 
+type fakeAccountResolver struct {
+	account string
+	err     error
+	planes  []string
+}
+
+func (f *fakeAccountResolver) Resolve(_ context.Context, plane string) (string, error) {
+	f.planes = append(f.planes, plane)
+	if f.err != nil {
+		return "", f.err
+	}
+	if f.account != "" {
+		return f.account, nil
+	}
+	return "000000000000", nil
+}
+
 func loadCatalog(t *testing.T) *manifest.Manifest {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "orbit.yaml")
