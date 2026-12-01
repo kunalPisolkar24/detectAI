@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func shutdown(srv *http.Server, drain time.Duration) error {
+func Shutdown(srv *http.Server, drain time.Duration) error {
 	log.Println("signal received; draining in-flight requests")
 	drainCtx, cancel := context.WithTimeout(context.Background(), drain)
 	defer cancel()

@@ -1,0 +1,92 @@
+package boot
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"strconv"
+
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/setup"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/repository"
+)
+
+type Dependencies struct {
+	DBClient *db.Client
+	Repo     *repository.Mongo
+	Plane    setup.Plane
+	Obs      observability.Telemetry
+}
+
+func NewDependencies(ctx context.Context, cfg config.Config, flick string, lifecycle *Lifecycle) (*Dependencies, error) {
+	obs, err := BootObservability(cfg, flick, lifecycle)
+	if err != nil {
+		return nil, err
+	}
+
+	dbClient, err := ConnectDatabase(ctx, cfg, lifecycle)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := NewRepository(ctx, dbClient, obs)
+	if err != nil {
+		return nil, err
+	}
+	plane := ConnectCache(ctx, cfg, lifecycle)
+
+	return &Dependencies{DBClient: dbClient, Repo: repo, Plane: plane, Obs: obs}, nil
+}
+
+func BootObservability(cfg config.Config, flick string, lifecycle *Lifecycle) (observability.Telemetry, error) {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	obs, err := observability.Boot(observability.Config{
+		Endpoint:       cfg.OTelEndpoint,
+		LicenseKey:     cfg.NewRelicKey,
+		ServiceName:    cfg.OTelName,
+		ServiceVersion: cfg.OTelVersion,
+		SampleRatio:    cfg.OTelSampleRatio,
+	}, flick)
+	if err != nil {
+		return nil, fmt.Errorf("boot: observability: %w", err)
+	}
+	lifecycle.Add("observability drain incomplete", telemetryBudget, obs.Shutdown)
+	return obs, nil
+}
+
+func ConnectDatabase(ctx context.Context, cfg config.Config, lifecycle *Lifecycle) (*db.Client, error) {
+	dbClient, err := db.ConnectWithRetry(ctx, cfg.MongoURI, cfg.MongoDatabase, connectRetryInterval)
+	if err != nil {
+		return nil, fmt.Errorf("boot: connect mongo: %w", err)
+	}
+	lifecycle.Add("mongo disconnect", disconnectBudget, dbClient.Disconnect)
+	return dbClient, nil
+}
+
+func ConnectCache(ctx context.Context, cfg config.Config, lifecycle *Lifecycle) setup.Plane {
+	plane, disconnect := setup.New(ctx, cfg.RedisEndpoint)
+	lifecycle.Add("redis disconnect", disconnectBudget, disconnect)
+	return plane
+}
+
+func NewRepository(ctx context.Context, dbClient *db.Client, obs observability.Telemetry) (*repository.Mongo, error) {
+	repo, err := repository.New(ctx, dbClient.Database(), obs)
+	if err != nil {
+		return nil, fmt.Errorf("boot: repository: %w", err)
+	}
+	return repo, nil
+}
+
+func NewHTTPServer(cfg config.Config, handler http.Handler) *http.Server {
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	return &http.Server{
+		Addr:      ":" + strconv.Itoa(cfg.Port),
+		Handler:   handler,
+		Protocols: protocols,
+	}
+}
