@@ -28,5 +28,5 @@ func Run(srv *http.Server, drain time.Duration) error {
 		return err
 	case <-ctx.Done():
 	}
-	return shutdown(srv, drain)
+	return Shutdown(srv, drain)
 }
