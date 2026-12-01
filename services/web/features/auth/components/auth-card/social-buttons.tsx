@@ -18,7 +18,7 @@ export function SocialButtons({ callbackUrl }: { callbackUrl?: string }) {
   const start = (provider: Provider) => {
     setPending(provider)
     setError(null)
-    void signIn(provider, { callbackUrl: callbackUrl ?? "/" })
+    void signIn(provider, { callbackUrl: callbackUrl ?? "/chat" })
       .catch(() => setError(AUTH_ERROR_MESSAGES.service_unavailable))
       .finally(() => setPending(null))
   }

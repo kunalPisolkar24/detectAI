@@ -4,30 +4,36 @@ import GitHub from "next-auth/providers/github"
 import Google from "next-auth/providers/google"
 
 import { authenticate, authenticateOAuth } from "@/features/auth/services/auth"
-import { env } from "@/lib/config/env"
+import { env, isPreview } from "@/lib/config/env"
 
 type TokenUser = {
   id?: string
   sessionId?: string
 }
 
+const credentials = Credentials({
+  credentials: {
+    email: { label: "Email", type: "email" },
+    password: { label: "Password", type: "password" },
+    confirmPassword: { label: "Confirm Password", type: "password" },
+    firstName: { label: "First Name" },
+    lastName: { label: "Last Name" },
+    intent: { label: "Intent" },
+    turnstileToken: { label: "Turnstile token" },
+    previewAccountId: { label: "Preview Account ID" },
+    previewAccountName: { label: "Preview Account Name" },
+  },
+  authorize: (credentials) => authenticate(credentials),
+})
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [
-    GitHub({ clientId: env.auth.github.id, clientSecret: env.auth.github.secret }),
-    Google({ clientId: env.auth.google.id, clientSecret: env.auth.google.secret }),
-    Credentials({
-      credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" },
-        confirmPassword: { label: "Confirm Password", type: "password" },
-        firstName: { label: "First Name" },
-        lastName: { label: "Last Name" },
-        intent: { label: "Intent" },
-        turnstileToken: { label: "Turnstile token" },
-      },
-      authorize: (credentials) => authenticate(credentials),
-    }),
-  ],
+  providers: isPreview
+    ? [credentials]
+    : [
+        GitHub({ clientId: env.auth.github.id, clientSecret: env.auth.github.secret }),
+        Google({ clientId: env.auth.google.id, clientSecret: env.auth.google.secret }),
+        credentials,
+      ],
   session: { strategy: "jwt" },
   secret: env.auth.secret,
   pages: { signIn: "/login", error: "/login" },

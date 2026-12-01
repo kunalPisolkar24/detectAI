@@ -3,6 +3,8 @@
 import { useMutation } from "@tanstack/react-query"
 import { signOut } from "next-auth/react"
 
+import { publicEnv } from "@/lib/config/public-env"
+
 const LOGOUT_ENDPOINTS = {
   logout: "/api/session/logout",
   logoutAll: "/api/session/logout-all",
@@ -11,8 +13,10 @@ const LOGOUT_ENDPOINTS = {
 const LOGOUT_ERROR = "Unable to sign out. Please try again."
 
 async function revoke(endpoint: string): Promise<void> {
-  const response = await fetch(endpoint, { method: "POST" })
-  if (!response.ok) throw new Error(LOGOUT_ERROR)
+  if (publicEnv.envType !== "preview") {
+    const response = await fetch(endpoint, { method: "POST" })
+    if (!response.ok) throw new Error(LOGOUT_ERROR)
+  }
   await signOut({ callbackUrl: "/login" })
 }
 

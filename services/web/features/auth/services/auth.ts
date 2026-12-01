@@ -7,6 +7,7 @@ import {
   type LoginValues,
   type SignupValues,
 } from "@/features/auth/schemas/auth"
+import { isPreview } from "@/lib/config/env"
 import { login, oauthSignIn, register, UsersServiceError } from "@/lib/users/client"
 
 export type AuthCredentials = {
@@ -17,6 +18,8 @@ export type AuthCredentials = {
   lastName?: unknown
   intent?: unknown
   turnstileToken?: unknown
+  previewAccountId?: unknown
+  previewAccountName?: unknown
 }
 
 export type AuthenticatedUser = {
@@ -126,9 +129,27 @@ async function exchange(
   }
 }
 
+function previewUser(
+  values: SignupValues | LoginValues,
+  registration: boolean,
+  credentials: AuthCredentials,
+): AuthenticatedUser {
+  const email = values.email.trim().toLowerCase()
+  const id = asText(credentials.previewAccountId) || `preview-${email}`
+  const firstName = registration && "firstName" in values ? values.firstName : ""
+  const lastName = registration && "lastName" in values ? values.lastName : ""
+  const name =
+    asText(credentials.previewAccountName) ||
+    [firstName, lastName].filter(Boolean).join(" ").trim() ||
+    email
+
+  return { id, email, name, image: null, sessionId: `preview:${id}` }
+}
+
 export async function authenticate(credentials: AuthCredentials): Promise<AuthenticatedUser> {
   const registration = credentials.intent === "signup"
   const values = parseCredentials(credentials, registration)
+  if (isPreview) return previewUser(values, registration, credentials)
   return exchange(values, registration, asText(credentials.turnstileToken))
 }
 

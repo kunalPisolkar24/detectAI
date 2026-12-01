@@ -29,9 +29,10 @@ import { LoginSchema, type LoginValues } from "@/features/auth/schemas/auth"
 interface LoginFormProps {
   callbackUrl?: string
   initialError?: string | null
+  showSocial?: boolean
 }
 
-export function LoginForm({ callbackUrl, initialError }: LoginFormProps) {
+export function LoginForm({ callbackUrl, initialError, showSocial = true }: LoginFormProps) {
   const [rememberMe, setRememberMe] = useState(false)
   const turnstile = useTurnstile()
   const auth = useCredentialsAuth("login")
@@ -59,6 +60,7 @@ export function LoginForm({ callbackUrl, initialError }: LoginFormProps) {
       backHref={AUTH_COPY.login.backHref}
       backLabel={AUTH_COPY.login.backLabel}
       callbackUrl={callbackUrl}
+      showSocial={showSocial}
     >
       {initialError ? <ErrorPill>{initialError}</ErrorPill> : null}
       <Form {...form}>

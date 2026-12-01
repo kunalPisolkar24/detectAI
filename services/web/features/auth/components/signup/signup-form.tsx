@@ -27,7 +27,7 @@ import { useCredentialsAuth } from "@/features/auth/hooks/use-credentials-auth"
 import { useTurnstile } from "@/features/auth/hooks/use-turnstile"
 import { SignupSchema, type SignupValues } from "@/features/auth/schemas/auth"
 
-export function SignupForm() {
+export function SignupForm({ showSocial = true }: { showSocial?: boolean }) {
   const turnstile = useTurnstile()
   const auth = useCredentialsAuth("signup")
   const form = useForm<SignupValues>({
@@ -62,6 +62,7 @@ export function SignupForm() {
       title={AUTH_COPY.signup.title}
       backHref={AUTH_COPY.signup.backHref}
       backLabel={AUTH_COPY.signup.backLabel}
+      showSocial={showSocial}
     >
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
