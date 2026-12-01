@@ -10,14 +10,9 @@ export function SidebarHistory({ collapsed = false }: SidebarHistoryProps) {
           <span className="h-px w-8 bg-border/60" />
         </div>
       ) : (
-        <div className="space-y-2">
-          <p className="px-4 py-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
-            Recent Chats
-          </p>
-          <p className="px-4 text-sm leading-relaxed text-muted-foreground">
-            Your conversations will appear here.
-          </p>
-        </div>
+        <p className="px-4 py-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+          Recent Chats
+        </p>
       )}
     </div>
   )
