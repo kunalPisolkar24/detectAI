@@ -113,6 +113,7 @@
   --border: hsl(240 5.9% 90%);
   --input: hsl(240 5.9% 90%);
   --ring: hsl(240 10% 3.9%);
+  --input-autofill-bg: var(--background);
   --radius: 0.5rem;
 
   --chart-1: hsl(12 76% 61%);
@@ -151,6 +152,7 @@
   --border: hsl(240 3.7% 15.9%);
   --input: hsl(240 3.7% 15.9%);
   --ring: hsl(240 4.9% 83.9%);
+  --input-autofill-bg: color-mix(in oklab, var(--input) 30%, var(--background));
 
   --chart-1: hsl(220 70% 50%);
   --chart-2: hsl(160 60% 45%);
@@ -191,7 +193,16 @@
   input:-webkit-autofill:active {
     -webkit-text-fill-color: var(--foreground);
     caret-color: var(--foreground);
-    transition: background-color 9999s ease-out 0s;
+    box-shadow: 0 0 0 1000px var(--input-autofill-bg) inset;
+  }
+
+  input:-webkit-autofill:focus-visible {
+    box-shadow:
+      var(--tw-inset-shadow),
+      var(--tw-inset-ring-shadow),
+      var(--tw-ring-offset-shadow),
+      var(--tw-ring-shadow),
+      0 0 0 1000px var(--input-autofill-bg) inset;
   }
 }
 
