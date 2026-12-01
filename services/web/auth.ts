@@ -4,7 +4,7 @@ import GitHub from "next-auth/providers/github"
 import Google from "next-auth/providers/google"
 
 import { authenticate, authenticateOAuth } from "@/features/auth/services/auth"
-import { env, isPreview } from "@/lib/config/env"
+import { env, isDev, isPreview } from "@/lib/config/env"
 
 type TokenUser = {
   id?: string
@@ -36,6 +36,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       ],
   session: { strategy: "jwt" },
   secret: env.auth.secret,
+  trustHost: isDev || isPreview,
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
     async jwt({ token, user, account }) {
