@@ -1,0 +1,109 @@
+package values_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
+)
+
+type bindingProvider struct {
+	value string
+	found bool
+	err   error
+	calls []string
+}
+
+func (p *bindingProvider) Lookup(_ context.Context, plane, stack, output, item string) (string, bool, error) {
+	p.calls = append(p.calls, strings.Join([]string{plane, stack, output, item}, "/"))
+	return p.value, p.found, p.err
+}
+
+func consumingStack() manifest.Stack {
+	return manifest.Stack{
+		Name: "chats",
+		Consumes: []manifest.Binding{
+			{Key: "MONGO_URI", Stack: "infra", Output: "atlas_connection_uris", Item: "detectai-dev-mongo"},
+		},
+	}
+}
+
+func TestBindingSourceLoads(t *testing.T) {
+	provider := &bindingProvider{value: "mongodb+srv://example", found: true}
+	source := values.BindingSource{Provider: provider}
+
+	got, err := source.Load(context.Background(), consumingStack(), values.LoadContext{Plane: "aws"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["MONGO_URI"] != "mongodb+srv://example" {
+		t.Fatalf("values = %v", got)
+	}
+	want := []string{"aws/infra/atlas_connection_uris/detectai-dev-mongo"}
+	if len(provider.calls) != 1 || provider.calls[0] != want[0] {
+		t.Errorf("calls = %v, want %v", provider.calls, want)
+	}
+}
+
+func TestBindingSourceMissing(t *testing.T) {
+	source := values.BindingSource{Provider: &bindingProvider{}}
+
+	_, err := source.Load(context.Background(), consumingStack(), values.LoadContext{Plane: "dev"})
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	for _, want := range []string{"MONGO_URI", "atlas_connection_uris.detectai-dev-mongo", "apply infra first"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to contain %q", err, want)
+		}
+	}
+}
+
+func TestBindingSourceProviderError(t *testing.T) {
+	want := errors.New("boom")
+	source := values.BindingSource{Provider: &bindingProvider{err: want}}
+
+	_, err := source.Load(context.Background(), consumingStack(), values.LoadContext{Plane: "dev"})
+	if !errors.Is(err, want) {
+		t.Fatalf("err = %v, want %v", err, want)
+	}
+	if !strings.Contains(err.Error(), "binding MONGO_URI") {
+		t.Errorf("err = %q, want binding context", err)
+	}
+}
+
+func TestBindingSourceNoBindings(t *testing.T) {
+	source := values.BindingSource{Provider: &bindingProvider{}}
+
+	got, err := source.Load(context.Background(), manifest.Stack{Name: "infra"}, values.LoadContext{Plane: "dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("values = %v, want empty", got)
+	}
+}
+
+func TestBindingSourceOverridesEarlierSource(t *testing.T) {
+	provider := &bindingProvider{value: "from-infra", found: true}
+	resolver := values.Resolver{Sources: []values.ValueSource{
+		values.SourceFunc(func(context.Context, manifest.Stack, values.LoadContext) (values.Values, error) {
+			return values.Values{"MONGO_URI": "from-env", "OTHER": "kept"}, nil
+		}),
+		values.BindingSource{Provider: provider},
+	}}
+
+	got, err := resolver.Resolve(context.Background(), consumingStack(), values.LoadContext{Plane: "dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["MONGO_URI"] != "from-infra" {
+		t.Errorf("MONGO_URI = %q, want from-infra", got["MONGO_URI"])
+	}
+	if got["OTHER"] != "kept" {
+		t.Errorf("OTHER = %q, want kept", got["OTHER"])
+	}
+}

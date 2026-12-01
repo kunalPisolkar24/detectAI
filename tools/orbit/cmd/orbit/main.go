@@ -10,6 +10,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/outputs"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/tui"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
@@ -42,10 +43,17 @@ func main() {
 		fail(err)
 	}
 
+	provider := outputs.Chain{
+		outputs.Static{Manifest: m},
+		&outputs.Terraform{Manifest: m, Runner: driver.ExecRunner{}},
+	}
 	runner := &engine.Runner{
 		Manifest: m,
-		Resolver: &values.Resolver{Sources: []values.ValueSource{values.EnvFileSource{}}},
-		Driver:   driver.NewTerraform(driver.ExecRunner{}),
+		Resolver: &values.Resolver{Sources: []values.ValueSource{
+			values.EnvFileSource{},
+			values.BindingSource{Provider: provider},
+		}},
+		Driver: driver.NewTerraform(driver.ExecRunner{}),
 	}
 	if _, err := tea.NewProgram(tui.New(m, runner)).Run(); err != nil {
 		fail(err)
