@@ -1,0 +1,231 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+)
+
+type runResultMsg struct {
+	results []engine.Result
+	err     error
+}
+
+type Model struct {
+	manifest *manifest.Manifest
+	runner   Runner
+
+	screen   screen
+	cursor   int
+	plane    int
+	verb     int
+	selected map[string]bool
+
+	running bool
+	results []engine.Result
+	runErr  error
+}
+
+func New(m *manifest.Manifest, runner Runner) *Model {
+	return &Model{manifest: m, runner: runner, selected: map[string]bool{}}
+}
+
+func (m *Model) Init() tea.Cmd {
+	return nil
+}
+
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch message := msg.(type) {
+	case runResultMsg:
+		m.results = message.results
+		m.runErr = message.err
+		m.running = false
+		m.screen = screenSummary
+		return m, nil
+	case tea.KeyPressMsg:
+		return m.updateKey(message)
+	}
+	return m, nil
+}
+
+func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := msg.Key().Code
+	switch {
+	case msg.String() == "ctrl+c" || key == 'q':
+		return m, tea.Quit
+	case key == tea.KeyEsc:
+		m.back()
+		return m, nil
+	}
+
+	switch m.screen {
+	case screenPlane:
+		switch key {
+		case tea.KeyUp:
+			m.move(-1, len(planes))
+		case tea.KeyDown:
+			m.move(1, len(planes))
+		case tea.KeyEnter:
+			m.plane = m.cursor
+			m.screen = screenStacks
+			m.cursor = 0
+		}
+	case screenStacks:
+		switch key {
+		case tea.KeyUp:
+			m.move(-1, len(m.manifest.Stacks))
+		case tea.KeyDown:
+			m.move(1, len(m.manifest.Stacks))
+		case tea.KeySpace:
+			name := m.manifest.Stacks[m.cursor].Name
+			if m.selected[name] {
+				delete(m.selected, name)
+			} else {
+				m.selected[name] = true
+			}
+		case tea.KeyEnter:
+			if len(m.selected) > 0 {
+				m.screen = screenVerb
+				m.cursor = 0
+			}
+		}
+	case screenVerb:
+		switch key {
+		case tea.KeyUp:
+			m.move(-1, len(verbs))
+		case tea.KeyDown:
+			m.move(1, len(verbs))
+		case tea.KeyEnter:
+			m.verb = m.cursor
+			m.running = true
+			m.screen = screenRun
+			return m, m.runCmd()
+		}
+	case screenSummary:
+		if key == tea.KeyEnter {
+			m.screen = screenStacks
+			m.cursor = 0
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) move(delta, size int) {
+	if size == 0 {
+		return
+	}
+	m.cursor = (m.cursor + delta + size) % size
+}
+
+func (m *Model) back() {
+	switch m.screen {
+	case screenStacks:
+		m.screen = screenPlane
+	case screenVerb, screenSummary:
+		m.screen = screenStacks
+		m.cursor = 0
+	}
+}
+
+func (m *Model) runCmd() tea.Cmd {
+	selected := make([]manifest.Stack, 0, len(m.selected))
+	for _, stack := range m.manifest.Stacks {
+		if m.selected[stack.Name] {
+			selected = append(selected, stack)
+		}
+	}
+	plane, verb, runner := planes[m.plane], verbs[m.verb], m.runner
+	account := accountFor(plane)
+	return func() tea.Msg {
+		results, err := runner.Run(context.Background(), selected, plane, verb, account)
+		return runResultMsg{results: results, err: err}
+	}
+}
+
+func (m *Model) View() tea.View {
+	var b strings.Builder
+	switch m.screen {
+	case screenPlane:
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select plane"))
+		for i, plane := range planes {
+			cursor := "  "
+			if i == m.cursor {
+				cursor = cursorStyle.Render("> ")
+			}
+			marker := ""
+			if i == m.plane {
+				marker = selectedStyle.Render("selected")
+			}
+			fmt.Fprintf(&b, "%s%-8s %s\n", cursor, plane, marker)
+		}
+	case screenStacks:
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select stacks"))
+		for i, stack := range m.manifest.Stacks {
+			cursor := "  "
+			if i == m.cursor {
+				cursor = cursorStyle.Render("> ")
+			}
+			box := "[ ]"
+			if m.selected[stack.Name] {
+				box = selectedStyle.Render("[x]")
+			}
+			fmt.Fprintf(&b, "%s%s %s\n", cursor, box, stack.Name)
+		}
+	case screenVerb:
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select action"))
+		for i, verb := range verbs {
+			cursor := "  "
+			if i == m.cursor {
+				cursor = cursorStyle.Render("> ")
+			}
+			fmt.Fprintf(&b, "%s%s\n", cursor, verb)
+		}
+	case screenRun:
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render(fmt.Sprintf("Running %s on %s", verbs[m.verb], planes[m.plane])))
+		fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("%d stack(s) selected", len(m.selected))))
+	case screenSummary:
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Summary"))
+		for _, result := range m.results {
+			fmt.Fprintf(&b, "  %-22s %-12s exit %d\n", result.Stack, result.Status, result.Driver.ExitCode)
+			if result.Err != nil {
+				fmt.Fprintf(&b, "    %s\n", errorStyle.Render(result.Err.Error()))
+			}
+		}
+		if m.runErr != nil {
+			fmt.Fprintf(&b, "%s\n", errorStyle.Render(m.runErr.Error()))
+		}
+	}
+	fmt.Fprintf(&b, "\n%s", mutedStyle.Render("↑/↓ move · space select · enter continue · esc back · q quit"))
+	return tea.NewView(b.String())
+}
+
+func (m *Model) Screen() string {
+	return screenNames[m.screen]
+}
+
+func (m *Model) Plane() string {
+	return planes[m.plane]
+}
+
+func (m *Model) Verb() string {
+	return verbs[m.verb]
+}
+
+func (m *Model) Selection() []string {
+	names := []string{}
+	for _, stack := range m.manifest.Stacks {
+		if m.selected[stack.Name] {
+			names = append(names, stack.Name)
+		}
+	}
+	return names
+}
+
+func (m *Model) Results() []engine.Result {
+	return m.results
+}
