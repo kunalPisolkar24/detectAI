@@ -1,0 +1,64 @@
+package engine_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+)
+
+type driverCall struct {
+	verb    string
+	stack   string
+	backend driver.Backend
+	env     map[string]string
+}
+
+type fakeDriver struct {
+	calls  []driverCall
+	failOn string
+}
+
+func (f *fakeDriver) record(verb string, stack manifest.Stack, backend driver.Backend, env map[string]string) (driver.Result, error) {
+	f.calls = append(f.calls, driverCall{verb: verb, stack: stack.Name, backend: backend, env: env})
+	if f.failOn == stack.Name {
+		return driver.Result{ExitCode: 1}, nil
+	}
+	return driver.Result{Stdout: "ok"}, nil
+}
+
+func (f *fakeDriver) Plan(_ context.Context, stack manifest.Stack, backend driver.Backend, env map[string]string) (driver.Result, error) {
+	return f.record("plan", stack, backend, env)
+}
+
+func (f *fakeDriver) Apply(_ context.Context, stack manifest.Stack, backend driver.Backend, env map[string]string) (driver.Result, error) {
+	return f.record("apply", stack, backend, env)
+}
+
+func (f *fakeDriver) Destroy(_ context.Context, stack manifest.Stack, backend driver.Backend, env map[string]string) (driver.Result, error) {
+	return f.record("destroy", stack, backend, env)
+}
+
+func loadManifest(t *testing.T, content string) *manifest.Manifest {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "orbit.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := manifest.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func calledStacks(f *fakeDriver) []string {
+	names := make([]string, 0, len(f.calls))
+	for _, call := range f.calls {
+		names = append(names, call.stack)
+	}
+	return names
+}
