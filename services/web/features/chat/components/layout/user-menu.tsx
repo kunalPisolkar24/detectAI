@@ -26,7 +26,6 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useLogout } from "@/features/profile/hooks/use-logout"
 import { publicEnv } from "@/lib/config/public-env"
-import { cn } from "@/lib/utils"
 
 type UserMenuProps = {
   collapsed?: boolean
@@ -59,37 +58,30 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
       <Button
         type="button"
         variant="ghost"
-        size={collapsed ? "icon" : "default"}
+        size={collapsed ? "icon" : "account"}
         aria-label={isAuthenticated ? "Open account menu" : "Sign in"}
-        className={cn(collapsed ? "mx-auto" : "w-full justify-start")}
+        className={collapsed ? "mx-auto" : "w-full"}
       >
-        <span
-          className={cn(
-            "flex min-w-0 items-center",
-            collapsed ? "justify-center" : "w-full gap-3",
-          )}
-        >
-          <Avatar>
-            <AvatarImage
-              src={user?.image ?? undefined}
-              alt={user?.name ?? "User"}
-            />
-            <AvatarFallback brand>{initialsFor(user?.name)}</AvatarFallback>
-          </Avatar>
-          {!collapsed && (
-            <>
-              <span className="flex min-w-0 flex-1 flex-col items-start text-left">
-                <span className="w-full truncate text-sm font-medium">
-                  {user?.name ?? "Guest"}
-                </span>
-                <span className="w-full truncate text-xs text-muted-foreground">
-                  {user?.email ?? "Not signed in"}
-                </span>
+        <Avatar>
+          <AvatarImage
+            src={user?.image ?? undefined}
+            alt={user?.name ?? "User"}
+          />
+          <AvatarFallback brand>{initialsFor(user?.name)}</AvatarFallback>
+        </Avatar>
+        {!collapsed && (
+          <>
+            <span className="flex min-w-0 flex-1 flex-col items-start text-left">
+              <span className="w-full truncate text-sm font-medium">
+                {user?.name ?? "Guest"}
               </span>
-              <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
-            </>
-          )}
-        </span>
+              <span className="w-full truncate text-xs text-muted-foreground">
+                {user?.email ?? "Not signed in"}
+              </span>
+            </span>
+            <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+          </>
+        )}
       </Button>
     </DropdownMenuTrigger>
   )
@@ -105,7 +97,12 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
         trigger
       )}
 
-      <DropdownMenuContent align="start" sideOffset={8} className="w-60">
+      <DropdownMenuContent
+        align="start"
+        side="top"
+        sideOffset={12}
+        className="w-60"
+      >
         <DropdownMenuLabel>
           <span className="flex flex-col gap-1 py-1">
             <span className="flex items-center gap-2">
