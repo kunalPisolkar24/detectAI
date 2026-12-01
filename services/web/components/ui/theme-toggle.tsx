@@ -1,24 +1,23 @@
 "use client";
 
-import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 
-import { Button } from "@/components/ui/button";
+import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export function ThemeToggle() {
   const { setTheme, resolvedTheme } = useTheme();
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
+    <AnimatedThemeToggler
       aria-label="Toggle theme"
-      className="rounded-full border border-blue-500/60 bg-black/5 text-foreground dark:border-purple-400/60 dark:bg-white/10"
-      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-    >
-      <Sun className="block dark:hidden" aria-hidden="true" />
-      <Moon className="hidden dark:block" aria-hidden="true" />
-    </Button>
+      className={cn(
+        buttonVariants({ variant: "ghost", size: "icon" }),
+        "rounded-full border border-blue-500/60 bg-black/5 text-foreground dark:border-purple-400/60 dark:bg-white/10"
+      )}
+      theme={resolvedTheme === "dark" ? "dark" : "light"}
+      onThemeChange={setTheme}
+    />
   );
 }
