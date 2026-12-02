@@ -3,6 +3,9 @@ package carrier_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -92,6 +95,19 @@ func stacksWithRoles(names ...string) []manifest.Stack {
 		out = append(out, manifest.Stack{Name: name, Slug: name, SeederRole: "detectai-" + name + "-seeder"})
 	}
 	return out
+}
+
+func loadPolicyCatalog(t *testing.T, content string) *manifest.Manifest {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "orbit.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := manifest.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
 }
 
 func validSession(arn string) carrier.Session {

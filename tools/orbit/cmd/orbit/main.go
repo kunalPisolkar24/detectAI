@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
@@ -54,7 +55,13 @@ func main() {
 	}
 	stsClient := sts.NewFromConfig(awsConfig)
 	cache := carrier.Cache{Dir: filepath.Join(m.Dir, "tools", "orbit", ".session-cache")}
-	assumer := &carrier.Assumer{Identity: stsClient, STS: stsClient, Cache: cache}
+	assumer := &carrier.Assumer{
+		Identity: stsClient,
+		STS:      stsClient,
+		IAM:      iam.NewFromConfig(awsConfig),
+		Manifest: m,
+		Cache:    cache,
+	}
 
 	provider := outputs.Chain{
 		outputs.Static{Manifest: m},

@@ -3,6 +3,26 @@ version: 1
 defaults:
   region: ap-southeast-2
   recovery_window: 30
+  seeder_policy:
+    - sid: RunTerraformStateBucket
+      actions:
+        - s3:CreateBucket
+        - s3:DeleteBucket
+        - s3:ListBucket
+        - s3:ListBucketVersions
+        - s3:GetBucketVersioning
+        - s3:PutBucketVersioning
+      resources:
+        - arn:aws:s3:::detectai-${slug}-tfstate-${account}
+    - sid: RunTerraformStateObjects
+      actions:
+        - s3:GetObject
+        - s3:GetObjectVersion
+        - s3:PutObject
+        - s3:DeleteObject
+        - s3:DeleteObjectVersion
+      resources:
+        - arn:aws:s3:::detectai-${slug}-tfstate-${account}/*
   inject:
     - {var: TF_VAR_aws_region, manifest: region}
     - {var: TF_VAR_service_slug, manifest: slug}
@@ -87,6 +107,51 @@ stacks:
     slug: infra
     seeder_role: detectai-infra-seeder
     driver: terraform
+    seeder_policy:
+      - sid: ManageQueueFabric
+        actions:
+          - sqs:CreateQueue
+          - sqs:DeleteQueue
+          - sqs:GetQueueUrl
+          - sqs:GetQueueAttributes
+          - sqs:SetQueueAttributes
+          - sqs:TagQueue
+          - sqs:UntagQueue
+          - sqs:ListQueueTags
+        resources:
+          - arn:aws:sqs:${region}:${account}:${resources:sqs_queue}
+      - sid: ManageCacheFabric
+        actions:
+          - elasticache:CreateServerlessCache
+          - elasticache:DeleteServerlessCache
+          - elasticache:DescribeServerlessCaches
+          - elasticache:ModifyServerlessCache
+          - elasticache:ListTagsForResource
+          - elasticache:AddTagsToResource
+          - elasticache:RemoveTagsFromResource
+        resources:
+          - arn:aws:elasticache:${region}:${account}:serverlesscache:${resources:elasticache_serverless}
+      - sid: ManageDatabaseFabric
+        actions:
+          - rds:CreateDBCluster
+          - rds:DeleteDBCluster
+          - rds:DescribeDBClusters
+          - rds:ModifyDBCluster
+          - rds:CreateDBInstance
+          - rds:DeleteDBInstance
+          - rds:DescribeDBInstances
+          - rds:ModifyDBInstance
+          - rds:CreateDBSubnetGroup
+          - rds:DeleteDBSubnetGroup
+          - rds:DescribeDBSubnetGroups
+          - rds:ListTagsForResource
+          - rds:AddTagsToResource
+          - rds:RemoveTagsFromResource
+        resources:
+          - arn:aws:rds:${region}:${account}:cluster:${resources:aurora_cluster}
+          - arn:aws:rds:${region}:${account}:db:${resources:aurora_cluster}-writer
+          - arn:aws:rds:${region}:${account}:db:${resources:aurora_cluster}-reader-*
+          - arn:aws:rds:${region}:${account}:subgrp:${resources:aurora_cluster}-subnet-group
     values: infra/envs/.env
     terraform: infra/terraform
     inject:
@@ -153,6 +218,36 @@ stacks:
     slug: chats
     seeder_role: detectai-chats-seeder
     driver: terraform
+    seeder_policy:
+      - sid: ManageServiceSecret
+        actions:
+          - secretsmanager:CreateSecret
+          - secretsmanager:PutSecretValue
+          - secretsmanager:UpdateSecret
+          - secretsmanager:DeleteSecret
+          - secretsmanager:DescribeSecret
+          - secretsmanager:GetSecretValue
+          - secretsmanager:GetResourcePolicy
+          - secretsmanager:ListSecretVersionIds
+          - secretsmanager:TagResource
+        resources:
+          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
+      - sid: ManageServiceConfig
+        actions:
+          - ssm:PutParameter
+          - ssm:DeleteParameter
+          - ssm:GetParameter
+          - ssm:GetParameters
+          - ssm:GetParametersByPath
+          - ssm:AddTagsToResource
+          - ssm:ListTagsForResource
+        resources:
+          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
+      - sid: DescribeSsmParameters
+        actions:
+          - ssm:DescribeParameters
+        resources:
+          - "*"
     values: services/chats/infra/.env
     terraform: secrets/terraform
     tags: [service]
@@ -208,6 +303,36 @@ stacks:
     slug: document-parser
     seeder_role: detectai-document-parser-seeder
     driver: terraform
+    seeder_policy:
+      - sid: ManageServiceSecret
+        actions:
+          - secretsmanager:CreateSecret
+          - secretsmanager:PutSecretValue
+          - secretsmanager:UpdateSecret
+          - secretsmanager:DeleteSecret
+          - secretsmanager:DescribeSecret
+          - secretsmanager:GetSecretValue
+          - secretsmanager:GetResourcePolicy
+          - secretsmanager:ListSecretVersionIds
+          - secretsmanager:TagResource
+        resources:
+          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
+      - sid: ManageServiceConfig
+        actions:
+          - ssm:PutParameter
+          - ssm:DeleteParameter
+          - ssm:GetParameter
+          - ssm:GetParameters
+          - ssm:GetParametersByPath
+          - ssm:AddTagsToResource
+          - ssm:ListTagsForResource
+        resources:
+          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
+      - sid: DescribeSsmParameters
+        actions:
+          - ssm:DescribeParameters
+        resources:
+          - "*"
     values: services/document-parser/infra/.env
     terraform: secrets/terraform
     tags: [service]
@@ -251,6 +376,36 @@ stacks:
     slug: inference
     seeder_role: detectai-inference-seeder
     driver: terraform
+    seeder_policy:
+      - sid: ManageServiceSecret
+        actions:
+          - secretsmanager:CreateSecret
+          - secretsmanager:PutSecretValue
+          - secretsmanager:UpdateSecret
+          - secretsmanager:DeleteSecret
+          - secretsmanager:DescribeSecret
+          - secretsmanager:GetSecretValue
+          - secretsmanager:GetResourcePolicy
+          - secretsmanager:ListSecretVersionIds
+          - secretsmanager:TagResource
+        resources:
+          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
+      - sid: ManageServiceConfig
+        actions:
+          - ssm:PutParameter
+          - ssm:DeleteParameter
+          - ssm:GetParameter
+          - ssm:GetParameters
+          - ssm:GetParametersByPath
+          - ssm:AddTagsToResource
+          - ssm:ListTagsForResource
+        resources:
+          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
+      - sid: DescribeSsmParameters
+        actions:
+          - ssm:DescribeParameters
+        resources:
+          - "*"
     values: services/inference/infra/.env
     terraform: secrets/terraform
     tags: [service]
@@ -306,6 +461,36 @@ stacks:
     slug: payment-webhook
     seeder_role: detectai-payment-webhook-seeder
     driver: terraform
+    seeder_policy:
+      - sid: ManageServiceSecret
+        actions:
+          - secretsmanager:CreateSecret
+          - secretsmanager:PutSecretValue
+          - secretsmanager:UpdateSecret
+          - secretsmanager:DeleteSecret
+          - secretsmanager:DescribeSecret
+          - secretsmanager:GetSecretValue
+          - secretsmanager:GetResourcePolicy
+          - secretsmanager:ListSecretVersionIds
+          - secretsmanager:TagResource
+        resources:
+          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
+      - sid: ManageServiceConfig
+        actions:
+          - ssm:PutParameter
+          - ssm:DeleteParameter
+          - ssm:GetParameter
+          - ssm:GetParameters
+          - ssm:GetParametersByPath
+          - ssm:AddTagsToResource
+          - ssm:ListTagsForResource
+        resources:
+          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
+      - sid: DescribeSsmParameters
+        actions:
+          - ssm:DescribeParameters
+        resources:
+          - "*"
     values: services/payment-webhook/infra/.env
     terraform: secrets/terraform
     inject:
@@ -353,6 +538,36 @@ stacks:
     slug: users
     seeder_role: detectai-users-seeder
     driver: terraform
+    seeder_policy:
+      - sid: ManageServiceSecret
+        actions:
+          - secretsmanager:CreateSecret
+          - secretsmanager:PutSecretValue
+          - secretsmanager:UpdateSecret
+          - secretsmanager:DeleteSecret
+          - secretsmanager:DescribeSecret
+          - secretsmanager:GetSecretValue
+          - secretsmanager:GetResourcePolicy
+          - secretsmanager:ListSecretVersionIds
+          - secretsmanager:TagResource
+        resources:
+          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
+      - sid: ManageServiceConfig
+        actions:
+          - ssm:PutParameter
+          - ssm:DeleteParameter
+          - ssm:GetParameter
+          - ssm:GetParameters
+          - ssm:GetParametersByPath
+          - ssm:AddTagsToResource
+          - ssm:ListTagsForResource
+        resources:
+          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
+      - sid: DescribeSsmParameters
+        actions:
+          - ssm:DescribeParameters
+        resources:
+          - "*"
     values: services/users/infra/.env
     terraform: secrets/terraform
     tags: [service]

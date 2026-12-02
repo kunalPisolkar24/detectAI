@@ -180,6 +180,86 @@ func TestPrepareNonAWSIsNoOp(t *testing.T) {
 	}
 }
 
+func TestPrepareConvergesBeforeAssume(t *testing.T) {
+	dir := t.TempDir()
+	assume := &fakeAssume{}
+	iamClient := &fakeIAM{}
+	m := loadPolicyCatalog(t, policyCatalog)
+	assumer := &carrier.Assumer{
+		Identity: &fakeSTS{account: "123456789012", arn: aliceARN},
+		STS:      assume,
+		IAM:      iamClient,
+		Manifest: m,
+		Cache:    carrier.Cache{Dir: dir},
+	}
+	selected := []manifest.Stack{m.Stacks[0]}
+	if _, _, _, err := assumer.Check(context.Background(), selected, "aws"); err != nil {
+		t.Fatal(err)
+	}
+	if err := assumer.Prepare(context.Background(), selected, "aws", "123456789012", wantSerial, "123456"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(iamClient.putPolicy, "arn:aws:sqs:ap-southeast-2:123456789012:events.fifo") {
+		t.Errorf("policy = %q", iamClient.putPolicy)
+	}
+	if len(assume.calls) != 1 {
+		t.Errorf("assume calls = %+v", assume.calls)
+	}
+	if iamClient.calls[0] != "get-role" || iamClient.calls[len(iamClient.calls)-1] != "put-policy" {
+		t.Errorf("IAM calls = %v", iamClient.calls)
+	}
+}
+
+func TestPrepareConvergesCachedRoleWithoutAssuming(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	arn := "arn:aws:iam::123456789012:role/detectai-svc-seeder"
+	if err := cache.Save(validSession(arn)); err != nil {
+		t.Fatal(err)
+	}
+	assume := &fakeAssume{}
+	iamClient := &fakeIAM{}
+	m := loadPolicyCatalog(t, policyCatalog)
+	assumer := &carrier.Assumer{
+		Identity: &fakeSTS{account: "123456789012", arn: aliceARN},
+		STS:      assume,
+		IAM:      iamClient,
+		Manifest: m,
+		Cache:    cache,
+	}
+	if _, _, _, err := assumer.Check(context.Background(), stacksWithRoles("svc"), "aws"); err != nil {
+		t.Fatal(err)
+	}
+	if err := assumer.Prepare(context.Background(), stacksWithRoles("svc"), "aws", "123456789012", wantSerial, "123456"); err != nil {
+		t.Fatal(err)
+	}
+	if len(assume.calls) != 0 {
+		t.Errorf("cached role should not be assumed: %+v", assume.calls)
+	}
+	if len(iamClient.calls) == 0 || iamClient.calls[0] != "get-role" {
+		t.Errorf("cached role should still converge: %v", iamClient.calls)
+	}
+}
+
+func TestPreparePropagatesConvergeError(t *testing.T) {
+	iamClient := &fakeIAM{createErr: errAssumeFailed}
+	m := loadPolicyCatalog(t, policyCatalog)
+	assumer := &carrier.Assumer{
+		Identity: &fakeSTS{account: "123456789012", arn: aliceARN},
+		STS:      &fakeAssume{},
+		IAM:      iamClient,
+		Manifest: m,
+		Cache:    carrier.Cache{Dir: t.TempDir()},
+	}
+	if _, _, _, err := assumer.Check(context.Background(), stacksWithRoles("svc"), "aws"); err != nil {
+		t.Fatal(err)
+	}
+	err := assumer.Prepare(context.Background(), stacksWithRoles("svc"), "aws", "123456789012", wantSerial, "123456")
+	if !errors.Is(err, errAssumeFailed) {
+		t.Fatalf("err = %v, want %v", err, errAssumeFailed)
+	}
+}
+
 func TestForReturnsCachedCredentials(t *testing.T) {
 	dir := t.TempDir()
 	cache := carrier.Cache{Dir: dir}

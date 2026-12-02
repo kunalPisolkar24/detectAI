@@ -10,9 +10,16 @@ type Manifest struct {
 }
 
 type Defaults struct {
-	Region         string       `yaml:"region"`
-	RecoveryWindow int          `yaml:"recovery_window"`
-	Inject         []InjectRule `yaml:"inject"`
+	Region         string            `yaml:"region"`
+	RecoveryWindow int               `yaml:"recovery_window"`
+	Inject         []InjectRule      `yaml:"inject"`
+	SeederPolicy   []PolicyStatement `yaml:"seeder_policy"`
+}
+
+type PolicyStatement struct {
+	Sid       string   `yaml:"sid"`
+	Actions   []string `yaml:"actions"`
+	Resources []string `yaml:"resources"`
 }
 
 type InjectRule struct {
@@ -54,19 +61,20 @@ type FieldSchema struct {
 }
 
 type Stack struct {
-	Name          string       `yaml:"name"`
-	Slug          string       `yaml:"slug"`
-	Driver        string       `yaml:"driver"`
-	Region        string       `yaml:"region"`
-	SeederRole    string       `yaml:"seeder_role"`
-	ValuesFile    string       `yaml:"values"`
-	TerraformRoot string       `yaml:"terraform"`
-	Tags          []string     `yaml:"tags"`
-	DependsOn     []string     `yaml:"depends_on"`
-	Consumes      []Binding    `yaml:"consumes"`
-	Resources     []Resource   `yaml:"resources"`
-	Rules         []Rule       `yaml:"rules"`
-	Inject        []InjectRule `yaml:"inject"`
+	Name          string            `yaml:"name"`
+	Slug          string            `yaml:"slug"`
+	Driver        string            `yaml:"driver"`
+	Region        string            `yaml:"region"`
+	SeederRole    string            `yaml:"seeder_role"`
+	SeederPolicy  []PolicyStatement `yaml:"seeder_policy"`
+	ValuesFile    string            `yaml:"values"`
+	TerraformRoot string            `yaml:"terraform"`
+	Tags          []string          `yaml:"tags"`
+	DependsOn     []string          `yaml:"depends_on"`
+	Consumes      []Binding         `yaml:"consumes"`
+	Resources     []Resource        `yaml:"resources"`
+	Rules         []Rule            `yaml:"rules"`
+	Inject        []InjectRule      `yaml:"inject"`
 }
 
 type Resource struct {

@@ -26,9 +26,12 @@ type AssumeRoleAPI interface {
 type Assumer struct {
 	Identity STSAPI
 	STS      AssumeRoleAPI
+	IAM      IAMAPI
+	Manifest *manifest.Manifest
 	Cache    Cache
 
-	account string
+	account   string
+	principal string
 }
 
 func (a *Assumer) Check(ctx context.Context, stacks []manifest.Stack, plane string) (string, string, bool, error) {
@@ -40,6 +43,7 @@ func (a *Assumer) Check(ctx context.Context, stacks []manifest.Stack, plane stri
 		return "", "", false, err
 	}
 	a.account = identity.AccountID
+	a.principal = identity.ARN
 	serial, err := mfaSerialFor(identity)
 	if err != nil {
 		return "", "", false, err
@@ -74,6 +78,9 @@ func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, a
 			continue
 		}
 		seen[arn] = true
+		if err := a.converge(ctx, stack, account); err != nil {
+			return err
+		}
 		if _, ok := a.Cache.Load(arn); ok {
 			continue
 		}
@@ -98,6 +105,21 @@ func (a *Assumer) For(_ context.Context, plane string, stack manifest.Stack) (ma
 		"AWS_SECRET_ACCESS_KEY": session.SecretAccessKey,
 		"AWS_SESSION_TOKEN":     session.SessionToken,
 	}, nil
+}
+
+func (a *Assumer) converge(ctx context.Context, stack manifest.Stack, account string) error {
+	if a.IAM == nil || a.Manifest == nil || a.principal == "" {
+		return nil
+	}
+	region := a.Manifest.Defaults.Region
+	if stack.Region != "" {
+		region = stack.Region
+	}
+	policy, err := BuildPolicy(a.Manifest, stack, account, region)
+	if err != nil {
+		return err
+	}
+	return Converger{IAM: a.IAM}.Converge(ctx, stack.SeederRole, a.principal, policy)
 }
 
 func (a *Assumer) assume(ctx context.Context, arn string, stack manifest.Stack, serial, token string) error {

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 var (
@@ -13,6 +14,9 @@ var (
 	keyRE    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 	tfVarRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	roleRE   = regexp.MustCompile(`^[a-zA-Z0-9+=,.@_-]+$`)
+	sidRE    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*$`)
+	actionRE = regexp.MustCompile(`^[a-z0-9-]+:[A-Za-z*][A-Za-z0-9*]*$`)
+	tokenRE  = regexp.MustCompile(`\$\{([a-z_]+)(?::[a-z_]+)?\}`)
 )
 
 var manifestSources = map[string]bool{
@@ -99,6 +103,7 @@ func (v *validator) manifest() {
 		}
 	}
 	v.injectRules("defaults.inject", m.Defaults.Inject)
+	v.policyStatements("defaults.seeder_policy", m.Defaults.SeederPolicy)
 }
 
 func (v *validator) stack(i int, stack Stack) {
@@ -110,6 +115,7 @@ func (v *validator) stack(i int, stack Stack) {
 	v.consumes(base, stack, index)
 	v.rules(base, stack, index)
 	v.injectRules(base+".inject", stack.Inject)
+	v.policyStatements(base+".seeder_policy", stack.SeederPolicy)
 }
 
 func (v *validator) identity(base string, stack Stack) {
@@ -360,6 +366,51 @@ func (v *validator) injectRules(base string, rules []InjectRule) {
 		for j, plane := range rule.Planes {
 			if !v.planeNames[plane] {
 				v.add(fmt.Sprintf("%s.planes[%d]", rbase, j), "%q is not a declared plane", plane)
+			}
+		}
+	}
+}
+
+func (v *validator) policyStatements(base string, statements []PolicyStatement) {
+	for i, statement := range statements {
+		rbase := fmt.Sprintf("%s[%d]", base, i)
+		if !sidRE.MatchString(statement.Sid) {
+			v.add(rbase+".sid", "%q is not a statement id", statement.Sid)
+		}
+		if len(statement.Actions) == 0 {
+			v.add(rbase+".actions", "must not be empty")
+		}
+		for j, action := range statement.Actions {
+			if !actionRE.MatchString(action) {
+				v.add(fmt.Sprintf("%s.actions[%d]", rbase, j), "%q is not an IAM action", action)
+			}
+		}
+		if len(statement.Resources) == 0 {
+			v.add(rbase+".resources", "must not be empty")
+		}
+		for j, resource := range statement.Resources {
+			rfield := fmt.Sprintf("%s.resources[%d]", rbase, j)
+			matches := tokenRE.FindAllStringSubmatch(resource, -1)
+			resourceTokens := 0
+			for _, match := range matches {
+				if match[1] == "resources" {
+					resourceTokens++
+				}
+			}
+			if resourceTokens > 1 {
+				v.add(rfield, "may declare at most one resource placeholder")
+			}
+			for _, match := range matches {
+				switch match[1] {
+				case "account", "region", "slug", "bucket":
+				case "resources":
+					typeName := strings.TrimSuffix(strings.TrimPrefix(match[0], "${resources:"), "}")
+					if _, known := v.m.Schema.Resources[typeName]; !known {
+						v.add(rfield, "%q is not a declared resource type", typeName)
+					}
+				default:
+					v.add(rfield, "unknown placeholder %q", match[1])
+				}
 			}
 		}
 	}

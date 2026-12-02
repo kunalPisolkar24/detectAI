@@ -114,3 +114,29 @@ func TestRepositoryCatalogDetails(t *testing.T) {
 		}
 	}
 }
+
+func TestRepositorySeederPolicies(t *testing.T) {
+	m, err := manifest.Load(repositoryManifest(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Defaults.SeederPolicy) != 2 {
+		t.Fatalf("default seeder policy statements = %d, want 2", len(m.Defaults.SeederPolicy))
+	}
+
+	stacks := make(map[string]manifest.Stack, len(m.Stacks))
+	for _, stack := range m.Stacks {
+		stacks[stack.Name] = stack
+	}
+	if len(stacks["infra"].SeederPolicy) != 3 {
+		t.Errorf("infra seeder policy statements = %d, want 3", len(stacks["infra"].SeederPolicy))
+	}
+	for _, name := range []string{"chats", "document-parser", "inference", "payment-webhook", "users"} {
+		if len(stacks[name].SeederPolicy) != 3 {
+			t.Errorf("%s seeder policy statements = %d, want 3", name, len(stacks[name].SeederPolicy))
+		}
+	}
+	if len(stacks["observability"].SeederPolicy) != 0 {
+		t.Errorf("observability should only carry the state bucket policy")
+	}
+}
