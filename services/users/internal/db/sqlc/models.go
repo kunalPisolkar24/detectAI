@@ -20,6 +20,103 @@ type AuthIdentity struct {
 	UpdatedAt         pgtype.Timestamptz
 }
 
+type PaymentAddress struct {
+	Environment    string
+	AddressID      string
+	CustomerID     string
+	CountryCode    string
+	Region         pgtype.Text
+	City           pgtype.Text
+	PostalCode     pgtype.Text
+	Description    pgtype.Text
+	Status         pgtype.Text
+	LastEventID    string
+	LastOccurredAt pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type PaymentCustomer struct {
+	Environment    string
+	CustomerID     string
+	UserID         uuid.UUID
+	Email          pgtype.Text
+	Status         pgtype.Text
+	LastEventID    string
+	LastOccurredAt pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type PaymentEvent struct {
+	EventID        string
+	Environment    string
+	EventType      string
+	OccurredAt     pgtype.Timestamptz
+	NotificationID pgtype.Text
+	Source         string
+	UserID         pgtype.UUID
+	CustomerID     pgtype.Text
+	SubscriptionID pgtype.Text
+	TransactionID  pgtype.Text
+	Payload        []byte
+	Status         string
+	Attempts       int32
+	NextAttemptAt  pgtype.Timestamptz
+	ClaimedAt      pgtype.Timestamptz
+	LastError      pgtype.Text
+	AppliedAt      pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type PaymentSubscription struct {
+	Environment          string
+	SubscriptionID       string
+	UserID               uuid.UUID
+	CustomerID           pgtype.Text
+	AddressID            pgtype.Text
+	TransactionID        pgtype.Text
+	Status               string
+	PriceID              pgtype.Text
+	ScheduledAction      pgtype.Text
+	ScheduledEffectiveAt pgtype.Timestamptz
+	CancelRequestedAt    pgtype.Timestamptz
+	CurrentPeriodStart   pgtype.Timestamptz
+	CurrentPeriodEnd     pgtype.Timestamptz
+	NextBilledAt         pgtype.Timestamptz
+	CanceledAt           pgtype.Timestamptz
+	LastEventID          string
+	LastOccurredAt       pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type PaymentTransaction struct {
+	Environment    string
+	TransactionID  string
+	UserID         pgtype.UUID
+	SubscriptionID pgtype.Text
+	CustomerID     pgtype.Text
+	AddressID      pgtype.Text
+	Status         string
+	Origin         pgtype.Text
+	InvoiceNumber  pgtype.Text
+	CurrencyCode   string
+	SubtotalMinor  int64
+	DiscountMinor  int64
+	TaxMinor       int64
+	TotalMinor     int64
+	BalanceMinor   pgtype.Int8
+	FeeMinor       pgtype.Int8
+	EarningsMinor  pgtype.Int8
+	BilledAt       pgtype.Timestamptz
+	LastEventID    string
+	LastOccurredAt pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type Session struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
