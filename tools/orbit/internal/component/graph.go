@@ -123,8 +123,8 @@ func (g *Graph) orderIDs(ids []string) ([]string, error) {
 
 func Reverse(components []manifest.Component) []manifest.Component {
 	reversed := make([]manifest.Component, 0, len(components))
-	for i := len(components) - 1; i >= 0; i-- {
-		reversed = append(reversed, components[i])
+	for _, component := range slices.Backward(components) {
+		reversed = append(reversed, component)
 	}
 	return reversed
 }

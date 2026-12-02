@@ -3,6 +3,7 @@ package inject
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,7 +20,7 @@ func applyRules(
 	plane string,
 ) {
 	for _, rule := range rules {
-		if len(rule.Planes) > 0 && !inPlanes(rule.Planes, plane) {
+		if len(rule.Planes) > 0 && !slices.Contains(rule.Planes, plane) {
 			continue
 		}
 		raw, ok := resolveSource(rule, m, stack, vals, plane)
@@ -73,7 +74,7 @@ func formatValue(format, raw string) string {
 		return string(encoded)
 	case "csv_json":
 		items := []string{}
-		for _, part := range strings.Split(raw, ",") {
+		for part := range strings.SplitSeq(raw, ",") {
 			part = strings.TrimSpace(part)
 			if part != "" {
 				items = append(items, part)
@@ -84,13 +85,4 @@ func formatValue(format, raw string) string {
 	default:
 		return raw
 	}
-}
-
-func inPlanes(planes []string, plane string) bool {
-	for _, candidate := range planes {
-		if candidate == plane {
-			return true
-		}
-	}
-	return false
 }

@@ -44,9 +44,7 @@ func ledgerMap(m *manifest.Manifest, stack manifest.Stack, plane, resourceType s
 			continue
 		}
 		attributes := make(map[string]any, len(resource.Attributes)+1)
-		for key, value := range resource.Attributes {
-			attributes[key] = value
-		}
+		maps.Copy(attributes, resource.Attributes)
 		attributes["name"] = resource.Name
 		ledger[resource.Name] = attributes
 	}

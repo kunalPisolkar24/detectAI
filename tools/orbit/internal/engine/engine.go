@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
@@ -140,9 +141,7 @@ func (r *Runner) runWork(
 		result.Err = err
 		return result
 	}
-	for key, value := range overlay {
-		built.Env[key] = value
-	}
+	maps.Copy(built.Env, overlay)
 
 	executed, err := r.execute(ctx, item, stack, plane, verb, built.Env, built.Backend)
 	result.Driver = executed
