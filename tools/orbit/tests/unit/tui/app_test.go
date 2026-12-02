@@ -198,12 +198,18 @@ func TestQuitCommand(t *testing.T) {
 func TestDependencyAutoSelection(t *testing.T) {
 	const depsCatalog = `version: 1
 planes: {floci: {}, aws: {}, dev: {}}
-stacks:
-  - {name: db, slug: db, driver: terraform}
-  - {name: app, slug: app, driver: terraform}
-components:
-  - {id: db, layer: infra, label: DB, stack: db}
-  - {id: app, layer: deployment, label: App, stack: app, depends_on: [db]}
+layers:
+  - name: infra
+    stacks:
+      - {name: db, slug: db, driver: terraform}
+    components:
+      - {id: db, label: DB, stack: db}
+  - name: deployment
+    planes: [dev]
+    stacks:
+      - {name: app, slug: app, driver: terraform}
+    components:
+      - {id: app, label: App, stack: app, depends_on: [db]}
 `
 	app := tui.New(loadCatalogContent(t, depsCatalog), &fakeRunner{}, &fakeCarrier{})
 	app, _ = press(t, app, key(tea.KeyEnter))

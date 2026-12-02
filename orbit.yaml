@@ -2,8 +2,24 @@ version: 1
 
 defaults:
   region: ap-southeast-2
-  recovery_window: 30
-  seeder_policy:
+  seeder_policy: [state_bucket]
+  inject:
+    - {var: TF_VAR_aws_region, manifest: region}
+    - {var: TF_VAR_service_slug, manifest: slug}
+
+planes:
+  floci:
+    endpoint: http://localhost:4566
+  aws: {}
+  dev:
+    outputs:
+      queue_urls:
+        payment_events.fifo: http://localhost:9324/000000000000/payment_events.fifo
+      cache_endpoint_urls:
+        detectai-dev-cache: redis://localhost:6379
+
+policies:
+  state_bucket:
     - sid: RunTerraformStateBucket
       actions:
         - s3:CreateBucket
@@ -23,23 +39,83 @@ defaults:
         - s3:DeleteObjectVersion
       resources:
         - arn:aws:s3:::detectai-${slug}-tfstate-${account}/*
-  inject:
-    - {var: TF_VAR_aws_region, manifest: region}
-    - {var: TF_VAR_service_slug, manifest: slug}
-    - {var: TF_VAR_secret_recovery_window, manifest: recovery_window}
-    - {var: TF_VAR_secret_recovery_window, value: "0", planes: [floci]}
-    - {var: TF_VAR_emulator_endpoint, manifest: plane_endpoint, planes: [floci]}
 
-planes:
-  floci:
-    endpoint: http://localhost:4566
-  aws: {}
-  dev:
-    outputs:
-      queue_urls:
-        payment_events.fifo: http://localhost:9324/000000000000/payment_events.fifo
-      cache_endpoint_urls:
-        detectai-dev-cache: redis://localhost:6379
+  infra_fabric:
+    - sid: ManageQueueFabric
+      actions:
+        - sqs:CreateQueue
+        - sqs:DeleteQueue
+        - sqs:GetQueueUrl
+        - sqs:GetQueueAttributes
+        - sqs:SetQueueAttributes
+        - sqs:TagQueue
+        - sqs:UntagQueue
+        - sqs:ListQueueTags
+      resources:
+        - arn:aws:sqs:${region}:${account}:${resources:sqs_queue}
+    - sid: ManageCacheFabric
+      actions:
+        - elasticache:CreateServerlessCache
+        - elasticache:DeleteServerlessCache
+        - elasticache:DescribeServerlessCaches
+        - elasticache:ModifyServerlessCache
+        - elasticache:ListTagsForResource
+        - elasticache:AddTagsToResource
+        - elasticache:RemoveTagsFromResource
+      resources:
+        - arn:aws:elasticache:${region}:${account}:serverlesscache:${resources:elasticache_serverless}
+    - sid: ManageDatabaseFabric
+      actions:
+        - rds:CreateDBCluster
+        - rds:DeleteDBCluster
+        - rds:DescribeDBClusters
+        - rds:ModifyDBCluster
+        - rds:CreateDBInstance
+        - rds:DeleteDBInstance
+        - rds:DescribeDBInstances
+        - rds:ModifyDBInstance
+        - rds:CreateDBSubnetGroup
+        - rds:DeleteDBSubnetGroup
+        - rds:DescribeDBSubnetGroups
+        - rds:ListTagsForResource
+        - rds:AddTagsToResource
+        - rds:RemoveTagsFromResource
+      resources:
+        - arn:aws:rds:${region}:${account}:cluster:${resources:aurora_cluster}
+        - arn:aws:rds:${region}:${account}:db:${resources:aurora_cluster}-writer
+        - arn:aws:rds:${region}:${account}:db:${resources:aurora_cluster}-reader-*
+        - arn:aws:rds:${region}:${account}:subgrp:${resources:aurora_cluster}-subnet-group
+
+  service_secrets:
+    - sid: ManageServiceSecret
+      actions:
+        - secretsmanager:CreateSecret
+        - secretsmanager:PutSecretValue
+        - secretsmanager:UpdateSecret
+        - secretsmanager:DeleteSecret
+        - secretsmanager:DescribeSecret
+        - secretsmanager:GetSecretValue
+        - secretsmanager:GetResourcePolicy
+        - secretsmanager:ListSecretVersionIds
+        - secretsmanager:TagResource
+      resources:
+        - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
+    - sid: ManageServiceConfig
+      actions:
+        - ssm:PutParameter
+        - ssm:DeleteParameter
+        - ssm:GetParameter
+        - ssm:GetParameters
+        - ssm:GetParametersByPath
+        - ssm:AddTagsToResource
+        - ssm:ListTagsForResource
+      resources:
+        - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
+    - sid: DescribeSsmParameters
+      actions:
+        - ssm:DescribeParameters
+      resources:
+        - "*"
 
 schema:
   resources:
@@ -94,608 +170,331 @@ schema:
       attributes:
         keys: {type: list, required: true}
 
-stacks:
+layers:
   - name: infra
-    slug: infra
-    seeder_role: detectai-infra-seeder
-    driver: terraform
-    seeder_policy:
-      - sid: ManageQueueFabric
-        actions:
-          - sqs:CreateQueue
-          - sqs:DeleteQueue
-          - sqs:GetQueueUrl
-          - sqs:GetQueueAttributes
-          - sqs:SetQueueAttributes
-          - sqs:TagQueue
-          - sqs:UntagQueue
-          - sqs:ListQueueTags
+    defaults:
+      inject:
+        - {var: TF_VAR_emulator_endpoint, manifest: plane_endpoint, planes: [floci]}
+        - {var: TF_VAR_cache_subnet_ids, values: CACHE_SUBNET_IDS, format: csv_json}
+        - {var: TF_VAR_cache_security_group_ids, values: CACHE_SECURITY_GROUP_IDS, format: csv_json}
+        - {var: TF_VAR_atlas_public_key, values: MONGODB_ATLAS_PUBLIC_KEY, default: unused, planes: [aws]}
+        - {var: TF_VAR_atlas_private_key, values: MONGODB_ATLAS_PRIVATE_KEY, default: unused, planes: [aws]}
+        - {var: TF_VAR_atlas_project_id, values: MONGODB_ATLAS_PROJECT_ID, planes: [aws]}
+        - {var: TF_VAR_atlas_db_username, values: ATLAS_DB_USERNAME, planes: [aws]}
+        - {var: TF_VAR_atlas_db_password, values: ATLAS_DB_PASSWORD, planes: [aws]}
+        - {var: TF_VAR_atlas_ip_cidrs, values: ATLAS_IP_CIDRS, format: csv_json, planes: [aws]}
+        - {var: TF_VAR_db_master_username, values: DB_MASTER_USERNAME}
+        - {var: TF_VAR_db_master_password, values: DB_MASTER_PASSWORD}
+        - {var: TF_VAR_db_subnet_ids, values: DB_SUBNET_IDS, format: csv_json}
+        - {var: TF_VAR_db_security_group_ids, values: DB_SECURITY_GROUP_IDS, format: csv_json}
+    stacks:
+      - name: infra
+        slug: infra
+        seeder_role: detectai-infra-seeder
+        driver: terraform
+        seeder_policy: [infra_fabric]
+        values: infra/envs/.env
+        terraform: infra/terraform
+    components:
+      - id: db
+        label: Postgres
+        stack: infra
         resources:
-          - arn:aws:sqs:${region}:${account}:${resources:sqs_queue}
-      - sid: ManageCacheFabric
-        actions:
-          - elasticache:CreateServerlessCache
-          - elasticache:DeleteServerlessCache
-          - elasticache:DescribeServerlessCaches
-          - elasticache:ModifyServerlessCache
-          - elasticache:ListTagsForResource
-          - elasticache:AddTagsToResource
-          - elasticache:RemoveTagsFromResource
+          - type: aurora_cluster
+            name: detectai-dev-users
+            attributes:
+              engine: aurora-postgresql
+              engine_version: "16.4"
+              database_name: users_db
+              port: 5432
+              min_acu: 0.5
+              max_acu: 1
+              num_read_replicas: 0
+              storage_encrypted: true
+              backup_retention_days: 7
+              deletion_protection: false
+              skip_final_snapshot: true
+        provides: [db_connection_urls]
+        compose: infra/docker/postgres/compose.yml
+
+      - id: cache
+        label: Cache
+        stack: infra
         resources:
-          - arn:aws:elasticache:${region}:${account}:serverlesscache:${resources:elasticache_serverless}
-      - sid: ManageDatabaseFabric
-        actions:
-          - rds:CreateDBCluster
-          - rds:DeleteDBCluster
-          - rds:DescribeDBClusters
-          - rds:ModifyDBCluster
-          - rds:CreateDBInstance
-          - rds:DeleteDBInstance
-          - rds:DescribeDBInstances
-          - rds:ModifyDBInstance
-          - rds:CreateDBSubnetGroup
-          - rds:DeleteDBSubnetGroup
-          - rds:DescribeDBSubnetGroups
-          - rds:ListTagsForResource
-          - rds:AddTagsToResource
-          - rds:RemoveTagsFromResource
+          - type: elasticache_serverless
+            name: detectai-dev-cache
+            attributes:
+              engine: redis
+              major_engine_version: "7"
+              max_data_storage_gb: 5
+              max_ecpu_per_second: 5000
+        provides: [cache_endpoint_urls]
+        compose: infra/docker/redis/compose.yml
+
+      - id: queue
+        label: Queue
+        stack: infra
         resources:
-          - arn:aws:rds:${region}:${account}:cluster:${resources:aurora_cluster}
-          - arn:aws:rds:${region}:${account}:db:${resources:aurora_cluster}-writer
-          - arn:aws:rds:${region}:${account}:db:${resources:aurora_cluster}-reader-*
-          - arn:aws:rds:${region}:${account}:subgrp:${resources:aurora_cluster}-subnet-group
-    values: infra/envs/.env
-    terraform: infra/terraform
-    inject:
-      - {var: TF_VAR_cache_subnet_ids, values: CACHE_SUBNET_IDS, format: csv_json}
-      - {var: TF_VAR_cache_security_group_ids, values: CACHE_SECURITY_GROUP_IDS, format: csv_json}
-      - {var: TF_VAR_atlas_public_key, values: MONGODB_ATLAS_PUBLIC_KEY, default: unused, planes: [aws]}
-      - {var: TF_VAR_atlas_private_key, values: MONGODB_ATLAS_PRIVATE_KEY, default: unused, planes: [aws]}
-      - {var: TF_VAR_atlas_project_id, values: MONGODB_ATLAS_PROJECT_ID, planes: [aws]}
-      - {var: TF_VAR_atlas_db_username, values: ATLAS_DB_USERNAME, planes: [aws]}
-      - {var: TF_VAR_atlas_db_password, values: ATLAS_DB_PASSWORD, planes: [aws]}
-      - {var: TF_VAR_atlas_ip_cidrs, values: ATLAS_IP_CIDRS, format: csv_json, planes: [aws]}
-      - {var: TF_VAR_db_master_username, values: DB_MASTER_USERNAME}
-      - {var: TF_VAR_db_master_password, values: DB_MASTER_PASSWORD}
-      - {var: TF_VAR_db_subnet_ids, values: DB_SUBNET_IDS, format: csv_json}
-      - {var: TF_VAR_db_security_group_ids, values: DB_SECURITY_GROUP_IDS, format: csv_json}
-    resources:
-      - type: sqs_queue
-        name: payment_events.fifo
-        attributes:
-          dlq: payment_events_dlq.fifo
-          max_receive_count: 5
-      - type: sqs_queue
-        name: payment_events_dlq.fifo
-      - type: elasticache_serverless
-        name: detectai-dev-cache
-        attributes:
-          engine: redis
-          major_engine_version: "7"
-          max_data_storage_gb: 5
-          max_ecpu_per_second: 5000
-      - type: mongodbatlas_cluster
-        name: detectai-dev-mongo
-        attributes:
-          region: AP_SOUTHEAST_2
-          tier: M0
-      - type: aurora_cluster
-        name: detectai-dev-users
-        attributes:
-          engine: aurora-postgresql
-          engine_version: "16.4"
-          database_name: users_db
-          port: 5432
-          min_acu: 0.5
-          max_acu: 1
-          num_read_replicas: 0
-          storage_encrypted: true
-          backup_retention_days: 7
-          deletion_protection: false
-          skip_final_snapshot: true
+          - type: sqs_queue
+            name: payment_events.fifo
+            attributes:
+              dlq: payment_events_dlq.fifo
+              max_receive_count: 5
+          - type: sqs_queue
+            name: payment_events_dlq.fifo
+        provides: [queue_urls]
+        compose: infra/docker/elasticmq/compose.yml
+
+      - id: mongo
+        label: Mongo
+        stack: infra
+        resources:
+          - type: mongodbatlas_cluster
+            name: detectai-dev-mongo
+            attributes:
+              region: AP_SOUTHEAST_2
+              tier: M0
+        provides: [atlas_connection_uris]
+        compose: infra/docker/mongo/compose.yml
+
+  - name: secrets
+    defaults:
+      recovery_window: 30
+      inject:
+        - {var: TF_VAR_secret_recovery_window, manifest: recovery_window}
+        - {var: TF_VAR_secret_recovery_window, value: "0", planes: [floci]}
+        - {var: TF_VAR_secret_recovery_window, values: SECRET_RECOVERY_WINDOW, planes: [aws]}
+    stacks:
+      - name: chats
+        slug: chats
+        seeder_role: detectai-chats-seeder
+        driver: terraform
+        seeder_policy: [service_secrets]
+        values: services/chats/infra/.env
+        terraform: secrets/terraform
+        tags: [service]
+
+      - name: document-parser
+        slug: document-parser
+        seeder_role: detectai-document-parser-seeder
+        driver: terraform
+        seeder_policy: [service_secrets]
+        values: services/document-parser/infra/.env
+        terraform: secrets/terraform
+        tags: [service]
+
+      - name: inference
+        slug: inference
+        seeder_role: detectai-inference-seeder
+        driver: terraform
+        seeder_policy: [service_secrets]
+        values: services/inference/infra/.env
+        terraform: secrets/terraform
+        tags: [service]
+
+      - name: payment-webhook
+        slug: payment-webhook
+        seeder_role: detectai-payment-webhook-seeder
+        driver: terraform
+        seeder_policy: [service_secrets]
+        values: services/payment-webhook/infra/.env
+        terraform: secrets/terraform
+        tags: [service]
+
+      - name: users
+        slug: users
+        driver: terraform
+        values: services/users/infra/.env
+        tags: [service, in-progress]
+    components:
+      - id: chats-secrets
+        label: Chats secrets
+        stack: chats
+        resources:
+          - type: secrets_blob
+            name: detectai/chats/secrets
+            attributes:
+              keys: [NEW_RELIC_LICENSE_KEY, MONGO_URI, API_KEY]
+          - type: ssm_parameters
+            name: /detectai/chats/
+            attributes:
+              keys:
+                - PORT
+                - DRAIN_TIMEOUT
+                - MONGO_DATABASE
+                - REDIS_ENDPOINT
+                - OTEL_EXPORTER_OTLP_ENDPOINT
+                - OTEL_SERVICE_NAME
+                - OTEL_SERVICE_VERSION
+                - OTEL_TRACE_SAMPLE_RATIO
+                - RATE_LIMIT_READ_MAX
+                - RATE_LIMIT_CREATE_MAX
+                - RATE_LIMIT_WRITE_MAX
+                - LOCK_TTL
+        rules:
+          - {kind: min_length, key: NEW_RELIC_LICENSE_KEY, value: 16}
+          - {kind: min_length, key: MONGO_URI, value: 16}
+          - {kind: min_length, key: API_KEY, value: 16}
+          - {kind: required_with, trigger: OTEL_EXPORTER_OTLP_ENDPOINT, key: NEW_RELIC_LICENSE_KEY, min_length: 16}
+          - {kind: url, key: OTEL_EXPORTER_OTLP_ENDPOINT, schemes: [http, https]}
+
+      - id: document-parser-secrets
+        label: Document parser secrets
+        stack: document-parser
+        resources:
+          - type: secrets_blob
+            name: detectai/document-parser/secrets
+            attributes:
+              keys: [API_KEY, NEW_RELIC_LICENSE_KEY]
+          - type: ssm_parameters
+            name: /detectai/document-parser/
+            attributes:
+              keys:
+                - UPLOAD_LIMIT_BYTES
+                - MAX_PDF_PAGES
+                - DOCX_MAX_UNCOMPRESSED_BYTES
+                - OUTPUT_CHAR_LIMIT
+                - PROCESSING_BUDGET_SECONDS
+                - HEADER_REPETITION_RATIO
+                - REPETITION_MIN_PAGES
+                - HEADER_EDGE_ZONE_RATIO
+                - EDGE_ZONE_RATIO
+                - EDGE_TOLERANCE_RATIO
+                - FOLIO_MONOTONIC_RATIO
+                - OTEL_EXPORTER_OTLP_ENDPOINT
+                - OTEL_SERVICE_NAME
+                - OTEL_SERVICE_VERSION
+                - OTEL_TRACE_SAMPLE_RATIO
+        rules:
+          - {kind: min_length, key: API_KEY, value: 16}
+          - {kind: required_with, trigger: OTEL_EXPORTER_OTLP_ENDPOINT, key: NEW_RELIC_LICENSE_KEY, min_length: 16}
+          - {kind: url, key: OTEL_EXPORTER_OTLP_ENDPOINT, schemes: [http, https]}
+
+      - id: inference-secrets
+        label: Inference secrets
+        stack: inference
+        resources:
+          - type: secrets_blob
+            name: detectai/inference/secrets
+            attributes:
+              keys: [API_KEY, HF_TOKEN, NEW_RELIC_LICENSE_KEY]
+          - type: ssm_parameters
+            name: /detectai/inference/
+            attributes:
+              keys:
+                - GRPC_PORT
+                - LOG_LEVEL
+                - MAX_TEXT_CHARS
+                - CHUNK_TOKEN_LIMIT
+                - CHUNK_TOKEN_OVERLAP
+                - INFERENCE_BATCH_SIZE
+                - MAX_CONCURRENT_BATCHES
+                - MAX_INFLIGHT_REQUESTS
+                - FLARE_BATCH_SIZE
+                - SPARK_BATCH_SIZE
+                - FLARE_MAX_SEQUENCE_LENGTH
+                - SPARK_MAX_SEQUENCE_LENGTH
+                - AI_DETECTION_THRESHOLD
+                - INFERENCE_PROVIDERS
+                - ORT_INTRA_OP_THREADS
+                - MODEL_CACHE_DIR
+                - ENABLED_MODELS
+                - FLARE_MODEL_REPO
+                - FLARE_MODEL_REVISION
+                - FLARE_MODEL_DIR
+                - SPARK_MODEL_REPO
+                - SPARK_MODEL_REVISION
+                - SPARK_MODEL_DIR
+                - OTEL_EXPORTER_OTLP_ENDPOINT
+                - OTEL_SERVICE_NAME
+                - OTEL_SERVICE_VERSION
+                - OTEL_TRACE_SAMPLE_RATIO
+        rules:
+          - {kind: min_length, key: API_KEY, value: 16}
+          - {kind: required_with, trigger: OTEL_EXPORTER_OTLP_ENDPOINT, key: NEW_RELIC_LICENSE_KEY, min_length: 16}
+          - {kind: url, key: OTEL_EXPORTER_OTLP_ENDPOINT, schemes: [http, https]}
+
+      - id: payment-webhook-secrets
+        label: Payment webhook secrets
+        stack: payment-webhook
+        resources:
+          - type: secrets_blob
+            name: detectai/payment-webhook/secrets
+            attributes:
+              keys: [PADDLE_WEBHOOK_SECRET, NEW_RELIC_LICENSE_KEY]
+          - type: ssm_parameters
+            name: /detectai/payment-webhook/
+            attributes:
+              keys:
+                - PORT
+                - DRAIN_TIMEOUT
+                - MAX_BODY_BYTES
+                - QUEUE_URL
+                - PUBLISH_BUDGET
+                - OTEL_EXPORTER_OTLP_ENDPOINT
+                - OTEL_SERVICE_NAME
+                - OTEL_SERVICE_VERSION
+                - OTEL_TRACE_SAMPLE_RATIO
+        rules:
+          - {kind: min_length, key: PADDLE_WEBHOOK_SECRET, value: 16}
+          - {kind: min_length, key: NEW_RELIC_LICENSE_KEY, value: 16}
+          - {kind: required_with, trigger: OTEL_EXPORTER_OTLP_ENDPOINT, key: NEW_RELIC_LICENSE_KEY, min_length: 16}
+          - {kind: url, key: OTEL_EXPORTER_OTLP_ENDPOINT, schemes: [http, https]}
+
+  - name: deployment
+    planes: [dev]
+    stacks:
+      - name: web
+        slug: web
+        driver: terraform
+        values: services/web/slop/.env
+        tags: [service, in-progress]
+
+      - name: workers
+        slug: workers
+        driver: terraform
+        values: services/workers/infra/.env
+        tags: [service, in-progress]
+    components:
+      - id: chats
+        label: Chats
+        stack: chats
+        compose: services/chats/infra/compose.yml
+        consumes:
+          - {key: MONGO_URI, stack: infra, output: atlas_connection_uris, item: detectai-dev-mongo}
+          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: detectai-dev-cache}
+
+      - id: document-parser
+        label: Document parser
+        stack: document-parser
+        compose: services/document-parser/infra/compose.yml
+
+      - id: inference
+        label: Inference
+        stack: inference
+        compose: services/inference/infra/compose.yml
+
+      - id: payment-webhook
+        label: Payment webhook
+        stack: payment-webhook
+        compose: services/payment-webhook/infra/compose.yml
+        consumes:
+          - {key: QUEUE_URL, stack: infra, output: queue_urls, item: payment_events.fifo}
 
   - name: observability
-    slug: observability
-    seeder_role: detectai-observability-seeder
-    driver: terraform
-    values: observability/envs/.env
-    terraform: observability/terraform
-    inject:
-      - {var: TF_VAR_newrelic_api_key, values: NEW_RELIC_API_KEY}
-      - {var: TF_VAR_newrelic_account_id, values: NEW_RELIC_ACCOUNT_ID}
-      - {var: TF_VAR_newrelic_region, values: NEW_RELIC_REGION}
-
-  - name: chats
-    slug: chats
-    seeder_role: detectai-chats-seeder
-    driver: terraform
-    seeder_policy:
-      - sid: ManageServiceSecret
-        actions:
-          - secretsmanager:CreateSecret
-          - secretsmanager:PutSecretValue
-          - secretsmanager:UpdateSecret
-          - secretsmanager:DeleteSecret
-          - secretsmanager:DescribeSecret
-          - secretsmanager:GetSecretValue
-          - secretsmanager:GetResourcePolicy
-          - secretsmanager:ListSecretVersionIds
-          - secretsmanager:TagResource
-        resources:
-          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
-      - sid: ManageServiceConfig
-        actions:
-          - ssm:PutParameter
-          - ssm:DeleteParameter
-          - ssm:GetParameter
-          - ssm:GetParameters
-          - ssm:GetParametersByPath
-          - ssm:AddTagsToResource
-          - ssm:ListTagsForResource
-        resources:
-          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
-      - sid: DescribeSsmParameters
-        actions:
-          - ssm:DescribeParameters
-        resources:
-          - "*"
-    values: services/chats/infra/.env
-    terraform: secrets/terraform
-    tags: [service]
-    resources:
-      - type: secrets_blob
-        name: detectai/chats/secrets
-        attributes:
-          keys: [NEW_RELIC_LICENSE_KEY, MONGO_URI, API_KEY]
-      - type: ssm_parameters
-        name: /detectai/chats/
-        attributes:
-          keys:
-            - PORT
-            - DRAIN_TIMEOUT
-            - MONGO_DATABASE
-            - REDIS_ENDPOINT
-            - OTEL_EXPORTER_OTLP_ENDPOINT
-            - OTEL_SERVICE_NAME
-            - OTEL_SERVICE_VERSION
-            - OTEL_TRACE_SAMPLE_RATIO
-            - RATE_LIMIT_READ_MAX
-            - RATE_LIMIT_CREATE_MAX
-            - RATE_LIMIT_WRITE_MAX
-            - LOCK_TTL
-    rules:
-      - kind: min_length
-        key: NEW_RELIC_LICENSE_KEY
-        value: 16
-      - kind: min_length
-        key: MONGO_URI
-        value: 16
-      - kind: min_length
-        key: API_KEY
-        value: 16
-      - kind: required_with
-        trigger: OTEL_EXPORTER_OTLP_ENDPOINT
-        key: NEW_RELIC_LICENSE_KEY
-        min_length: 16
-      - kind: url
-        key: OTEL_EXPORTER_OTLP_ENDPOINT
-        schemes: [http, https]
-    consumes:
-      - key: MONGO_URI
-        stack: infra
-        output: atlas_connection_uris
-        item: detectai-dev-mongo
-      - key: REDIS_ENDPOINT
-        stack: infra
-        output: cache_endpoint_urls
-        item: detectai-dev-cache
-
-  - name: document-parser
-    slug: document-parser
-    seeder_role: detectai-document-parser-seeder
-    driver: terraform
-    seeder_policy:
-      - sid: ManageServiceSecret
-        actions:
-          - secretsmanager:CreateSecret
-          - secretsmanager:PutSecretValue
-          - secretsmanager:UpdateSecret
-          - secretsmanager:DeleteSecret
-          - secretsmanager:DescribeSecret
-          - secretsmanager:GetSecretValue
-          - secretsmanager:GetResourcePolicy
-          - secretsmanager:ListSecretVersionIds
-          - secretsmanager:TagResource
-        resources:
-          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
-      - sid: ManageServiceConfig
-        actions:
-          - ssm:PutParameter
-          - ssm:DeleteParameter
-          - ssm:GetParameter
-          - ssm:GetParameters
-          - ssm:GetParametersByPath
-          - ssm:AddTagsToResource
-          - ssm:ListTagsForResource
-        resources:
-          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
-      - sid: DescribeSsmParameters
-        actions:
-          - ssm:DescribeParameters
-        resources:
-          - "*"
-    values: services/document-parser/infra/.env
-    terraform: secrets/terraform
-    tags: [service]
-    resources:
-      - type: secrets_blob
-        name: detectai/document-parser/secrets
-        attributes:
-          keys: [API_KEY, NEW_RELIC_LICENSE_KEY]
-      - type: ssm_parameters
-        name: /detectai/document-parser/
-        attributes:
-          keys:
-            - UPLOAD_LIMIT_BYTES
-            - MAX_PDF_PAGES
-            - DOCX_MAX_UNCOMPRESSED_BYTES
-            - OUTPUT_CHAR_LIMIT
-            - PROCESSING_BUDGET_SECONDS
-            - HEADER_REPETITION_RATIO
-            - REPETITION_MIN_PAGES
-            - HEADER_EDGE_ZONE_RATIO
-            - EDGE_ZONE_RATIO
-            - EDGE_TOLERANCE_RATIO
-            - FOLIO_MONOTONIC_RATIO
-            - OTEL_EXPORTER_OTLP_ENDPOINT
-            - OTEL_SERVICE_NAME
-            - OTEL_SERVICE_VERSION
-            - OTEL_TRACE_SAMPLE_RATIO
-    rules:
-      - kind: min_length
-        key: API_KEY
-        value: 16
-      - kind: required_with
-        trigger: OTEL_EXPORTER_OTLP_ENDPOINT
-        key: NEW_RELIC_LICENSE_KEY
-        min_length: 16
-      - kind: url
-        key: OTEL_EXPORTER_OTLP_ENDPOINT
-        schemes: [http, https]
-
-  - name: inference
-    slug: inference
-    seeder_role: detectai-inference-seeder
-    driver: terraform
-    seeder_policy:
-      - sid: ManageServiceSecret
-        actions:
-          - secretsmanager:CreateSecret
-          - secretsmanager:PutSecretValue
-          - secretsmanager:UpdateSecret
-          - secretsmanager:DeleteSecret
-          - secretsmanager:DescribeSecret
-          - secretsmanager:GetSecretValue
-          - secretsmanager:GetResourcePolicy
-          - secretsmanager:ListSecretVersionIds
-          - secretsmanager:TagResource
-        resources:
-          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
-      - sid: ManageServiceConfig
-        actions:
-          - ssm:PutParameter
-          - ssm:DeleteParameter
-          - ssm:GetParameter
-          - ssm:GetParameters
-          - ssm:GetParametersByPath
-          - ssm:AddTagsToResource
-          - ssm:ListTagsForResource
-        resources:
-          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
-      - sid: DescribeSsmParameters
-        actions:
-          - ssm:DescribeParameters
-        resources:
-          - "*"
-    values: services/inference/infra/.env
-    terraform: secrets/terraform
-    tags: [service]
-    resources:
-      - type: secrets_blob
-        name: detectai/inference/secrets
-        attributes:
-          keys: [API_KEY, HF_TOKEN, NEW_RELIC_LICENSE_KEY]
-      - type: ssm_parameters
-        name: /detectai/inference/
-        attributes:
-          keys:
-            - GRPC_PORT
-            - LOG_LEVEL
-            - MAX_TEXT_CHARS
-            - CHUNK_TOKEN_LIMIT
-            - CHUNK_TOKEN_OVERLAP
-            - INFERENCE_BATCH_SIZE
-            - MAX_CONCURRENT_BATCHES
-            - MAX_INFLIGHT_REQUESTS
-            - FLARE_BATCH_SIZE
-            - SPARK_BATCH_SIZE
-            - FLARE_MAX_SEQUENCE_LENGTH
-            - SPARK_MAX_SEQUENCE_LENGTH
-            - AI_DETECTION_THRESHOLD
-            - INFERENCE_PROVIDERS
-            - ORT_INTRA_OP_THREADS
-            - MODEL_CACHE_DIR
-            - ENABLED_MODELS
-            - FLARE_MODEL_REPO
-            - FLARE_MODEL_REVISION
-            - FLARE_MODEL_DIR
-            - SPARK_MODEL_REPO
-            - SPARK_MODEL_REVISION
-            - SPARK_MODEL_DIR
-            - OTEL_EXPORTER_OTLP_ENDPOINT
-            - OTEL_SERVICE_NAME
-            - OTEL_SERVICE_VERSION
-            - OTEL_TRACE_SAMPLE_RATIO
-    rules:
-      - kind: min_length
-        key: API_KEY
-        value: 16
-      - kind: required_with
-        trigger: OTEL_EXPORTER_OTLP_ENDPOINT
-        key: NEW_RELIC_LICENSE_KEY
-        min_length: 16
-      - kind: url
-        key: OTEL_EXPORTER_OTLP_ENDPOINT
-        schemes: [http, https]
-
-  - name: payment-webhook
-    slug: payment-webhook
-    seeder_role: detectai-payment-webhook-seeder
-    driver: terraform
-    seeder_policy:
-      - sid: ManageServiceSecret
-        actions:
-          - secretsmanager:CreateSecret
-          - secretsmanager:PutSecretValue
-          - secretsmanager:UpdateSecret
-          - secretsmanager:DeleteSecret
-          - secretsmanager:DescribeSecret
-          - secretsmanager:GetSecretValue
-          - secretsmanager:GetResourcePolicy
-          - secretsmanager:ListSecretVersionIds
-          - secretsmanager:TagResource
-        resources:
-          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
-      - sid: ManageServiceConfig
-        actions:
-          - ssm:PutParameter
-          - ssm:DeleteParameter
-          - ssm:GetParameter
-          - ssm:GetParameters
-          - ssm:GetParametersByPath
-          - ssm:AddTagsToResource
-          - ssm:ListTagsForResource
-        resources:
-          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
-      - sid: DescribeSsmParameters
-        actions:
-          - ssm:DescribeParameters
-        resources:
-          - "*"
-    values: services/payment-webhook/infra/.env
-    terraform: secrets/terraform
-    inject:
-      - {var: TF_VAR_secret_recovery_window, values: SECRET_RECOVERY_WINDOW, planes: [aws]}
-    tags: [service]
-    resources:
-      - type: secrets_blob
-        name: detectai/payment-webhook/secrets
-        attributes:
-          keys: [PADDLE_WEBHOOK_SECRET, NEW_RELIC_LICENSE_KEY]
-      - type: ssm_parameters
-        name: /detectai/payment-webhook/
-        attributes:
-          keys:
-            - PORT
-            - DRAIN_TIMEOUT
-            - MAX_BODY_BYTES
-            - QUEUE_URL
-            - PUBLISH_BUDGET
-            - OTEL_EXPORTER_OTLP_ENDPOINT
-            - OTEL_SERVICE_NAME
-            - OTEL_SERVICE_VERSION
-            - OTEL_TRACE_SAMPLE_RATIO
-    rules:
-      - kind: min_length
-        key: PADDLE_WEBHOOK_SECRET
-        value: 16
-      - kind: min_length
-        key: NEW_RELIC_LICENSE_KEY
-        value: 16
-      - kind: required_with
-        trigger: OTEL_EXPORTER_OTLP_ENDPOINT
-        key: NEW_RELIC_LICENSE_KEY
-        min_length: 16
-      - kind: url
-        key: OTEL_EXPORTER_OTLP_ENDPOINT
-        schemes: [http, https]
-    consumes:
-      - key: QUEUE_URL
-        stack: infra
-        output: queue_urls
-        item: payment_events.fifo
-
-  - name: users
-    slug: users
-    seeder_role: detectai-users-seeder
-    driver: terraform
-    seeder_policy:
-      - sid: ManageServiceSecret
-        actions:
-          - secretsmanager:CreateSecret
-          - secretsmanager:PutSecretValue
-          - secretsmanager:UpdateSecret
-          - secretsmanager:DeleteSecret
-          - secretsmanager:DescribeSecret
-          - secretsmanager:GetSecretValue
-          - secretsmanager:GetResourcePolicy
-          - secretsmanager:ListSecretVersionIds
-          - secretsmanager:TagResource
-        resources:
-          - arn:aws:secretsmanager:${region}:${account}:secret:${resources:secrets_blob}-*
-      - sid: ManageServiceConfig
-        actions:
-          - ssm:PutParameter
-          - ssm:DeleteParameter
-          - ssm:GetParameter
-          - ssm:GetParameters
-          - ssm:GetParametersByPath
-          - ssm:AddTagsToResource
-          - ssm:ListTagsForResource
-        resources:
-          - arn:aws:ssm:${region}:${account}:parameter${resources:ssm_parameters}*
-      - sid: DescribeSsmParameters
-        actions:
-          - ssm:DescribeParameters
-        resources:
-          - "*"
-    values: services/users/infra/.env
-    terraform: secrets/terraform
-    tags: [service]
-    resources:
-      - type: secrets_blob
-        name: detectai/users/secrets
-        attributes:
-          keys: [API_KEY, DATABASE_URL, TOKEN_SIGNING_KEY]
-      - type: ssm_parameters
-        name: /detectai/users/
-        attributes:
-          keys:
-            - GOOGLE_CLIENT_ID
-            - PORT
-            - DRAIN_TIMEOUT
-            - REDIS_ENDPOINT
-            - ACCESS_TOKEN_TTL
-            - REFRESH_TOKEN_TTL
-            - QUERY_TIMEOUT
-            - LOCK_TTL
-            - RATE_LIMIT_READ_MAX
-            - RATE_LIMIT_WRITE_MAX
-    rules:
-      - kind: min_length
-        key: API_KEY
-        value: 16
-      - kind: min_length
-        key: DATABASE_URL
-        value: 16
-      - kind: min_length
-        key: TOKEN_SIGNING_KEY
-        value: 43
-    consumes:
-      - key: DATABASE_URL
-        stack: infra
-        output: db_connection_urls
-        item: detectai-dev-users
-      - key: REDIS_ENDPOINT
-        stack: infra
-        output: cache_endpoint_urls
-        item: detectai-dev-cache
-
-  - name: web
-    slug: web
-    driver: terraform
-    values: services/web/slop/.env
-    tags: [service, in-progress]
-
-  - name: workers
-    slug: workers
-    driver: terraform
-    values: services/workers/infra/.env
-    tags: [service, in-progress]
-
-components:
-  - id: db
-    layer: infra
-    label: Postgres
-    stack: infra
-    resources:
-      - {type: aurora_cluster, name: detectai-dev-users}
-    provides: [db_connection_urls]
-    compose: infra/docker/postgres/compose.yml
-
-  - id: cache
-    layer: infra
-    label: Cache
-    stack: infra
-    resources:
-      - {type: elasticache_serverless, name: detectai-dev-cache}
-    provides: [cache_endpoint_urls]
-    compose: infra/docker/redis/compose.yml
-
-  - id: queue
-    layer: infra
-    label: Queue
-    stack: infra
-    resources:
-      - {type: sqs_queue, name: payment_events.fifo}
-      - {type: sqs_queue, name: payment_events_dlq.fifo}
-    provides: [queue_urls]
-    compose: infra/docker/elasticmq/compose.yml
-
-  - id: mongo
-    layer: infra
-    label: Mongo
-    stack: infra
-    resources:
-      - {type: mongodbatlas_cluster, name: detectai-dev-mongo}
-    provides: [atlas_connection_uris]
-    compose: infra/docker/mongo/compose.yml
-
-  - id: chats-secrets
-    layer: secrets
-    label: Chats secrets
-    stack: chats
-
-  - id: document-parser-secrets
-    layer: secrets
-    label: Document parser secrets
-    stack: document-parser
-
-  - id: inference-secrets
-    layer: secrets
-    label: Inference secrets
-    stack: inference
-
-  - id: payment-webhook-secrets
-    layer: secrets
-    label: Payment webhook secrets
-    stack: payment-webhook
-
-  - id: chats
-    layer: deployment
-    label: Chats
-    stack: chats
-    compose: services/chats/infra/compose.yml
-
-  - id: document-parser
-    layer: deployment
-    label: Document parser
-    stack: document-parser
-    compose: services/document-parser/infra/compose.yml
-
-  - id: inference
-    layer: deployment
-    label: Inference
-    stack: inference
-    compose: services/inference/infra/compose.yml
-
-  - id: payment-webhook
-    layer: deployment
-    label: Payment webhook
-    stack: payment-webhook
-    compose: services/payment-webhook/infra/compose.yml
-
-  - id: observability
-    layer: observability
-    label: Observability
-    stack: observability
+    defaults:
+      inject:
+        - {var: TF_VAR_newrelic_api_key, values: NEW_RELIC_API_KEY}
+        - {var: TF_VAR_newrelic_account_id, values: NEW_RELIC_ACCOUNT_ID}
+        - {var: TF_VAR_newrelic_region, values: NEW_RELIC_REGION}
+    stacks:
+      - name: observability
+        slug: observability
+        seeder_role: detectai-observability-seeder
+        driver: terraform
+        values: observability/envs/.env
+        terraform: observability/terraform
+    components:
+      - id: observability
+        label: Observability
+        stack: observability

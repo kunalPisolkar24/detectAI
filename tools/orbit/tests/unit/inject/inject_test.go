@@ -14,17 +14,20 @@ planes:
   floci: {endpoint: http://localhost:4566}
 defaults:
   region: ap-southeast-2
-  recovery_window: 30
-  inject:
-    - {var: TF_VAR_region, manifest: region}
-    - {var: TF_VAR_window, manifest: recovery_window}
-    - {var: TF_VAR_window, value: "0", planes: [floci]}
-stacks:
-  - name: svc
-    slug: svc
-    driver: terraform
-    inject:
-      - {var: TF_VAR_region, value: overridden}
+layers:
+  - name: secrets
+    defaults:
+      recovery_window: 30
+      inject:
+        - {var: TF_VAR_region, manifest: region}
+        - {var: TF_VAR_window, manifest: recovery_window}
+        - {var: TF_VAR_window, value: "0", planes: [floci]}
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+        inject:
+          - {var: TF_VAR_region, value: overridden}
 `)
 	stack := m.Stacks[0]
 
@@ -54,20 +57,22 @@ planes:
   aws: {}
 defaults:
   region: ap-southeast-2
-  recovery_window: 30
-  inject:
-    - {var: LITERAL, value: "hello"}
-    - {var: FROM_VALUES, values: API_KEY}
-    - {var: SLUG, manifest: slug}
-    - {var: ENDPOINT, manifest: plane_endpoint}
-    - {var: WITH_DEFAULT, values: MISSING, default: fallback}
-    - {var: SKIPPED, values: ALSO_MISSING}
-    - {var: AS_JSON, value: "text", format: json}
-    - {var: AS_CSV, values: LIST, format: csv_json}
-stacks:
-  - name: svc
-    slug: my-svc
-    driver: terraform
+layers:
+  - name: secrets
+    defaults:
+      inject:
+        - {var: LITERAL, value: "hello"}
+        - {var: FROM_VALUES, values: API_KEY}
+        - {var: SLUG, manifest: slug}
+        - {var: ENDPOINT, manifest: plane_endpoint}
+        - {var: WITH_DEFAULT, values: MISSING, default: fallback}
+        - {var: SKIPPED, values: ALSO_MISSING}
+        - {var: AS_JSON, value: "text", format: json}
+        - {var: AS_CSV, values: LIST, format: csv_json}
+    stacks:
+      - name: svc
+        slug: my-svc
+        driver: terraform
 `)
 	loaded := values.Values{"API_KEY": "secret", "LIST": "a, b,,c"}
 	result, err := inject.Build(m, m.Stacks[0], loaded, "aws", "123")
@@ -103,18 +108,24 @@ planes:
 schema:
   resources:
     novel_type:
+      tf_module: novel
       tf_var: widgets
       attributes:
         size: {type: int}
-stacks:
-  - name: svc
-    slug: svc
-    driver: terraform
-    resources:
-      - type: novel_type
-        name: first
-        attributes:
-          size: 3
+layers:
+  - name: infra
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+    components:
+      - id: novel
+        stack: svc
+        resources:
+          - type: novel_type
+            name: first
+            attributes:
+              size: 3
 `)
 	result, err := inject.Build(m, m.Stacks[0], values.Values{}, "aws", "123")
 	if err != nil {
@@ -141,15 +152,20 @@ schema:
       tf_var_shape: values
       attributes:
         keys: {type: list}
-stacks:
-  - name: svc
-    slug: svc
-    driver: terraform
-    resources:
-      - type: novel_values
-        name: config
-        attributes:
-          keys: [A, B, EMPTY]
+layers:
+  - name: secrets
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+    components:
+      - id: settings
+        stack: svc
+        resources:
+          - type: novel_values
+            name: config
+            attributes:
+              keys: [A, B, EMPTY]
 `)
 	loaded := values.Values{"A": "one", "B": "two", "EMPTY": ""}
 	result, err := inject.Build(m, m.Stacks[0], loaded, "aws", "123")
@@ -174,16 +190,22 @@ schema:
   resources:
     cloud_only:
       planes: [aws]
+      tf_module: cloud
       tf_var: cloud_things
       attributes:
         name: {type: string}
-stacks:
-  - name: svc
-    slug: svc
-    driver: terraform
-    resources:
-      - type: cloud_only
-        name: one
+layers:
+  - name: infra
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+    components:
+      - id: cloud
+        stack: svc
+        resources:
+          - type: cloud_only
+            name: one
 `)
 	floci, err := inject.Build(m, m.Stacks[0], values.Values{}, "floci", "123")
 	if err != nil {
@@ -208,10 +230,12 @@ planes:
   floci: {endpoint: http://localhost:4566}
 defaults:
   region: ap-southeast-2
-stacks:
-  - name: svc
-    slug: my-svc
-    driver: terraform
+layers:
+  - name: infra
+    stacks:
+      - name: svc
+        slug: my-svc
+        driver: terraform
 `)
 	aws, err := inject.Build(m, m.Stacks[0], values.Values{}, "aws", "123456789012")
 	if err != nil {

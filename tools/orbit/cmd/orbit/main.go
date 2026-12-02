@@ -71,7 +71,7 @@ func main() {
 		Manifest: m,
 		Resolver: &values.Resolver{Sources: []values.ValueSource{
 			values.EnvFileSource{},
-			values.BindingSource{Provider: provider},
+			values.BindingSource{Manifest: m, Provider: provider},
 		}},
 		Driver:      driver.NewTerraform(driver.ExecRunner{}),
 		Compose:     driver.ComposeDriver{Dir: m.Dir, Runner: driver.ExecRunner{}},

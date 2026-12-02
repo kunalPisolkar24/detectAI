@@ -17,7 +17,7 @@ schema:
       planes: [awz]
       attributes:
         name: {type: string}
-stacks: []
+layers: []
 `)
 	_, err := manifest.Load(path)
 	if err == nil {
@@ -38,30 +38,37 @@ schema:
   resources:
     atlas:
       planes: [aws]
+      tf_module: atlas
       attributes:
         name: {type: string}
     queue:
+      tf_module: queues
       attributes:
         name: {type: string}
-stacks:
+layers:
   - name: infra
-    slug: infra
-    driver: terraform
-    resources:
-      - type: atlas
-        name: mongo
-      - type: queue
-        name: events
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: fabric
+        stack: infra
+        resources:
+          - type: atlas
+            name: mongo
+          - type: queue
+            name: events
 `)
 	m := loadOrFatal(t, path)
-	stack := m.Stacks[0]
+	resources := m.ResourcesForStack("infra")
 
 	for _, plane := range []string{"floci", "dev"} {
-		if got := len(manifest.ResourcesForPlane(m, stack, plane)); got != 1 {
+		if got := len(manifest.ResourcesForPlane(m, resources, plane)); got != 1 {
 			t.Errorf("resources on %s = %d, want 1", plane, got)
 		}
 	}
-	if got := len(manifest.ResourcesForPlane(m, stack, "aws")); got != 2 {
+	if got := len(manifest.ResourcesForPlane(m, resources, "aws")); got != 2 {
 		t.Errorf("resources on aws = %d, want 2", got)
 	}
 }
@@ -73,18 +80,24 @@ planes:
 schema:
   resources:
     queue:
+      tf_module: queues
       attributes:
         name: {type: string}
-stacks:
+layers:
   - name: infra
-    slug: infra
-    driver: terraform
-    resources:
-      - type: queue
-        name: events
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: fabric
+        stack: infra
+        resources:
+          - type: queue
+            name: events
 `)
 	m := loadOrFatal(t, path)
-	if got := len(manifest.ResourcesForPlane(m, m.Stacks[0], "floci")); got != 1 {
+	if got := len(manifest.ResourcesForPlane(m, m.ResourcesForStack("infra"), "floci")); got != 1 {
 		t.Errorf("unflagged resource was filtered out: %d", got)
 	}
 }

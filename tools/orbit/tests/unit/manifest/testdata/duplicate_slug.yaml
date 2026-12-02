@@ -1,8 +1,10 @@
 version: 1
-stacks:
-  - name: one
-    slug: same
-    driver: terraform
-  - name: two
-    slug: same
-    driver: terraform
+layers:
+  - name: infra
+    stacks:
+      - name: one
+        slug: same
+        driver: terraform
+      - name: two
+        slug: same
+        driver: terraform

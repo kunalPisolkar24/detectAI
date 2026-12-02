@@ -19,6 +19,8 @@ var (
 	tokenRE  = regexp.MustCompile(`\$\{([a-z_]+)(?::[a-z_]+)?\}`)
 )
 
+var validLayers = map[string]bool{"infra": true, "secrets": true, "deployment": true, "observability": true}
+
 var manifestSources = map[string]bool{
 	"region": true, "slug": true, "recovery_window": true, "plane_endpoint": true,
 }
@@ -33,7 +35,7 @@ type refCheck struct {
 	value string
 }
 
-type stackIndex struct {
+type resourceIndex struct {
 	declaredKeys    map[string]bool
 	resourceNames   map[string]bool
 	resourcesByType map[string]map[string]bool
@@ -47,15 +49,26 @@ type validator struct {
 	planeNames map[string]bool
 	seenNames  map[string]bool
 	seenSlugs  map[string]bool
+
+	componentIDs    map[string]bool
+	outputOwners    map[string]string
+	outputProviders map[string][]Component
+	stackKeys       map[string]map[string]bool
+	policyRefs      map[string]bool
 }
 
 func Validate(m *Manifest) Errors {
 	v := &validator{
-		m:          m,
-		names:      make(map[string]bool, len(m.Stacks)),
-		planeNames: make(map[string]bool, len(m.Planes)),
-		seenNames:  map[string]bool{},
-		seenSlugs:  map[string]bool{},
+		m:               m,
+		names:           make(map[string]bool, len(m.Stacks)),
+		planeNames:      make(map[string]bool, len(m.Planes)),
+		seenNames:       map[string]bool{},
+		seenSlugs:       map[string]bool{},
+		componentIDs:    map[string]bool{},
+		outputOwners:    map[string]string{},
+		outputProviders: map[string][]Component{},
+		stackKeys:       map[string]map[string]bool{},
+		policyRefs:      map[string]bool{},
 	}
 	for name := range m.Planes {
 		v.planeNames[name] = true
@@ -65,11 +78,34 @@ func Validate(m *Manifest) Errors {
 			v.names[stack.Name] = true
 		}
 	}
+	for _, component := range m.Components {
+		for _, output := range component.Provides {
+			if owner, exists := v.outputOwners[output]; exists {
+				v.add("components", "output %q is provided by both %q and %q", output, owner, component.ID)
+			} else {
+				v.outputOwners[output] = component.ID
+			}
+			v.outputProviders[output] = append(v.outputProviders[output], component)
+		}
+		if v.stackKeys[component.Stack] == nil {
+			v.stackKeys[component.Stack] = map[string]bool{}
+		}
+		for _, resource := range component.Resources {
+			for _, key := range stringList(resource.Attributes["keys"]) {
+				v.stackKeys[component.Stack][key] = true
+			}
+		}
+	}
+
 	v.manifest()
+	v.layers()
+	v.policies()
 	for i, stack := range m.Stacks {
 		v.stack(i, stack)
 	}
-	v.components()
+	for i, component := range m.Components {
+		v.component(i, component)
+	}
 	return v.errs
 }
 
@@ -85,10 +121,7 @@ func (v *validator) manifest() {
 	if m.Defaults.Region != "" && !regionRE.MatchString(m.Defaults.Region) {
 		v.add("defaults.region", "%q is not a region code", m.Defaults.Region)
 	}
-	if window := m.Defaults.RecoveryWindow; window != 0 && (window < 7 || window > 30) {
-		v.add("defaults.recovery_window", "must be 0 or between 7 and 30, got %d", window)
-	}
-
+	v.injectRules("defaults.inject", m.Defaults.Inject)
 	for _, resourceType := range slices.Sorted(maps.Keys(m.Schema.Resources)) {
 		schema := m.Schema.Resources[resourceType]
 		for i, plane := range schema.Planes {
@@ -103,23 +136,55 @@ func (v *validator) manifest() {
 			v.add("schema.resources."+resourceType+".tf_var_shape", "%q must be ledger or values", schema.TFVarShape)
 		}
 	}
-	v.injectRules("defaults.inject", m.Defaults.Inject)
-	v.policyStatements("defaults.seeder_policy", m.Defaults.SeederPolicy)
+}
+
+func (v *validator) layers() {
+	for i, layer := range v.m.Layers {
+		base := fmt.Sprintf("layers[%d]", i)
+		if !validLayers[layer.Name] {
+			v.add(base+".name", "%q must be infra, secrets, deployment, or observability", layer.Name)
+		}
+		for j, plane := range layer.Planes {
+			if !v.planeNames[plane] {
+				v.add(fmt.Sprintf("%s.planes[%d]", base, j), "%q is not a declared plane", plane)
+			}
+		}
+		window := layer.Defaults.RecoveryWindow
+		if window != 0 && (window < 7 || window > 30) {
+			v.add(base+".defaults.recovery_window", "must be 0 or between 7 and 30, got %d", window)
+		}
+		v.injectRules(base+".defaults.inject", layer.Defaults.Inject)
+	}
+}
+
+func (v *validator) policies() {
+	for _, name := range slices.Sorted(maps.Keys(v.m.Policies)) {
+		v.policyStatements("policies."+name, v.m.Policies[name])
+	}
+	v.policyNames("defaults.seeder_policy", v.m.Defaults.SeederPolicy)
+	for i, stack := range v.m.Stacks {
+		v.policyNames(fmt.Sprintf("stacks[%d].seeder_policy", i), stack.SeederPolicy)
+	}
+	for _, name := range slices.Sorted(maps.Keys(v.m.Policies)) {
+		if !v.policyRefs[name] {
+			v.add("policies."+name, "is not referenced by any stack")
+		}
+	}
+}
+
+func (v *validator) policyNames(base string, names []string) {
+	for i, name := range names {
+		field := fmt.Sprintf("%s[%d]", base, i)
+		if _, ok := v.m.Policies[name]; !ok {
+			v.add(field, "%q is not a declared policy", name)
+			continue
+		}
+		v.policyRefs[name] = true
+	}
 }
 
 func (v *validator) stack(i int, stack Stack) {
 	base := fmt.Sprintf("stacks[%d]", i)
-	v.identity(base, stack)
-	index := v.resources(base, stack)
-	v.refs(index)
-	v.dependsOn(base, stack)
-	v.consumes(base, stack, index)
-	v.rules(base, stack, index)
-	v.injectRules(base+".inject", stack.Inject)
-	v.policyStatements(base+".seeder_policy", stack.SeederPolicy)
-}
-
-func (v *validator) identity(base string, stack Stack) {
 	if stack.Name == "" {
 		v.add(base+".name", "is required")
 	} else if v.seenNames[stack.Name] {
@@ -141,7 +206,6 @@ func (v *validator) identity(base string, stack Stack) {
 			v.add(base+".slug", "%q must be lowercase letters, digits and hyphens", stack.Slug)
 		}
 	}
-
 	if stack.Driver == "" {
 		v.add(base+".driver", "is required")
 	}
@@ -153,22 +217,68 @@ func (v *validator) identity(base string, stack Stack) {
 	}
 }
 
-func (v *validator) resources(base string, stack Stack) stackIndex {
-	index := stackIndex{
+func (v *validator) component(i int, component Component) {
+	base := fmt.Sprintf("components[%d]", i)
+	if component.ID == "" {
+		v.add(base+".id", "is required")
+	} else {
+		if v.componentIDs[component.ID] {
+			v.add(base+".id", "duplicate component id %q", component.ID)
+		}
+		v.componentIDs[component.ID] = true
+	}
+	if !validLayers[component.Layer] {
+		v.add(base+".layer", "%q must be infra, secrets, deployment, or observability", component.Layer)
+	}
+	if !v.names[component.Stack] {
+		v.add(base+".stack", "%q is not a declared stack", component.Stack)
+	}
+	for j, plane := range component.Planes {
+		if !v.planeNames[plane] {
+			v.add(fmt.Sprintf("%s.planes[%d]", base, j), "%q is not a declared plane", plane)
+		}
+	}
+	if component.Layer != "deployment" && len(component.DependsOn) > 0 {
+		v.add(base+".depends_on", "only deployment components may declare dependencies")
+	}
+	for j, dependency := range component.DependsOn {
+		if !v.componentIDs[dependency] {
+			// A dependency may be declared later in the list.
+			found := false
+			for _, candidate := range v.m.Components {
+				if candidate.ID == dependency {
+					found = true
+					break
+				}
+			}
+			if !found {
+				v.add(fmt.Sprintf("%s.depends_on[%d]", base, j), "%q is not a declared component", dependency)
+			}
+		}
+	}
+
+	index := v.resources(base, component.Resources)
+	v.refs(index)
+	v.consumes(base, component, index)
+	v.rules(base, component.Rules, index)
+}
+
+func (v *validator) resources(base string, resources []Resource) resourceIndex {
+	index := resourceIndex{
 		declaredKeys:    map[string]bool{},
 		resourceNames:   map[string]bool{},
 		resourcesByType: map[string]map[string]bool{},
 	}
-
-	for j, resource := range stack.Resources {
+	for j, resource := range resources {
 		rbase := fmt.Sprintf("%s.resources[%d]", base, j)
-
 		if resource.Type == "" {
 			v.add(rbase+".type", "is required")
 		}
 		schema, known := v.m.Schema.Resources[resource.Type]
 		if !known {
 			v.add(rbase+".type", "unknown resource type %q", resource.Type)
+		} else if schema.TFVarShape != "values" && schema.TFModule == "" {
+			v.add(rbase+".type", "%q has no tf_module", resource.Type)
 		}
 		if resource.Name == "" {
 			v.add(rbase+".name", "is required")
@@ -182,7 +292,6 @@ func (v *validator) resources(base string, stack Stack) stackIndex {
 			}
 			index.resourcesByType[resource.Type][resource.Name] = true
 		}
-
 		if raw, ok := resource.Attributes["keys"]; ok {
 			keys := stringList(raw)
 			if len(keys) == 0 {
@@ -194,12 +303,11 @@ func (v *validator) resources(base string, stack Stack) stackIndex {
 					v.add(field, "%q is not a key name", key)
 				}
 				if index.declaredKeys[key] {
-					v.add(field, "declared more than once in this stack")
+					v.add(field, "declared more than once")
 				}
 				index.declaredKeys[key] = true
 			}
 		}
-
 		if !known {
 			continue
 		}
@@ -210,7 +318,7 @@ func (v *validator) resources(base string, stack Stack) stackIndex {
 	return index
 }
 
-func (v *validator) attribute(rbase, name string, spec FieldSchema, resource Resource, index *stackIndex) {
+func (v *validator) attribute(rbase, name string, spec FieldSchema, resource Resource, index *resourceIndex) {
 	field := rbase + ".attributes." + name
 	value, present := resource.Attributes[name]
 	if name == "name" {
@@ -258,46 +366,53 @@ func (v *validator) attribute(rbase, name string, spec FieldSchema, resource Res
 	}
 }
 
-func (v *validator) refs(index stackIndex) {
+func (v *validator) refs(index resourceIndex) {
 	for _, check := range index.refs {
 		if !index.resourcesByType[check.ref][check.value] {
-			v.add(check.field, "%q does not name a declared %s resource", check.value, check.ref)
+			v.add(check.field, "%q is not a declared %s resource", check.value, check.ref)
 		}
 	}
 }
 
-func (v *validator) dependsOn(base string, stack Stack) {
-	for k, dependency := range stack.DependsOn {
-		if !v.names[dependency] {
-			v.add(fmt.Sprintf("%s.depends_on[%d]", base, k), "%q is not a declared stack", dependency)
-		}
-	}
-}
-
-func (v *validator) consumes(base string, stack Stack, index stackIndex) {
-	for k, binding := range stack.Consumes {
+func (v *validator) consumes(base string, component Component, index resourceIndex) {
+	_ = index
+	keys := v.stackKeys[component.Stack]
+	for k, binding := range component.Consumes {
 		cbase := fmt.Sprintf("%s.consumes[%d]", base, k)
 		if binding.Key == "" {
 			v.add(cbase+".key", "is required")
-		} else if !index.declaredKeys[binding.Key] {
-			v.add(cbase+".key", "%q is not declared by a resource in this stack", binding.Key)
+		} else if !keys[binding.Key] {
+			v.add(cbase+".key", "%q is not declared by a resource in stack %q", binding.Key, component.Stack)
 		}
 		if binding.Stack == "" {
 			v.add(cbase+".stack", "is required")
 		} else if !v.names[binding.Stack] {
 			v.add(cbase+".stack", "%q is not a declared stack", binding.Stack)
 		}
-		if binding.Output == "" {
-			v.add(cbase+".output", "is required")
+		providers := v.outputProviders[binding.Output]
+		if binding.Output == "" || len(providers) == 0 {
+			v.add(cbase+".output", "%q is not provided by any component", binding.Output)
 		}
 		if binding.Item == "" {
 			v.add(cbase+".item", "is required")
+		} else if len(providers) > 0 {
+			found := false
+			for _, provider := range providers {
+				for _, resource := range provider.Resources {
+					if resource.Name == binding.Item {
+						found = true
+					}
+				}
+			}
+			if !found {
+				v.add(cbase+".item", "%q is not a resource of the %q provider", binding.Item, binding.Output)
+			}
 		}
 	}
 }
 
-func (v *validator) rules(base string, stack Stack, index stackIndex) {
-	for k, rule := range stack.Rules {
+func (v *validator) rules(base string, rules []Rule, index resourceIndex) {
+	for k, rule := range rules {
 		rbase := fmt.Sprintf("%s.rules[%d]", base, k)
 		if rule.Kind == "" {
 			v.add(rbase+".kind", "is required")
@@ -309,7 +424,7 @@ func (v *validator) rules(base string, stack Stack, index stackIndex) {
 			case !ok || text == "":
 				v.add(rbase+"."+param, "is required")
 			case !index.declaredKeys[text]:
-				v.add(rbase+"."+param, "%q is not declared by a resource in this stack", text)
+				v.add(rbase+"."+param, "%q is not declared by a resource in this component", text)
 			}
 		}
 		switch rule.Kind {
@@ -372,69 +487,16 @@ func (v *validator) injectRules(base string, rules []InjectRule) {
 	}
 }
 
-func (v *validator) components() {
-	validLayers := map[string]bool{"infra": true, "secrets": true, "deployment": true, "observability": true}
-	ids := map[string]bool{}
-	for i, component := range v.m.Components {
-		base := fmt.Sprintf("components[%d]", i)
-		if component.ID == "" {
-			v.add(base+".id", "is required")
-		} else {
-			if ids[component.ID] {
-				v.add(base+".id", "duplicate component id %q", component.ID)
-			}
-			ids[component.ID] = true
-		}
-		if !validLayers[component.Layer] {
-			v.add(base+".layer", "%q must be infra, secrets, deployment, or observability", component.Layer)
-		}
-		if !v.names[component.Stack] {
-			v.add(base+".stack", "%q is not a declared stack", component.Stack)
-		}
-		if component.Layer != "deployment" && len(component.DependsOn) > 0 {
-			v.add(base+".depends_on", "only deployment components may declare dependencies")
-		}
-		for j, resource := range component.Resources {
-			rbase := fmt.Sprintf("%s.resources[%d]", base, j)
-			schema, known := v.m.Schema.Resources[resource.Type]
-			if !known {
-				v.add(rbase+".type", "unknown resource type %q", resource.Type)
-				continue
-			}
-			if schema.TFModule == "" {
-				v.add(rbase+".type", "%q has no tf_module", resource.Type)
-			}
-			declared := false
-			for _, stack := range v.m.Stacks {
-				if stack.Name != component.Stack {
-					continue
-				}
-				for _, item := range stack.Resources {
-					if item.Type == resource.Type && item.Name == resource.Name {
-						declared = true
-					}
-				}
-			}
-			if !declared {
-				v.add(rbase+".name", "%q is not a declared %s in %q", resource.Name, resource.Type, component.Stack)
-			}
-		}
-	}
-	for i, component := range v.m.Components {
-		for j, name := range component.DependsOn {
-			if !ids[name] {
-				v.add(fmt.Sprintf("components[%d].depends_on[%d]", i, j), "%q is not a declared component", name)
-			}
-		}
-	}
-}
-
 func (v *validator) policyStatements(base string, statements []PolicyStatement) {
+	sids := map[string]bool{}
 	for i, statement := range statements {
 		rbase := fmt.Sprintf("%s[%d]", base, i)
 		if !sidRE.MatchString(statement.Sid) {
 			v.add(rbase+".sid", "%q is not a statement id", statement.Sid)
+		} else if sids[statement.Sid] {
+			v.add(rbase+".sid", "duplicate statement id %q", statement.Sid)
 		}
+		sids[statement.Sid] = true
 		if len(statement.Actions) == 0 {
 			v.add(rbase+".actions", "must not be empty")
 		}

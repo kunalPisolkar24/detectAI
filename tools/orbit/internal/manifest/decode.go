@@ -34,5 +34,25 @@ func decode(r io.Reader) (*Manifest, error) {
 	if err := decoder.Decode(&m); err != nil {
 		return nil, err
 	}
+	flatten(&m)
 	return &m, nil
+}
+
+func flatten(m *Manifest) {
+	for _, layer := range m.Layers {
+		for i := range layer.Stacks {
+			stack := &layer.Stacks[i]
+			rules := append([]InjectRule{}, m.Defaults.Inject...)
+			rules = append(rules, layer.Defaults.Inject...)
+			stack.Inject = append(rules, stack.Inject...)
+			stack.RecoveryWindow = layer.Defaults.RecoveryWindow
+			m.Stacks = append(m.Stacks, *stack)
+		}
+		for i := range layer.Components {
+			component := &layer.Components[i]
+			component.Layer = layer.Name
+			component.Planes = append([]string{}, layer.Planes...)
+			m.Components = append(m.Components, *component)
+		}
+	}
 }

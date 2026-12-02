@@ -15,7 +15,7 @@ func TestValidateValuesAcceptsSatisfiedRules(t *testing.T) {
 		"AWS_REGION":                  "ap-southeast-2",
 		"ENV_TYPE":                    "dev",
 	}
-	if errs := values.ValidateValues(ruleStack(), loaded); len(errs) > 0 {
+	if errs := values.ValidateValues(loaded, ruleList()); len(errs) > 0 {
 		t.Fatalf("unexpected validation errors: %s", errs)
 	}
 }
@@ -28,7 +28,7 @@ func TestValidateValuesCollectsViolations(t *testing.T) {
 		"ENV_TYPE":                    "staging",
 		"SECRET_RECOVERY_WINDOW":      "4",
 	}
-	errs := values.ValidateValues(ruleStack(), loaded)
+	errs := values.ValidateValues(loaded, ruleList())
 	if len(errs) < 5 {
 		t.Fatalf("got %d errors, want at least 5: %s", len(errs), errs)
 	}
@@ -44,14 +44,14 @@ func TestValidateValuesCollectsViolations(t *testing.T) {
 
 func TestUndeclaredKeysAreLocalOnly(t *testing.T) {
 	loaded := values.Values{"API_KEY": "abcdefghijklmnop", "LOCAL_ONLY": "anything"}
-	if errs := values.ValidateValues(ruleStack(), loaded); len(errs) > 0 {
+	if errs := values.ValidateValues(loaded, ruleList()); len(errs) > 0 {
 		t.Fatalf("undeclared key should be ignored: %s", errs)
 	}
 }
 
 func TestAbsentUrlSeedsNothing(t *testing.T) {
 	loaded := values.Values{"API_KEY": "abcdefghijklmnop"}
-	if errs := values.ValidateValues(ruleStack(), loaded); len(errs) > 0 {
+	if errs := values.ValidateValues(loaded, ruleList()); len(errs) > 0 {
 		t.Fatalf("empty URL should not be validated: %s", errs)
 	}
 }

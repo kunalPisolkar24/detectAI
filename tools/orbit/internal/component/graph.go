@@ -12,7 +12,6 @@ var layerRank = map[string]int{"infra": 0, "secrets": 1, "deployment": 2, "obser
 
 type Graph struct {
 	components map[string]manifest.Component
-	stacks     map[string]manifest.Stack
 }
 
 func New(m *manifest.Manifest) *Graph {
@@ -20,11 +19,7 @@ func New(m *manifest.Manifest) *Graph {
 	for _, component := range m.Components {
 		components[component.ID] = component
 	}
-	stacks := make(map[string]manifest.Stack, len(m.Stacks))
-	for _, stack := range m.Stacks {
-		stacks[stack.Name] = stack
-	}
-	return &Graph{components: components, stacks: stacks}
+	return &Graph{components: components}
 }
 
 func (g *Graph) Dependencies(component manifest.Component) []string {
@@ -35,12 +30,10 @@ func (g *Graph) Dependencies(component manifest.Component) []string {
 	for _, id := range component.DependsOn {
 		deps[id] = true
 	}
-	if stack, ok := g.stacks[component.Stack]; ok {
-		for _, binding := range stack.Consumes {
-			for _, provider := range g.components {
-				if slices.Contains(provider.Provides, binding.Output) {
-					deps[provider.ID] = true
-				}
+	for _, binding := range component.Consumes {
+		for _, provider := range g.components {
+			if slices.Contains(provider.Provides, binding.Output) {
+				deps[provider.ID] = true
 			}
 		}
 	}

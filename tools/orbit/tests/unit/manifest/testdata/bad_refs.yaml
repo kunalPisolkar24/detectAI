@@ -1,11 +1,16 @@
 version: 1
-stacks:
-  - name: svc
-    slug: svc
-    driver: terraform
-    depends_on: [nope]
-    consumes:
-      - key: K
-        stack: nope
-        output: out
-        item: x
+layers:
+  - name: deployment
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+    components:
+      - id: svc
+        stack: svc
+        depends_on: [nope]
+        consumes:
+          - key: K
+            stack: nope
+            output: out
+            item: x

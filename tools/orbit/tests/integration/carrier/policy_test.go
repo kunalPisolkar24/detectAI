@@ -55,6 +55,36 @@ func allResources(policy map[string]any) []string {
 	return out
 }
 
+func TestSharedPolicyExpandsPerStackResources(t *testing.T) {
+	m := repositoryManifest(t)
+	chats, err := carrier.BuildPolicy(m, stackNamed(t, m, "chats"), "123456789012", "ap-southeast-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inference, err := carrier.BuildPolicy(m, stackNamed(t, m, "inference"), "123456789012", "ap-southeast-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	chatsResources := strings.Join(allResources(chats), "\n")
+	inferenceResources := strings.Join(allResources(inference), "\n")
+	chatsSecret := "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:detectai/chats/secrets-*"
+	inferenceSecret := "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:detectai/inference/secrets-*"
+
+	if !strings.Contains(chatsResources, chatsSecret) {
+		t.Errorf("chats policy does not grant its own secret:\n%s", chatsResources)
+	}
+	if !strings.Contains(inferenceResources, inferenceSecret) {
+		t.Errorf("inference policy does not grant its own secret:\n%s", inferenceResources)
+	}
+	if strings.Contains(chatsResources, inferenceSecret) {
+		t.Errorf("chats policy leaked the inference secret:\n%s", chatsResources)
+	}
+	if strings.Contains(inferenceResources, chatsSecret) {
+		t.Errorf("inference policy leaked the chats secret:\n%s", inferenceResources)
+	}
+}
+
 func TestRepositoryPoliciesBuildRealARNs(t *testing.T) {
 	m := repositoryManifest(t)
 	for _, tc := range []struct {

@@ -54,7 +54,7 @@ func resolveSource(
 	case rule.Manifest == "slug":
 		return stack.Slug, stack.Slug != ""
 	case rule.Manifest == "recovery_window":
-		return strconv.Itoa(m.Defaults.RecoveryWindow), true
+		return strconv.Itoa(stack.RecoveryWindow), true
 	case rule.Manifest == "plane_endpoint":
 		endpoint := m.Planes[plane].Endpoint
 		return endpoint, endpoint != ""

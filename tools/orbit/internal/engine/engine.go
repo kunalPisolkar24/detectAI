@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/component"
@@ -78,6 +79,10 @@ func groupWork(ordered []manifest.Component, plane string) []work {
 	groups := make([]work, 0, len(ordered))
 	byKey := map[string]int{}
 	for _, item := range ordered {
+		if len(item.Planes) > 0 && !slices.Contains(item.Planes, plane) {
+			groups = append(groups, work{component: item})
+			continue
+		}
 		key := item.Stack
 		if plane == "dev" && item.Compose != "" {
 			key = item.ID
@@ -98,9 +103,9 @@ func (r *Runner) runWork(
 	plane, verb, account string,
 ) Result {
 	result := Result{Component: item.ID}
-	if plane != "dev" && item.Layer == "deployment" {
+	if len(item.Planes) > 0 && !slices.Contains(item.Planes, plane) {
 		result.Status = "skipped"
-		result.Err = fmt.Errorf("deployment components are not supported on plane %q yet", plane)
+		result.Err = fmt.Errorf("component %q is not supported on plane %q yet", item.ID, plane)
 		return result
 	}
 
@@ -118,7 +123,7 @@ func (r *Runner) runWork(
 		result.Err = err
 		return result
 	}
-	if errs := values.ValidateValues(stack, loaded); len(errs) > 0 {
+	if errs := values.ValidateValues(loaded, r.Manifest.RulesForStack(stack.Name)); len(errs) > 0 {
 		result.Status = "skipped"
 		result.Err = &errs
 		return result

@@ -2,23 +2,29 @@ version: 1
 schema:
   resources:
     cache:
+      tf_module: cache
       attributes:
         engine: {type: string, enum: [redis]}
         max_gb: {type: int, min: 1, max: 5}
-stacks:
+layers:
   - name: infra
-    slug: infra
-    driver: terraform
-    resources:
-      - type: unknown_type
-        name: one
-      - type: cache
-        name: two
-        attributes:
-          engine: memcached
-          max_gb: 99
-      - type: cache
-        name: two
-        attributes:
-          engine: redis
-          max_gb: 2
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: fabric
+        stack: infra
+        resources:
+          - type: unknown_type
+            name: one
+          - type: cache
+            name: two
+            attributes:
+              engine: memcached
+              max_gb: 99
+          - type: cache
+            name: two
+            attributes:
+              engine: redis
+              max_gb: 2

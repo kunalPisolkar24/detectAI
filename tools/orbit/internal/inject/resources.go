@@ -39,7 +39,7 @@ func appendLedgers(
 
 func ledgerMap(m *manifest.Manifest, stack manifest.Stack, plane, resourceType string) map[string]map[string]any {
 	ledger := map[string]map[string]any{}
-	for _, resource := range manifest.ResourcesForPlane(m, stack, plane) {
+	for _, resource := range manifest.ResourcesForPlane(m, m.ResourcesForStack(stack.Name), plane) {
 		if resource.Type != resourceType {
 			continue
 		}
@@ -60,7 +60,7 @@ func valueMap(
 	plane, resourceType string,
 ) map[string]string {
 	result := map[string]string{}
-	for _, resource := range manifest.ResourcesForPlane(m, stack, plane) {
+	for _, resource := range manifest.ResourcesForPlane(m, m.ResourcesForStack(stack.Name), plane) {
 		if resource.Type != resourceType {
 			continue
 		}

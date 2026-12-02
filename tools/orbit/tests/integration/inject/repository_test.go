@@ -100,7 +100,18 @@ func TestRepositoryInfraOnFlociSkipsAtlas(t *testing.T) {
 	if got := result.Env["TF_VAR_emulator_endpoint"]; got != "http://localhost:4566" {
 		t.Errorf("emulator endpoint = %q", got)
 	}
-	if got := result.Env["TF_VAR_secret_recovery_window"]; got != "0" {
+
+	var chats manifest.Stack
+	for _, stack := range m.Stacks {
+		if stack.Name == "chats" {
+			chats = stack
+		}
+	}
+	secrets, err := inject.Build(m, chats, values.Values{}, "floci", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := secrets.Env["TF_VAR_secret_recovery_window"]; got != "0" {
 		t.Errorf("recovery window on floci = %q, want 0", got)
 	}
 }

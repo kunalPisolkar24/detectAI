@@ -9,12 +9,13 @@ import (
 )
 
 type BindingSource struct {
+	Manifest *manifest.Manifest
 	Provider outputs.Provider
 }
 
 func (b BindingSource) Load(ctx context.Context, stack manifest.Stack, lc LoadContext) (Values, error) {
 	resolved := Values{}
-	for _, binding := range stack.Consumes {
+	for _, binding := range b.Manifest.BindingsForStack(stack.Name) {
 		value, found, err := b.Provider.Lookup(ctx, lc.Plane, binding.Stack, binding.Output, binding.Item)
 		if err != nil {
 			return nil, fmt.Errorf("binding %s: %w", binding.Key, err)

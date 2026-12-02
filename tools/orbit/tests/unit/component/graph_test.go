@@ -24,46 +24,79 @@ schema:
       tf_var_shape: values
       attributes:
         keys: {type: list}
-stacks:
+layers:
   - name: infra
-    slug: infra
-    driver: terraform
-    resources:
-      - {type: aurora_cluster, name: users}
-      - {type: elasticache_serverless, name: cache}
-      - {type: sqs_queue, name: events}
-  - name: chats
-    slug: chats
-    driver: terraform
-    resources:
-      - type: ssm_parameters
-        name: /chats/
-        attributes:
-          keys: [DATABASE_URL, REDIS_ENDPOINT]
-    consumes:
-      - {key: DATABASE_URL, stack: infra, output: db_connection_urls, item: users}
-      - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: cache}
-  - name: payment-webhook
-    slug: payment-webhook
-    driver: terraform
-    resources:
-      - type: ssm_parameters
-        name: /payment-webhook/
-        attributes:
-          keys: [QUEUE_URL]
-    consumes:
-      - {key: QUEUE_URL, stack: infra, output: queue_urls, item: events}
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: db
+        label: DB
+        stack: infra
+        resources:
+          - {type: aurora_cluster, name: users}
+        provides: [db_connection_urls]
+      - id: cache
+        label: Cache
+        stack: infra
+        resources:
+          - {type: elasticache_serverless, name: cache}
+        provides: [cache_endpoint_urls]
+      - id: queue
+        label: Queue
+        stack: infra
+        resources:
+          - {type: sqs_queue, name: events}
+        provides: [queue_urls]
+  - name: secrets
+    stacks:
+      - name: chats
+        slug: chats
+        driver: terraform
+      - name: payment-webhook
+        slug: payment-webhook
+        driver: terraform
+    components:
+      - id: chats-secrets
+        label: Chats secrets
+        stack: chats
+        resources:
+          - type: ssm_parameters
+            name: /chats/
+            attributes:
+              keys: [DATABASE_URL, REDIS_ENDPOINT]
+      - id: payment-webhook-secrets
+        label: Payment webhook secrets
+        stack: payment-webhook
+        resources:
+          - type: ssm_parameters
+            name: /payment-webhook/
+            attributes:
+              keys: [QUEUE_URL]
+  - name: deployment
+    planes: [dev]
+    components:
+      - id: chats
+        label: Chats
+        stack: chats
+        consumes:
+          - {key: DATABASE_URL, stack: infra, output: db_connection_urls, item: users}
+          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: cache}
+      - id: payment-webhook
+        label: Payment webhook
+        stack: payment-webhook
+        consumes:
+          - {key: QUEUE_URL, stack: infra, output: queue_urls, item: events}
   - name: observability
-    slug: observability
-    driver: terraform
-components:
-  - {id: db, layer: infra, label: DB, stack: infra, provides: [db_connection_urls]}
-  - {id: cache, layer: infra, label: Cache, stack: infra, provides: [cache_endpoint_urls]}
-  - {id: queue, layer: infra, label: Queue, stack: infra, provides: [queue_urls]}
-  - {id: chats-secrets, layer: secrets, label: Chats secrets, stack: chats}
-  - {id: chats, layer: deployment, label: Chats, stack: chats}
-  - {id: payment-webhook, layer: deployment, label: Payment webhook, stack: payment-webhook}
-  - {id: observability, layer: observability, label: Observability, stack: observability}
+    stacks:
+      - name: observability
+        slug: observability
+        driver: terraform
+    components:
+      - id: observability
+        label: Observability
+        stack: observability
 `
 
 func loadCatalog(t *testing.T) *manifest.Manifest {

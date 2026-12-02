@@ -1,36 +1,48 @@
 package manifest
 
 type Manifest struct {
-	Version    int                    `yaml:"version"`
-	Defaults   Defaults               `yaml:"defaults"`
-	Planes     map[string]PlaneConfig `yaml:"planes"`
-	Schema     Schema                 `yaml:"schema"`
-	Stacks     []Stack                `yaml:"stacks"`
-	Components []Component            `yaml:"components"`
-	Dir        string                 `yaml:"-"`
+	Version    int                          `yaml:"version"`
+	Defaults   Defaults                     `yaml:"defaults"`
+	Planes     map[string]PlaneConfig       `yaml:"planes"`
+	Policies   map[string][]PolicyStatement `yaml:"policies"`
+	Schema     Schema                       `yaml:"schema"`
+	Layers     []Layer                      `yaml:"layers"`
+	Stacks     []Stack                      `yaml:"-"`
+	Components []Component                  `yaml:"-"`
+	Dir        string                       `yaml:"-"`
+}
+
+type Layer struct {
+	Name       string        `yaml:"name"`
+	Defaults   LayerDefaults `yaml:"defaults"`
+	Planes     []string      `yaml:"planes"`
+	Stacks     []Stack       `yaml:"stacks"`
+	Components []Component   `yaml:"components"`
+}
+
+type LayerDefaults struct {
+	Inject         []InjectRule `yaml:"inject"`
+	RecoveryWindow int          `yaml:"recovery_window"`
 }
 
 type Component struct {
-	ID        string              `yaml:"id"`
-	Layer     string              `yaml:"layer"`
-	Label     string              `yaml:"label"`
-	Stack     string              `yaml:"stack"`
-	Resources []ComponentResource `yaml:"resources"`
-	Provides  []string            `yaml:"provides"`
-	DependsOn []string            `yaml:"depends_on"`
-	Compose   string              `yaml:"compose"`
-}
-
-type ComponentResource struct {
-	Type string `yaml:"type"`
-	Name string `yaml:"name"`
+	ID        string     `yaml:"id"`
+	Label     string     `yaml:"label"`
+	Stack     string     `yaml:"stack"`
+	Resources []Resource `yaml:"resources"`
+	Provides  []string   `yaml:"provides"`
+	DependsOn []string   `yaml:"depends_on"`
+	Consumes  []Binding  `yaml:"consumes"`
+	Rules     []Rule     `yaml:"rules"`
+	Compose   string     `yaml:"compose"`
+	Layer     string     `yaml:"-"`
+	Planes    []string   `yaml:"-"`
 }
 
 type Defaults struct {
-	Region         string            `yaml:"region"`
-	RecoveryWindow int               `yaml:"recovery_window"`
-	Inject         []InjectRule      `yaml:"inject"`
-	SeederPolicy   []PolicyStatement `yaml:"seeder_policy"`
+	Region       string       `yaml:"region"`
+	SeederPolicy []string     `yaml:"seeder_policy"`
+	Inject       []InjectRule `yaml:"inject"`
 }
 
 type PolicyStatement struct {
@@ -77,20 +89,17 @@ type FieldSchema struct {
 }
 
 type Stack struct {
-	Name          string            `yaml:"name"`
-	Slug          string            `yaml:"slug"`
-	Driver        string            `yaml:"driver"`
-	Region        string            `yaml:"region"`
-	SeederRole    string            `yaml:"seeder_role"`
-	SeederPolicy  []PolicyStatement `yaml:"seeder_policy"`
-	ValuesFile    string            `yaml:"values"`
-	TerraformRoot string            `yaml:"terraform"`
-	Tags          []string          `yaml:"tags"`
-	DependsOn     []string          `yaml:"depends_on"`
-	Consumes      []Binding         `yaml:"consumes"`
-	Resources     []Resource        `yaml:"resources"`
-	Rules         []Rule            `yaml:"rules"`
-	Inject        []InjectRule      `yaml:"inject"`
+	Name           string       `yaml:"name"`
+	Slug           string       `yaml:"slug"`
+	Driver         string       `yaml:"driver"`
+	Region         string       `yaml:"region"`
+	SeederRole     string       `yaml:"seeder_role"`
+	SeederPolicy   []string     `yaml:"seeder_policy"`
+	ValuesFile     string       `yaml:"values"`
+	TerraformRoot  string       `yaml:"terraform"`
+	Tags           []string     `yaml:"tags"`
+	Inject         []InjectRule `yaml:"inject"`
+	RecoveryWindow int          `yaml:"-"`
 }
 
 type Resource struct {

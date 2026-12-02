@@ -11,13 +11,25 @@ import (
 var resourceTokenRE = regexp.MustCompile(`\$\{resources:([a-z_]+)\}`)
 
 func BuildPolicy(m *manifest.Manifest, stack manifest.Stack, account, region string) (map[string]any, error) {
-	statements := make([]manifest.PolicyStatement, 0, len(m.Defaults.SeederPolicy)+len(stack.SeederPolicy))
-	statements = append(statements, m.Defaults.SeederPolicy...)
-	statements = append(statements, stack.SeederPolicy...)
+	names := append([]string{}, m.Defaults.SeederPolicy...)
+	names = append(names, stack.SeederPolicy...)
+	seen := map[string]bool{}
+	statements := make([]manifest.PolicyStatement, 0, len(names))
+	for _, name := range names {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		block, ok := m.Policies[name]
+		if !ok {
+			return nil, fmt.Errorf("unknown policy %q", name)
+		}
+		statements = append(statements, block...)
+	}
 
 	built := make([]map[string]any, 0, len(statements))
 	for _, statement := range statements {
-		resources, err := expandResources(stack, statement.Resources, account, region)
+		resources, err := expandResources(m, stack, statement.Resources, account, region)
 		if err != nil {
 			return nil, err
 		}
@@ -34,7 +46,7 @@ func BuildPolicy(m *manifest.Manifest, stack manifest.Stack, account, region str
 	return map[string]any{"Version": "2012-10-17", "Statement": built}, nil
 }
 
-func expandResources(stack manifest.Stack, templates []string, account, region string) ([]string, error) {
+func expandResources(m *manifest.Manifest, stack manifest.Stack, templates []string, account, region string) ([]string, error) {
 	replacer := strings.NewReplacer(
 		"${account}", account,
 		"${region}", region,
@@ -51,7 +63,7 @@ func expandResources(stack manifest.Stack, templates []string, account, region s
 		if len(matches) > 1 {
 			return nil, fmt.Errorf("resource %q declares more than one resource placeholder", template)
 		}
-		for _, name := range resourceNames(stack, matches[0][1]) {
+		for _, name := range resourceNames(m.ResourcesForStack(stack.Name), matches[0][1]) {
 			expanded := strings.Replace(template, matches[0][0], name, 1)
 			out = append(out, replacer.Replace(expanded))
 		}
@@ -59,9 +71,9 @@ func expandResources(stack manifest.Stack, templates []string, account, region s
 	return out, nil
 }
 
-func resourceNames(stack manifest.Stack, resourceType string) []string {
+func resourceNames(resources []manifest.Resource, resourceType string) []string {
 	names := make([]string, 0)
-	for _, resource := range stack.Resources {
+	for _, resource := range resources {
 		if resource.Type == resourceType {
 			names = append(names, resource.Name)
 		}

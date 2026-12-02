@@ -22,20 +22,26 @@ func (p *bindingProvider) Lookup(_ context.Context, plane, stack, output, item s
 	return p.value, p.found, p.err
 }
 
-func consumingStack() manifest.Stack {
-	return manifest.Stack{
-		Name: "chats",
-		Consumes: []manifest.Binding{
-			{Key: "MONGO_URI", Stack: "infra", Output: "atlas_connection_uris", Item: "detectai-dev-mongo"},
-		},
+func consumingCatalog() (*manifest.Manifest, manifest.Stack) {
+	stack := manifest.Stack{Name: "chats"}
+	m := &manifest.Manifest{
+		Components: []manifest.Component{{
+			ID:    "chats",
+			Stack: "chats",
+			Consumes: []manifest.Binding{
+				{Key: "MONGO_URI", Stack: "infra", Output: "atlas_connection_uris", Item: "detectai-dev-mongo"},
+			},
+		}},
 	}
+	return m, stack
 }
 
 func TestBindingSourceLoads(t *testing.T) {
 	provider := &bindingProvider{value: "mongodb+srv://example", found: true}
-	source := values.BindingSource{Provider: provider}
+	m, stack := consumingCatalog()
+	source := values.BindingSource{Manifest: m, Provider: provider}
 
-	got, err := source.Load(context.Background(), consumingStack(), values.LoadContext{Plane: "aws"})
+	got, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "aws"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,9 +55,10 @@ func TestBindingSourceLoads(t *testing.T) {
 }
 
 func TestBindingSourceMissing(t *testing.T) {
-	source := values.BindingSource{Provider: &bindingProvider{}}
+	m, stack := consumingCatalog()
+	source := values.BindingSource{Manifest: m, Provider: &bindingProvider{}}
 
-	_, err := source.Load(context.Background(), consumingStack(), values.LoadContext{Plane: "dev"})
+	_, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "dev"})
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -64,9 +71,10 @@ func TestBindingSourceMissing(t *testing.T) {
 
 func TestBindingSourceProviderError(t *testing.T) {
 	want := errors.New("boom")
-	source := values.BindingSource{Provider: &bindingProvider{err: want}}
+	m, stack := consumingCatalog()
+	source := values.BindingSource{Manifest: m, Provider: &bindingProvider{err: want}}
 
-	_, err := source.Load(context.Background(), consumingStack(), values.LoadContext{Plane: "dev"})
+	_, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "dev"})
 	if !errors.Is(err, want) {
 		t.Fatalf("err = %v, want %v", err, want)
 	}
@@ -76,7 +84,8 @@ func TestBindingSourceProviderError(t *testing.T) {
 }
 
 func TestBindingSourceNoBindings(t *testing.T) {
-	source := values.BindingSource{Provider: &bindingProvider{}}
+	m, _ := consumingCatalog()
+	source := values.BindingSource{Manifest: m, Provider: &bindingProvider{}}
 
 	got, err := source.Load(context.Background(), manifest.Stack{Name: "infra"}, values.LoadContext{Plane: "dev"})
 	if err != nil {
@@ -89,14 +98,15 @@ func TestBindingSourceNoBindings(t *testing.T) {
 
 func TestBindingSourceOverridesEarlierSource(t *testing.T) {
 	provider := &bindingProvider{value: "from-infra", found: true}
+	m, stack := consumingCatalog()
 	resolver := values.Resolver{Sources: []values.ValueSource{
 		values.SourceFunc(func(context.Context, manifest.Stack, values.LoadContext) (values.Values, error) {
 			return values.Values{"MONGO_URI": "from-env", "OTHER": "kept"}, nil
 		}),
-		values.BindingSource{Provider: provider},
+		values.BindingSource{Manifest: m, Provider: provider},
 	}}
 
-	got, err := resolver.Resolve(context.Background(), consumingStack(), values.LoadContext{Plane: "dev"})
+	got, err := resolver.Resolve(context.Background(), stack, values.LoadContext{Plane: "dev"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,23 +25,26 @@ func TestLoadValidFixture(t *testing.T) {
 			service = stack
 		}
 	}
-	if len(service.Resources) != 2 {
-		t.Fatalf("service resources = %d, want 2", len(service.Resources))
+	resources := m.ResourcesForStack(service.Name)
+	if len(resources) != 2 {
+		t.Fatalf("service resources = %d, want 2", len(resources))
 	}
-	if service.Resources[0].Attributes["keys"] == nil {
+	if resources[0].Attributes["keys"] == nil {
 		t.Error("resource attributes did not decode")
 	}
-	if len(service.Rules) != 3 {
-		t.Fatalf("rules = %d, want 3", len(service.Rules))
+	rules := m.RulesForStack(service.Name)
+	if len(rules) != 3 {
+		t.Fatalf("rules = %d, want 3", len(rules))
 	}
-	if got := service.Rules[0].Params["key"]; got != "API_KEY" {
+	if got := rules[0].Params["key"]; got != "API_KEY" {
 		t.Errorf("inline rule param key = %v, want API_KEY", got)
 	}
-	if got := service.Rules[0].Params["value"]; got != 16 {
+	if got := rules[0].Params["value"]; got != 16 {
 		t.Errorf("inline rule param value = %v, want 16", got)
 	}
-	if len(service.Consumes) != 1 || service.Consumes[0].Item != "payment_events.fifo" {
-		t.Errorf("consumes did not decode: %+v", service.Consumes)
+	bindings := m.BindingsForStack(service.Name)
+	if len(bindings) != 1 || bindings[0].Item != "payment_events.fifo" {
+		t.Errorf("consumes did not decode: %+v", bindings)
 	}
 }
 
@@ -60,17 +63,23 @@ func TestUnquotedVersionStringRejectedByValidation(t *testing.T) {
 schema:
   resources:
     cluster:
+      tf_module: cluster
       attributes:
         engine_version: {type: string}
-stacks:
+layers:
   - name: infra
-    slug: infra
-    driver: terraform
-    resources:
-      - type: cluster
-        name: c
-        attributes:
-          engine_version: 16.4
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: db
+        stack: infra
+        resources:
+          - type: cluster
+            name: c
+            attributes:
+              engine_version: 16.4
 `)
 	_, err := manifest.Load(path)
 	if err == nil {
@@ -78,6 +87,44 @@ stacks:
 	}
 	if !strings.Contains(err.Error(), "must be string") {
 		t.Errorf("error %q does not report the type failure", err)
+	}
+}
+
+func TestLayerDefaultsFlattened(t *testing.T) {
+	path := writeManifest(t, t.TempDir(), "layer-defaults.yaml", `version: 1
+planes:
+  floci: {}
+layers:
+  - name: secrets
+    planes: [floci]
+    defaults:
+      recovery_window: 30
+      inject:
+        - {var: FROM_LAYER, value: layer}
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+        inject:
+          - {var: FROM_STACK, value: stack}
+    components:
+      - id: svc
+        stack: svc
+`)
+	m := loadOrFatal(t, path)
+	stack := m.Stacks[0]
+	if len(stack.Inject) != 2 || stack.Inject[0].Var != "FROM_LAYER" || stack.Inject[1].Var != "FROM_STACK" {
+		t.Errorf("stack inject = %+v, want layer rules before stack rules", stack.Inject)
+	}
+	if stack.RecoveryWindow != 30 {
+		t.Errorf("stack recovery window = %d, want 30", stack.RecoveryWindow)
+	}
+	component := m.Components[0]
+	if component.Layer != "secrets" {
+		t.Errorf("component layer = %q, want secrets", component.Layer)
+	}
+	if len(component.Planes) != 1 || component.Planes[0] != "floci" {
+		t.Errorf("component planes = %v, want [floci]", component.Planes)
 	}
 }
 

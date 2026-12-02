@@ -72,7 +72,7 @@ func TestRepositoryStaticOutputs(t *testing.T) {
 
 func TestRepositoryBindingResolvesOnDev(t *testing.T) {
 	m := repositoryManifest(t)
-	source := values.BindingSource{Provider: outputs.Static{Manifest: m}}
+	source := values.BindingSource{Manifest: m, Provider: outputs.Static{Manifest: m}}
 
 	got, err := source.Load(context.Background(), stackNamed(t, m, "payment-webhook"), values.LoadContext{Plane: "dev"})
 	if err != nil {
@@ -86,7 +86,7 @@ func TestRepositoryBindingResolvesOnDev(t *testing.T) {
 
 func TestRepositoryBindingReportsUndeclaredOutput(t *testing.T) {
 	m := repositoryManifest(t)
-	source := values.BindingSource{Provider: outputs.Static{Manifest: m}}
+	source := values.BindingSource{Manifest: m, Provider: outputs.Static{Manifest: m}}
 
 	_, err := source.Load(context.Background(), stackNamed(t, m, "chats"), values.LoadContext{Plane: "dev"})
 	if err == nil {

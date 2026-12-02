@@ -13,7 +13,6 @@ type Result struct {
 
 func Build(m *manifest.Manifest, stack manifest.Stack, vals values.Values, plane, account string) (Result, error) {
 	env := map[string]string{}
-	applyRules(env, m.Defaults.Inject, m, stack, vals, plane)
 	applyRules(env, stack.Inject, m, stack, vals, plane)
 	if err := appendLedgers(env, m, stack, vals, plane); err != nil {
 		return Result{}, err

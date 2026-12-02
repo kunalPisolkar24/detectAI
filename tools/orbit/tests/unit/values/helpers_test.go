@@ -24,18 +24,14 @@ func fixture(name string) string {
 	return filepath.Join("testdata", name)
 }
 
-func ruleStack() manifest.Stack {
-	return manifest.Stack{
-		Name: "svc",
-		Slug: "svc",
-		Rules: []manifest.Rule{
-			{Kind: "min_length", Params: map[string]any{"key": "API_KEY", "value": 16}},
-			{Kind: "required_with", Params: map[string]any{
-				"trigger": "OTEL_EXPORTER_OTLP_ENDPOINT", "key": "LICENSE_KEY", "min_length": 16,
-			}},
-			{Kind: "url", Params: map[string]any{
-				"key": "OTEL_EXPORTER_OTLP_ENDPOINT", "schemes": []any{"http", "https"},
-			}},
-		},
+func ruleList() []manifest.Rule {
+	return []manifest.Rule{
+		{Kind: "min_length", Params: map[string]any{"key": "API_KEY", "value": 16}},
+		{Kind: "required_with", Params: map[string]any{
+			"trigger": "OTEL_EXPORTER_OTLP_ENDPOINT", "key": "LICENSE_KEY", "min_length": 16,
+		}},
+		{Kind: "url", Params: map[string]any{
+			"key": "OTEL_EXPORTER_OTLP_ENDPOINT", "schemes": []any{"http", "https"},
+		}},
 	}
 }

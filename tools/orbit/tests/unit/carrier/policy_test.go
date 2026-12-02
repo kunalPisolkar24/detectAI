@@ -11,13 +11,23 @@ import (
 const policyCatalog = `version: 1
 defaults:
   region: ap-southeast-2
-  seeder_policy:
+  seeder_policy: [state_bucket]
+policies:
+  state_bucket:
     - sid: StateBucket
       actions: [s3:PutObject]
       resources: ["arn:aws:s3:::${bucket}/*"]
+  queue:
+    - sid: Queue
+      actions: [sqs:CreateQueue]
+      resources: ["arn:aws:sqs:${region}:${account}:${resources:sqs_queue}"]
+    - sid: Empty
+      actions: [sqs:DeleteQueue]
+      resources: ["arn:aws:sqs:${region}:${account}:${resources:secrets_blob}"]
 schema:
   resources:
     sqs_queue:
+      tf_module: queues
       tf_var: queues
       attributes:
         name: {type: string, required: true}
@@ -26,23 +36,22 @@ schema:
       tf_var_shape: values
       attributes:
         keys: {type: list, required: true}
-stacks:
-  - name: svc
-    slug: svc
-    driver: terraform
-    seeder_role: detectai-svc-seeder
-    seeder_policy:
-      - sid: Queue
-        actions: [sqs:CreateQueue]
-        resources: ["arn:aws:sqs:${region}:${account}:${resources:sqs_queue}"]
-      - sid: Empty
-        actions: [sqs:DeleteQueue]
-        resources: ["arn:aws:sqs:${region}:${account}:${resources:secrets_blob}"]
-    resources:
-      - type: sqs_queue
-        name: events.fifo
-      - type: sqs_queue
-        name: events_dlq.fifo
+layers:
+  - name: infra
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+        seeder_role: detectai-svc-seeder
+        seeder_policy: [queue]
+    components:
+      - id: svc-queues
+        stack: svc
+        resources:
+          - type: sqs_queue
+            name: events.fifo
+          - type: sqs_queue
+            name: events_dlq.fifo
 `
 
 func TestBuildPolicySubstitutesPlaceholders(t *testing.T) {
@@ -98,15 +107,18 @@ func TestBuildPolicyUsesStackRegionOverride(t *testing.T) {
 }
 
 func TestBuildPolicyRejectsMultipleResourceTokens(t *testing.T) {
-	m := loadPolicyCatalog(t, policyCatalog)
-	stack := m.Stacks[0]
-	stack.SeederPolicy = []manifest.PolicyStatement{{
-		Sid:     "Bad",
-		Actions: []string{"sqs:CreateQueue"},
-		Resources: []string{
-			"arn:aws:sqs:${resources:sqs_queue}:${resources:sqs_queue}",
+	m := &manifest.Manifest{
+		Policies: map[string][]manifest.PolicyStatement{
+			"bad": {{
+				Sid:     "Bad",
+				Actions: []string{"sqs:CreateQueue"},
+				Resources: []string{
+					"arn:aws:sqs:${resources:sqs_queue}:${resources:sqs_queue}",
+				},
+			}},
 		},
-	}}
+	}
+	stack := manifest.Stack{Name: "svc", Slug: "svc", SeederPolicy: []string{"bad"}}
 	if _, err := carrier.BuildPolicy(m, stack, "123456789012", "ap-southeast-2"); err == nil {
 		t.Fatal("expected an error for multiple resource tokens")
 	}

@@ -18,16 +18,21 @@ planes:
   floci: {}
   aws: {}
   dev: {}
-stacks:
-  - name: first
-    slug: first
-    driver: terraform
-  - name: second
-    slug: second
-    driver: terraform
-components:
-  - {id: first, layer: infra, label: First, stack: first}
-  - {id: second, layer: secrets, label: Second, stack: second}
+layers:
+  - name: infra
+    stacks:
+      - name: first
+        slug: first
+        driver: terraform
+    components:
+      - {id: first, label: First, stack: first}
+  - name: secrets
+    stacks:
+      - name: second
+        slug: second
+        driver: terraform
+    components:
+      - {id: second, label: Second, stack: second}
 `
 
 type fakeRunner struct {

@@ -20,8 +20,6 @@ planes:
   dev: {}
 defaults:
   region: ap-southeast-2
-  inject:
-    - {var: TF_VAR_service_slug, manifest: slug}
 schema:
   resources:
     ssm_parameters:
@@ -34,45 +32,50 @@ schema:
       tf_var: queues
       attributes:
         name: {type: string, required: true}
-stacks:
+layers:
   - name: infra
-    slug: infra
-    driver: terraform
-    resources:
-      - {type: sqs_queue, name: q}
-  - name: webhook
-    slug: webhook
-    driver: terraform
-    depends_on: [infra]
-  - name: api
-    slug: api
-    driver: terraform
-    resources:
-      - type: ssm_parameters
-        name: /api/
-        attributes:
-          keys: [QUEUE_URL]
-    consumes:
-      - {key: QUEUE_URL, stack: infra, output: queue_urls, item: q}
-components:
-  - id: queue
-    layer: infra
-    label: Queue
-    stack: infra
-    resources:
-      - {type: sqs_queue, name: q}
-    provides: [queue_urls]
-    compose: infra/docker/elasticmq/compose.yml
-  - id: api-secrets
-    layer: secrets
-    label: API secrets
-    stack: api
-  - id: webhook-deploy
-    layer: deployment
-    label: Webhook
-    stack: webhook
-    depends_on: [queue]
-    compose: services/webhook/infra/compose.yml
+    defaults:
+      inject:
+        - {var: TF_VAR_service_slug, manifest: slug}
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: queue
+        label: Queue
+        stack: infra
+        resources:
+          - {type: sqs_queue, name: q}
+        provides: [queue_urls]
+        compose: infra/docker/elasticmq/compose.yml
+  - name: secrets
+    stacks:
+      - name: webhook
+        slug: webhook
+        driver: terraform
+      - name: api
+        slug: api
+        driver: terraform
+    components:
+      - id: api-secrets
+        label: API secrets
+        stack: api
+        resources:
+          - type: ssm_parameters
+            name: /api/
+            attributes:
+              keys: [QUEUE_URL]
+        consumes:
+          - {key: QUEUE_URL, stack: infra, output: queue_urls, item: q}
+  - name: deployment
+    planes: [dev]
+    components:
+      - id: webhook-deploy
+        label: Webhook
+        stack: webhook
+        depends_on: [queue]
+        compose: services/webhook/infra/compose.yml
 `
 
 const ruleCatalog = `version: 1
@@ -87,22 +90,57 @@ schema:
       tf_var_shape: values
       attributes:
         keys: {type: list}
-stacks:
-  - name: api
-    slug: api
-    driver: terraform
-    resources:
-      - type: ssm_parameters
-        name: /api/
-        attributes:
-          keys: [QUEUE_URL]
-    rules:
-      - {kind: min_length, key: QUEUE_URL, value: 16}
-components:
-  - id: api-secrets
-    layer: secrets
-    label: API secrets
-    stack: api
+layers:
+  - name: secrets
+    stacks:
+      - name: api
+        slug: api
+        driver: terraform
+    components:
+      - id: api-secrets
+        label: API secrets
+        stack: api
+        resources:
+          - type: ssm_parameters
+            name: /api/
+            attributes:
+              keys: [QUEUE_URL]
+        rules:
+          - {kind: min_length, key: QUEUE_URL, value: 16}
+`
+
+const sharedStackCatalog = `version: 1
+planes:
+  aws: {}
+  dev: {}
+schema:
+  resources:
+    ssm_parameters:
+      tf_var: ssm_parameters
+      tf_var_shape: values
+      attributes:
+        keys: {type: list}
+layers:
+  - name: secrets
+    stacks:
+      - name: chats
+        slug: chats
+        driver: terraform
+    components:
+      - id: chats-secrets
+        label: Chats secrets
+        stack: chats
+        resources:
+          - type: ssm_parameters
+            name: /chats/
+            attributes:
+              keys: [MONGO_URI]
+  - name: deployment
+    planes: [dev]
+    components:
+      - id: chats
+        label: Chats
+        stack: chats
 `
 
 func emptySource(_ context.Context, _ manifest.Stack, _ values.LoadContext) (values.Values, error) {
@@ -247,6 +285,29 @@ func TestDeploymentSkippedOutsideDev(t *testing.T) {
 	}
 	if statusOf(results, "webhook-deploy") != "skipped" {
 		t.Errorf("deployment status = %s, want skipped", statusOf(results, "webhook-deploy"))
+	}
+}
+
+func TestDeploymentSharingStackReportsOwnSkippedStatus(t *testing.T) {
+	m := loadManifest(t, sharedStackCatalog)
+	d := &fakeDriver{}
+	results, err := runner(m, values.SourceFunc(emptySource), d).Run(
+		context.Background(), m.Components, "aws", "apply", "123",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("results = %+v, want one result per component", results)
+	}
+	if statusOf(results, "chats-secrets") != "applied" {
+		t.Errorf("chats-secrets status = %s, want applied", statusOf(results, "chats-secrets"))
+	}
+	if statusOf(results, "chats") != "skipped" {
+		t.Errorf("chats status = %s, want skipped", statusOf(results, "chats"))
+	}
+	if len(d.calls) != 1 || d.calls[0].stack != "chats" {
+		t.Errorf("driver calls = %v, want one call on chats", calledStacks(d))
 	}
 }
 

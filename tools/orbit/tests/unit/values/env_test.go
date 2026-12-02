@@ -40,11 +40,13 @@ func TestParseFixture(t *testing.T) {
 func TestEnvFileSourceResolvesFromManifestRoot(t *testing.T) {
 	dir := t.TempDir()
 	manifestPath := writeFile(t, dir, "orbit.yaml", `version: 1
-stacks:
-  - name: svc
-    slug: svc
-    driver: terraform
-    values: svc/.env
+layers:
+  - name: secrets
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+        values: svc/.env
 `)
 	writeFile(t, dir, "svc/.env", "API_KEY=abcdefghijklmnop\n")
 
@@ -76,7 +78,7 @@ func TestMissingValuesFile(t *testing.T) {
 }
 
 func TestResolverMergesSources(t *testing.T) {
-	stack := ruleStack()
+	stack := manifest.Stack{Name: "svc", Slug: "svc"}
 	resolver := values.Resolver{Sources: []values.ValueSource{
 		values.SourceFunc(func(_ context.Context, _ manifest.Stack, _ values.LoadContext) (values.Values, error) {
 			return values.Values{"API_KEY": "short"}, nil

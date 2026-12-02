@@ -35,13 +35,13 @@ func (errs *Errors) Error() string {
 	return b.String()
 }
 
-func ValidateValues(stack manifest.Stack, values Values) Errors {
+func ValidateValues(values Values, rules []manifest.Rule) Errors {
 	var errs Errors
 	add := func(field, format string, args ...any) {
 		errs = append(errs, ValidationError{Field: field, Message: fmt.Sprintf(format, args...)})
 	}
 
-	for _, rule := range stack.Rules {
+	for _, rule := range rules {
 		switch rule.Kind {
 		case "min_length":
 			key, ok := rule.Params["key"].(string)
