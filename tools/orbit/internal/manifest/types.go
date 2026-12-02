@@ -1,12 +1,29 @@
 package manifest
 
 type Manifest struct {
-	Version  int                    `yaml:"version"`
-	Defaults Defaults               `yaml:"defaults"`
-	Planes   map[string]PlaneConfig `yaml:"planes"`
-	Schema   Schema                 `yaml:"schema"`
-	Stacks   []Stack                `yaml:"stacks"`
-	Dir      string                 `yaml:"-"`
+	Version    int                    `yaml:"version"`
+	Defaults   Defaults               `yaml:"defaults"`
+	Planes     map[string]PlaneConfig `yaml:"planes"`
+	Schema     Schema                 `yaml:"schema"`
+	Stacks     []Stack                `yaml:"stacks"`
+	Components []Component            `yaml:"components"`
+	Dir        string                 `yaml:"-"`
+}
+
+type Component struct {
+	ID        string              `yaml:"id"`
+	Layer     string              `yaml:"layer"`
+	Label     string              `yaml:"label"`
+	Stack     string              `yaml:"stack"`
+	Resources []ComponentResource `yaml:"resources"`
+	Provides  []string            `yaml:"provides"`
+	DependsOn []string            `yaml:"depends_on"`
+	Compose   string              `yaml:"compose"`
+}
+
+type ComponentResource struct {
+	Type string `yaml:"type"`
+	Name string `yaml:"name"`
 }
 
 type Defaults struct {
@@ -33,10 +50,8 @@ type InjectRule struct {
 }
 
 type PlaneConfig struct {
-	Endpoint     string                       `yaml:"endpoint"`
-	InfraCompose []string                     `yaml:"infra_compose"`
-	Compose      map[string]string            `yaml:"compose"`
-	Outputs      map[string]map[string]string `yaml:"outputs"`
+	Endpoint string                       `yaml:"endpoint"`
+	Outputs  map[string]map[string]string `yaml:"outputs"`
 }
 
 type Schema struct {
@@ -45,6 +60,7 @@ type Schema struct {
 
 type ResourceSchema struct {
 	Planes     []string               `yaml:"planes"`
+	TFModule   string                 `yaml:"tf_module"`
 	TFVar      string                 `yaml:"tf_var"`
 	TFVarShape string                 `yaml:"tf_var_shape"`
 	Attributes map[string]FieldSchema `yaml:"attributes"`

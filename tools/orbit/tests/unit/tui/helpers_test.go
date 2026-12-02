@@ -25,19 +25,22 @@ stacks:
   - name: second
     slug: second
     driver: terraform
+components:
+  - {id: first, layer: infra, label: First, stack: first}
+  - {id: second, layer: secrets, label: Second, stack: second}
 `
 
 type fakeRunner struct {
-	stacks  []string
-	plane   string
-	verb    string
-	account string
-	results []engine.Result
+	components []string
+	plane      string
+	verb       string
+	account    string
+	results    []engine.Result
 }
 
-func (f *fakeRunner) Run(_ context.Context, stacks []manifest.Stack, plane, verb, account string) ([]engine.Result, error) {
-	for _, stack := range stacks {
-		f.stacks = append(f.stacks, stack.Name)
+func (f *fakeRunner) Run(_ context.Context, components []manifest.Component, plane, verb, account string) ([]engine.Result, error) {
+	for _, component := range components {
+		f.components = append(f.components, component.ID)
 	}
 	f.plane, f.verb, f.account = plane, verb, account
 	return f.results, nil
@@ -90,10 +93,10 @@ func (f *fakeCarrier) Prepare(_ context.Context, stacks []manifest.Stack, plane,
 	return f.prepareErr
 }
 
-func loadCatalog(t *testing.T) *manifest.Manifest {
+func loadCatalogContent(t *testing.T, content string) *manifest.Manifest {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "orbit.yaml")
-	if err := os.WriteFile(path, []byte(catalog), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	m, err := manifest.Load(path)
@@ -101,6 +104,11 @@ func loadCatalog(t *testing.T) *manifest.Manifest {
 		t.Fatal(err)
 	}
 	return m
+}
+
+func loadCatalog(t *testing.T) *manifest.Manifest {
+	t.Helper()
+	return loadCatalogContent(t, catalog)
 }
 
 func key(code rune) tea.KeyPressMsg {

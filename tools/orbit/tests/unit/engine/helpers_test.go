@@ -55,6 +55,36 @@ func loadManifest(t *testing.T, content string) *manifest.Manifest {
 	return m
 }
 
+type composeCall struct {
+	verb      string
+	component string
+}
+
+type fakeCompose struct {
+	calls []composeCall
+	err   error
+}
+
+func (f *fakeCompose) record(verb string, component manifest.Component, _ map[string]string) (driver.Result, error) {
+	f.calls = append(f.calls, composeCall{verb: verb, component: component.ID})
+	if f.err != nil {
+		return driver.Result{}, f.err
+	}
+	return driver.Result{Stdout: "ok"}, nil
+}
+
+func (f *fakeCompose) Plan(_ context.Context, component manifest.Component, env map[string]string) (driver.Result, error) {
+	return f.record("plan", component, env)
+}
+
+func (f *fakeCompose) Apply(_ context.Context, component manifest.Component, env map[string]string) (driver.Result, error) {
+	return f.record("apply", component, env)
+}
+
+func (f *fakeCompose) Destroy(_ context.Context, component manifest.Component, env map[string]string) (driver.Result, error) {
+	return f.record("destroy", component, env)
+}
+
 type fakeCredentials struct {
 	calls []string
 	err   error

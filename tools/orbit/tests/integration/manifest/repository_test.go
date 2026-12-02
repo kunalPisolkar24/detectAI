@@ -87,8 +87,8 @@ func TestRepositoryCatalogDetails(t *testing.T) {
 		t.Errorf("infra resources on aws = %d, want 5", got)
 	}
 
-	if len(stacks["observability"].DependsOn) != 5 {
-		t.Errorf("observability depends_on = %d, want 5", len(stacks["observability"].DependsOn))
+	if len(stacks["observability"].DependsOn) != 0 {
+		t.Errorf("observability depends_on = %d, want 0", len(stacks["observability"].DependsOn))
 	}
 	for _, name := range []string{"web", "workers"} {
 		if len(stacks[name].Resources) != 0 {

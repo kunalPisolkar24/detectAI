@@ -8,7 +8,7 @@ import (
 )
 
 type Runner interface {
-	Run(ctx context.Context, stacks []manifest.Stack, plane, verb, account string) ([]engine.Result, error)
+	Run(ctx context.Context, components []manifest.Component, plane, verb, account string) ([]engine.Result, error)
 }
 
 type Carrier interface {

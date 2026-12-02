@@ -79,8 +79,8 @@ func TestRunProducesSummary(t *testing.T) {
 	if runner.plane != "aws" || runner.verb != "destroy" {
 		t.Errorf("runner got plane=%q verb=%q", runner.plane, runner.verb)
 	}
-	if len(runner.stacks) != 1 || runner.stacks[0] != "first" {
-		t.Errorf("runner got stacks %v", runner.stacks)
+	if len(runner.components) != 1 || runner.components[0] != "first" {
+		t.Errorf("runner got components %v", runner.components)
 	}
 	if runner.account != "123456789012" {
 		t.Errorf("account = %q", runner.account)
@@ -192,6 +192,30 @@ func TestQuitCommand(t *testing.T) {
 	}
 	if _, ok := cmd().(tea.QuitMsg); !ok {
 		t.Errorf("quit command produced %T", cmd())
+	}
+}
+
+func TestDependencyAutoSelection(t *testing.T) {
+	const depsCatalog = `version: 1
+planes: {floci: {}, aws: {}, dev: {}}
+stacks:
+  - {name: db, slug: db, driver: terraform}
+  - {name: app, slug: app, driver: terraform}
+components:
+  - {id: db, layer: infra, label: DB, stack: db}
+  - {id: app, layer: deployment, label: App, stack: app, depends_on: [db]}
+`
+	app := tui.New(loadCatalogContent(t, depsCatalog), &fakeRunner{}, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+
+	selected := app.Selection()
+	if len(selected) != 2 || selected[0] != "app" || selected[1] != "db" {
+		t.Fatalf("selection = %v, want [app db]", selected)
+	}
+	if view := app.View().Content; !strings.Contains(view, "[deps: db]") {
+		t.Errorf("view does not mark the dependency: %q", view)
 	}
 }
 

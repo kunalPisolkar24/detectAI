@@ -9,10 +9,6 @@ planes:
     endpoint: http://localhost:4566
   aws: {}
   dev:
-    infra_compose:
-      - infra/docker/redis/compose.yml
-    compose:
-      document-parser: services/document-parser/infra/compose.yml
     outputs:
       queue_urls:
         payment_events.fifo: http://localhost:9324/000000000000/payment_events.fifo

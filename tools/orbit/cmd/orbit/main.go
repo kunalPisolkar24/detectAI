@@ -74,6 +74,7 @@ func main() {
 			values.BindingSource{Provider: provider},
 		}},
 		Driver:      driver.NewTerraform(driver.ExecRunner{}),
+		Compose:     driver.ComposeDriver{Dir: m.Dir, Runner: driver.ExecRunner{}},
 		Credentials: assumer,
 	}
 	if _, err := tea.NewProgram(tui.New(m, runner, assumer)).Run(); err != nil {

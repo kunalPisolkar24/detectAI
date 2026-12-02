@@ -3,11 +3,13 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/component"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
@@ -28,12 +30,14 @@ type Model struct {
 	manifest *manifest.Manifest
 	runner   Runner
 	carrier  Carrier
+	graph    *component.Graph
 
 	screen   screen
 	cursor   int
 	plane    int
 	verb     int
 	selected map[string]bool
+	manual   map[string]bool
 
 	account string
 	serial  string
@@ -50,7 +54,9 @@ func New(m *manifest.Manifest, runner Runner, carrier Carrier) *Model {
 		manifest: m,
 		runner:   runner,
 		carrier:  carrier,
+		graph:    component.New(m),
 		selected: map[string]bool{},
+		manual:   map[string]bool{},
 	}
 }
 
@@ -151,16 +157,11 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case screenStacks:
 		switch key {
 		case tea.KeyUp:
-			m.move(-1, len(m.manifest.Stacks))
+			m.move(-1, len(m.manifest.Components))
 		case tea.KeyDown:
-			m.move(1, len(m.manifest.Stacks))
+			m.move(1, len(m.manifest.Components))
 		case tea.KeySpace:
-			name := m.manifest.Stacks[m.cursor].Name
-			if m.selected[name] {
-				delete(m.selected, name)
-			} else {
-				m.selected[name] = true
-			}
+			m.toggle(m.manifest.Components[m.cursor].ID)
 		case tea.KeyEnter:
 			if len(m.selected) > 0 {
 				m.screen = screenCheck
@@ -188,6 +189,34 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m *Model) toggle(id string) {
+	if m.selected[id] {
+		delete(m.selected, id)
+		delete(m.manual, id)
+		return
+	}
+	m.selected[id] = true
+	m.manual[id] = true
+	for _, dependency := range m.graph.Expand([]string{id}) {
+		if dependency == id {
+			continue
+		}
+		if _, ok := m.component(dependency); ok {
+			m.selected[dependency] = true
+			m.manual[dependency] = false
+		}
+	}
+}
+
+func (m *Model) component(id string) (manifest.Component, bool) {
+	for _, item := range m.manifest.Components {
+		if item.ID == id {
+			return item, true
+		}
+	}
+	return manifest.Component{}, false
+}
+
 func (m *Model) move(delta, size int) {
 	if size == 0 {
 		return
@@ -205,31 +234,45 @@ func (m *Model) back() {
 	}
 }
 
-func (m *Model) selectedStacks() []manifest.Stack {
-	selected := make([]manifest.Stack, 0, len(m.selected))
-	for _, stack := range m.manifest.Stacks {
-		if m.selected[stack.Name] {
-			selected = append(selected, stack)
+func (m *Model) selectedComponents() []manifest.Component {
+	out := make([]manifest.Component, 0, len(m.selected))
+	for _, item := range m.manifest.Components {
+		if m.selected[item.ID] {
+			out = append(out, item)
 		}
 	}
-	return selected
+	return out
+}
+
+func (m *Model) selectedStacks() []manifest.Stack {
+	stacks := make([]manifest.Stack, 0, len(m.selected))
+	seen := map[string]bool{}
+	for _, item := range m.manifest.Stacks {
+		for _, selected := range m.selectedComponents() {
+			if item.Name == selected.Stack && !seen[item.Name] {
+				seen[item.Name] = true
+				stacks = append(stacks, item)
+			}
+		}
+	}
+	return stacks
 }
 
 func (m *Model) checkCmd() tea.Cmd {
-	selected, plane, carrier := m.selectedStacks(), planes[m.plane], m.carrier
+	stacks, plane, carrier := m.selectedStacks(), planes[m.plane], m.carrier
 	return func() tea.Msg {
-		account, serial, needsToken, err := carrier.Check(context.Background(), selected, plane)
+		account, serial, needsToken, err := carrier.Check(context.Background(), stacks, plane)
 		return checkMsg{account: account, serial: serial, needsToken: needsToken, err: err}
 	}
 }
 
 func (m *Model) runCmd() tea.Cmd {
-	selected, plane, verb := m.selectedStacks(), planes[m.plane], verbs[m.verb]
-	runner, carrier := m.runner, m.carrier
+	selected, plane, verb := m.selectedComponents(), planes[m.plane], verbs[m.verb]
+	stacks, runner, carrier := m.selectedStacks(), m.runner, m.carrier
 	account, serial, token := m.account, m.serial, m.token
 	return func() tea.Msg {
 		ctx := context.Background()
-		if err := carrier.Prepare(ctx, selected, plane, account, serial, token); err != nil {
+		if err := carrier.Prepare(ctx, stacks, plane, account, serial, token); err != nil {
 			return runResultMsg{err: err}
 		}
 		results, err := runner.Run(ctx, selected, plane, verb, account)
@@ -254,21 +297,30 @@ func (m *Model) View() tea.View {
 			fmt.Fprintf(&b, "%s%-8s %s\n", cursor, plane, marker)
 		}
 	case screenStacks:
-		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select stacks"))
-		for i, stack := range m.manifest.Stacks {
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select components"))
+		lastLayer := ""
+		for i, item := range m.manifest.Components {
+			if item.Layer != lastLayer {
+				fmt.Fprintf(&b, "%s\n", mutedStyle.Render(strings.ToUpper(item.Layer)))
+				lastLayer = item.Layer
+			}
 			cursor := "  "
 			if i == m.cursor {
 				cursor = cursorStyle.Render("> ")
 			}
 			box := "[ ]"
-			if m.selected[stack.Name] {
+			if m.selected[item.ID] {
 				box = selectedStyle.Render("[x]")
 			}
-			fmt.Fprintf(&b, "%s%s %s\n", cursor, box, stack.Name)
+			dep := ""
+			if d := m.dependencyMarker(item.ID); d != "" {
+				dep = mutedStyle.Render(" " + d)
+			}
+			fmt.Fprintf(&b, "%s%s %-24s %s%s\n", cursor, box, item.Label, item.ID, dep)
 		}
 	case screenCheck:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Checking sessions"))
-		fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("%d stack(s) selected", len(m.selected))))
+		fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("%d component(s) selected", len(m.selected))))
 	case screenMFA:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Enter MFA code"))
 		if m.form != nil {
@@ -286,11 +338,11 @@ func (m *Model) View() tea.View {
 		}
 	case screenRun:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render(fmt.Sprintf("Running %s on %s", verbs[m.verb], planes[m.plane])))
-		fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("%d stack(s) selected", len(m.selected))))
+		fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("%d component(s) selected", len(m.selected))))
 	case screenSummary:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Summary"))
 		for _, result := range m.results {
-			fmt.Fprintf(&b, "  %-22s %-12s exit %d\n", result.Stack, result.Status, result.Driver.ExitCode)
+			fmt.Fprintf(&b, "  %-24s %-12s exit %d\n", result.Component, result.Status, result.Driver.ExitCode)
 			if result.Err != nil {
 				fmt.Fprintf(&b, "    %s\n", errorStyle.Render(result.Err.Error()))
 			}
@@ -301,6 +353,28 @@ func (m *Model) View() tea.View {
 	}
 	fmt.Fprintf(&b, "\n%s", mutedStyle.Render("↑/↓ move · space select · enter continue · esc back · q quit"))
 	return tea.NewView(b.String())
+}
+
+func (m *Model) dependencyMarker(id string) string {
+	componentItem, ok := m.component(id)
+	if !ok || !m.selected[id] || componentItem.Layer != "deployment" {
+		return ""
+	}
+	deps := m.graph.Dependencies(componentItem)
+	if len(deps) == 0 {
+		return ""
+	}
+	allSelected := true
+	for _, dependency := range deps {
+		if !m.selected[dependency] {
+			allSelected = false
+			break
+		}
+	}
+	if allSelected && m.manual[id] {
+		return "[deps: " + strings.Join(deps, ", ") + "]"
+	}
+	return ""
 }
 
 func (m *Model) Screen() string {
@@ -316,13 +390,12 @@ func (m *Model) Verb() string {
 }
 
 func (m *Model) Selection() []string {
-	names := []string{}
-	for _, stack := range m.manifest.Stacks {
-		if m.selected[stack.Name] {
-			names = append(names, stack.Name)
-		}
+	ids := make([]string, 0, len(m.selected))
+	for id := range m.selected {
+		ids = append(ids, id)
 	}
-	return names
+	slices.Sort(ids)
+	return ids
 }
 
 func (m *Model) Results() []engine.Result {

@@ -69,6 +69,7 @@ func Validate(m *Manifest) Errors {
 	for i, stack := range m.Stacks {
 		v.stack(i, stack)
 	}
+	v.components()
 	return v.errs
 }
 
@@ -366,6 +367,63 @@ func (v *validator) injectRules(base string, rules []InjectRule) {
 		for j, plane := range rule.Planes {
 			if !v.planeNames[plane] {
 				v.add(fmt.Sprintf("%s.planes[%d]", rbase, j), "%q is not a declared plane", plane)
+			}
+		}
+	}
+}
+
+func (v *validator) components() {
+	validLayers := map[string]bool{"infra": true, "secrets": true, "deployment": true, "observability": true}
+	ids := map[string]bool{}
+	for i, component := range v.m.Components {
+		base := fmt.Sprintf("components[%d]", i)
+		if component.ID == "" {
+			v.add(base+".id", "is required")
+		} else {
+			if ids[component.ID] {
+				v.add(base+".id", "duplicate component id %q", component.ID)
+			}
+			ids[component.ID] = true
+		}
+		if !validLayers[component.Layer] {
+			v.add(base+".layer", "%q must be infra, secrets, deployment, or observability", component.Layer)
+		}
+		if !v.names[component.Stack] {
+			v.add(base+".stack", "%q is not a declared stack", component.Stack)
+		}
+		if component.Layer != "deployment" && len(component.DependsOn) > 0 {
+			v.add(base+".depends_on", "only deployment components may declare dependencies")
+		}
+		for j, resource := range component.Resources {
+			rbase := fmt.Sprintf("%s.resources[%d]", base, j)
+			schema, known := v.m.Schema.Resources[resource.Type]
+			if !known {
+				v.add(rbase+".type", "unknown resource type %q", resource.Type)
+				continue
+			}
+			if schema.TFModule == "" {
+				v.add(rbase+".type", "%q has no tf_module", resource.Type)
+			}
+			declared := false
+			for _, stack := range v.m.Stacks {
+				if stack.Name != component.Stack {
+					continue
+				}
+				for _, item := range stack.Resources {
+					if item.Type == resource.Type && item.Name == resource.Name {
+						declared = true
+					}
+				}
+			}
+			if !declared {
+				v.add(rbase+".name", "%q is not a declared %s in %q", resource.Name, resource.Type, component.Stack)
+			}
+		}
+	}
+	for i, component := range v.m.Components {
+		for j, name := range component.DependsOn {
+			if !ids[name] {
+				v.add(fmt.Sprintf("components[%d].depends_on[%d]", i, j), "%q is not a declared component", name)
 			}
 		}
 	}

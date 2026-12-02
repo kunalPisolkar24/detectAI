@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/component"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/inject"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
@@ -15,36 +16,57 @@ type Runner struct {
 	Manifest    *manifest.Manifest
 	Resolver    *values.Resolver
 	Driver      driver.Driver
+	Compose     driver.ComponentDriver
 	Credentials carrier.Credentials
+	Graph       *component.Graph
 }
 
 type Result struct {
-	Stack  string
-	Status string
-	Driver driver.Result
-	Err    error
+	Component string
+	Stack     string
+	Status    string
+	Driver    driver.Result
+	Err       error
+}
+
+type work struct {
+	component manifest.Component
+	aliases   []string
 }
 
 func (r *Runner) Run(
 	ctx context.Context,
-	stacks []manifest.Stack,
+	components []manifest.Component,
 	plane, verb, account string,
 ) ([]Result, error) {
 	if verb != "plan" && verb != "apply" && verb != "destroy" {
 		return nil, fmt.Errorf("unknown verb %q", verb)
 	}
-	ordered, err := Order(stacks)
+	graph := r.Graph
+	if graph == nil {
+		graph = component.New(r.Manifest)
+	}
+	ids := make([]string, 0, len(components))
+	for _, item := range components {
+		ids = append(ids, item.ID)
+	}
+	ordered, err := graph.Order(ids)
 	if err != nil {
 		return nil, err
 	}
 	if verb == "destroy" {
-		ordered = Reverse(ordered)
+		ordered = component.Reverse(ordered)
 	}
 
 	results := make([]Result, 0, len(ordered))
-	for _, stack := range ordered {
-		result := r.runStack(ctx, stack, plane, verb, account)
+	for _, item := range groupWork(ordered, plane) {
+		result := r.runWork(ctx, item.component, plane, verb, account)
 		results = append(results, result)
+		for _, alias := range item.aliases {
+			copy := result
+			copy.Component = alias
+			results = append(results, copy)
+		}
 		if result.Status == "failed" {
 			return results, nil
 		}
@@ -52,12 +74,43 @@ func (r *Runner) Run(
 	return results, nil
 }
 
-func (r *Runner) runStack(
+func groupWork(ordered []manifest.Component, plane string) []work {
+	groups := make([]work, 0, len(ordered))
+	byKey := map[string]int{}
+	for _, item := range ordered {
+		key := item.Stack
+		if plane == "dev" && item.Compose != "" {
+			key = item.ID
+		}
+		if index, ok := byKey[key]; ok {
+			groups[index].aliases = append(groups[index].aliases, item.ID)
+			continue
+		}
+		byKey[key] = len(groups)
+		groups = append(groups, work{component: item})
+	}
+	return groups
+}
+
+func (r *Runner) runWork(
 	ctx context.Context,
-	stack manifest.Stack,
+	item manifest.Component,
 	plane, verb, account string,
 ) Result {
-	result := Result{Stack: stack.Name}
+	result := Result{Component: item.ID}
+	if plane != "dev" && item.Layer == "deployment" {
+		result.Status = "skipped"
+		result.Err = fmt.Errorf("deployment components are not supported on plane %q yet", plane)
+		return result
+	}
+
+	stack, ok := r.stackNamed(item.Stack)
+	if !ok {
+		result.Status = "failed"
+		result.Err = fmt.Errorf("component %q references unknown stack %q", item.ID, item.Stack)
+		return result
+	}
+	result.Stack = stack.Name
 
 	loaded, err := r.Resolver.Resolve(ctx, stack, values.LoadContext{Root: r.Manifest.Dir, Plane: plane})
 	if err != nil {
@@ -86,15 +139,7 @@ func (r *Runner) runStack(
 		built.Env[key] = value
 	}
 
-	var executed driver.Result
-	switch verb {
-	case "plan":
-		executed, err = r.Driver.Plan(ctx, stack, built.Backend, built.Env)
-	case "apply":
-		executed, err = r.Driver.Apply(ctx, stack, built.Backend, built.Env)
-	case "destroy":
-		executed, err = r.Driver.Destroy(ctx, stack, built.Backend, built.Env)
-	}
+	executed, err := r.execute(ctx, item, stack, plane, verb, built.Env, built.Backend)
 	result.Driver = executed
 	if err != nil {
 		result.Status = "failed"
@@ -103,11 +148,52 @@ func (r *Runner) runStack(
 	}
 	if executed.ExitCode != 0 {
 		result.Status = "failed"
-		result.Err = fmt.Errorf("terraform exited %d", executed.ExitCode)
+		result.Err = fmt.Errorf("command exited %d", executed.ExitCode)
 		return result
 	}
 	result.Status = statusFor(verb)
 	return result
+}
+
+func (r *Runner) execute(
+	ctx context.Context,
+	item manifest.Component,
+	stack manifest.Stack,
+	plane, verb string,
+	env map[string]string,
+	backend driver.Backend,
+) (driver.Result, error) {
+	if plane == "dev" && item.Compose != "" {
+		return r.runCompose(ctx, item, verb, env)
+	}
+	switch verb {
+	case "plan":
+		return r.Driver.Plan(ctx, stack, backend, env)
+	case "apply":
+		return r.Driver.Apply(ctx, stack, backend, env)
+	default:
+		return r.Driver.Destroy(ctx, stack, backend, env)
+	}
+}
+
+func (r *Runner) runCompose(ctx context.Context, item manifest.Component, verb string, env map[string]string) (driver.Result, error) {
+	switch verb {
+	case "plan":
+		return r.Compose.Plan(ctx, item, env)
+	case "apply":
+		return r.Compose.Apply(ctx, item, env)
+	default:
+		return r.Compose.Destroy(ctx, item, env)
+	}
+}
+
+func (r *Runner) stackNamed(name string) (manifest.Stack, bool) {
+	for _, stack := range r.Manifest.Stacks {
+		if stack.Name == name {
+			return stack, true
+		}
+	}
+	return manifest.Stack{}, false
 }
 
 func statusFor(verb string) string {

@@ -17,6 +17,7 @@ const catalog = `version: 1
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
+  dev: {}
 defaults:
   region: ap-southeast-2
   inject:
@@ -28,10 +29,17 @@ schema:
       tf_var_shape: values
       attributes:
         keys: {type: list}
+    sqs_queue:
+      tf_module: queues
+      tf_var: queues
+      attributes:
+        name: {type: string, required: true}
 stacks:
   - name: infra
     slug: infra
     driver: terraform
+    resources:
+      - {type: sqs_queue, name: q}
   - name: webhook
     slug: webhook
     driver: terraform
@@ -46,11 +54,32 @@ stacks:
           keys: [QUEUE_URL]
     consumes:
       - {key: QUEUE_URL, stack: infra, output: queue_urls, item: q}
+components:
+  - id: queue
+    layer: infra
+    label: Queue
+    stack: infra
+    resources:
+      - {type: sqs_queue, name: q}
+    provides: [queue_urls]
+    compose: infra/docker/elasticmq/compose.yml
+  - id: api-secrets
+    layer: secrets
+    label: API secrets
+    stack: api
+  - id: webhook-deploy
+    layer: deployment
+    label: Webhook
+    stack: webhook
+    depends_on: [queue]
+    compose: services/webhook/infra/compose.yml
 `
 
 const ruleCatalog = `version: 1
 planes:
   aws: {}
+defaults:
+  region: ap-southeast-2
 schema:
   resources:
     ssm_parameters:
@@ -69,6 +98,11 @@ stacks:
           keys: [QUEUE_URL]
     rules:
       - {kind: min_length, key: QUEUE_URL, value: 16}
+components:
+  - id: api-secrets
+    layer: secrets
+    label: API secrets
+    stack: api
 `
 
 func emptySource(_ context.Context, _ manifest.Stack, _ values.LoadContext) (values.Values, error) {
@@ -80,43 +114,48 @@ func runner(m *manifest.Manifest, source values.ValueSource, d driver.Driver) *e
 		Manifest:    m,
 		Resolver:    &values.Resolver{Sources: []values.ValueSource{source}},
 		Driver:      d,
+		Compose:     &fakeCompose{},
 		Credentials: carrier.Basic{},
 	}
 }
 
-func statusOf(results []engine.Result, name string) string {
+func statusOf(results []engine.Result, component string) string {
 	for _, result := range results {
-		if result.Stack == name {
+		if result.Component == component {
 			return result.Status
 		}
 	}
 	return ""
 }
 
-func TestRunOrdersByDependencies(t *testing.T) {
+func TestRunOrdersByLayerAndDependencies(t *testing.T) {
 	m := loadManifest(t, catalog)
 	d := &fakeDriver{}
 	results, err := runner(m, values.SourceFunc(emptySource), d).Run(
-		context.Background(), m.Stacks, "aws", "apply", "123",
+		context.Background(), m.Components, "aws", "apply", "123",
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"infra", "api", "webhook"}
+	want := []string{"infra", "api"}
 	got := calledStacks(d)
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("calls = %v, want %v", got, want)
 		}
 	}
-	for _, result := range results {
-		if result.Status != "applied" {
-			t.Errorf("stack %s status = %s", result.Stack, result.Status)
-		}
+	if len(results) != 3 {
+		t.Fatalf("results = %d, want 3", len(results))
+	}
+	if results[0].Status != "applied" || results[1].Status != "applied" {
+		t.Errorf("infra and secrets should be applied: %+v", results)
+	}
+	if results[2].Status != "skipped" {
+		t.Errorf("deployment should be skipped on aws: %+v", results[2])
 	}
 }
 
-func TestMissingValuesSkipsOnlyThatStack(t *testing.T) {
+func TestMissingValuesSkipsOnlyThatComponent(t *testing.T) {
 	m := loadManifest(t, catalog)
 	source := values.SourceFunc(func(_ context.Context, stack manifest.Stack, _ values.LoadContext) (values.Values, error) {
 		if stack.Name == "api" {
@@ -125,39 +164,39 @@ func TestMissingValuesSkipsOnlyThatStack(t *testing.T) {
 		return values.Values{}, nil
 	})
 	d := &fakeDriver{}
-	results, err := runner(m, source, d).Run(context.Background(), m.Stacks, "aws", "plan", "123")
+	results, err := runner(m, source, d).Run(context.Background(), m.Components, "aws", "plan", "123")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(results) != 3 {
 		t.Fatalf("results = %d, want 3", len(results))
 	}
-	if statusOf(results, "api") != "skipped" {
-		t.Errorf("api should be skipped: %s", statusOf(results, "api"))
+	if statusOf(results, "api-secrets") != "skipped" {
+		t.Errorf("api-secrets should be skipped: %s", statusOf(results, "api-secrets"))
 	}
-	if statusOf(results, "infra") != "planned" || statusOf(results, "webhook") != "planned" {
-		t.Errorf("other stacks were not planned: %+v", results)
+	if statusOf(results, "queue") != "planned" || statusOf(results, "webhook-deploy") != "skipped" {
+		t.Errorf("unexpected results: %+v", results)
 	}
-	if len(d.calls) != 2 {
-		t.Errorf("driver calls = %d, want 2", len(d.calls))
+	if len(d.calls) != 1 {
+		t.Errorf("driver calls = %d, want 1", len(d.calls))
 	}
 }
 
-func TestInvalidValuesSkipStack(t *testing.T) {
+func TestInvalidValuesSkipComponent(t *testing.T) {
 	m := loadManifest(t, ruleCatalog)
 	source := values.SourceFunc(func(_ context.Context, _ manifest.Stack, _ values.LoadContext) (values.Values, error) {
 		return values.Values{"QUEUE_URL": "short"}, nil
 	})
 	d := &fakeDriver{}
-	results, err := runner(m, source, d).Run(context.Background(), m.Stacks, "aws", "apply", "123")
+	results, err := runner(m, source, d).Run(context.Background(), m.Components, "aws", "apply", "123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if statusOf(results, "api") != "skipped" {
-		t.Errorf("api status = %s, want skipped", statusOf(results, "api"))
+	if statusOf(results, "api-secrets") != "skipped" {
+		t.Errorf("api-secrets status = %s, want skipped", statusOf(results, "api-secrets"))
 	}
 	if results[0].Err == nil {
-		t.Error("skipped stack should carry the validation error")
+		t.Error("skipped component should carry the validation error")
 	}
 	if len(d.calls) != 0 {
 		t.Errorf("driver should not run: %v", d.calls)
@@ -167,16 +206,19 @@ func TestInvalidValuesSkipStack(t *testing.T) {
 func TestDestroyReversesOrder(t *testing.T) {
 	m := loadManifest(t, catalog)
 	d := &fakeDriver{}
-	if _, err := runner(m, values.SourceFunc(emptySource), d).Run(
-		context.Background(), m.Stacks, "aws", "destroy", "123",
-	); err != nil {
+	results, err := runner(m, values.SourceFunc(emptySource), d).Run(
+		context.Background(), m.Components, "aws", "destroy", "123",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"webhook", "api", "infra"}
-	got := calledStacks(d)
+	want := []string{"webhook-deploy", "api-secrets", "queue"}
+	if len(results) != len(want) {
+		t.Fatalf("results = %d, want %d", len(results), len(want))
+	}
 	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("calls = %v, want %v", got, want)
+		if results[i].Component != want[i] {
+			t.Errorf("result[%d] = %q, want %q", i, results[i].Component, want[i])
 		}
 	}
 }
@@ -185,12 +227,51 @@ func TestFlociCredentialOverlay(t *testing.T) {
 	m := loadManifest(t, catalog)
 	d := &fakeDriver{}
 	if _, err := runner(m, values.SourceFunc(emptySource), d).Run(
-		context.Background(), m.Stacks, "floci", "plan", "000000000000",
+		context.Background(), m.Components, "floci", "plan", "000000000000",
 	); err != nil {
 		t.Fatal(err)
 	}
 	if d.calls[0].env["AWS_ACCESS_KEY_ID"] != "test" {
 		t.Errorf("floci credentials were not injected: %v", d.calls[0].env)
+	}
+}
+
+func TestDeploymentSkippedOutsideDev(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{}
+	results, err := runner(m, values.SourceFunc(emptySource), d).Run(
+		context.Background(), m.Components, "aws", "apply", "123",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "webhook-deploy") != "skipped" {
+		t.Errorf("deployment status = %s, want skipped", statusOf(results, "webhook-deploy"))
+	}
+}
+
+func TestDevUsesComposeForComponents(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{}
+	r := &engine.Runner{
+		Manifest:    m,
+		Resolver:    &values.Resolver{Sources: []values.ValueSource{values.SourceFunc(emptySource)}},
+		Driver:      &fakeDriver{},
+		Compose:     compose,
+		Credentials: carrier.Basic{},
+	}
+	results, err := r.Run(context.Background(), m.Components, "dev", "apply", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 2 {
+		t.Fatalf("compose calls = %+v, want 2", compose.calls)
+	}
+	if compose.calls[0].verb != "apply" || compose.calls[0].component != "queue" {
+		t.Errorf("compose call = %+v", compose.calls[0])
+	}
+	if statusOf(results, "queue") != "applied" {
+		t.Errorf("queue status = %s", statusOf(results, "queue"))
 	}
 }
 
@@ -202,9 +283,10 @@ func TestCredentialFailureSkipsRun(t *testing.T) {
 		Manifest:    m,
 		Resolver:    &values.Resolver{Sources: []values.ValueSource{values.SourceFunc(emptySource)}},
 		Driver:      d,
+		Compose:     &fakeCompose{},
 		Credentials: &fakeCredentials{err: want},
 	}
-	results, err := r.Run(context.Background(), m.Stacks, "aws", "plan", "123")
+	results, err := r.Run(context.Background(), m.Components, "aws", "plan", "123")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +305,7 @@ func TestDriverFailureStops(t *testing.T) {
 	m := loadManifest(t, catalog)
 	d := &fakeDriver{failOn: "infra"}
 	results, err := runner(m, values.SourceFunc(emptySource), d).Run(
-		context.Background(), m.Stacks, "aws", "apply", "123",
+		context.Background(), m.Components, "aws", "apply", "123",
 	)
 	if err != nil {
 		t.Fatal(err)

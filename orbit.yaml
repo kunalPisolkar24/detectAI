@@ -35,18 +35,6 @@ planes:
     endpoint: http://localhost:4566
   aws: {}
   dev:
-    infra_compose:
-      - infra/docker/postgres/compose.yml
-      - infra/docker/redis/compose.yml
-      - infra/docker/elasticmq/compose.yml
-      - infra/docker/mongo/compose.yml
-    compose:
-      chats: services/chats/infra/compose.yml
-      document-parser: services/document-parser/infra/compose.yml
-      inference: services/inference/infra/compose.yml
-      payment-webhook: services/payment-webhook/infra/compose.yml
-      users: services/users/infra/compose.yml
-      web: services/web/slop/infra/compose.yml
     outputs:
       queue_urls:
         payment_events.fifo: http://localhost:9324/000000000000/payment_events.fifo
@@ -56,12 +44,14 @@ planes:
 schema:
   resources:
     sqs_queue:
+      tf_module: queues
       tf_var: queues
       attributes:
         name: {type: string, required: true}
         dlq: {type: string, ref: sqs_queue}
         max_receive_count: {type: int, min: 1, max: 1000}
     elasticache_serverless:
+      tf_module: elasticache
       tf_var: cache_clusters
       attributes:
         name: {type: string, required: true}
@@ -71,12 +61,14 @@ schema:
         max_ecpu_per_second: {type: int, min: 1000, max: 15000000}
     mongodbatlas_cluster:
       planes: [aws]
+      tf_module: atlas
       tf_var: atlas_clusters
       attributes:
         name: {type: string, required: true}
         region: {type: string, pattern: '^[A-Z]{2}_[A-Z]+_[0-9]+$'}
         tier: {type: string, enum: [M0]}
     aurora_cluster:
+      tf_module: aurora
       tf_var: db_clusters
       attributes:
         name: {type: string, required: true}
@@ -212,7 +204,6 @@ stacks:
       - {var: TF_VAR_newrelic_api_key, values: NEW_RELIC_API_KEY}
       - {var: TF_VAR_newrelic_account_id, values: NEW_RELIC_ACCOUNT_ID}
       - {var: TF_VAR_newrelic_region, values: NEW_RELIC_REGION}
-    depends_on: [chats, document-parser, inference, payment-webhook, users]
 
   - name: chats
     slug: chats
@@ -621,3 +612,90 @@ stacks:
     driver: terraform
     values: services/workers/infra/.env
     tags: [service, in-progress]
+
+components:
+  - id: db
+    layer: infra
+    label: Postgres
+    stack: infra
+    resources:
+      - {type: aurora_cluster, name: detectai-dev-users}
+    provides: [db_connection_urls]
+    compose: infra/docker/postgres/compose.yml
+
+  - id: cache
+    layer: infra
+    label: Cache
+    stack: infra
+    resources:
+      - {type: elasticache_serverless, name: detectai-dev-cache}
+    provides: [cache_endpoint_urls]
+    compose: infra/docker/redis/compose.yml
+
+  - id: queue
+    layer: infra
+    label: Queue
+    stack: infra
+    resources:
+      - {type: sqs_queue, name: payment_events.fifo}
+      - {type: sqs_queue, name: payment_events_dlq.fifo}
+    provides: [queue_urls]
+    compose: infra/docker/elasticmq/compose.yml
+
+  - id: mongo
+    layer: infra
+    label: Mongo
+    stack: infra
+    resources:
+      - {type: mongodbatlas_cluster, name: detectai-dev-mongo}
+    provides: [atlas_connection_uris]
+    compose: infra/docker/mongo/compose.yml
+
+  - id: chats-secrets
+    layer: secrets
+    label: Chats secrets
+    stack: chats
+
+  - id: document-parser-secrets
+    layer: secrets
+    label: Document parser secrets
+    stack: document-parser
+
+  - id: inference-secrets
+    layer: secrets
+    label: Inference secrets
+    stack: inference
+
+  - id: payment-webhook-secrets
+    layer: secrets
+    label: Payment webhook secrets
+    stack: payment-webhook
+
+  - id: chats
+    layer: deployment
+    label: Chats
+    stack: chats
+    compose: services/chats/infra/compose.yml
+
+  - id: document-parser
+    layer: deployment
+    label: Document parser
+    stack: document-parser
+    compose: services/document-parser/infra/compose.yml
+
+  - id: inference
+    layer: deployment
+    label: Inference
+    stack: inference
+    compose: services/inference/infra/compose.yml
+
+  - id: payment-webhook
+    layer: deployment
+    label: Payment webhook
+    stack: payment-webhook
+    compose: services/payment-webhook/infra/compose.yml
+
+  - id: observability
+    layer: observability
+    label: Observability
+    stack: observability
