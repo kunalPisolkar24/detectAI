@@ -1,0 +1,147 @@
+package carrier
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
+
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+)
+
+const sessionDuration = 12 * 60 * 60
+
+var (
+	userARNRE = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:user/(.+)$`)
+	tokenRE   = regexp.MustCompile(`^[0-9]{6}$`)
+)
+
+type AssumeRoleAPI interface {
+	AssumeRole(ctx context.Context, params *sts.AssumeRoleInput, optFns ...func(*sts.Options)) (*sts.AssumeRoleOutput, error)
+}
+
+type Assumer struct {
+	Identity STSAPI
+	STS      AssumeRoleAPI
+	Cache    Cache
+
+	account string
+}
+
+func (a *Assumer) Check(ctx context.Context, stacks []manifest.Stack, plane string) (string, string, bool, error) {
+	if plane != "aws" {
+		return defaultAccountID, "", false, nil
+	}
+	identity, err := ResolveIdentity(ctx, a.Identity)
+	if err != nil {
+		return "", "", false, err
+	}
+	a.account = identity.AccountID
+	serial, err := mfaSerialFor(identity)
+	if err != nil {
+		return "", "", false, err
+	}
+	for _, stack := range stacks {
+		if stack.SeederRole == "" {
+			continue
+		}
+		if _, ok := a.Cache.Load(roleARN(identity.AccountID, stack.SeederRole)); !ok {
+			return identity.AccountID, serial, true, nil
+		}
+	}
+	return identity.AccountID, serial, false, nil
+}
+
+func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error {
+	if plane != "aws" {
+		return nil
+	}
+	if !tokenRE.MatchString(token) {
+		return fmt.Errorf("%q is not a 6-digit MFA code", token)
+	}
+	a.account = account
+
+	seen := map[string]bool{}
+	for _, stack := range stacks {
+		if stack.SeederRole == "" {
+			continue
+		}
+		arn := roleARN(account, stack.SeederRole)
+		if seen[arn] {
+			continue
+		}
+		seen[arn] = true
+		if _, ok := a.Cache.Load(arn); ok {
+			continue
+		}
+		if err := a.assume(ctx, arn, stack, serial, token); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *Assumer) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {
+	if plane != "aws" || stack.SeederRole == "" {
+		return nil, nil
+	}
+	arn := roleARN(a.account, stack.SeederRole)
+	session, ok := a.Cache.Load(arn)
+	if !ok {
+		return nil, fmt.Errorf("no valid session for %s — run again to re-authenticate", arn)
+	}
+	return map[string]string{
+		"AWS_ACCESS_KEY_ID":     session.AccessKeyID,
+		"AWS_SECRET_ACCESS_KEY": session.SecretAccessKey,
+		"AWS_SESSION_TOKEN":     session.SessionToken,
+	}, nil
+}
+
+func (a *Assumer) assume(ctx context.Context, arn string, stack manifest.Stack, serial, token string) error {
+	output, err := a.STS.AssumeRole(ctx, &sts.AssumeRoleInput{
+		RoleArn:         aws.String(arn),
+		RoleSessionName: aws.String("orbit-" + stack.Slug),
+		DurationSeconds: aws.Int32(sessionDuration),
+		SerialNumber:    aws.String(serial),
+		TokenCode:       aws.String(token),
+	})
+	if err != nil {
+		return fmt.Errorf("assume %s: %w", arn, err)
+	}
+	if output == nil || output.Credentials == nil {
+		return fmt.Errorf("assume %s: response has no credentials", arn)
+	}
+	creds := output.Credentials
+	if creds.AccessKeyId == nil || creds.SecretAccessKey == nil || creds.SessionToken == nil {
+		return fmt.Errorf("assume %s: response has an incomplete credential triplet", arn)
+	}
+	expiresAt := time.Now().UTC().Add(sessionDuration * time.Second)
+	if creds.Expiration != nil {
+		expiresAt = *creds.Expiration
+	}
+	return a.Cache.Save(Session{
+		RoleARN:         arn,
+		AccessKeyID:     *creds.AccessKeyId,
+		SecretAccessKey: *creds.SecretAccessKey,
+		SessionToken:    *creds.SessionToken,
+		ExpiresAt:       expiresAt,
+	})
+}
+
+func mfaSerialFor(identity Identity) (string, error) {
+	match := userARNRE.FindStringSubmatch(identity.ARN)
+	if match == nil {
+		return "", fmt.Errorf(
+			"cannot derive an MFA device from %q; run orbit under personal IAM user credentials",
+			identity.ARN,
+		)
+	}
+	return fmt.Sprintf("arn:aws:iam::%s:mfa/%s", identity.AccountID, match[1]), nil
+}
+
+func roleARN(account, name string) string {
+	return fmt.Sprintf("arn:aws:iam::%s:role/%s", account, name)
+}

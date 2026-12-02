@@ -100,4 +100,17 @@ func TestRepositoryCatalogDetails(t *testing.T) {
 			t.Errorf("service %q has %d resources, want 2", name, len(stacks[name].Resources))
 		}
 	}
+	for _, name := range []string{
+		"infra", "observability", "chats", "document-parser", "inference", "payment-webhook", "users",
+	} {
+		want := "detectai-" + name + "-seeder"
+		if got := stacks[name].SeederRole; got != want {
+			t.Errorf("%s seeder_role = %q, want %q", name, got, want)
+		}
+	}
+	for _, name := range []string{"web", "workers"} {
+		if stacks[name].SeederRole != "" {
+			t.Errorf("in-progress stack %q declares a seeder role", name)
+		}
+	}
 }

@@ -11,6 +11,7 @@ type Runner interface {
 	Run(ctx context.Context, stacks []manifest.Stack, plane, verb, account string) ([]engine.Result, error)
 }
 
-type AccountResolver interface {
-	Resolve(ctx context.Context, plane string) (string, error)
+type Carrier interface {
+	Check(ctx context.Context, stacks []manifest.Stack, plane string) (account, serial string, needsToken bool, err error)
+	Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error
 }

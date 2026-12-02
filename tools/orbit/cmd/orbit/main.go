@@ -52,7 +52,9 @@ func main() {
 	if err != nil {
 		fail(fmt.Errorf("load AWS config: %w", err))
 	}
-	accounts := &carrier.Resolver{STS: sts.NewFromConfig(awsConfig)}
+	stsClient := sts.NewFromConfig(awsConfig)
+	cache := carrier.Cache{Dir: filepath.Join(m.Dir, "tools", "orbit", ".session-cache")}
+	assumer := &carrier.Assumer{Identity: stsClient, STS: stsClient, Cache: cache}
 
 	provider := outputs.Chain{
 		outputs.Static{Manifest: m},
@@ -65,9 +67,9 @@ func main() {
 			values.BindingSource{Provider: provider},
 		}},
 		Driver:      driver.NewTerraform(driver.ExecRunner{}),
-		Credentials: carrier.Basic{},
+		Credentials: assumer,
 	}
-	if _, err := tea.NewProgram(tui.New(m, runner, accounts)).Run(); err != nil {
+	if _, err := tea.NewProgram(tui.New(m, runner, assumer)).Run(); err != nil {
 		fail(err)
 	}
 }

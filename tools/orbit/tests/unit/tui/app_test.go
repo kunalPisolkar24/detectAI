@@ -11,8 +11,18 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/tui"
 )
 
+func runCheck(t *testing.T, app *tui.Model) *tui.Model {
+	t.Helper()
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	if cmd == nil {
+		t.Fatal("confirming stacks should start a session check")
+	}
+	app, _ = press(t, app, cmd())
+	return app
+}
+
 func TestNavigationAndSelection(t *testing.T) {
-	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeAccountResolver{})
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
 
 	if app.Screen() != "plane" {
 		t.Fatalf("screen = %q, want plane", app.Screen())
@@ -37,7 +47,7 @@ func TestNavigationAndSelection(t *testing.T) {
 	}
 	app, _ = press(t, app, key(tea.KeyDown))
 	app, _ = press(t, app, key(tea.KeySpace))
-	app, _ = press(t, app, key(tea.KeyEnter))
+	app = runCheck(t, app)
 	if app.Screen() != "verb" {
 		t.Errorf("screen = %q, want verb", app.Screen())
 	}
@@ -45,12 +55,12 @@ func TestNavigationAndSelection(t *testing.T) {
 
 func TestRunProducesSummary(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{Stack: "first", Status: "applied"}}}
-	accounts := &fakeAccountResolver{account: "123456789012"}
-	app := tui.New(loadCatalog(t), runner, accounts)
+	carrier := &fakeCarrier{account: "123456789012", serial: "arn:aws:iam::123456789012:mfa/alice"}
+	app := tui.New(loadCatalog(t), runner, carrier)
 	app, _ = press(t, app, key(tea.KeyDown))
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
-	app, _ = press(t, app, key(tea.KeyEnter))
+	app = runCheck(t, app)
 	app, _ = press(t, app, key(tea.KeyDown))
 	app, _ = press(t, app, key(tea.KeyDown))
 
@@ -75,40 +85,96 @@ func TestRunProducesSummary(t *testing.T) {
 	if runner.account != "123456789012" {
 		t.Errorf("account = %q", runner.account)
 	}
-	if len(accounts.planes) != 1 || accounts.planes[0] != "aws" {
-		t.Errorf("account resolver got planes %v", accounts.planes)
+	if len(carrier.checks) != 1 || carrier.checks[0].plane != "aws" {
+		t.Errorf("carrier checks = %+v", carrier.checks)
+	}
+	if len(carrier.prepares) != 1 || carrier.prepares[0].account != "123456789012" {
+		t.Errorf("carrier prepares = %+v", carrier.prepares)
 	}
 	if view := app.View().Content; !strings.Contains(view, "applied") {
 		t.Errorf("summary view does not show the result: %q", view)
 	}
 }
 
-func TestAccountResolutionErrorSurfaces(t *testing.T) {
-	accounts := &fakeAccountResolver{err: errors.New("no AWS identity")}
-	app := tui.New(loadCatalog(t), &fakeRunner{}, accounts)
+func TestCheckErrorSurfaces(t *testing.T) {
+	carrier := &fakeCarrier{checkErr: errors.New("no AWS identity")}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
-	app, _ = press(t, app, key(tea.KeyEnter))
-
-	app, cmd := press(t, app, key(tea.KeyEnter))
-	if cmd == nil {
-		t.Fatal("entering the verb screen should start a run")
-	}
-	app, _ = press(t, app, cmd())
+	app = runCheck(t, app)
 
 	if app.Screen() != "summary" {
 		t.Errorf("screen = %q, want summary", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "no AWS identity") {
-		t.Errorf("summary does not show the account error: %q", view)
+		t.Errorf("summary does not show the check error: %q", view)
+	}
+	if len(carrier.prepares) != 0 {
+		t.Errorf("prepare should not run after a failed check: %+v", carrier.prepares)
+	}
+}
+
+func TestMFAPromptFlowsIntoPrepare(t *testing.T) {
+	carrier := &fakeCarrier{
+		account:    "123456789012",
+		serial:     "arn:aws:iam::123456789012:mfa/alice",
+		needsToken: true,
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+
+	if app.Screen() != "mfa" {
+		t.Fatalf("screen = %q, want mfa", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "arn:aws:iam::123456789012:mfa/alice") {
+		t.Errorf("MFA screen does not show the serial: %q", view)
+	}
+	for _, digit := range "123456" {
+		app, _ = press(t, app, textKey(rune(digit)))
+	}
+	app, submit := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, submit)
+	if app.Screen() != "verb" {
+		t.Fatalf("screen after submitting MFA = %q, want verb", app.Screen())
+	}
+	if app.Token() != "123456" {
+		t.Errorf("token = %q, want 123456", app.Token())
+	}
+
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, cmd())
+	if len(carrier.prepares) != 1 {
+		t.Fatalf("prepares = %+v", carrier.prepares)
+	}
+	if carrier.prepares[0].token != "123456" || carrier.prepares[0].serial != carrier.serial {
+		t.Errorf("prepare = %+v", carrier.prepares[0])
+	}
+}
+
+func TestPrepareErrorSurfaces(t *testing.T) {
+	carrier := &fakeCarrier{prepareErr: errors.New("assume denied")}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, cmd())
+	if app.Screen() != "summary" {
+		t.Errorf("screen = %q, want summary", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "assume denied") {
+		t.Errorf("summary does not show the prepare error: %q", view)
 	}
 }
 
 func TestEscapeGoesBack(t *testing.T) {
-	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeAccountResolver{})
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
-	app, _ = press(t, app, key(tea.KeyEnter))
+	app = runCheck(t, app)
 	if app.Screen() != "verb" {
 		t.Fatalf("screen = %q, want verb", app.Screen())
 	}
@@ -119,7 +185,7 @@ func TestEscapeGoesBack(t *testing.T) {
 }
 
 func TestQuitCommand(t *testing.T) {
-	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeAccountResolver{})
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
 	_, cmd := press(t, app, key('q'))
 	if cmd == nil {
 		t.Fatal("q should return a quit command")
@@ -130,7 +196,7 @@ func TestQuitCommand(t *testing.T) {
 }
 
 func TestStacksViewShowsCatalog(t *testing.T) {
-	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeAccountResolver{})
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
 	app, _ = press(t, app, key(tea.KeyEnter))
 	view := app.View().Content
 	for _, name := range []string{"first", "second"} {

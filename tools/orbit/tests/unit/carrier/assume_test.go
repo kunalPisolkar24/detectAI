@@ -1,0 +1,229 @@
+package carrier_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/sts/types"
+
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+)
+
+const aliceARN = "arn:aws:iam::123456789012:user/alice"
+const wantSerial = "arn:aws:iam::123456789012:mfa/alice"
+
+func testAssumer(dir string, identity *fakeSTS, assume *fakeAssume) *carrier.Assumer {
+	return &carrier.Assumer{
+		Identity: identity,
+		STS:      assume,
+		Cache:    carrier.Cache{Dir: dir},
+	}
+}
+
+func TestCheckNonAWS(t *testing.T) {
+	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
+	for _, plane := range []string{"floci", "dev"} {
+		account, serial, needsToken, err := assumer.Check(context.Background(), stacksWithRoles("chats"), plane)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if account != "000000000000" || serial != "" || needsToken {
+			t.Errorf("%s: account=%q serial=%q needsToken=%t", plane, account, serial, needsToken)
+		}
+	}
+}
+
+func TestCheckNeedsTokenWhenCacheMisses(t *testing.T) {
+	identity := &fakeSTS{account: "123456789012", arn: aliceARN}
+	assumer := testAssumer(t.TempDir(), identity, &fakeAssume{})
+	account, serial, needsToken, err := assumer.Check(context.Background(), stacksWithRoles("chats", "users"), "aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if account != "123456789012" || serial != wantSerial || !needsToken {
+		t.Fatalf("account=%q serial=%q needsToken=%t", account, serial, needsToken)
+	}
+}
+
+func TestCheckSkipsTokenWhenAllCached(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	for _, name := range []string{"chats", "users"} {
+		arn := "arn:aws:iam::123456789012:role/detectai-" + name + "-seeder"
+		if err := cache.Save(validSession(arn)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assumer := testAssumer(dir, &fakeSTS{account: "123456789012", arn: aliceARN}, &fakeAssume{})
+	_, _, needsToken, err := assumer.Check(context.Background(), stacksWithRoles("chats", "users"), "aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if needsToken {
+		t.Error("cached roles should not require a token")
+	}
+}
+
+func TestCheckIgnoresStacksWithoutSeederRole(t *testing.T) {
+	assumer := testAssumer(t.TempDir(), &fakeSTS{account: "123456789012", arn: aliceARN}, &fakeAssume{})
+	stacks := []manifest.Stack{{Name: "web", Slug: "web"}}
+	_, _, needsToken, err := assumer.Check(context.Background(), stacks, "aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if needsToken {
+		t.Error("a stack with no seeder role should not need MFA")
+	}
+}
+
+func TestCheckRejectsNonUserCaller(t *testing.T) {
+	assumer := testAssumer(t.TempDir(), &fakeSTS{
+		account: "123456789012",
+		arn:     "arn:aws:sts::123456789012:assumed-role/developer/session",
+	}, &fakeAssume{})
+	_, _, _, err := assumer.Check(context.Background(), stacksWithRoles("chats"), "aws")
+	if err == nil || !strings.Contains(err.Error(), "personal IAM user credentials") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCheckPropagatesIdentityError(t *testing.T) {
+	want := errors.New("access denied")
+	assumer := testAssumer(t.TempDir(), &fakeSTS{err: want}, &fakeAssume{})
+	_, _, _, err := assumer.Check(context.Background(), stacksWithRoles("chats"), "aws")
+	if !errors.Is(err, want) {
+		t.Fatalf("err = %v, want %v", err, want)
+	}
+}
+
+func TestPrepareFansOutOneCodeAcrossRoles(t *testing.T) {
+	assume := &fakeAssume{}
+	assumer := testAssumer(t.TempDir(), &fakeSTS{account: "123456789012", arn: aliceARN}, assume)
+	stacks := stacksWithRoles("chats", "users")
+
+	if err := assumer.Prepare(context.Background(), stacks, "aws", "123456789012", wantSerial, "123456"); err != nil {
+		t.Fatal(err)
+	}
+	if len(assume.calls) != 2 {
+		t.Fatalf("assume calls = %d, want 2: %+v", len(assume.calls), assume.calls)
+	}
+	for _, call := range assume.calls {
+		if call.serial != wantSerial || call.token != "123456" {
+			t.Errorf("assume call = %+v", call)
+		}
+		if !strings.HasPrefix(call.roleName, "orbit-") {
+			t.Errorf("role session name = %q", call.roleName)
+		}
+	}
+}
+
+func TestPrepareSkipsCachedRoles(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	if err := cache.Save(validSession("arn:aws:iam::123456789012:role/detectai-chats-seeder")); err != nil {
+		t.Fatal(err)
+	}
+	assume := &fakeAssume{}
+	assumer := testAssumer(dir, &fakeSTS{}, assume)
+
+	if err := assumer.Prepare(context.Background(), stacksWithRoles("chats", "users"), "aws", "123456789012", wantSerial, "123456"); err != nil {
+		t.Fatal(err)
+	}
+	if len(assume.calls) != 1 || !strings.Contains(assume.calls[0].arn, "users") {
+		t.Errorf("assume calls = %+v, want only users", assume.calls)
+	}
+}
+
+func TestPrepareRejectsInvalidCode(t *testing.T) {
+	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
+	err := assumer.Prepare(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, "123")
+	if err == nil || !strings.Contains(err.Error(), "6-digit") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPreparePropagatesAssumeError(t *testing.T) {
+	assume := &fakeAssume{err: errAssumeFailed}
+	assumer := testAssumer(t.TempDir(), &fakeSTS{}, assume)
+	err := assumer.Prepare(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, "123456")
+	if !errors.Is(err, errAssumeFailed) {
+		t.Fatalf("err = %v, want %v", err, errAssumeFailed)
+	}
+}
+
+func TestPrepareRejectsIncompleteCredentials(t *testing.T) {
+	expiry := time.Now().UTC().Add(12 * time.Hour)
+	assume := &fakeAssume{creds: &types.Credentials{
+		AccessKeyId:     strptr("AKIAFAKE"),
+		SecretAccessKey: strptr("secret"),
+		Expiration:      &expiry,
+	}}
+	assumer := testAssumer(t.TempDir(), &fakeSTS{}, assume)
+	err := assumer.Prepare(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, "123456")
+	if err == nil || !strings.Contains(err.Error(), "incomplete credential triplet") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPrepareNonAWSIsNoOp(t *testing.T) {
+	assume := &fakeAssume{}
+	assumer := testAssumer(t.TempDir(), &fakeSTS{}, assume)
+	if err := assumer.Prepare(context.Background(), stacksWithRoles("chats"), "dev", "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(assume.calls) != 0 {
+		t.Errorf("assume calls = %+v, want none", assume.calls)
+	}
+}
+
+func TestForReturnsCachedCredentials(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	arn := "arn:aws:iam::123456789012:role/detectai-chats-seeder"
+	if err := cache.Save(validSession(arn)); err != nil {
+		t.Fatal(err)
+	}
+	assumer := testAssumer(dir, &fakeSTS{account: "123456789012", arn: aliceARN}, &fakeAssume{})
+	assumer.Check(context.Background(), stacksWithRoles("chats"), "aws")
+
+	creds, err := assumer.For(context.Background(), "aws", manifest.Stack{Name: "chats", SeederRole: "detectai-chats-seeder"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if creds["AWS_ACCESS_KEY_ID"] != "AKIAFAKE" || creds["AWS_SESSION_TOKEN"] != "token" {
+		t.Errorf("credentials = %v", creds)
+	}
+}
+
+func TestForFallsBackToAmbient(t *testing.T) {
+	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
+	for _, plane := range []string{"floci", "dev"} {
+		creds, err := assumer.For(context.Background(), plane, manifest.Stack{Name: "chats", SeederRole: "detectai-chats-seeder"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if creds != nil {
+			t.Errorf("%s credentials = %v, want ambient", plane, creds)
+		}
+	}
+	creds, err := assumer.For(context.Background(), "aws", manifest.Stack{Name: "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if creds != nil {
+		t.Errorf("stack without seeder role = %v, want ambient", creds)
+	}
+}
+
+func TestForFailsWithoutSession(t *testing.T) {
+	assumer := testAssumer(t.TempDir(), &fakeSTS{account: "123456789012", arn: aliceARN}, &fakeAssume{})
+	assumer.Check(context.Background(), stacksWithRoles("chats"), "aws")
+	_, err := assumer.For(context.Background(), "aws", manifest.Stack{Name: "chats", SeederRole: "detectai-chats-seeder"})
+	if err == nil || !strings.Contains(err.Error(), "no valid session") {
+		t.Fatalf("err = %v", err)
+	}
+}

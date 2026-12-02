@@ -85,6 +85,7 @@ schema:
 stacks:
   - name: infra
     slug: infra
+    seeder_role: detectai-infra-seeder
     driver: terraform
     values: infra/envs/.env
     terraform: infra/terraform
@@ -138,6 +139,7 @@ stacks:
 
   - name: observability
     slug: observability
+    seeder_role: detectai-observability-seeder
     driver: terraform
     values: observability/envs/.env
     terraform: observability/terraform
@@ -149,6 +151,7 @@ stacks:
 
   - name: chats
     slug: chats
+    seeder_role: detectai-chats-seeder
     driver: terraform
     values: services/chats/infra/.env
     terraform: secrets/terraform
@@ -203,6 +206,7 @@ stacks:
 
   - name: document-parser
     slug: document-parser
+    seeder_role: detectai-document-parser-seeder
     driver: terraform
     values: services/document-parser/infra/.env
     terraform: secrets/terraform
@@ -245,6 +249,7 @@ stacks:
 
   - name: inference
     slug: inference
+    seeder_role: detectai-inference-seeder
     driver: terraform
     values: services/inference/infra/.env
     terraform: secrets/terraform
@@ -299,6 +304,7 @@ stacks:
 
   - name: payment-webhook
     slug: payment-webhook
+    seeder_role: detectai-payment-webhook-seeder
     driver: terraform
     values: services/payment-webhook/infra/.env
     terraform: secrets/terraform
@@ -345,6 +351,7 @@ stacks:
 
   - name: users
     slug: users
+    seeder_role: detectai-users-seeder
     driver: terraform
     values: services/users/infra/.env
     terraform: secrets/terraform

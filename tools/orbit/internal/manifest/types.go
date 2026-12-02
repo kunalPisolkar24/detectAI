@@ -58,6 +58,7 @@ type Stack struct {
 	Slug          string       `yaml:"slug"`
 	Driver        string       `yaml:"driver"`
 	Region        string       `yaml:"region"`
+	SeederRole    string       `yaml:"seeder_role"`
 	ValuesFile    string       `yaml:"values"`
 	TerraformRoot string       `yaml:"terraform"`
 	Tags          []string     `yaml:"tags"`

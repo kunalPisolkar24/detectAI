@@ -12,6 +12,7 @@ var (
 	regionRE = regexp.MustCompile(`^[a-z]{2}-[a-z]+-[0-9]+$`)
 	keyRE    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 	tfVarRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	roleRE   = regexp.MustCompile(`^[a-zA-Z0-9+=,.@_-]+$`)
 )
 
 var manifestSources = map[string]bool{
@@ -139,6 +140,9 @@ func (v *validator) identity(base string, stack Stack) {
 	}
 	if stack.Region != "" && !regionRE.MatchString(stack.Region) {
 		v.add(base+".region", "%q is not a region code", stack.Region)
+	}
+	if stack.SeederRole != "" && !roleRE.MatchString(stack.SeederRole) {
+		v.add(base+".seeder_role", "%q is not an IAM role name", stack.SeederRole)
 	}
 }
 

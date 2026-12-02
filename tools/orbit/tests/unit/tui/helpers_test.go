@@ -43,21 +43,51 @@ func (f *fakeRunner) Run(_ context.Context, stacks []manifest.Stack, plane, verb
 	return f.results, nil
 }
 
-type fakeAccountResolver struct {
-	account string
-	err     error
-	planes  []string
+type carrierCheck struct {
+	plane  string
+	stacks []string
 }
 
-func (f *fakeAccountResolver) Resolve(_ context.Context, plane string) (string, error) {
-	f.planes = append(f.planes, plane)
-	if f.err != nil {
-		return "", f.err
+type carrierPrepare struct {
+	plane, account, serial, token string
+	stacks                        []string
+}
+
+type fakeCarrier struct {
+	account    string
+	serial     string
+	needsToken bool
+	checkErr   error
+	prepareErr error
+	checks     []carrierCheck
+	prepares   []carrierPrepare
+}
+
+func (f *fakeCarrier) Check(_ context.Context, stacks []manifest.Stack, plane string) (string, string, bool, error) {
+	names := make([]string, 0, len(stacks))
+	for _, stack := range stacks {
+		names = append(names, stack.Name)
 	}
-	if f.account != "" {
-		return f.account, nil
+	f.checks = append(f.checks, carrierCheck{plane: plane, stacks: names})
+	if f.checkErr != nil {
+		return "", "", false, f.checkErr
 	}
-	return "000000000000", nil
+	account := f.account
+	if account == "" {
+		account = "000000000000"
+	}
+	return account, f.serial, f.needsToken, nil
+}
+
+func (f *fakeCarrier) Prepare(_ context.Context, stacks []manifest.Stack, plane, account, serial, token string) error {
+	names := make([]string, 0, len(stacks))
+	for _, stack := range stacks {
+		names = append(names, stack.Name)
+	}
+	f.prepares = append(f.prepares, carrierPrepare{
+		plane: plane, account: account, serial: serial, token: token, stacks: names,
+	})
+	return f.prepareErr
 }
 
 func loadCatalog(t *testing.T) *manifest.Manifest {
@@ -75,6 +105,29 @@ func loadCatalog(t *testing.T) *manifest.Manifest {
 
 func key(code rune) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: code}
+}
+
+func textKey(r rune) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: r, Text: string(r)}
+}
+
+func drainCmd(t *testing.T, app *tui.Model, cmd tea.Cmd) *tui.Model {
+	t.Helper()
+	if cmd == nil {
+		return app
+	}
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		for _, sub := range batch {
+			app = drainCmd(t, app, sub)
+		}
+		return app
+	}
+	if msg == nil {
+		return app
+	}
+	app, next := press(t, app, msg)
+	return drainCmd(t, app, next)
 }
 
 func press(t *testing.T, app *tui.Model, msg tea.Msg) (*tui.Model, tea.Cmd) {
