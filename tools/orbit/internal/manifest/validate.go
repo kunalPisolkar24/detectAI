@@ -222,7 +222,7 @@ func (v *validator) attribute(rbase, name string, spec FieldSchema, resource Res
 		return
 	}
 	if len(spec.Enum) > 0 {
-		if text, ok := asString(value); ok && !contains(spec.Enum, text) {
+		if text, ok := asString(value); ok && !slices.Contains(spec.Enum, text) {
 			v.add(field, "must be one of %v", spec.Enum)
 		}
 	}
@@ -427,13 +427,4 @@ func typeMatches(v any, typ string) bool {
 		return ok
 	}
 	return true
-}
-
-func contains(values []string, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
-	}
-	return false
 }
