@@ -38,6 +38,7 @@ type Model struct {
 	verb     int
 	selected map[string]bool
 	manual   map[string]bool
+	visible  []manifest.Component
 
 	account string
 	serial  string
@@ -153,15 +154,19 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.plane = m.cursor
 			m.screen = screenStacks
 			m.cursor = 0
+			m.refreshVisible()
 		}
 	case screenStacks:
 		switch key {
 		case tea.KeyUp:
-			m.move(-1, len(m.manifest.Components))
+			m.move(-1, len(m.visible))
 		case tea.KeyDown:
-			m.move(1, len(m.manifest.Components))
+			m.move(1, len(m.visible))
 		case tea.KeySpace:
-			m.toggle(m.manifest.Components[m.cursor].ID)
+			if len(m.visible) == 0 {
+				return m, nil
+			}
+			m.toggle(m.visible[m.cursor].ID)
 		case tea.KeyEnter:
 			if len(m.selected) > 0 {
 				m.screen = screenCheck
@@ -231,6 +236,17 @@ func (m *Model) back() {
 	case screenCheck, screenMFA, screenVerb, screenSummary:
 		m.screen = screenStacks
 		m.cursor = 0
+		m.refreshVisible()
+	}
+}
+
+func (m *Model) refreshVisible() {
+	plane := planes[m.plane]
+	m.visible = nil
+	for _, item := range m.manifest.Components {
+		if len(item.Planes) == 0 || slices.Contains(item.Planes, plane) {
+			m.visible = append(m.visible, item)
+		}
 	}
 }
 
@@ -299,7 +315,7 @@ func (m *Model) View() tea.View {
 	case screenStacks:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select components"))
 		lastLayer := ""
-		for i, item := range m.manifest.Components {
+		for i, item := range m.visible {
 			if item.Layer != lastLayer {
 				fmt.Fprintf(&b, "%s\n", mutedStyle.Render(strings.ToUpper(item.Layer)))
 				lastLayer = item.Layer

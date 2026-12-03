@@ -212,6 +212,8 @@ layers:
       - {id: app, label: App, stack: app, depends_on: [db]}
 `
 	app := tui.New(loadCatalogContent(t, depsCatalog), &fakeRunner{}, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeyDown))
 	app, _ = press(t, app, key(tea.KeySpace))
@@ -222,6 +224,55 @@ layers:
 	}
 	if view := app.View().Content; !strings.Contains(view, "[deps: db]") {
 		t.Errorf("view does not mark the dependency: %q", view)
+	}
+}
+
+func TestSelectionScreenFiltersByPlane(t *testing.T) {
+	const planeCatalog = `version: 1
+planes: {floci: {}, aws: {}, dev: {}}
+layers:
+  - name: infra
+    stacks:
+      - {name: infra, slug: infra, driver: terraform}
+    components:
+      - {id: db, label: DB, stack: infra}
+  - name: secrets
+    planes: [floci, aws]
+    stacks:
+      - {name: api, slug: api, driver: terraform}
+    components:
+      - {id: api-secrets, label: Secrets, stack: api}
+  - name: deployment
+    planes: [dev]
+    stacks:
+      - {name: web, slug: web, driver: terraform}
+    components:
+      - {id: app, label: App, stack: web}
+`
+	for _, tc := range []struct {
+		plane  int
+		want   []string
+		absent []string
+	}{
+		{0, []string{"DB", "Secrets"}, []string{"App"}},
+		{2, []string{"DB", "App"}, []string{"Secrets"}},
+	} {
+		app := tui.New(loadCatalogContent(t, planeCatalog), &fakeRunner{}, &fakeCarrier{})
+		for i := 0; i < tc.plane; i++ {
+			app, _ = press(t, app, key(tea.KeyDown))
+		}
+		app, _ = press(t, app, key(tea.KeyEnter))
+		view := app.View().Content
+		for _, name := range tc.want {
+			if !strings.Contains(view, name) {
+				t.Errorf("plane %d: view does not show %q: %q", tc.plane, name, view)
+			}
+		}
+		for _, name := range tc.absent {
+			if strings.Contains(view, name) {
+				t.Errorf("plane %d: view shows %q: %q", tc.plane, name, view)
+			}
+		}
 	}
 }
 
