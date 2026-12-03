@@ -127,6 +127,15 @@ type Session struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type UsageCounter struct {
+	UserID     uuid.UUID
+	UsageDay   pgtype.Date
+	DailyCount int32
+	TotalCount int64
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
 type User struct {
 	ID              uuid.UUID
 	Email           string

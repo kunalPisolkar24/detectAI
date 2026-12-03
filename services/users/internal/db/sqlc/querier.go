@@ -14,6 +14,7 @@ type Querier interface {
 	ClaimPaymentEvents(ctx context.Context, arg ClaimPaymentEventsParams) ([]ClaimPaymentEventsRow, error)
 	CleanupExpiredSessions(ctx context.Context, batchLimit int32) (int32, error)
 	CleanupPaymentEvents(ctx context.Context, arg CleanupPaymentEventsParams) (int32, error)
+	ConsumeUsage(ctx context.Context, arg ConsumeUsageParams) (ConsumeUsageRow, error)
 	CreateAuthIdentity(ctx context.Context, arg CreateAuthIdentityParams) error
 	CreatePaymentEvent(ctx context.Context, arg CreatePaymentEventParams) (bool, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
@@ -27,6 +28,7 @@ type Querier interface {
 	GetPaymentSubscription(ctx context.Context, arg GetPaymentSubscriptionParams) (GetPaymentSubscriptionRow, error)
 	GetPaymentTransaction(ctx context.Context, arg GetPaymentTransactionParams) (GetPaymentTransactionRow, error)
 	GetSessionByID(ctx context.Context, id uuid.UUID) (GetSessionByIDRow, error)
+	GetUsage(ctx context.Context, arg GetUsageParams) (GetUsageRow, error)
 	GetUserByEmail(ctx context.Context, email string) (GetUserByEmailRow, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
 	ListAuthIdentitiesForUser(ctx context.Context, userID uuid.UUID) ([]ListAuthIdentitiesForUserRow, error)

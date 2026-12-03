@@ -30,6 +30,7 @@ type Repositories struct {
 	Addresses     PaymentAddressRepository
 	Subscriptions PaymentSubscriptionRepository
 	Transactions  PaymentTransactionRepository
+	Usage         UsageCounterRepository
 	scoped        *Postgres
 }
 
@@ -50,6 +51,7 @@ var (
 	_ PaymentSubscriptionRepository = (*Postgres)(nil)
 	_ PaymentTransactionRepository  = (*Postgres)(nil)
 	_ PaymentEventRepository        = (*Postgres)(nil)
+	_ UsageCounterRepository        = (*Postgres)(nil)
 	_ Transactor                    = (*Postgres)(nil)
 )
 
@@ -79,6 +81,7 @@ func newRepositories(scoped *Postgres) Repositories {
 		Addresses:     scoped,
 		Subscriptions: scoped,
 		Transactions:  scoped,
+		Usage:         scoped,
 		scoped:        scoped,
 	}
 }
@@ -148,6 +151,10 @@ func nullTime(value pgtype.Timestamptz) sql.NullTime {
 
 func timestamp(value time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: value, Valid: true}
+}
+
+func date(value time.Time) pgtype.Date {
+	return pgtype.Date{Time: value, Valid: true}
 }
 
 func nullableTimestamp(value sql.NullTime) pgtype.Timestamptz {
