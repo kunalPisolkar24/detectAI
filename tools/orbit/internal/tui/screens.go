@@ -10,6 +10,7 @@ const (
 	screenVerb
 	screenRun
 	screenSummary
+	screenQuit
 )
 
 var screenNames = map[screen]string{
@@ -20,6 +21,7 @@ var screenNames = map[screen]string{
 	screenVerb:    "verb",
 	screenRun:     "run",
 	screenSummary: "summary",
+	screenQuit:    "quit",
 }
 
 var planes = []string{"floci", "aws", "dev"}

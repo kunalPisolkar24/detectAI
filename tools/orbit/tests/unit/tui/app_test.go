@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -184,14 +185,102 @@ func TestEscapeGoesBack(t *testing.T) {
 	}
 }
 
-func TestQuitCommand(t *testing.T) {
-	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
-	_, cmd := press(t, app, key('q'))
+func cmdQuits(cmd tea.Cmd) bool {
 	if cmd == nil {
-		t.Fatal("q should return a quit command")
+		return false
 	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Errorf("quit command produced %T", cmd())
+	msg := cmd()
+	if _, ok := msg.(tea.QuitMsg); ok {
+		return true
+	}
+	v := reflect.ValueOf(msg)
+	if v.Kind() != reflect.Slice {
+		return false
+	}
+	for i := 0; i < v.Len(); i++ {
+		if sub, ok := v.Index(i).Interface().(tea.Cmd); ok && cmdQuits(sub) {
+			return true
+		}
+	}
+	return false
+}
+
+func drainConfirm(t *testing.T, app *tui.Model, cmd tea.Cmd) (*tui.Model, tea.Cmd) {
+	t.Helper()
+	if cmd == nil {
+		return app, nil
+	}
+	msg := cmd()
+	if _, ok := msg.(tea.QuitMsg); ok {
+		return app, cmd
+	}
+	v := reflect.ValueOf(msg)
+	if v.Kind() == reflect.Slice {
+		for i := 0; i < v.Len(); i++ {
+			if sub, ok := v.Index(i).Interface().(tea.Cmd); ok {
+				app, last := drainConfirm(t, app, sub)
+				if last != nil {
+					return app, last
+				}
+			}
+		}
+		return app, nil
+	}
+	if msg == nil {
+		return app, nil
+	}
+	app, next := press(t, app, msg)
+	return drainConfirm(t, app, next)
+}
+
+func openQuitConfirm(t *testing.T, app *tui.Model) *tui.Model {
+	t.Helper()
+	app, cmd := press(t, app, key('q'))
+	if app.Screen() != "quit" {
+		t.Fatalf("screen after q = %q, want quit", app.Screen())
+	}
+	if cmdQuits(cmd) {
+		t.Fatal("q must not quit before confirmation")
+	}
+	app, _ = drainConfirm(t, app, cmd)
+	return app
+}
+
+func TestQuitCommand(t *testing.T) {
+	app := openQuitConfirm(t, tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{}))
+	app, cmd := press(t, app, textKey('y'))
+	_, last := drainConfirm(t, app, cmd)
+	if !cmdQuits(last) {
+		t.Error("affirming the confirmation should quit")
+	}
+}
+
+func TestQuitConfirmCancel(t *testing.T) {
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app = openQuitConfirm(t, app)
+	app, cmd := press(t, app, textKey('n'))
+	app, _ = drainConfirm(t, app, cmd)
+	if app.Screen() != "stacks" {
+		t.Errorf("screen after cancel = %q, want stacks", app.Screen())
+	}
+}
+
+func TestQuitConfirmEscape(t *testing.T) {
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app = openQuitConfirm(t, app)
+	app, cmd := press(t, app, key(tea.KeyEsc))
+	app, _ = drainConfirm(t, app, cmd)
+	if app.Screen() != "plane" {
+		t.Errorf("screen after esc = %q, want plane", app.Screen())
+	}
+}
+
+func TestCtrlCQuitsDirectly(t *testing.T) {
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	_, cmd := press(t, app, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	if !cmdQuits(cmd) {
+		t.Error("ctrl+c should quit without confirmation")
 	}
 }
 

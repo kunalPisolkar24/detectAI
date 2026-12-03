@@ -40,10 +40,13 @@ type Model struct {
 	manual   map[string]bool
 	visible  []manifest.Component
 
-	account string
-	serial  string
-	token   string
-	form    *huh.Form
+	account  string
+	serial   string
+	token    string
+	form     *huh.Form
+	confirm  *huh.Form
+	quit     bool
+	previous screen
 
 	running bool
 	results []engine.Result
@@ -76,11 +79,21 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.screen = screenSummary
 		return m, nil
 	case tea.KeyPressMsg:
+		if m.screen == screenQuit && m.confirm != nil && message.String() != "ctrl+c" {
+			if message.Key().Code == tea.KeyEsc {
+				m.cancelQuit()
+				return m, nil
+			}
+			return m.updateConfirm(message)
+		}
 		if m.screen == screenMFA && m.form != nil && !isGlobalKey(message) {
 			return m.updateForm(message)
 		}
 		return m.updateKey(message)
 	default:
+		if m.screen == screenQuit && m.confirm != nil {
+			return m.updateConfirm(msg)
+		}
 		if m.screen == screenMFA && m.form != nil {
 			return m.updateForm(msg)
 		}
@@ -105,6 +118,43 @@ func (m *Model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.back()
 	}
 	return m, cmd
+}
+
+func (m *Model) confirmQuit() tea.Cmd {
+	m.previous = m.screen
+	m.quit = false
+	m.confirm = huh.NewForm(huh.NewGroup(
+		huh.NewConfirm().
+			Title("Quit orbit?").
+			Affirmative("Quit").
+			Negative("Cancel").
+			Value(&m.quit),
+	)).WithShowHelp(false)
+	m.screen = screenQuit
+	return m.confirm.Init()
+}
+
+func (m *Model) updateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
+	updated, cmd := m.confirm.Update(msg)
+	if form, ok := updated.(*huh.Form); ok {
+		m.confirm = form
+	}
+	switch m.confirm.State {
+	case huh.StateCompleted:
+		if m.quit {
+			return m, tea.Quit
+		}
+		m.cancelQuit()
+	case huh.StateAborted:
+		m.cancelQuit()
+	}
+	return m, cmd
+}
+
+func (m *Model) cancelQuit() {
+	m.screen = m.previous
+	m.confirm = nil
+	m.quit = false
 }
 
 func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
@@ -136,8 +186,10 @@ func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.Key().Code
 	switch {
-	case msg.String() == "ctrl+c" || key == 'q':
+	case msg.String() == "ctrl+c":
 		return m, tea.Quit
+	case key == 'q':
+		return m, m.confirmQuit()
 	case key == tea.KeyEsc:
 		m.back()
 		return m, nil
@@ -366,8 +418,17 @@ func (m *Model) View() tea.View {
 		if m.runErr != nil {
 			fmt.Fprintf(&b, "%s\n", errorStyle.Render(m.runErr.Error()))
 		}
+	case screenQuit:
+		if m.confirm != nil {
+			b.WriteString(m.confirm.View())
+			b.WriteString("\n")
+		}
 	}
-	fmt.Fprintf(&b, "\n%s", mutedStyle.Render("↑/↓ move · space select · enter continue · esc back · q quit"))
+	footer := "↑/↓ move · space select · enter continue · esc back · q quit"
+	if m.screen == screenQuit {
+		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
+	}
+	fmt.Fprintf(&b, "\n%s", mutedStyle.Render(footer))
 	return tea.NewView(b.String())
 }
 
