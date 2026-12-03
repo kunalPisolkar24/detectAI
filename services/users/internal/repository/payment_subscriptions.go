@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -14,6 +15,7 @@ type PaymentSubscriptionRepository interface {
 	UpsertPaymentSubscription(ctx context.Context, subscription models.PaymentSubscription) error
 	GetPaymentSubscription(ctx context.Context, environment, subscriptionID string) (models.PaymentSubscription, error)
 	ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]models.PaymentSubscription, error)
+	ListDuePaymentSubscriptions(ctx context.Context, environment string, sweepTime time.Time, limit int) ([]models.PaymentSubscription, error)
 }
 
 func (r *Postgres) UpsertPaymentSubscription(ctx context.Context, subscription models.PaymentSubscription) error {
@@ -61,6 +63,29 @@ func (r *Postgres) ListPaymentSubscriptionsForUser(ctx context.Context, userID u
 	rows, err := r.queries.ListPaymentSubscriptionsForUser(ctx, userID)
 	if err != nil {
 		return nil, wrap("list payment subscriptions for user", err, nil, nil)
+	}
+	subscriptions := make([]models.PaymentSubscription, 0, len(rows))
+	for _, row := range rows {
+		subscriptions = append(subscriptions, paymentSubscriptionFrom(
+			row.Environment, row.SubscriptionID, row.UserID,
+			row.CustomerID, row.AddressID, row.TransactionID, row.Status,
+			row.PriceID, row.ScheduledAction,
+			row.ScheduledEffectiveAt, row.CancelRequestedAt, row.CurrentPeriodStart,
+			row.CurrentPeriodEnd, row.NextBilledAt, row.CanceledAt,
+			row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
+		))
+	}
+	return subscriptions, nil
+}
+
+func (r *Postgres) ListDuePaymentSubscriptions(ctx context.Context, environment string, sweepTime time.Time, limit int) ([]models.PaymentSubscription, error) {
+	rows, err := r.queries.ListDuePaymentSubscriptions(ctx, sqlc.ListDuePaymentSubscriptionsParams{
+		Environment: environment,
+		SweepTime:   timestamp(sweepTime),
+		BatchLimit:  int32(limit),
+	})
+	if err != nil {
+		return nil, wrap("list due payment subscriptions", err, nil, nil)
 	}
 	subscriptions := make([]models.PaymentSubscription, 0, len(rows))
 	for _, row := range rows {

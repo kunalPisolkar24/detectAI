@@ -30,6 +30,7 @@ type Querier interface {
 	GetUserByEmail(ctx context.Context, email string) (GetUserByEmailRow, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
 	ListAuthIdentitiesForUser(ctx context.Context, userID uuid.UUID) ([]ListAuthIdentitiesForUserRow, error)
+	ListDuePaymentSubscriptions(ctx context.Context, arg ListDuePaymentSubscriptionsParams) ([]ListDuePaymentSubscriptionsRow, error)
 	ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]ListPaymentCustomersForUserRow, error)
 	ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]ListPaymentSubscriptionsForUserRow, error)
 	ListPaymentTransactionsForUser(ctx context.Context, arg ListPaymentTransactionsForUserParams) ([]ListPaymentTransactionsForUserRow, error)

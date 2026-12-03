@@ -95,7 +95,7 @@ func newOAuthVerifier(cfg config.Config) (*oauthverifier.Verifier, error) {
 }
 
 func newRepository(dbClient *db.Client) *repository.Postgres {
-	return repository.New(sqlc.New(dbClient.Pool()))
+	return repository.New(sqlc.New(dbClient.Pool()), dbClient.Pool())
 }
 
 func newHTTPServer(cfg config.Config, handler http.Handler) *http.Server {

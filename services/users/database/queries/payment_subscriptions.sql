@@ -62,3 +62,25 @@ SELECT s.environment::text AS environment,
        s.created_at::timestamptz AS created_at,
        s.updated_at::timestamptz AS updated_at
 FROM payment_subscriptions_for_user(sqlc.arg(user_id)) AS s;
+
+-- name: ListDuePaymentSubscriptions :many
+SELECT s.environment::text AS environment,
+       s.subscription_id::text AS subscription_id,
+       s.user_id::uuid AS user_id,
+       (coalesce(s.customer_id::text, ''))::text AS customer_id,
+       (coalesce(s.address_id::text, ''))::text AS address_id,
+       (coalesce(s.transaction_id::text, ''))::text AS transaction_id,
+       s.status::text AS status,
+       (coalesce(s.price_id::text, ''))::text AS price_id,
+       (coalesce(s.scheduled_action::text, ''))::text AS scheduled_action,
+       s.scheduled_effective_at::timestamptz AS scheduled_effective_at,
+       s.cancel_requested_at::timestamptz AS cancel_requested_at,
+       s.current_period_start::timestamptz AS current_period_start,
+       s.current_period_end::timestamptz AS current_period_end,
+       s.next_billed_at::timestamptz AS next_billed_at,
+       s.canceled_at::timestamptz AS canceled_at,
+       (coalesce(s.last_event_id::text, ''))::text AS last_event_id,
+       s.last_occurred_at::timestamptz AS last_occurred_at,
+       s.created_at::timestamptz AS created_at,
+       s.updated_at::timestamptz AS updated_at
+FROM payment_subscriptions_due(sqlc.arg(environment), sqlc.arg(sweep_time), sqlc.arg(batch_limit)) AS s;

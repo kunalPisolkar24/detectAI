@@ -89,6 +89,97 @@ func (q *Queries) GetPaymentSubscription(ctx context.Context, arg GetPaymentSubs
 	return i, err
 }
 
+const listDuePaymentSubscriptions = `-- name: ListDuePaymentSubscriptions :many
+SELECT s.environment::text AS environment,
+       s.subscription_id::text AS subscription_id,
+       s.user_id::uuid AS user_id,
+       (coalesce(s.customer_id::text, ''))::text AS customer_id,
+       (coalesce(s.address_id::text, ''))::text AS address_id,
+       (coalesce(s.transaction_id::text, ''))::text AS transaction_id,
+       s.status::text AS status,
+       (coalesce(s.price_id::text, ''))::text AS price_id,
+       (coalesce(s.scheduled_action::text, ''))::text AS scheduled_action,
+       s.scheduled_effective_at::timestamptz AS scheduled_effective_at,
+       s.cancel_requested_at::timestamptz AS cancel_requested_at,
+       s.current_period_start::timestamptz AS current_period_start,
+       s.current_period_end::timestamptz AS current_period_end,
+       s.next_billed_at::timestamptz AS next_billed_at,
+       s.canceled_at::timestamptz AS canceled_at,
+       (coalesce(s.last_event_id::text, ''))::text AS last_event_id,
+       s.last_occurred_at::timestamptz AS last_occurred_at,
+       s.created_at::timestamptz AS created_at,
+       s.updated_at::timestamptz AS updated_at
+FROM payment_subscriptions_due($1, $2, $3) AS s
+`
+
+type ListDuePaymentSubscriptionsParams struct {
+	Environment string
+	SweepTime   pgtype.Timestamptz
+	BatchLimit  int32
+}
+
+type ListDuePaymentSubscriptionsRow struct {
+	Environment          string
+	SubscriptionID       string
+	UserID               uuid.UUID
+	CustomerID           string
+	AddressID            string
+	TransactionID        string
+	Status               string
+	PriceID              string
+	ScheduledAction      string
+	ScheduledEffectiveAt pgtype.Timestamptz
+	CancelRequestedAt    pgtype.Timestamptz
+	CurrentPeriodStart   pgtype.Timestamptz
+	CurrentPeriodEnd     pgtype.Timestamptz
+	NextBilledAt         pgtype.Timestamptz
+	CanceledAt           pgtype.Timestamptz
+	LastEventID          string
+	LastOccurredAt       pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+func (q *Queries) ListDuePaymentSubscriptions(ctx context.Context, arg ListDuePaymentSubscriptionsParams) ([]ListDuePaymentSubscriptionsRow, error) {
+	rows, err := q.db.Query(ctx, listDuePaymentSubscriptions, arg.Environment, arg.SweepTime, arg.BatchLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDuePaymentSubscriptionsRow{}
+	for rows.Next() {
+		var i ListDuePaymentSubscriptionsRow
+		if err := rows.Scan(
+			&i.Environment,
+			&i.SubscriptionID,
+			&i.UserID,
+			&i.CustomerID,
+			&i.AddressID,
+			&i.TransactionID,
+			&i.Status,
+			&i.PriceID,
+			&i.ScheduledAction,
+			&i.ScheduledEffectiveAt,
+			&i.CancelRequestedAt,
+			&i.CurrentPeriodStart,
+			&i.CurrentPeriodEnd,
+			&i.NextBilledAt,
+			&i.CanceledAt,
+			&i.LastEventID,
+			&i.LastOccurredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPaymentSubscriptionsForUser = `-- name: ListPaymentSubscriptionsForUser :many
 SELECT s.environment::text AS environment,
        s.subscription_id::text AS subscription_id,

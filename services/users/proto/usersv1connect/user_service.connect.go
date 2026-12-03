@@ -26,6 +26,8 @@ const (
 	AuthServiceName = "users.v1.AuthService"
 	// UserServiceName is the fully-qualified name of the UserService service.
 	UserServiceName = "users.v1.UserService"
+	// PaymentServiceName is the fully-qualified name of the PaymentService service.
+	PaymentServiceName = "users.v1.PaymentService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -52,6 +54,16 @@ const (
 	UserServiceLogoutAllProcedure = "/users.v1.UserService/LogoutAll"
 	// UserServiceCleanupProcedure is the fully-qualified name of the UserService's Cleanup RPC.
 	UserServiceCleanupProcedure = "/users.v1.UserService/Cleanup"
+	// PaymentServiceIngestEventProcedure is the fully-qualified name of the PaymentService's
+	// IngestEvent RPC.
+	PaymentServiceIngestEventProcedure = "/users.v1.PaymentService/IngestEvent"
+	// PaymentServiceProcessBatchProcedure is the fully-qualified name of the PaymentService's
+	// ProcessBatch RPC.
+	PaymentServiceProcessBatchProcedure = "/users.v1.PaymentService/ProcessBatch"
+	// PaymentServiceSweepProcedure is the fully-qualified name of the PaymentService's Sweep RPC.
+	PaymentServiceSweepProcedure = "/users.v1.PaymentService/Sweep"
+	// PaymentServiceCleanupProcedure is the fully-qualified name of the PaymentService's Cleanup RPC.
+	PaymentServiceCleanupProcedure = "/users.v1.PaymentService/Cleanup"
 )
 
 // AuthServiceClient is a client for the users.v1.AuthService service.
@@ -348,4 +360,152 @@ func (UnimplementedUserServiceHandler) LogoutAll(context.Context, *connect.Reque
 
 func (UnimplementedUserServiceHandler) Cleanup(context.Context, *connect.Request[proto.CleanupRequest]) (*connect.Response[proto.CleanupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.Cleanup is not implemented"))
+}
+
+// PaymentServiceClient is a client for the users.v1.PaymentService service.
+type PaymentServiceClient interface {
+	IngestEvent(context.Context, *connect.Request[proto.IngestEventRequest]) (*connect.Response[proto.IngestEventResponse], error)
+	ProcessBatch(context.Context, *connect.Request[proto.ProcessBatchRequest]) (*connect.Response[proto.ProcessBatchResponse], error)
+	Sweep(context.Context, *connect.Request[proto.PaymentSweepRequest]) (*connect.Response[proto.PaymentSweepResponse], error)
+	Cleanup(context.Context, *connect.Request[proto.PaymentCleanupRequest]) (*connect.Response[proto.PaymentCleanupResponse], error)
+}
+
+// NewPaymentServiceClient constructs a client for the users.v1.PaymentService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewPaymentServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) PaymentServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	paymentServiceMethods := proto.File_user_service_proto.Services().ByName("PaymentService").Methods()
+	return &paymentServiceClient{
+		ingestEvent: connect.NewClient[proto.IngestEventRequest, proto.IngestEventResponse](
+			httpClient,
+			baseURL+PaymentServiceIngestEventProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("IngestEvent")),
+			connect.WithClientOptions(opts...),
+		),
+		processBatch: connect.NewClient[proto.ProcessBatchRequest, proto.ProcessBatchResponse](
+			httpClient,
+			baseURL+PaymentServiceProcessBatchProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("ProcessBatch")),
+			connect.WithClientOptions(opts...),
+		),
+		sweep: connect.NewClient[proto.PaymentSweepRequest, proto.PaymentSweepResponse](
+			httpClient,
+			baseURL+PaymentServiceSweepProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("Sweep")),
+			connect.WithClientOptions(opts...),
+		),
+		cleanup: connect.NewClient[proto.PaymentCleanupRequest, proto.PaymentCleanupResponse](
+			httpClient,
+			baseURL+PaymentServiceCleanupProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("Cleanup")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// paymentServiceClient implements PaymentServiceClient.
+type paymentServiceClient struct {
+	ingestEvent  *connect.Client[proto.IngestEventRequest, proto.IngestEventResponse]
+	processBatch *connect.Client[proto.ProcessBatchRequest, proto.ProcessBatchResponse]
+	sweep        *connect.Client[proto.PaymentSweepRequest, proto.PaymentSweepResponse]
+	cleanup      *connect.Client[proto.PaymentCleanupRequest, proto.PaymentCleanupResponse]
+}
+
+// IngestEvent calls users.v1.PaymentService.IngestEvent.
+func (c *paymentServiceClient) IngestEvent(ctx context.Context, req *connect.Request[proto.IngestEventRequest]) (*connect.Response[proto.IngestEventResponse], error) {
+	return c.ingestEvent.CallUnary(ctx, req)
+}
+
+// ProcessBatch calls users.v1.PaymentService.ProcessBatch.
+func (c *paymentServiceClient) ProcessBatch(ctx context.Context, req *connect.Request[proto.ProcessBatchRequest]) (*connect.Response[proto.ProcessBatchResponse], error) {
+	return c.processBatch.CallUnary(ctx, req)
+}
+
+// Sweep calls users.v1.PaymentService.Sweep.
+func (c *paymentServiceClient) Sweep(ctx context.Context, req *connect.Request[proto.PaymentSweepRequest]) (*connect.Response[proto.PaymentSweepResponse], error) {
+	return c.sweep.CallUnary(ctx, req)
+}
+
+// Cleanup calls users.v1.PaymentService.Cleanup.
+func (c *paymentServiceClient) Cleanup(ctx context.Context, req *connect.Request[proto.PaymentCleanupRequest]) (*connect.Response[proto.PaymentCleanupResponse], error) {
+	return c.cleanup.CallUnary(ctx, req)
+}
+
+// PaymentServiceHandler is an implementation of the users.v1.PaymentService service.
+type PaymentServiceHandler interface {
+	IngestEvent(context.Context, *connect.Request[proto.IngestEventRequest]) (*connect.Response[proto.IngestEventResponse], error)
+	ProcessBatch(context.Context, *connect.Request[proto.ProcessBatchRequest]) (*connect.Response[proto.ProcessBatchResponse], error)
+	Sweep(context.Context, *connect.Request[proto.PaymentSweepRequest]) (*connect.Response[proto.PaymentSweepResponse], error)
+	Cleanup(context.Context, *connect.Request[proto.PaymentCleanupRequest]) (*connect.Response[proto.PaymentCleanupResponse], error)
+}
+
+// NewPaymentServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewPaymentServiceHandler(svc PaymentServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	paymentServiceMethods := proto.File_user_service_proto.Services().ByName("PaymentService").Methods()
+	paymentServiceIngestEventHandler := connect.NewUnaryHandler(
+		PaymentServiceIngestEventProcedure,
+		svc.IngestEvent,
+		connect.WithSchema(paymentServiceMethods.ByName("IngestEvent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServiceProcessBatchHandler := connect.NewUnaryHandler(
+		PaymentServiceProcessBatchProcedure,
+		svc.ProcessBatch,
+		connect.WithSchema(paymentServiceMethods.ByName("ProcessBatch")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServiceSweepHandler := connect.NewUnaryHandler(
+		PaymentServiceSweepProcedure,
+		svc.Sweep,
+		connect.WithSchema(paymentServiceMethods.ByName("Sweep")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServiceCleanupHandler := connect.NewUnaryHandler(
+		PaymentServiceCleanupProcedure,
+		svc.Cleanup,
+		connect.WithSchema(paymentServiceMethods.ByName("Cleanup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/users.v1.PaymentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case PaymentServiceIngestEventProcedure:
+			paymentServiceIngestEventHandler.ServeHTTP(w, r)
+		case PaymentServiceProcessBatchProcedure:
+			paymentServiceProcessBatchHandler.ServeHTTP(w, r)
+		case PaymentServiceSweepProcedure:
+			paymentServiceSweepHandler.ServeHTTP(w, r)
+		case PaymentServiceCleanupProcedure:
+			paymentServiceCleanupHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedPaymentServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedPaymentServiceHandler struct{}
+
+func (UnimplementedPaymentServiceHandler) IngestEvent(context.Context, *connect.Request[proto.IngestEventRequest]) (*connect.Response[proto.IngestEventResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.IngestEvent is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) ProcessBatch(context.Context, *connect.Request[proto.ProcessBatchRequest]) (*connect.Response[proto.ProcessBatchResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.ProcessBatch is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) Sweep(context.Context, *connect.Request[proto.PaymentSweepRequest]) (*connect.Response[proto.PaymentSweepResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.Sweep is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) Cleanup(context.Context, *connect.Request[proto.PaymentCleanupRequest]) (*connect.Response[proto.PaymentCleanupResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.Cleanup is not implemented"))
 }

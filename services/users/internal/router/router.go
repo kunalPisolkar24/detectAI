@@ -13,7 +13,7 @@ import (
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
 )
 
-func New(database db.Database, auth usersv1connect.AuthServiceHandler, user usersv1connect.UserServiceHandler, apiKey string, sessions handlers.SessionLookup, rateLimiter limiter.Limiter, limits handlers.Limits) *gin.Engine {
+func New(database db.Database, auth usersv1connect.AuthServiceHandler, user usersv1connect.UserServiceHandler, payment usersv1connect.PaymentServiceHandler, apiKey string, sessions handlers.SessionLookup, rateLimiter limiter.Limiter, limits handlers.Limits) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
@@ -33,6 +33,9 @@ func New(database db.Database, auth usersv1connect.AuthServiceHandler, user user
 
 	userPath, userHandler := usersv1connect.NewUserServiceHandler(user, interceptors)
 	r.Any(userPath+"*any", gin.WrapH(userHandler))
+
+	paymentPath, paymentHandler := usersv1connect.NewPaymentServiceHandler(payment, interceptors)
+	r.Any(paymentPath+"*any", gin.WrapH(paymentHandler))
 
 	return r
 }

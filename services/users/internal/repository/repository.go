@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
@@ -19,6 +20,25 @@ import (
 
 type Postgres struct {
 	queries sqlc.Querier
+	pool    *pgxpool.Pool
+	tx      pgx.Tx
+}
+
+type Repositories struct {
+	Events        PaymentEventRepository
+	Customers     PaymentCustomerRepository
+	Addresses     PaymentAddressRepository
+	Subscriptions PaymentSubscriptionRepository
+	Transactions  PaymentTransactionRepository
+	scoped        *Postgres
+}
+
+func (r Repositories) WithSavepoint(ctx context.Context, fn func(Repositories) error) error {
+	return r.scoped.WithSavepoint(ctx, fn)
+}
+
+type Transactor interface {
+	WithTx(ctx context.Context, fn func(Repositories) error) error
 }
 
 var (
@@ -30,10 +50,54 @@ var (
 	_ PaymentSubscriptionRepository = (*Postgres)(nil)
 	_ PaymentTransactionRepository  = (*Postgres)(nil)
 	_ PaymentEventRepository        = (*Postgres)(nil)
+	_ Transactor                    = (*Postgres)(nil)
 )
 
-func New(queries sqlc.Querier) *Postgres {
-	return &Postgres{queries: queries}
+func New(queries sqlc.Querier, pool *pgxpool.Pool) *Postgres {
+	return &Postgres{queries: queries, pool: pool}
+}
+
+func (r *Postgres) WithTx(ctx context.Context, fn func(Repositories) error) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("repository: begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	scoped := New(sqlc.New(tx), r.pool)
+	scoped.tx = tx
+	if err := fn(newRepositories(scoped)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func newRepositories(scoped *Postgres) Repositories {
+	return Repositories{
+		Events:        scoped,
+		Customers:     scoped,
+		Addresses:     scoped,
+		Subscriptions: scoped,
+		Transactions:  scoped,
+		scoped:        scoped,
+	}
+}
+
+func (r *Postgres) WithSavepoint(ctx context.Context, fn func(Repositories) error) error {
+	if r.tx == nil {
+		return errors.New("repository: savepoint outside transaction")
+	}
+	savepoint, err := r.tx.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("repository: begin savepoint: %w", err)
+	}
+	scoped := New(sqlc.New(savepoint), r.pool)
+	scoped.tx = savepoint
+	if err := fn(newRepositories(scoped)); err != nil {
+		_ = savepoint.Rollback(ctx)
+		return err
+	}
+	return savepoint.Commit(ctx)
 }
 
 func wrap(op string, err error, notFound, conflict error) error {
@@ -43,8 +107,7 @@ func wrap(op string, err error, notFound, conflict error) error {
 	if errors.Is(err, pgx.ErrNoRows) && notFound != nil {
 		return fmt.Errorf("repository: %s: %w: %w", op, notFound, err)
 	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.Code {
 		case "23505":
 			if conflict != nil {

@@ -80,3 +80,17 @@ func NewUserService(
 		cache:    cache,
 	}
 }
+
+func NewPaymentService(
+	tx repository.Transactor,
+	events repository.PaymentEventRepository,
+	subscriptions repository.PaymentSubscriptionRepository,
+	cache UserCacheInvalidator,
+) *PaymentService {
+	return &PaymentService{
+		tx:            tx,
+		events:        events,
+		subscriptions: subscriptions,
+		cache:         cache,
+	}
+}

@@ -139,3 +139,43 @@ RETURNS TABLE (
     FROM payment_subscriptions s
     WHERE s.user_id = p_user_id;
 $$;
+
+CREATE OR REPLACE FUNCTION payment_subscriptions_due(
+    p_environment text,
+    p_sweep_time timestamptz,
+    p_limit integer
+)
+RETURNS TABLE (
+    environment text,
+    subscription_id text,
+    user_id uuid,
+    customer_id text,
+    address_id text,
+    transaction_id text,
+    status text,
+    price_id text,
+    scheduled_action text,
+    scheduled_effective_at timestamptz,
+    cancel_requested_at timestamptz,
+    current_period_start timestamptz,
+    current_period_end timestamptz,
+    next_billed_at timestamptz,
+    canceled_at timestamptz,
+    last_event_id text,
+    last_occurred_at timestamptz,
+    created_at timestamptz,
+    updated_at timestamptz
+) LANGUAGE sql AS $$
+    SELECT s.environment, s.subscription_id, s.user_id, s.customer_id, s.address_id,
+           s.transaction_id, s.status, s.price_id, s.scheduled_action, s.scheduled_effective_at,
+           s.cancel_requested_at, s.current_period_start, s.current_period_end, s.next_billed_at,
+           s.canceled_at, s.last_event_id, s.last_occurred_at, s.created_at, s.updated_at
+    FROM payment_subscriptions s
+    WHERE s.environment = p_environment
+      AND s.status IN ('active', 'trialing', 'past_due', 'paused')
+      AND s.current_period_end IS NOT NULL
+      AND s.current_period_end < p_sweep_time
+    ORDER BY s.current_period_end
+    LIMIT LEAST(GREATEST(p_limit, 1), 10000)
+    FOR UPDATE OF s SKIP LOCKED;
+$$;

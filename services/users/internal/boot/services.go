@@ -21,12 +21,14 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	authService := newAuthService(cfg, deps, cachedUsers, cachedSessions, policy)
 	userService := services.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 	oauthService := newOAuthService(deps, cachedUsers, cachedSessions)
+	paymentService := services.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers)
 
 	limits := handlers.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
 	return router.New(
 		deps.dbClient,
 		handlers.NewAuth(authService, oauthService),
 		handlers.NewUser(userService),
+		handlers.NewPayment(paymentService),
 		cfg.APIKey,
 		cachedSessions,
 		deps.plane.Limiter,

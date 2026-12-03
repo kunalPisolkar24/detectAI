@@ -9,6 +9,7 @@ package usersv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
@@ -718,11 +719,507 @@ func (x *AccessToken) GetExpiresIn() int64 {
 	return 0
 }
 
+type IngestEventRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	EventId        string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	Environment    string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	EventType      string                 `protobuf:"bytes,3,opt,name=event_type,json=eventType,proto3" json:"event_type,omitempty"`
+	OccurredAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	NotificationId string                 `protobuf:"bytes,5,opt,name=notification_id,json=notificationId,proto3" json:"notification_id,omitempty"`
+	Source         string                 `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"`
+	UserId         string                 `protobuf:"bytes,7,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	CustomerId     string                 `protobuf:"bytes,8,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
+	SubscriptionId string                 `protobuf:"bytes,9,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	TransactionId  string                 `protobuf:"bytes,10,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	Payload        []byte                 `protobuf:"bytes,11,opt,name=payload,proto3" json:"payload,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *IngestEventRequest) Reset() {
+	*x = IngestEventRequest{}
+	mi := &file_user_service_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IngestEventRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IngestEventRequest) ProtoMessage() {}
+
+func (x *IngestEventRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_service_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IngestEventRequest.ProtoReflect.Descriptor instead.
+func (*IngestEventRequest) Descriptor() ([]byte, []int) {
+	return file_user_service_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *IngestEventRequest) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *IngestEventRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *IngestEventRequest) GetEventType() string {
+	if x != nil {
+		return x.EventType
+	}
+	return ""
+}
+
+func (x *IngestEventRequest) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
+}
+
+func (x *IngestEventRequest) GetNotificationId() string {
+	if x != nil {
+		return x.NotificationId
+	}
+	return ""
+}
+
+func (x *IngestEventRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *IngestEventRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *IngestEventRequest) GetCustomerId() string {
+	if x != nil {
+		return x.CustomerId
+	}
+	return ""
+}
+
+func (x *IngestEventRequest) GetSubscriptionId() string {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return ""
+}
+
+func (x *IngestEventRequest) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+func (x *IngestEventRequest) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+type IngestEventResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Inserted      bool                   `protobuf:"varint,1,opt,name=inserted,proto3" json:"inserted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IngestEventResponse) Reset() {
+	*x = IngestEventResponse{}
+	mi := &file_user_service_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IngestEventResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IngestEventResponse) ProtoMessage() {}
+
+func (x *IngestEventResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_service_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IngestEventResponse.ProtoReflect.Descriptor instead.
+func (*IngestEventResponse) Descriptor() ([]byte, []int) {
+	return file_user_service_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *IngestEventResponse) GetInserted() bool {
+	if x != nil {
+		return x.Inserted
+	}
+	return false
+}
+
+type ProcessBatchRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	BatchLimit    int32                  `protobuf:"varint,1,opt,name=batch_limit,json=batchLimit,proto3" json:"batch_limit,omitempty"`
+	Lease         *durationpb.Duration   `protobuf:"bytes,2,opt,name=lease,proto3" json:"lease,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProcessBatchRequest) Reset() {
+	*x = ProcessBatchRequest{}
+	mi := &file_user_service_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProcessBatchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProcessBatchRequest) ProtoMessage() {}
+
+func (x *ProcessBatchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_service_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProcessBatchRequest.ProtoReflect.Descriptor instead.
+func (*ProcessBatchRequest) Descriptor() ([]byte, []int) {
+	return file_user_service_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ProcessBatchRequest) GetBatchLimit() int32 {
+	if x != nil {
+		return x.BatchLimit
+	}
+	return 0
+}
+
+func (x *ProcessBatchRequest) GetLease() *durationpb.Duration {
+	if x != nil {
+		return x.Lease
+	}
+	return nil
+}
+
+type ProcessBatchResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Applied       int32                  `protobuf:"varint,1,opt,name=applied,proto3" json:"applied,omitempty"`
+	Stale         int32                  `protobuf:"varint,2,opt,name=stale,proto3" json:"stale,omitempty"`
+	Ignored       int32                  `protobuf:"varint,3,opt,name=ignored,proto3" json:"ignored,omitempty"`
+	Retried       int32                  `protobuf:"varint,4,opt,name=retried,proto3" json:"retried,omitempty"`
+	Orphaned      int32                  `protobuf:"varint,5,opt,name=orphaned,proto3" json:"orphaned,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProcessBatchResponse) Reset() {
+	*x = ProcessBatchResponse{}
+	mi := &file_user_service_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProcessBatchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProcessBatchResponse) ProtoMessage() {}
+
+func (x *ProcessBatchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_service_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProcessBatchResponse.ProtoReflect.Descriptor instead.
+func (*ProcessBatchResponse) Descriptor() ([]byte, []int) {
+	return file_user_service_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ProcessBatchResponse) GetApplied() int32 {
+	if x != nil {
+		return x.Applied
+	}
+	return 0
+}
+
+func (x *ProcessBatchResponse) GetStale() int32 {
+	if x != nil {
+		return x.Stale
+	}
+	return 0
+}
+
+func (x *ProcessBatchResponse) GetIgnored() int32 {
+	if x != nil {
+		return x.Ignored
+	}
+	return 0
+}
+
+func (x *ProcessBatchResponse) GetRetried() int32 {
+	if x != nil {
+		return x.Retried
+	}
+	return 0
+}
+
+func (x *ProcessBatchResponse) GetOrphaned() int32 {
+	if x != nil {
+		return x.Orphaned
+	}
+	return 0
+}
+
+type PaymentSweepRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
+	BatchLimit    int32                  `protobuf:"varint,2,opt,name=batch_limit,json=batchLimit,proto3" json:"batch_limit,omitempty"`
+	SweepTime     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=sweep_time,json=sweepTime,proto3" json:"sweep_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PaymentSweepRequest) Reset() {
+	*x = PaymentSweepRequest{}
+	mi := &file_user_service_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentSweepRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentSweepRequest) ProtoMessage() {}
+
+func (x *PaymentSweepRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_service_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentSweepRequest.ProtoReflect.Descriptor instead.
+func (*PaymentSweepRequest) Descriptor() ([]byte, []int) {
+	return file_user_service_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PaymentSweepRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *PaymentSweepRequest) GetBatchLimit() int32 {
+	if x != nil {
+		return x.BatchLimit
+	}
+	return 0
+}
+
+func (x *PaymentSweepRequest) GetSweepTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SweepTime
+	}
+	return nil
+}
+
+type PaymentSweepResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Canceled      int32                  `protobuf:"varint,1,opt,name=canceled,proto3" json:"canceled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PaymentSweepResponse) Reset() {
+	*x = PaymentSweepResponse{}
+	mi := &file_user_service_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentSweepResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentSweepResponse) ProtoMessage() {}
+
+func (x *PaymentSweepResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_service_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentSweepResponse.ProtoReflect.Descriptor instead.
+func (*PaymentSweepResponse) Descriptor() ([]byte, []int) {
+	return file_user_service_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *PaymentSweepResponse) GetCanceled() int32 {
+	if x != nil {
+		return x.Canceled
+	}
+	return 0
+}
+
+type PaymentCleanupRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OlderThan     *durationpb.Duration   `protobuf:"bytes,1,opt,name=older_than,json=olderThan,proto3" json:"older_than,omitempty"`
+	BatchLimit    int32                  `protobuf:"varint,2,opt,name=batch_limit,json=batchLimit,proto3" json:"batch_limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PaymentCleanupRequest) Reset() {
+	*x = PaymentCleanupRequest{}
+	mi := &file_user_service_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentCleanupRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentCleanupRequest) ProtoMessage() {}
+
+func (x *PaymentCleanupRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_service_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentCleanupRequest.ProtoReflect.Descriptor instead.
+func (*PaymentCleanupRequest) Descriptor() ([]byte, []int) {
+	return file_user_service_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *PaymentCleanupRequest) GetOlderThan() *durationpb.Duration {
+	if x != nil {
+		return x.OlderThan
+	}
+	return nil
+}
+
+func (x *PaymentCleanupRequest) GetBatchLimit() int32 {
+	if x != nil {
+		return x.BatchLimit
+	}
+	return 0
+}
+
+type PaymentCleanupResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Deleted       int32                  `protobuf:"varint,1,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PaymentCleanupResponse) Reset() {
+	*x = PaymentCleanupResponse{}
+	mi := &file_user_service_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentCleanupResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentCleanupResponse) ProtoMessage() {}
+
+func (x *PaymentCleanupResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_service_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentCleanupResponse.ProtoReflect.Descriptor instead.
+func (*PaymentCleanupResponse) Descriptor() ([]byte, []int) {
+	return file_user_service_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *PaymentCleanupResponse) GetDeleted() int32 {
+	if x != nil {
+		return x.Deleted
+	}
+	return 0
+}
+
 var File_user_service_proto protoreflect.FileDescriptor
 
 const file_user_service_proto_rawDesc = "" +
 	"\n" +
-	"\x12user_service.proto\x12\busers.v1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x94\x01\n" +
+	"\x12user_service.proto\x12\busers.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x94\x01\n" +
 	"\x12OAuthSignInRequest\x123\n" +
 	"\bprovider\x18\x01 \x01(\x0e2\x17.users.v1.OAuthProviderR\bprovider\x12\x1b\n" +
 	"\bid_token\x18\x02 \x01(\tH\x00R\aidToken\x12#\n" +
@@ -764,7 +1261,50 @@ const file_user_service_proto_rawDesc = "" +
 	"\vAccessToken\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1d\n" +
 	"\n" +
-	"expires_in\x18\x02 \x01(\x03R\texpiresIn*e\n" +
+	"expires_in\x18\x02 \x01(\x03R\texpiresIn\"\x92\x03\n" +
+	"\x12IngestEventRequest\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1d\n" +
+	"\n" +
+	"event_type\x18\x03 \x01(\tR\teventType\x12;\n" +
+	"\voccurred_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAt\x12'\n" +
+	"\x0fnotification_id\x18\x05 \x01(\tR\x0enotificationId\x12\x16\n" +
+	"\x06source\x18\x06 \x01(\tR\x06source\x12\x17\n" +
+	"\auser_id\x18\a \x01(\tR\x06userId\x12\x1f\n" +
+	"\vcustomer_id\x18\b \x01(\tR\n" +
+	"customerId\x12'\n" +
+	"\x0fsubscription_id\x18\t \x01(\tR\x0esubscriptionId\x12%\n" +
+	"\x0etransaction_id\x18\n" +
+	" \x01(\tR\rtransactionId\x12\x18\n" +
+	"\apayload\x18\v \x01(\fR\apayload\"1\n" +
+	"\x13IngestEventResponse\x12\x1a\n" +
+	"\binserted\x18\x01 \x01(\bR\binserted\"g\n" +
+	"\x13ProcessBatchRequest\x12\x1f\n" +
+	"\vbatch_limit\x18\x01 \x01(\x05R\n" +
+	"batchLimit\x12/\n" +
+	"\x05lease\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x05lease\"\x96\x01\n" +
+	"\x14ProcessBatchResponse\x12\x18\n" +
+	"\aapplied\x18\x01 \x01(\x05R\aapplied\x12\x14\n" +
+	"\x05stale\x18\x02 \x01(\x05R\x05stale\x12\x18\n" +
+	"\aignored\x18\x03 \x01(\x05R\aignored\x12\x18\n" +
+	"\aretried\x18\x04 \x01(\x05R\aretried\x12\x1a\n" +
+	"\borphaned\x18\x05 \x01(\x05R\borphaned\"\x93\x01\n" +
+	"\x13PaymentSweepRequest\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\x12\x1f\n" +
+	"\vbatch_limit\x18\x02 \x01(\x05R\n" +
+	"batchLimit\x129\n" +
+	"\n" +
+	"sweep_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tsweepTime\"2\n" +
+	"\x14PaymentSweepResponse\x12\x1a\n" +
+	"\bcanceled\x18\x01 \x01(\x05R\bcanceled\"r\n" +
+	"\x15PaymentCleanupRequest\x128\n" +
+	"\n" +
+	"older_than\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\tolderThan\x12\x1f\n" +
+	"\vbatch_limit\x18\x02 \x01(\x05R\n" +
+	"batchLimit\"2\n" +
+	"\x16PaymentCleanupResponse\x12\x18\n" +
+	"\adeleted\x18\x01 \x01(\x05R\adeleted*e\n" +
 	"\rOAuthProvider\x12\x1e\n" +
 	"\x1aOAUTH_PROVIDER_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15OAUTH_PROVIDER_GOOGLE\x10\x01\x12\x19\n" +
@@ -778,7 +1318,12 @@ const file_user_service_proto_rawDesc = "" +
 	"\x05GetMe\x12\x16.users.v1.GetMeRequest\x1a\x0e.users.v1.User\x129\n" +
 	"\x06Logout\x12\x17.users.v1.LogoutRequest\x1a\x16.google.protobuf.Empty\x12?\n" +
 	"\tLogoutAll\x12\x1a.users.v1.LogoutAllRequest\x1a\x16.google.protobuf.Empty\x12>\n" +
-	"\aCleanup\x12\x18.users.v1.CleanupRequest\x1a\x19.users.v1.CleanupResponseBBZ@github.com/kunalPisolkar24/detectAI/services/users/proto;usersv1b\x06proto3"
+	"\aCleanup\x12\x18.users.v1.CleanupRequest\x1a\x19.users.v1.CleanupResponse2\xc1\x02\n" +
+	"\x0ePaymentService\x12J\n" +
+	"\vIngestEvent\x12\x1c.users.v1.IngestEventRequest\x1a\x1d.users.v1.IngestEventResponse\x12M\n" +
+	"\fProcessBatch\x12\x1d.users.v1.ProcessBatchRequest\x1a\x1e.users.v1.ProcessBatchResponse\x12F\n" +
+	"\x05Sweep\x12\x1d.users.v1.PaymentSweepRequest\x1a\x1e.users.v1.PaymentSweepResponse\x12L\n" +
+	"\aCleanup\x12\x1f.users.v1.PaymentCleanupRequest\x1a .users.v1.PaymentCleanupResponseBBZ@github.com/kunalPisolkar24/detectAI/services/users/proto;usersv1b\x06proto3"
 
 var (
 	file_user_service_proto_rawDescOnce sync.Once
@@ -793,49 +1338,70 @@ func file_user_service_proto_rawDescGZIP() []byte {
 }
 
 var file_user_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_user_service_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_user_service_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_user_service_proto_goTypes = []any{
-	(OAuthProvider)(0),            // 0: users.v1.OAuthProvider
-	(*OAuthSignInRequest)(nil),    // 1: users.v1.OAuthSignInRequest
-	(*RegisterRequest)(nil),       // 2: users.v1.RegisterRequest
-	(*LoginRequest)(nil),          // 3: users.v1.LoginRequest
-	(*RefreshRequest)(nil),        // 4: users.v1.RefreshRequest
-	(*GetMeRequest)(nil),          // 5: users.v1.GetMeRequest
-	(*LogoutRequest)(nil),         // 6: users.v1.LogoutRequest
-	(*LogoutAllRequest)(nil),      // 7: users.v1.LogoutAllRequest
-	(*CleanupRequest)(nil),        // 8: users.v1.CleanupRequest
-	(*CleanupResponse)(nil),       // 9: users.v1.CleanupResponse
-	(*User)(nil),                  // 10: users.v1.User
-	(*AuthSession)(nil),           // 11: users.v1.AuthSession
-	(*AccessToken)(nil),           // 12: users.v1.AccessToken
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),         // 14: google.protobuf.Empty
+	(OAuthProvider)(0),             // 0: users.v1.OAuthProvider
+	(*OAuthSignInRequest)(nil),     // 1: users.v1.OAuthSignInRequest
+	(*RegisterRequest)(nil),        // 2: users.v1.RegisterRequest
+	(*LoginRequest)(nil),           // 3: users.v1.LoginRequest
+	(*RefreshRequest)(nil),         // 4: users.v1.RefreshRequest
+	(*GetMeRequest)(nil),           // 5: users.v1.GetMeRequest
+	(*LogoutRequest)(nil),          // 6: users.v1.LogoutRequest
+	(*LogoutAllRequest)(nil),       // 7: users.v1.LogoutAllRequest
+	(*CleanupRequest)(nil),         // 8: users.v1.CleanupRequest
+	(*CleanupResponse)(nil),        // 9: users.v1.CleanupResponse
+	(*User)(nil),                   // 10: users.v1.User
+	(*AuthSession)(nil),            // 11: users.v1.AuthSession
+	(*AccessToken)(nil),            // 12: users.v1.AccessToken
+	(*IngestEventRequest)(nil),     // 13: users.v1.IngestEventRequest
+	(*IngestEventResponse)(nil),    // 14: users.v1.IngestEventResponse
+	(*ProcessBatchRequest)(nil),    // 15: users.v1.ProcessBatchRequest
+	(*ProcessBatchResponse)(nil),   // 16: users.v1.ProcessBatchResponse
+	(*PaymentSweepRequest)(nil),    // 17: users.v1.PaymentSweepRequest
+	(*PaymentSweepResponse)(nil),   // 18: users.v1.PaymentSweepResponse
+	(*PaymentCleanupRequest)(nil),  // 19: users.v1.PaymentCleanupRequest
+	(*PaymentCleanupResponse)(nil), // 20: users.v1.PaymentCleanupResponse
+	(*timestamppb.Timestamp)(nil),  // 21: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),    // 22: google.protobuf.Duration
+	(*emptypb.Empty)(nil),          // 23: google.protobuf.Empty
 }
 var file_user_service_proto_depIdxs = []int32{
 	0,  // 0: users.v1.OAuthSignInRequest.provider:type_name -> users.v1.OAuthProvider
-	13, // 1: users.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	21, // 1: users.v1.User.created_at:type_name -> google.protobuf.Timestamp
 	10, // 2: users.v1.AuthSession.user:type_name -> users.v1.User
-	2,  // 3: users.v1.AuthService.Register:input_type -> users.v1.RegisterRequest
-	3,  // 4: users.v1.AuthService.Login:input_type -> users.v1.LoginRequest
-	4,  // 5: users.v1.AuthService.Refresh:input_type -> users.v1.RefreshRequest
-	1,  // 6: users.v1.AuthService.OAuthSignIn:input_type -> users.v1.OAuthSignInRequest
-	5,  // 7: users.v1.UserService.GetMe:input_type -> users.v1.GetMeRequest
-	6,  // 8: users.v1.UserService.Logout:input_type -> users.v1.LogoutRequest
-	7,  // 9: users.v1.UserService.LogoutAll:input_type -> users.v1.LogoutAllRequest
-	8,  // 10: users.v1.UserService.Cleanup:input_type -> users.v1.CleanupRequest
-	11, // 11: users.v1.AuthService.Register:output_type -> users.v1.AuthSession
-	11, // 12: users.v1.AuthService.Login:output_type -> users.v1.AuthSession
-	12, // 13: users.v1.AuthService.Refresh:output_type -> users.v1.AccessToken
-	11, // 14: users.v1.AuthService.OAuthSignIn:output_type -> users.v1.AuthSession
-	10, // 15: users.v1.UserService.GetMe:output_type -> users.v1.User
-	14, // 16: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
-	14, // 17: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
-	9,  // 18: users.v1.UserService.Cleanup:output_type -> users.v1.CleanupResponse
-	11, // [11:19] is the sub-list for method output_type
-	3,  // [3:11] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	21, // 3: users.v1.IngestEventRequest.occurred_at:type_name -> google.protobuf.Timestamp
+	22, // 4: users.v1.ProcessBatchRequest.lease:type_name -> google.protobuf.Duration
+	21, // 5: users.v1.PaymentSweepRequest.sweep_time:type_name -> google.protobuf.Timestamp
+	22, // 6: users.v1.PaymentCleanupRequest.older_than:type_name -> google.protobuf.Duration
+	2,  // 7: users.v1.AuthService.Register:input_type -> users.v1.RegisterRequest
+	3,  // 8: users.v1.AuthService.Login:input_type -> users.v1.LoginRequest
+	4,  // 9: users.v1.AuthService.Refresh:input_type -> users.v1.RefreshRequest
+	1,  // 10: users.v1.AuthService.OAuthSignIn:input_type -> users.v1.OAuthSignInRequest
+	5,  // 11: users.v1.UserService.GetMe:input_type -> users.v1.GetMeRequest
+	6,  // 12: users.v1.UserService.Logout:input_type -> users.v1.LogoutRequest
+	7,  // 13: users.v1.UserService.LogoutAll:input_type -> users.v1.LogoutAllRequest
+	8,  // 14: users.v1.UserService.Cleanup:input_type -> users.v1.CleanupRequest
+	13, // 15: users.v1.PaymentService.IngestEvent:input_type -> users.v1.IngestEventRequest
+	15, // 16: users.v1.PaymentService.ProcessBatch:input_type -> users.v1.ProcessBatchRequest
+	17, // 17: users.v1.PaymentService.Sweep:input_type -> users.v1.PaymentSweepRequest
+	19, // 18: users.v1.PaymentService.Cleanup:input_type -> users.v1.PaymentCleanupRequest
+	11, // 19: users.v1.AuthService.Register:output_type -> users.v1.AuthSession
+	11, // 20: users.v1.AuthService.Login:output_type -> users.v1.AuthSession
+	12, // 21: users.v1.AuthService.Refresh:output_type -> users.v1.AccessToken
+	11, // 22: users.v1.AuthService.OAuthSignIn:output_type -> users.v1.AuthSession
+	10, // 23: users.v1.UserService.GetMe:output_type -> users.v1.User
+	23, // 24: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
+	23, // 25: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
+	9,  // 26: users.v1.UserService.Cleanup:output_type -> users.v1.CleanupResponse
+	14, // 27: users.v1.PaymentService.IngestEvent:output_type -> users.v1.IngestEventResponse
+	16, // 28: users.v1.PaymentService.ProcessBatch:output_type -> users.v1.ProcessBatchResponse
+	18, // 29: users.v1.PaymentService.Sweep:output_type -> users.v1.PaymentSweepResponse
+	20, // 30: users.v1.PaymentService.Cleanup:output_type -> users.v1.PaymentCleanupResponse
+	19, // [19:31] is the sub-list for method output_type
+	7,  // [7:19] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_user_service_proto_init() }
@@ -853,9 +1419,9 @@ func file_user_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_service_proto_rawDesc), len(file_user_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   20,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   3,
 		},
 		GoTypes:           file_user_service_proto_goTypes,
 		DependencyIndexes: file_user_service_proto_depIdxs,
