@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,9 +22,14 @@ type Postgres struct {
 }
 
 var (
-	_ UserRepository         = (*Postgres)(nil)
-	_ AuthIdentityRepository = (*Postgres)(nil)
-	_ SessionRepository      = (*Postgres)(nil)
+	_ UserRepository                = (*Postgres)(nil)
+	_ AuthIdentityRepository        = (*Postgres)(nil)
+	_ SessionRepository             = (*Postgres)(nil)
+	_ PaymentCustomerRepository     = (*Postgres)(nil)
+	_ PaymentAddressRepository      = (*Postgres)(nil)
+	_ PaymentSubscriptionRepository = (*Postgres)(nil)
+	_ PaymentTransactionRepository  = (*Postgres)(nil)
+	_ PaymentEventRepository        = (*Postgres)(nil)
 )
 
 func New(queries sqlc.Querier) *Postgres {
@@ -79,4 +85,26 @@ func nullTime(value pgtype.Timestamptz) sql.NullTime {
 
 func timestamp(value time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: value, Valid: true}
+}
+
+func nullableTimestamp(value sql.NullTime) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: value.Time, Valid: value.Valid}
+}
+
+func nullableUUID(value uuid.UUID) *uuid.UUID {
+	if value == uuid.Nil {
+		return nil
+	}
+	return &value
+}
+
+func uuidValue(value *uuid.UUID) uuid.UUID {
+	if value == nil {
+		return uuid.Nil
+	}
+	return *value
+}
+
+func interval(value time.Duration) pgtype.Interval {
+	return pgtype.Interval{Microseconds: value.Microseconds(), Valid: true}
 }
