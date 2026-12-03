@@ -16,9 +16,6 @@ func TestLoadValidFixture(t *testing.T) {
 	if len(m.Stacks) != 3 {
 		t.Fatalf("stacks = %d, want 3", len(m.Stacks))
 	}
-	if got := m.Planes["dev"].Outputs["queue_urls"]["payment_events.fifo"]; got == "" {
-		t.Error("dev plane output missing")
-	}
 	var service manifest.Stack
 	for _, stack := range m.Stacks {
 		if stack.Name == "document-parser" {

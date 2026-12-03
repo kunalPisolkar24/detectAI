@@ -58,7 +58,7 @@ func TestBindingSourceMissing(t *testing.T) {
 	m, stack := consumingCatalog()
 	source := values.BindingSource{Manifest: m, Provider: &bindingProvider{}}
 
-	_, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "dev"})
+	_, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "aws"})
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -74,12 +74,29 @@ func TestBindingSourceProviderError(t *testing.T) {
 	m, stack := consumingCatalog()
 	source := values.BindingSource{Manifest: m, Provider: &bindingProvider{err: want}}
 
-	_, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "dev"})
+	_, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "aws"})
 	if !errors.Is(err, want) {
 		t.Fatalf("err = %v, want %v", err, want)
 	}
 	if !strings.Contains(err.Error(), "binding MONGO_URI") {
 		t.Errorf("err = %q, want binding context", err)
+	}
+}
+
+func TestBindingSourceSkipsDev(t *testing.T) {
+	provider := &bindingProvider{err: errors.New("must not be called")}
+	m, stack := consumingCatalog()
+	source := values.BindingSource{Manifest: m, Provider: provider}
+
+	got, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("values = %v, want none", got)
+	}
+	if len(provider.calls) != 0 {
+		t.Errorf("provider calls = %v, want none", provider.calls)
 	}
 }
 
@@ -106,7 +123,7 @@ func TestBindingSourceOverridesEarlierSource(t *testing.T) {
 		values.BindingSource{Manifest: m, Provider: provider},
 	}}
 
-	got, err := resolver.Resolve(context.Background(), stack, values.LoadContext{Plane: "dev"})
+	got, err := resolver.Resolve(context.Background(), stack, values.LoadContext{Plane: "aws"})
 	if err != nil {
 		t.Fatal(err)
 	}

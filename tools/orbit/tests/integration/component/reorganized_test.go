@@ -30,11 +30,14 @@ func TestRepositoryLayerOrderAndStamps(t *testing.T) {
 		if !found {
 			t.Errorf("component %q has unknown layer %q", item.ID, item.Layer)
 		}
-		if item.Layer == "deployment" && !reflect.DeepEqual(item.Planes, []string{"dev"}) {
-			t.Errorf("component %q planes = %v, want [dev]", item.ID, item.Planes)
-		}
-		if item.Layer != "deployment" && len(item.Planes) != 0 {
-			t.Errorf("component %q planes = %v, want none", item.ID, item.Planes)
+		wantPlanes := map[string][]string{
+			"infra":         {},
+			"secrets":       {"floci", "aws"},
+			"deployment":    {"dev"},
+			"observability": {"floci", "aws"},
+		}[item.Layer]
+		if !reflect.DeepEqual(item.Planes, wantPlanes) {
+			t.Errorf("component %q planes = %v, want %v", item.ID, item.Planes, wantPlanes)
 		}
 	}
 }

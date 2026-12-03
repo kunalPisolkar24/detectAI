@@ -7,10 +7,7 @@ planes:
   floci:
     endpoint: http://localhost:4566
   aws: {}
-  dev:
-    outputs:
-      queue_urls:
-        payment_events.fifo: http://localhost:9324/000000000000/payment_events.fifo
+  dev: {}
 
 schema:
   resources:

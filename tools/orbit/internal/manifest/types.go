@@ -62,8 +62,7 @@ type InjectRule struct {
 }
 
 type PlaneConfig struct {
-	Endpoint string                       `yaml:"endpoint"`
-	Outputs  map[string]map[string]string `yaml:"outputs"`
+	Endpoint string `yaml:"endpoint"`
 }
 
 type Schema struct {

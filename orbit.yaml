@@ -11,12 +11,7 @@ planes:
   floci:
     endpoint: http://localhost:4566
   aws: {}
-  dev:
-    outputs:
-      queue_urls:
-        payment_events.fifo: http://localhost:9324/000000000000/payment_events.fifo
-      cache_endpoint_urls:
-        detectai-dev-cache: redis://localhost:6379
+  dev: {}
 
 policies:
   state_bucket:
@@ -258,6 +253,7 @@ layers:
         compose: infra/docker/mongo/compose.yml
 
   - name: secrets
+    planes: [floci, aws]
     defaults:
       recovery_window: 30
       inject:
@@ -482,6 +478,7 @@ layers:
           - {key: QUEUE_URL, stack: infra, output: queue_urls, item: payment_events.fifo}
 
   - name: observability
+    planes: [floci, aws]
     defaults:
       inject:
         - {var: TF_VAR_newrelic_api_key, values: NEW_RELIC_API_KEY}

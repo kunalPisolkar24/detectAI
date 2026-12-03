@@ -14,6 +14,10 @@ type BindingSource struct {
 }
 
 func (b BindingSource) Load(ctx context.Context, stack manifest.Stack, lc LoadContext) (Values, error) {
+	// Dev services read env_file and compose defaults; no Terraform outputs exist on that plane.
+	if lc.Plane == "dev" {
+		return Values{}, nil
+	}
 	resolved := Values{}
 	for _, binding := range b.Manifest.BindingsForStack(stack.Name) {
 		value, found, err := b.Provider.Lookup(ctx, lc.Plane, binding.Stack, binding.Output, binding.Item)

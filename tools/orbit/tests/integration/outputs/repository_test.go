@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
-	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/outputs"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
 
@@ -48,48 +47,40 @@ func stackNamed(t *testing.T, m *manifest.Manifest, name string) manifest.Stack 
 	return manifest.Stack{}
 }
 
-func TestRepositoryStaticOutputs(t *testing.T) {
-	m := repositoryManifest(t)
-	provider := outputs.Static{Manifest: m}
+type fixedProvider struct {
+	value string
+	found bool
+}
 
-	for _, tc := range []struct {
-		output string
-		item   string
-		want   string
-	}{
-		{"queue_urls", "payment_events.fifo", "http://localhost:9324/000000000000/payment_events.fifo"},
-		{"cache_endpoint_urls", "detectai-dev-cache", "redis://localhost:6379"},
-	} {
-		value, found, err := provider.Lookup(context.Background(), "dev", "infra", tc.output, tc.item)
+func (p fixedProvider) Lookup(context.Context, string, string, string, string) (string, bool, error) {
+	return p.value, p.found, nil
+}
+
+func TestRepositoryBindingsAreSkippedOnDev(t *testing.T) {
+	m := repositoryManifest(t)
+	source := values.BindingSource{Manifest: m, Provider: fixedProvider{value: "unused", found: true}}
+
+	for _, name := range []string{"payment-webhook", "chats"} {
+		got, err := source.Load(context.Background(), stackNamed(t, m, name), values.LoadContext{Plane: "dev"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !found || value != tc.want {
-			t.Errorf("%s.%s = %q, %t; want %q", tc.output, tc.item, value, found, tc.want)
+		if len(got) != 0 {
+			t.Errorf("%s dev bindings = %v, want none", name, got)
 		}
 	}
 }
 
-func TestRepositoryBindingResolvesOnDev(t *testing.T) {
+func TestRepositoryBindingResolvesOnAws(t *testing.T) {
 	m := repositoryManifest(t)
-	source := values.BindingSource{Manifest: m, Provider: outputs.Static{Manifest: m}}
+	const want = "https://sqs.example/payment_events.fifo"
+	source := values.BindingSource{Manifest: m, Provider: fixedProvider{value: want, found: true}}
 
-	got, err := source.Load(context.Background(), stackNamed(t, m, "payment-webhook"), values.LoadContext{Plane: "dev"})
+	got, err := source.Load(context.Background(), stackNamed(t, m, "payment-webhook"), values.LoadContext{Plane: "aws"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "http://localhost:9324/000000000000/payment_events.fifo"
 	if got["QUEUE_URL"] != want {
 		t.Errorf("QUEUE_URL = %q, want %q", got["QUEUE_URL"], want)
-	}
-}
-
-func TestRepositoryBindingReportsUndeclaredOutput(t *testing.T) {
-	m := repositoryManifest(t)
-	source := values.BindingSource{Manifest: m, Provider: outputs.Static{Manifest: m}}
-
-	_, err := source.Load(context.Background(), stackNamed(t, m, "chats"), values.LoadContext{Plane: "dev"})
-	if err == nil {
-		t.Fatal("expected an error: chats consumes atlas_connection_uris, which dev does not declare")
 	}
 }

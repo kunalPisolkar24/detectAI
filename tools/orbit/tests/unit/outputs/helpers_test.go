@@ -11,11 +11,7 @@ import (
 
 func testCatalog() *manifest.Manifest {
 	return &manifest.Manifest{
-		Planes: map[string]manifest.PlaneConfig{
-			"dev": {Outputs: map[string]map[string]string{
-				"queue_urls": {"payment_events.fifo": "http://localhost:9324/queue"},
-			}},
-		},
+		Planes: map[string]manifest.PlaneConfig{"dev": {}},
 		Stacks: []manifest.Stack{
 			{Name: "infra", TerraformRoot: "infra/terraform"},
 			{Name: "other", TerraformRoot: "other/terraform"},

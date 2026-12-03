@@ -63,10 +63,7 @@ func main() {
 		Cache:    cache,
 	}
 
-	provider := outputs.Chain{
-		outputs.Static{Manifest: m},
-		&outputs.Terraform{Manifest: m, Runner: driver.ExecRunner{}},
-	}
+	provider := &outputs.Terraform{Manifest: m, Runner: driver.ExecRunner{}}
 	runner := &engine.Runner{
 		Manifest: m,
 		Resolver: &values.Resolver{Sources: []values.ValueSource{
