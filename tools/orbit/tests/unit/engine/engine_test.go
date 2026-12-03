@@ -463,6 +463,33 @@ func TestSecretsOnlySelectionHasNoTargets(t *testing.T) {
 	}
 }
 
+func TestProgressEventsForGroupedComponents(t *testing.T) {
+	m := loadManifest(t, targetsCatalog)
+	progress := &recordingProgress{}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Progress = progress
+	if _, err := r.Run(
+		context.Background(), selectComponents(t, m, "cache", "db"), "aws", "apply", "123",
+	); err != nil {
+		t.Fatal(err)
+	}
+	if len(progress.events) != 3 {
+		t.Fatalf("events = %+v, want start + two done", progress.events)
+	}
+	start := progress.events[0]
+	if start.Type != "start" || !reflect.DeepEqual(start.Components, []string{"cache", "db"}) {
+		t.Errorf("start event = %+v", start)
+	}
+	for _, event := range progress.events[1:] {
+		if event.Type != "done" {
+			t.Errorf("event type = %q, want done", event.Type)
+		}
+	}
+	if got := []string{progress.events[1].Result.Component, progress.events[2].Result.Component}; !reflect.DeepEqual(got, []string{"cache", "db"}) {
+		t.Errorf("done components = %v", got)
+	}
+}
+
 func TestDriverFailureStops(t *testing.T) {
 	m := loadManifest(t, catalog)
 	d := &fakeDriver{failOn: "infra"}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
@@ -69,7 +70,7 @@ func TestRunProducesSummary(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("entering the verb screen should start a run")
 	}
-	app, _ = press(t, app, cmd())
+	app = drainCmd(t, app, cmd)
 
 	if app.Screen() != "summary" {
 		t.Errorf("screen = %q, want summary", app.Screen())
@@ -145,7 +146,7 @@ func TestMFAPromptFlowsIntoPrepare(t *testing.T) {
 	}
 
 	app, cmd := press(t, app, key(tea.KeyEnter))
-	app, _ = press(t, app, cmd())
+	app = drainCmd(t, app, cmd)
 	if len(carrier.prepares) != 1 {
 		t.Fatalf("prepares = %+v", carrier.prepares)
 	}
@@ -162,7 +163,7 @@ func TestPrepareErrorSurfaces(t *testing.T) {
 	app = runCheck(t, app)
 
 	app, cmd := press(t, app, key(tea.KeyEnter))
-	app, _ = press(t, app, cmd())
+	app = drainCmd(t, app, cmd)
 	if app.Screen() != "summary" {
 		t.Errorf("screen = %q, want summary", app.Screen())
 	}
@@ -281,6 +282,82 @@ func TestCtrlCQuitsDirectly(t *testing.T) {
 	_, cmd := press(t, app, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if !cmdQuits(cmd) {
 		t.Error("ctrl+c should quit without confirmation")
+	}
+}
+
+func TestProgressViewTracksEvents(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
+	view := app.View().Content
+	if !strings.Contains(view, "running") {
+		t.Errorf("progress view does not show running state: %q", view)
+	}
+	app, _ = press(t, app, spinner.TickMsg{})
+	if app.Screen() != "run" {
+		t.Fatalf("screen after spinner tick = %q, want run", app.Screen())
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "applied"}})
+	view = app.View().Content
+	if !strings.Contains(view, "✓") || !strings.Contains(view, "1/1") {
+		t.Errorf("progress view does not show completion: %q", view)
+	}
+
+	app, _ = press(t, app, engine.Event{
+		Type: "complete", Results: []engine.Result{{Component: "first", Status: "applied"}},
+	})
+	if app.Screen() != "summary" {
+		t.Errorf("screen after complete = %q, want summary", app.Screen())
+	}
+}
+
+func TestProgressViewGroupsByLayerAndOmitsSkipped(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "skipped"}})
+	view := app.View().Content
+	if strings.Contains(view, "skipped") {
+		t.Errorf("progress view shows a skipped component: %q", view)
+	}
+	if !strings.Contains(view, "1/2") {
+		t.Errorf("progress count did not advance on skip: %q", view)
+	}
+}
+
+func TestSummaryOmitsSkipped(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{
+		{Component: "first", Status: "applied"},
+		{Component: "second", Status: "skipped"},
+	}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	view := app.View().Content
+	if strings.Contains(view, "skipped") {
+		t.Errorf("summary shows a skipped component: %q", view)
+	}
+	if !strings.Contains(view, "applied") {
+		t.Errorf("summary does not show the applied component: %q", view)
 	}
 }
 

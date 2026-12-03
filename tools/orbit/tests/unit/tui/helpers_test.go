@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
@@ -130,6 +131,9 @@ func drainCmd(t *testing.T, app *tui.Model, cmd tea.Cmd) *tui.Model {
 		return app
 	}
 	msg := cmd()
+	if _, ok := msg.(spinner.TickMsg); ok {
+		return app
+	}
 	if batch, ok := msg.(tea.BatchMsg); ok {
 		for _, sub := range batch {
 			app = drainCmd(t, app, sub)

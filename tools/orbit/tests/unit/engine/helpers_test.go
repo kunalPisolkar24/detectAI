@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
 
@@ -56,6 +57,14 @@ func loadManifest(t *testing.T, content string) *manifest.Manifest {
 		t.Fatal(err)
 	}
 	return m
+}
+
+type recordingProgress struct {
+	events []engine.Event
+}
+
+func (r *recordingProgress) Send(event engine.Event) {
+	r.events = append(r.events, event)
 }
 
 type composeCall struct {

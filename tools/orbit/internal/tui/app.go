@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/progress"
+	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
@@ -17,6 +19,13 @@ import (
 type runResultMsg struct {
 	results []engine.Result
 	err     error
+}
+
+type runItem struct {
+	id     string
+	label  string
+	layer  string
+	status string
 }
 
 type checkMsg struct {
@@ -51,6 +60,13 @@ type Model struct {
 	running bool
 	results []engine.Result
 	runErr  error
+
+	events   chan engine.Event
+	runItems []runItem
+	spin     spinner.Model
+	bar      progress.Model
+	done     int
+	total    int
 }
 
 func New(m *manifest.Manifest, runner Runner, carrier Carrier) *Model {
@@ -62,6 +78,10 @@ func New(m *manifest.Manifest, runner Runner, carrier Carrier) *Model {
 		selected: map[string]bool{},
 		manual:   map[string]bool{},
 	}
+}
+
+func (m *Model) SetProgress(events chan engine.Event) {
+	m.events = events
 }
 
 func (m *Model) Init() tea.Cmd {
@@ -78,6 +98,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.running = false
 		m.screen = screenSummary
 		return m, nil
+	case engine.Event:
+		return m.updateProgress(message)
+	case spinner.TickMsg:
+		if m.screen != screenRun {
+			return m, nil
+		}
+		var cmd tea.Cmd
+		m.spin, cmd = m.spin.Update(message)
+		if cmd == nil {
+			return m, m.spin.Tick
+		}
+		return m, tea.Batch(cmd, m.spin.Tick)
 	case tea.KeyPressMsg:
 		if m.screen == screenQuit && m.confirm != nil && message.String() != "ctrl+c" {
 			if message.Key().Code == tea.KeyEsc {
@@ -91,6 +123,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.updateKey(message)
 	default:
+		if m.screen == screenRun {
+			var cmd tea.Cmd
+			m.bar, cmd = m.bar.Update(msg)
+			return m, cmd
+		}
 		if m.screen == screenQuit && m.confirm != nil {
 			return m.updateConfirm(msg)
 		}
@@ -234,8 +271,9 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case tea.KeyEnter:
 			m.verb = m.cursor
 			m.running = true
+			m.prepareRun()
 			m.screen = screenRun
-			return m, m.runCmd()
+			return m, tea.Batch(m.spin.Tick, m.waitForEvent(), m.runCmd())
 		}
 	case screenSummary:
 		if key == tea.KeyEnter {
@@ -334,17 +372,97 @@ func (m *Model) checkCmd() tea.Cmd {
 	}
 }
 
+func (m *Model) prepareRun() {
+	plane := planes[m.plane]
+	m.runItems = nil
+	for _, component := range m.selectedComponents() {
+		if len(component.Planes) > 0 && !slices.Contains(component.Planes, plane) {
+			continue
+		}
+		m.runItems = append(m.runItems, runItem{
+			id: component.ID, label: component.Label, layer: component.Layer, status: "pending",
+		})
+	}
+	m.done = 0
+	m.total = len(m.runItems)
+	m.spin = spinner.New(spinner.WithSpinner(spinner.Dot))
+	m.bar = progress.New(progress.WithWidth(24))
+}
+
+func (m *Model) waitForEvent() tea.Cmd {
+	if m.events == nil {
+		return nil
+	}
+	return func() tea.Msg { return <-m.events }
+}
+
+func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
+	switch event.Type {
+	case "start":
+		for _, id := range event.Components {
+			m.setStatus(id, "running")
+		}
+		return m, m.waitForEvent()
+	case "done":
+		if event.Result.Status == "skipped" {
+			m.removeItem(event.Result.Component)
+		} else {
+			status := "done"
+			if event.Result.Status == "failed" || event.Result.Driver.ExitCode != 0 || event.Result.Err != nil {
+				status = "failed"
+			}
+			m.setStatus(event.Result.Component, status)
+		}
+		m.done++
+		return m, tea.Batch(m.waitForEvent(), m.bar.SetPercent(float64(m.done)/float64(m.total)))
+	case "complete":
+		m.results = event.Results
+		m.runErr = event.Err
+		m.running = false
+		m.screen = screenSummary
+		return m, nil
+	}
+	return m, m.waitForEvent()
+}
+
+func (m *Model) setStatus(id, status string) {
+	for i := range m.runItems {
+		if m.runItems[i].id == id {
+			m.runItems[i].status = status
+		}
+	}
+}
+
+func (m *Model) removeItem(id string) {
+	kept := m.runItems[:0]
+	for _, item := range m.runItems {
+		if item.id != id {
+			kept = append(kept, item)
+		}
+	}
+	m.runItems = kept
+}
+
 func (m *Model) runCmd() tea.Cmd {
 	selected, plane, verb := m.selectedComponents(), planes[m.plane], verbs[m.verb]
 	stacks, runner, carrier := m.selectedStacks(), m.runner, m.carrier
 	account, serial, token := m.account, m.serial, m.token
+	events := m.events
 	return func() tea.Msg {
 		ctx := context.Background()
 		if err := carrier.Prepare(ctx, stacks, plane, account, serial, token); err != nil {
-			return runResultMsg{err: err}
+			if events == nil {
+				return runResultMsg{err: err}
+			}
+			events <- engine.Event{Type: "complete", Err: err}
+			return nil
 		}
 		results, err := runner.Run(ctx, selected, plane, verb, account)
-		return runResultMsg{results: results, err: err}
+		if events == nil {
+			return runResultMsg{results: results, err: err}
+		}
+		events <- engine.Event{Type: "complete", Results: results, Err: err}
+		return nil
 	}
 }
 
@@ -405,11 +523,35 @@ func (m *Model) View() tea.View {
 			fmt.Fprintf(&b, "%s%s\n", cursor, verb)
 		}
 	case screenRun:
-		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render(fmt.Sprintf("Running %s on %s", verbs[m.verb], planes[m.plane])))
-		fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("%d component(s) selected", len(m.selected))))
+		verb := verbs[m.verb]
+		if verb != "" {
+			verb = strings.ToUpper(verb[:1]) + verb[1:]
+		}
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render(fmt.Sprintf("%s on %s", verb, planes[m.plane])))
+		lastLayer := ""
+		for _, item := range m.runItems {
+			if item.layer != lastLayer {
+				fmt.Fprintf(&b, "%s\n", mutedStyle.Render(strings.ToUpper(item.layer)))
+				lastLayer = item.layer
+			}
+			indicator := "  "
+			switch item.status {
+			case "running":
+				indicator = m.spin.View()
+			case "done":
+				indicator = selectedStyle.Render("✓")
+			case "failed":
+				indicator = errorStyle.Render("✗")
+			}
+			fmt.Fprintf(&b, "%s %-24s %s\n", indicator, item.label, item.status)
+		}
+		fmt.Fprintf(&b, "\n%s  %d/%d\n", m.bar.View(), m.done, m.total)
 	case screenSummary:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Summary"))
 		for _, result := range m.results {
+			if result.Status == "skipped" {
+				continue
+			}
 			fmt.Fprintf(&b, "  %-24s %-12s exit %d\n", result.Component, result.Status, result.Driver.ExitCode)
 			if result.Err != nil {
 				fmt.Fprintf(&b, "    %s\n", errorStyle.Render(result.Err.Error()))

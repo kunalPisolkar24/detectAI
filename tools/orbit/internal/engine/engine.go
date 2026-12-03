@@ -21,6 +21,7 @@ type Runner struct {
 	Compose     driver.ComponentDriver
 	Credentials carrier.Credentials
 	Graph       *component.Graph
+	Progress    Progress
 }
 
 type Result struct {
@@ -29,6 +30,26 @@ type Result struct {
 	Status    string
 	Driver    driver.Result
 	Err       error
+}
+
+type Event struct {
+	Type       string
+	Components []string
+	Result     Result
+	Results    []Result
+	Err        error
+}
+
+type Progress interface {
+	Send(Event)
+}
+
+type ChannelProgress struct {
+	Ch chan<- Event
+}
+
+func (c ChannelProgress) Send(event Event) {
+	c.Ch <- event
 }
 
 type work struct {
@@ -64,18 +85,28 @@ func (r *Runner) Run(
 
 	results := make([]Result, 0, len(ordered))
 	for _, item := range groupWork(r.Manifest, ordered, plane) {
+		ids := append([]string{item.component.ID}, item.aliases...)
+		r.emit(Event{Type: "start", Components: ids})
 		result := r.runWork(ctx, item.component, plane, verb, account, item.targets)
 		results = append(results, result)
+		r.emit(Event{Type: "done", Result: result})
 		for _, alias := range item.aliases {
 			copy := result
 			copy.Component = alias
 			results = append(results, copy)
+			r.emit(Event{Type: "done", Result: copy})
 		}
 		if result.Status == "failed" {
 			return results, nil
 		}
 	}
 	return results, nil
+}
+
+func (r *Runner) emit(event Event) {
+	if r.Progress != nil {
+		r.Progress.Send(event)
+	}
 }
 
 func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string) []work {

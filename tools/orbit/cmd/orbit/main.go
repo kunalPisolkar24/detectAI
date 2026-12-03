@@ -64,6 +64,7 @@ func main() {
 	}
 
 	provider := &outputs.Terraform{Manifest: m, Runner: driver.ExecRunner{}}
+	events := make(chan engine.Event, 128)
 	runner := &engine.Runner{
 		Manifest: m,
 		Resolver: &values.Resolver{Sources: []values.ValueSource{
@@ -73,8 +74,11 @@ func main() {
 		Driver:      driver.NewTerraform(driver.ExecRunner{}),
 		Compose:     driver.ComposeDriver{Dir: m.Dir, Runner: driver.ExecRunner{}},
 		Credentials: assumer,
+		Progress:    engine.ChannelProgress{Ch: events},
 	}
-	if _, err := tea.NewProgram(tui.New(m, runner, assumer)).Run(); err != nil {
+	app := tui.New(m, runner, assumer)
+	app.SetProgress(events)
+	if _, err := tea.NewProgram(app).Run(); err != nil {
 		fail(err)
 	}
 }
