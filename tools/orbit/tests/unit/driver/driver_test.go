@@ -16,7 +16,7 @@ func TestPlanRunsInitThenPlan(t *testing.T) {
 	stack := manifest.Stack{Name: "svc", TerraformRoot: "secrets/terraform"}
 	env := map[string]string{"TF_VAR_blob": "{}"}
 
-	result, err := d.Plan(context.Background(), stack, testBackend(), env)
+	result, err := d.Plan(context.Background(), stack, driver.Options{Backend: testBackend(), Env: env})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,10 +53,10 @@ func TestApplyAndDestroyArguments(t *testing.T) {
 		want []string
 	}{
 		{"apply", func(d driver.Driver) (driver.Result, error) {
-			return d.Apply(context.Background(), stack, testBackend(), nil)
+			return d.Apply(context.Background(), stack, testOptions())
 		}, []string{"-chdir=infra/terraform", "apply", "-input=false"}},
 		{"destroy", func(d driver.Driver) (driver.Result, error) {
-			return d.Destroy(context.Background(), stack, testBackend(), nil)
+			return d.Destroy(context.Background(), stack, testOptions())
 		}, []string{"-chdir=infra/terraform", "destroy", "-input=false", "-auto-approve"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -78,7 +78,7 @@ func TestEmulatorBackendFlags(t *testing.T) {
 	backend.Endpoint = "http://localhost:4566"
 	stack := manifest.Stack{Name: "svc", TerraformRoot: "infra/terraform"}
 
-	if _, err := driver.NewTerraform(runner).Plan(context.Background(), stack, backend, nil); err != nil {
+	if _, err := driver.NewTerraform(runner).Plan(context.Background(), stack, driver.Options{Backend: backend}); err != nil {
 		t.Fatal(err)
 	}
 	args := strings.Join(runner.calls[0].args, "\n")
@@ -101,7 +101,7 @@ func TestInitFailureStopsBeforeVerb(t *testing.T) {
 	d := driver.NewTerraform(runner)
 	stack := manifest.Stack{Name: "svc", TerraformRoot: "infra/terraform"}
 
-	result, err := d.Apply(context.Background(), stack, testBackend(), nil)
+	result, err := d.Apply(context.Background(), stack, testOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,12 +116,68 @@ func TestInitFailureStopsBeforeVerb(t *testing.T) {
 func TestNoTerraformRoot(t *testing.T) {
 	runner := &fakeRunner{}
 	d := driver.NewTerraform(runner)
-	if _, err := d.Plan(context.Background(), manifest.Stack{Name: "svc"}, testBackend(), nil); err != nil {
+	if _, err := d.Plan(context.Background(), manifest.Stack{Name: "svc"}, testOptions()); err != nil {
 		t.Fatal(err)
 	}
 	if got := runner.calls[0].args[0]; got != "init" {
 		t.Errorf("first arg = %q, want init", got)
 	}
+}
+
+func TestTargetsAppearOnlyOnTheVerbCall(t *testing.T) {
+	stack := manifest.Stack{Name: "infra", TerraformRoot: "infra/terraform"}
+	opts := driver.Options{
+		Backend: testBackend(),
+		Targets: []string{"module.aurora[0]", "module.queues[0]"},
+	}
+	for _, tc := range []struct {
+		name string
+		run  func(driver.Driver) (driver.Result, error)
+		verb string
+	}{
+		{"plan", func(d driver.Driver) (driver.Result, error) {
+			return d.Plan(context.Background(), stack, opts)
+		}, "plan"},
+		{"apply", func(d driver.Driver) (driver.Result, error) {
+			return d.Apply(context.Background(), stack, opts)
+		}, "apply"},
+		{"destroy", func(d driver.Driver) (driver.Result, error) {
+			return d.Destroy(context.Background(), stack, opts)
+		}, "destroy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := &fakeRunner{}
+			if _, err := tc.run(driver.NewTerraform(runner)); err != nil {
+				t.Fatal(err)
+			}
+			if len(runner.calls) != 2 {
+				t.Fatalf("calls = %d, want 2", len(runner.calls))
+			}
+			for _, arg := range runner.calls[0].args {
+				if strings.HasPrefix(arg, "-target=") {
+					t.Errorf("init received %q", arg)
+				}
+			}
+			verbCall := strings.Join(runner.calls[1].args, "\n")
+			for _, target := range opts.Targets {
+				if !strings.Contains(verbCall, "-target="+target) {
+					t.Errorf("verb args missing %q: %v", target, runner.calls[1].args)
+				}
+			}
+			if !strings.Contains(verbCall, tc.verb) {
+				t.Errorf("verb args missing %q: %v", tc.verb, runner.calls[1].args)
+			}
+		})
+	}
+}
+
+func TestNoTargetsMeansNoFlags(t *testing.T) {
+	runner := &fakeRunner{}
+	stack := manifest.Stack{Name: "infra", TerraformRoot: "infra/terraform"}
+	if _, err := driver.NewTerraform(runner).Apply(context.Background(), stack, testOptions()); err != nil {
+		t.Fatal(err)
+	}
+	assertArgs(t, runner.calls[1].args, []string{"-chdir=infra/terraform", "apply", "-input=false"})
 }
 
 func TestExecRunnerCapturesOutput(t *testing.T) {

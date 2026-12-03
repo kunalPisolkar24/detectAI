@@ -15,33 +15,32 @@ func NewTerraform(runner Runner) *TerraformDriver {
 	return &TerraformDriver{Runner: runner}
 }
 
-func (d *TerraformDriver) Plan(ctx context.Context, stack manifest.Stack, backend Backend, env map[string]string) (Result, error) {
-	return d.run(ctx, stack, backend, env, "plan", []string{"-input=false"})
+func (d *TerraformDriver) Plan(ctx context.Context, stack manifest.Stack, opts Options) (Result, error) {
+	return d.run(ctx, stack, opts, "plan", []string{"-input=false"})
 }
 
-func (d *TerraformDriver) Apply(ctx context.Context, stack manifest.Stack, backend Backend, env map[string]string) (Result, error) {
-	return d.run(ctx, stack, backend, env, "apply", []string{"-input=false"})
+func (d *TerraformDriver) Apply(ctx context.Context, stack manifest.Stack, opts Options) (Result, error) {
+	return d.run(ctx, stack, opts, "apply", []string{"-input=false"})
 }
 
-func (d *TerraformDriver) Destroy(ctx context.Context, stack manifest.Stack, backend Backend, env map[string]string) (Result, error) {
-	return d.run(ctx, stack, backend, env, "destroy", []string{"-input=false", "-auto-approve"})
+func (d *TerraformDriver) Destroy(ctx context.Context, stack manifest.Stack, opts Options) (Result, error) {
+	return d.run(ctx, stack, opts, "destroy", []string{"-input=false", "-auto-approve"})
 }
 
 func (d *TerraformDriver) run(
 	ctx context.Context,
 	stack manifest.Stack,
-	backend Backend,
-	env map[string]string,
+	opts Options,
 	verb string,
 	verbArgs []string,
 ) (Result, error) {
 	args := []string{"init", "-reconfigure"}
-	args = append(args, backendFlags(backend)...)
+	args = append(args, backendFlags(opts.Backend)...)
 	if stack.TerraformRoot != "" {
 		args = append([]string{fmt.Sprintf("-chdir=%s", stack.TerraformRoot)}, args...)
 	}
 
-	init, err := d.Runner.Run(ctx, "terraform", args, env)
+	init, err := d.Runner.Run(ctx, "terraform", args, opts.Env)
 	if err != nil {
 		return Result{}, err
 	}
@@ -50,10 +49,13 @@ func (d *TerraformDriver) run(
 	}
 
 	verbCall := append([]string{verb}, verbArgs...)
+	for _, target := range opts.Targets {
+		verbCall = append(verbCall, "-target="+target)
+	}
 	if stack.TerraformRoot != "" {
 		verbCall = append([]string{fmt.Sprintf("-chdir=%s", stack.TerraformRoot)}, verbCall...)
 	}
-	return d.Runner.Run(ctx, "terraform", verbCall, env)
+	return d.Runner.Run(ctx, "terraform", verbCall, opts.Env)
 }
 
 func backendFlags(backend Backend) []string {

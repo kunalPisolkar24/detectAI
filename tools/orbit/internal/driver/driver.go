@@ -19,12 +19,18 @@ type Result struct {
 	ExitCode int
 }
 
+type Options struct {
+	Backend Backend
+	Env     map[string]string
+	Targets []string
+}
+
 type Runner interface {
 	Run(ctx context.Context, name string, args []string, env map[string]string) (Result, error)
 }
 
 type Driver interface {
-	Plan(ctx context.Context, stack manifest.Stack, backend Backend, env map[string]string) (Result, error)
-	Apply(ctx context.Context, stack manifest.Stack, backend Backend, env map[string]string) (Result, error)
-	Destroy(ctx context.Context, stack manifest.Stack, backend Backend, env map[string]string) (Result, error)
+	Plan(ctx context.Context, stack manifest.Stack, opts Options) (Result, error)
+	Apply(ctx context.Context, stack manifest.Stack, opts Options) (Result, error)
+	Destroy(ctx context.Context, stack manifest.Stack, opts Options) (Result, error)
 }

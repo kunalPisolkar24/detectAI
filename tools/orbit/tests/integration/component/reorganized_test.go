@@ -106,6 +106,26 @@ func TestRepositorySharedPolicyResolvesPerStack(t *testing.T) {
 	}
 }
 
+func TestRepositoryInfraModulesResolveForTargets(t *testing.T) {
+	m := repositoryManifest(t)
+	want := map[string]string{"db": "aurora", "cache": "elasticache", "queue": "queues", "mongo": "atlas"}
+	for id, module := range want {
+		item, ok := m.ComponentNamed(id)
+		if !ok {
+			t.Fatalf("component %q not found", id)
+		}
+		if len(item.Resources) == 0 {
+			t.Fatalf("component %q has no resources", id)
+		}
+		for _, resource := range item.Resources {
+			schema, known := m.Schema.Resources[resource.Type]
+			if !known || schema.TFModule != module {
+				t.Errorf("%s resource %s maps to module %q, want %q", id, resource.Type, schema.TFModule, module)
+			}
+		}
+	}
+}
+
 func TestRepositoryDeploymentDependenciesFromComponentConsumes(t *testing.T) {
 	m := repositoryManifest(t)
 	g := component.New(m)

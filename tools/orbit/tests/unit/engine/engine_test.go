@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
@@ -145,6 +146,53 @@ layers:
 
 func emptySource(_ context.Context, _ manifest.Stack, _ values.LoadContext) (values.Values, error) {
 	return values.Values{}, nil
+}
+
+const targetsCatalog = `version: 1
+planes: {aws: {}}
+defaults:
+  region: ap-southeast-2
+schema:
+  resources:
+    aurora_cluster:
+      tf_module: aurora
+      tf_var: db_clusters
+      attributes:
+        name: {type: string, required: true}
+    elasticache_serverless:
+      tf_module: elasticache
+      tf_var: cache_clusters
+      attributes:
+        name: {type: string, required: true}
+layers:
+  - name: infra
+    stacks:
+      - {name: infra, slug: infra, driver: terraform}
+    components:
+      - id: db
+        stack: infra
+        resources: [{type: aurora_cluster, name: users}]
+      - id: cache
+        stack: infra
+        resources: [{type: elasticache_serverless, name: cache}]
+`
+
+func selectComponents(t *testing.T, m *manifest.Manifest, ids ...string) []manifest.Component {
+	t.Helper()
+	var selected []manifest.Component
+	for _, id := range ids {
+		found := false
+		for _, component := range m.Components {
+			if component.ID == id {
+				selected = append(selected, component)
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("component %q not found", id)
+		}
+	}
+	return selected
 }
 
 func runner(m *manifest.Manifest, source values.ValueSource, d driver.Driver) *engine.Runner {
@@ -359,6 +407,59 @@ func TestCredentialFailureSkipsRun(t *testing.T) {
 	}
 	if len(d.calls) != 0 {
 		t.Errorf("driver should not run when credentials fail: %v", d.calls)
+	}
+}
+
+func TestPartialInfraSelectionTargetsOnlySelectedModules(t *testing.T) {
+	m := loadManifest(t, targetsCatalog)
+	d := &fakeDriver{}
+	results, err := runner(m, values.SourceFunc(emptySource), d).Run(
+		context.Background(), selectComponents(t, m, "db"), "aws", "apply", "123",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "applied" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(d.calls) != 1 {
+		t.Fatalf("driver calls = %d, want 1", len(d.calls))
+	}
+	want := []string{"module.aurora[0]"}
+	if !reflect.DeepEqual(d.calls[0].targets, want) {
+		t.Errorf("targets = %v, want %v", d.calls[0].targets, want)
+	}
+}
+
+func TestFullInfraSelectionSuppressesTargets(t *testing.T) {
+	m := loadManifest(t, targetsCatalog)
+	d := &fakeDriver{}
+	if _, err := runner(m, values.SourceFunc(emptySource), d).Run(
+		context.Background(), selectComponents(t, m, "db", "cache"), "aws", "apply", "123",
+	); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.calls) != 1 {
+		t.Fatalf("driver calls = %d, want 1", len(d.calls))
+	}
+	if len(d.calls[0].targets) != 0 {
+		t.Errorf("targets = %v, want none", d.calls[0].targets)
+	}
+}
+
+func TestSecretsOnlySelectionHasNoTargets(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{}
+	if _, err := runner(m, values.SourceFunc(emptySource), d).Run(
+		context.Background(), selectComponents(t, m, "api-secrets"), "aws", "apply", "123",
+	); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.calls) != 1 {
+		t.Fatalf("driver calls = %d, want 1", len(d.calls))
+	}
+	if len(d.calls[0].targets) != 0 {
+		t.Errorf("targets = %v, want none", d.calls[0].targets)
 	}
 }
 

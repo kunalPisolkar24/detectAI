@@ -32,8 +32,10 @@ type Result struct {
 }
 
 type work struct {
-	component manifest.Component
-	aliases   []string
+	component  manifest.Component
+	components []manifest.Component
+	aliases    []string
+	targets    []string
 }
 
 func (r *Runner) Run(
@@ -61,8 +63,8 @@ func (r *Runner) Run(
 	}
 
 	results := make([]Result, 0, len(ordered))
-	for _, item := range groupWork(ordered, plane) {
-		result := r.runWork(ctx, item.component, plane, verb, account)
+	for _, item := range groupWork(r.Manifest, ordered, plane) {
+		result := r.runWork(ctx, item.component, plane, verb, account, item.targets)
 		results = append(results, result)
 		for _, alias := range item.aliases {
 			copy := result
@@ -76,12 +78,12 @@ func (r *Runner) Run(
 	return results, nil
 }
 
-func groupWork(ordered []manifest.Component, plane string) []work {
+func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string) []work {
 	groups := make([]work, 0, len(ordered))
 	byKey := map[string]int{}
 	for _, item := range ordered {
 		if len(item.Planes) > 0 && !slices.Contains(item.Planes, plane) {
-			groups = append(groups, work{component: item})
+			groups = append(groups, work{component: item, components: []manifest.Component{item}})
 			continue
 		}
 		key := item.Stack
@@ -89,19 +91,61 @@ func groupWork(ordered []manifest.Component, plane string) []work {
 			key = item.ID
 		}
 		if index, ok := byKey[key]; ok {
+			groups[index].components = append(groups[index].components, item)
 			groups[index].aliases = append(groups[index].aliases, item.ID)
 			continue
 		}
 		byKey[key] = len(groups)
-		groups = append(groups, work{component: item})
+		groups = append(groups, work{component: item, components: []manifest.Component{item}})
+	}
+	for i := range groups {
+		groups[i].targets = targetsFor(m, groups[i].components)
 	}
 	return groups
+}
+
+func targetsFor(m *manifest.Manifest, selected []manifest.Component) []string {
+	modules := map[string]bool{}
+	for _, component := range selected {
+		for module := range modulesFor(m, component) {
+			modules[module] = true
+		}
+	}
+	if len(modules) == 0 {
+		return nil
+	}
+	full := map[string]bool{}
+	for _, component := range m.Components {
+		if component.Stack != selected[0].Stack {
+			continue
+		}
+		for module := range modulesFor(m, component) {
+			full[module] = true
+		}
+	}
+	if maps.Equal(modules, full) {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(modules))
+}
+
+func modulesFor(m *manifest.Manifest, component manifest.Component) map[string]bool {
+	modules := map[string]bool{}
+	for _, resource := range component.Resources {
+		schema, ok := m.Schema.Resources[resource.Type]
+		if !ok || schema.TFModule == "" {
+			continue
+		}
+		modules["module."+schema.TFModule+"[0]"] = true
+	}
+	return modules
 }
 
 func (r *Runner) runWork(
 	ctx context.Context,
 	item manifest.Component,
 	plane, verb, account string,
+	targets []string,
 ) Result {
 	result := Result{Component: item.ID}
 	if len(item.Planes) > 0 && !slices.Contains(item.Planes, plane) {
@@ -143,7 +187,7 @@ func (r *Runner) runWork(
 	}
 	maps.Copy(built.Env, overlay)
 
-	executed, err := r.execute(ctx, item, stack, plane, verb, built.Env, built.Backend)
+	executed, err := r.execute(ctx, item, stack, plane, verb, built.Env, built.Backend, targets)
 	result.Driver = executed
 	if err != nil {
 		result.Status = "failed"
@@ -166,17 +210,19 @@ func (r *Runner) execute(
 	plane, verb string,
 	env map[string]string,
 	backend driver.Backend,
+	targets []string,
 ) (driver.Result, error) {
 	if plane == "dev" && item.Compose != "" {
 		return r.runCompose(ctx, item, verb, env)
 	}
+	opts := driver.Options{Backend: backend, Env: env, Targets: targets}
 	switch verb {
 	case "plan":
-		return r.Driver.Plan(ctx, stack, backend, env)
+		return r.Driver.Plan(ctx, stack, opts)
 	case "apply":
-		return r.Driver.Apply(ctx, stack, backend, env)
+		return r.Driver.Apply(ctx, stack, opts)
 	default:
-		return r.Driver.Destroy(ctx, stack, backend, env)
+		return r.Driver.Destroy(ctx, stack, opts)
 	}
 }
 

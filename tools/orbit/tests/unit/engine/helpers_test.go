@@ -15,6 +15,7 @@ type driverCall struct {
 	stack   string
 	backend driver.Backend
 	env     map[string]string
+	targets []string
 }
 
 type fakeDriver struct {
@@ -22,24 +23,26 @@ type fakeDriver struct {
 	failOn string
 }
 
-func (f *fakeDriver) record(verb string, stack manifest.Stack, backend driver.Backend, env map[string]string) (driver.Result, error) {
-	f.calls = append(f.calls, driverCall{verb: verb, stack: stack.Name, backend: backend, env: env})
+func (f *fakeDriver) record(verb string, stack manifest.Stack, opts driver.Options) (driver.Result, error) {
+	f.calls = append(f.calls, driverCall{
+		verb: verb, stack: stack.Name, backend: opts.Backend, env: opts.Env, targets: opts.Targets,
+	})
 	if f.failOn == stack.Name {
 		return driver.Result{ExitCode: 1}, nil
 	}
 	return driver.Result{Stdout: "ok"}, nil
 }
 
-func (f *fakeDriver) Plan(_ context.Context, stack manifest.Stack, backend driver.Backend, env map[string]string) (driver.Result, error) {
-	return f.record("plan", stack, backend, env)
+func (f *fakeDriver) Plan(_ context.Context, stack manifest.Stack, opts driver.Options) (driver.Result, error) {
+	return f.record("plan", stack, opts)
 }
 
-func (f *fakeDriver) Apply(_ context.Context, stack manifest.Stack, backend driver.Backend, env map[string]string) (driver.Result, error) {
-	return f.record("apply", stack, backend, env)
+func (f *fakeDriver) Apply(_ context.Context, stack manifest.Stack, opts driver.Options) (driver.Result, error) {
+	return f.record("apply", stack, opts)
 }
 
-func (f *fakeDriver) Destroy(_ context.Context, stack manifest.Stack, backend driver.Backend, env map[string]string) (driver.Result, error) {
-	return f.record("destroy", stack, backend, env)
+func (f *fakeDriver) Destroy(_ context.Context, stack manifest.Stack, opts driver.Options) (driver.Result, error) {
+	return f.record("destroy", stack, opts)
 }
 
 func loadManifest(t *testing.T, content string) *manifest.Manifest {

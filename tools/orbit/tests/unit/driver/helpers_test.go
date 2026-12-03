@@ -43,3 +43,7 @@ func assertArgs(t *testing.T, got, want []string) {
 func testBackend() driver.Backend {
 	return driver.Backend{Bucket: "state-bucket", Key: "svc/terraform.tfstate", Region: "ap-southeast-2"}
 }
+
+func testOptions() driver.Options {
+	return driver.Options{Backend: testBackend()}
+}
