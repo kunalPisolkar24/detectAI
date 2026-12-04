@@ -6,10 +6,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/password"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/token"
 )
 
 func unauthenticated() error {

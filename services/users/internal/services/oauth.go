@@ -11,10 +11,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/geo"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/token"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/token"
 )
 
 var (

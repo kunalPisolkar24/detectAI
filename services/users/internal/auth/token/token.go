@@ -12,7 +12,7 @@ import (
 var (
 	ErrInvalidToken = errors.New("token: invalid access token")
 	ErrInvalidKey   = errors.New("token: invalid key")
-	ErrInvalidTTL          = errors.New("token: invalid token TTL")
+	ErrInvalidTTL   = errors.New("token: invalid token TTL")
 )
 
 type Claims struct {

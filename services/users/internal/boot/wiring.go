@@ -6,15 +6,15 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/oauth"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/setup"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/geo"
-	oauthverifier "github.com/kunalPisolkar24/detectAI/services/users/internal/oauth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/token"
 )
 
 type dependencies struct {
@@ -23,7 +23,7 @@ type dependencies struct {
 	plane    setup.Plane
 	access   token.AccessIssuer
 	refresh  *token.RefreshTokens
-	verifier *oauthverifier.Verifier
+	verifier *oauth.Verifier
 	locator  geo.Locator
 }
 
@@ -109,8 +109,8 @@ func newRefreshTokens(cfg config.Config) (*token.RefreshTokens, error) {
 	return refresh, nil
 }
 
-func newOAuthVerifier(cfg config.Config) (*oauthverifier.Verifier, error) {
-	verifier, err := oauthverifier.New(cfg.GoogleClientID)
+func newOAuthVerifier(cfg config.Config) (*oauth.Verifier, error) {
+	verifier, err := oauth.New(cfg.GoogleClientID)
 	if err != nil {
 		return nil, fmt.Errorf("boot: oauth verifier: %w", err)
 	}

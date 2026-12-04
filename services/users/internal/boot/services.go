@@ -4,11 +4,11 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/router"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
