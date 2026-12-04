@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 
@@ -389,7 +390,15 @@ func (m *Model) prepareRun() {
 	m.done = 0
 	m.total = len(m.runItems)
 	m.spin = spinner.New(spinner.WithSpinner(spinner.Dot))
-	m.bar = progress.New(progress.WithWidth(24))
+	m.bar = progress.New(
+		progress.WithFillCharacters(progress.DefaultFullCharFullBlock, progress.DefaultEmptyCharBlock),
+		progress.WithColors(
+			color.RGBA{R: 0x63, G: 0x66, B: 0xF1, A: 0xFF},
+			color.RGBA{R: 0xC0, G: 0x84, B: 0xFC, A: 0xFF},
+		),
+		progress.WithScaled(true),
+		progress.WithWidth(40),
+	)
 }
 
 func (m *Model) waitForEvent() tea.Cmd {
