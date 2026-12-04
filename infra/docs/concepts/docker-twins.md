@@ -1,6 +1,6 @@
 # Docker Twins
 
-Three compose stacks under `infra/docker/` stand in for the fabrics during local development. They are plain containers: the Terraform root never touches them, and they sit outside the tfctl governed path.
+Four compose stacks under `infra/docker/` stand in for the fabrics during local development. They are plain containers: the Terraform root never touches them, and they sit outside the tfctl governed path.
 
 ## The twins
 
@@ -8,9 +8,10 @@ Three compose stacks under `infra/docker/` stand in for the fabrics during local
 |-----------|-------|-----------|-------|------|
 | `elasticmq/` | `softwaremill/elasticmq-native:1.7.1` | 9324 (UI 3001) | In memory | SQS stand-in, with a web UI |
 | `mongo/` | `mongo:8.0` | 27017 | `mongo_data` volume | Durable document store |
+| `postgres/` | `postgres:16-alpine` | 5432 | `postgres_data` volume | Durable relational store |
 | `redis/` | `redis:8-alpine` | 6379 | None | Ephemeral cache |
 
-Each stack has a healthcheck (`wget` on ElasticMQ, `mongosh ping`, `redis-cli ping`) and `restart: unless-stopped`. The compose files declare no networks or container names, so a service can include them in its own compose stack without collisions.
+Each stack has a healthcheck (`wget` on ElasticMQ, `mongosh ping`, `pg_isready` on Postgres, `redis-cli ping`) and `restart: unless-stopped`. The compose files declare no networks or container names, so a service can include them in its own compose stack without collisions.
 
 ## The local map
 
@@ -34,9 +35,18 @@ graph TB
         R1["redis :6379<br/>no volume"]
     end
 
+    subgraph PG["infra/docker/postgres"]
+        P1["postgres :5432<br/>1 vCPU / 1 GB"]
+        PGCONF["postgresql.conf<br/>resource knobs"]
+        PGVOL["postgres_data volume"]
+        P1 --> PGVOL
+        PGCONF --> P1
+    end
+
     E1 --> SVC["services via<br/>QUEUE_URL / AWS_ENDPOINT_URL_SQS"]
     R1 --> CACHE["services via REDIS_ENDPOINT"]
     M1 --> DB["services via<br/>MONGO_URI / MONGO_DATABASE"]
+    P1 --> PDB["services via DATABASE_URL"]
 ```
 
 The endpoints are environment variables on the service side, so the same binary talks to a twin locally and to a fabric on a plane ([Architecture](architecture.md)).
@@ -74,10 +84,16 @@ graph TB
     USE --> DOWN["docker compose down"]
     DOWN --> WHICH{"which twin?"}
     WHICH -->|"redis / elasticmq"| LOST["data gone:<br/>cache misses repopulate,<br/>queued messages are dropped"]
-    WHICH -->|"mongo"| KEPT["mongo_data volume<br/>keeps the documents"]
+    WHICH -->|"mongo / postgres"| KEPT["mongo_data / postgres_data volumes<br/>keep the data"]
     LOST --> END(["end: twin stopped"])
     KEPT --> END
 ```
+
+## Postgres limits and tuning
+
+The container is capped at 1 vCPU and 1 GB by `deploy.resources.limits`, with `POSTGRES_CPU_LIMIT`, `POSTGRES_MEMORY_LIMIT` and `POSTGRES_SHM_SIZE` as the keys in `infra/docker/postgres/.env`. `postgresql.conf` is mounted read-only and passed as `config_file`; its memory, connection, WAL, parallelism and autovacuum settings are sized for that cap.
+
+The file also pins `data_directory`, `hba_file` and `ident_file` to the data volume, because Postgres otherwise resolves them next to the custom config file and authentication breaks. A config edit needs a container restart (`docker compose restart`); the `postgres_data` volume is untouched. Raising the memory limit means raising `shared_buffers` (about 25%) and `effective_cache_size` (about 75%) with it, or the extra memory goes unused.
 
 ## Differences from the fabrics
 
@@ -88,6 +104,7 @@ The twins mirror the service contracts, not the Terraform resources. Know the ga
 - **Local Redis has no AUTH token and no encryption**; the fabric serves `rediss://` with a token. The cache is ephemeral either way.
 - **Local MongoDB has no SCRAM user or access list**; it is a plain container with a durable volume.
 - **There is no Atlas twin.** Use a real M0 cluster or a MongoDB container from a service's own compose stack.
+- **Local Postgres has fixed limits, not Aurora ACUs.** It does not autoscale, has no read replicas or failover, and its tuning lives in a file rather than a parameter group.
 
 ## Next Steps
 
