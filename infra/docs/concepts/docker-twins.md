@@ -26,9 +26,11 @@ graph TB
     end
 
     subgraph MO["infra/docker/mongo"]
-        M1["mongo :27017"]
+        M1["mongo :27017<br/>1 vCPU / 1 GB"]
+        MOCONF["mongod.conf<br/>resource knobs"]
         VOL["mongo_data volume"]
         M1 --> VOL
+        MOCONF --> M1
     end
 
     subgraph RE["infra/docker/redis"]
@@ -89,6 +91,12 @@ graph TB
     KEPT --> END
 ```
 
+## MongoDB limits and tuning
+
+The container is capped at 1 vCPU and 1 GB by `deploy.resources.limits`, with `MONGO_CPU_LIMIT`, `MONGO_MEMORY_LIMIT` and `MONGO_SHM_SIZE` as the keys in `infra/docker/mongo/.env`. `mongod.conf` is mounted read-only and passed as `--config`; it pins the WiredTiger cache to 0.5 GB, caps incoming connections and sets `bindIp` so the published port and healthcheck keep working. MongoDB's default cache is based on host RAM, so the explicit value is necessary inside a container.
+
+The config is read at startup, so edits need `docker compose restart`. `mongo_data` is untouched. Raising `MONGO_MEMORY_LIMIT` means raising the cache with it, leaving roughly half the cap for connections and the filesystem cache that WiredTiger also uses.
+
 ## Postgres limits and tuning
 
 The container is capped at 1 vCPU and 1 GB by `deploy.resources.limits`, with `POSTGRES_CPU_LIMIT`, `POSTGRES_MEMORY_LIMIT` and `POSTGRES_SHM_SIZE` as the keys in `infra/docker/postgres/.env`. `postgresql.conf` is mounted read-only and passed as `config_file`; its memory, connection, WAL, parallelism and autovacuum settings are sized for that cap.
@@ -102,7 +110,7 @@ The twins mirror the service contracts, not the Terraform resources. Know the ga
 - **ElasticMQ keeps `contentBasedDeduplication = true`** in `elasticmq.conf`; the Terraform queue sets it to `false` because producers send an explicit `MessageDeduplicationId`. Local runs do not exercise that rule.
 - **ElasticMQ does not set retention** in its config — 14-day retention stays IaC-only. Its queues are in memory, so `down`/`up` drops every message.
 - **Local Redis has no AUTH token and no encryption**; the fabric serves `rediss://` with a token. The cache is ephemeral either way.
-- **Local MongoDB has no SCRAM user or access list**; it is a plain container with a durable volume.
+- **Local MongoDB has no SCRAM user or access list**; it is a plain container with a durable volume. Its 1 GB cap is fixed, while Atlas M0 is a shared, auto-managed tier.
 - **There is no Atlas twin.** Use a real M0 cluster or a MongoDB container from a service's own compose stack.
 - **Local Postgres has fixed limits, not Aurora ACUs.** It does not autoscale, has no read replicas or failover, and its tuning lives in a file rather than a parameter group.
 
