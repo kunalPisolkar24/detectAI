@@ -1,0 +1,26 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/scheduler
+/healthcheck
+/bootstrap
+/function.zip
+
+# Coverage and build artifacts
+*.test
+*.out
+/vendor/
+
+# Coverage artifacts
+/coverage.out
+/coverage-unit.out
+/coverage.html
+
+# Local env
+infra/.env
+!infra/.env.example
+infra/.env.load
+!infra/.env.load.example

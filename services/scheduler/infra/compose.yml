@@ -1,0 +1,25 @@
+name: detectai-scheduler
+
+services:
+  scheduler:
+    image: detectai-scheduler:latest
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 15s
+    env_file: .env
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "${PORT:-8095}:${PORT:-8095}"
+    healthcheck:
+      test: ["CMD", "/app/healthcheck"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
