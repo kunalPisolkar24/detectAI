@@ -55,7 +55,7 @@ func TestNavigationAndSelection(t *testing.T) {
 	}
 }
 
-func TestRunProducesSummary(t *testing.T) {
+func TestRunShowsCompletion(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{Stack: "first", Status: "applied"}}}
 	carrier := &fakeCarrier{account: "123456789012", serial: "arn:aws:iam::123456789012:mfa/alice"}
 	app := tui.New(loadCatalog(t), runner, carrier)
@@ -72,8 +72,8 @@ func TestRunProducesSummary(t *testing.T) {
 	}
 	app = drainCmd(t, app, cmd)
 
-	if app.Screen() != "summary" {
-		t.Errorf("screen = %q, want summary", app.Screen())
+	if app.Screen() != "run" {
+		t.Errorf("screen = %q, want run", app.Screen())
 	}
 	if len(app.Results()) != 1 || app.Results()[0].Stack != "first" {
 		t.Errorf("results = %+v", app.Results())
@@ -93,8 +93,8 @@ func TestRunProducesSummary(t *testing.T) {
 	if len(carrier.prepares) != 1 || carrier.prepares[0].account != "123456789012" {
 		t.Errorf("carrier prepares = %+v", carrier.prepares)
 	}
-	if view := app.View().Content; !strings.Contains(view, "applied") {
-		t.Errorf("summary view does not show the result: %q", view)
+	if view := app.View().Content; !strings.Contains(view, "destroy completed successfully") {
+		t.Errorf("run view does not show completion: %q", view)
 	}
 }
 
@@ -105,11 +105,11 @@ func TestCheckErrorSurfaces(t *testing.T) {
 	app, _ = press(t, app, key(tea.KeySpace))
 	app = runCheck(t, app)
 
-	if app.Screen() != "summary" {
-		t.Errorf("screen = %q, want summary", app.Screen())
+	if app.Screen() != "run" {
+		t.Errorf("screen = %q, want run", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "no AWS identity") {
-		t.Errorf("summary does not show the check error: %q", view)
+		t.Errorf("run view does not show the check error: %q", view)
 	}
 	if len(carrier.prepares) != 0 {
 		t.Errorf("prepare should not run after a failed check: %+v", carrier.prepares)
@@ -164,11 +164,11 @@ func TestPrepareErrorSurfaces(t *testing.T) {
 
 	app, cmd := press(t, app, key(tea.KeyEnter))
 	app = drainCmd(t, app, cmd)
-	if app.Screen() != "summary" {
-		t.Errorf("screen = %q, want summary", app.Screen())
+	if app.Screen() != "run" {
+		t.Errorf("screen = %q, want run", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "assume denied") {
-		t.Errorf("summary does not show the prepare error: %q", view)
+		t.Errorf("run view does not show the prepare error: %q", view)
 	}
 }
 
@@ -313,8 +313,11 @@ func TestProgressViewTracksEvents(t *testing.T) {
 	app, _ = press(t, app, engine.Event{
 		Type: "complete", Results: []engine.Result{{Component: "first", Status: "applied"}},
 	})
-	if app.Screen() != "summary" {
-		t.Errorf("screen after complete = %q, want summary", app.Screen())
+	if app.Screen() != "run" {
+		t.Errorf("screen after complete = %q, want run", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "plan completed successfully") {
+		t.Errorf("run view does not show completion: %q", view)
 	}
 }
 
@@ -340,7 +343,7 @@ func TestProgressViewGroupsByLayerAndOmitsSkipped(t *testing.T) {
 	}
 }
 
-func TestSummaryOmitsSkipped(t *testing.T) {
+func TestCompletionOmitsSkipped(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{
 		{Component: "first", Status: "applied"},
 		{Component: "second", Status: "skipped"},
@@ -354,10 +357,10 @@ func TestSummaryOmitsSkipped(t *testing.T) {
 
 	view := app.View().Content
 	if strings.Contains(view, "skipped") {
-		t.Errorf("summary shows a skipped component: %q", view)
+		t.Errorf("run view shows a skipped component: %q", view)
 	}
-	if !strings.Contains(view, "applied") {
-		t.Errorf("summary does not show the applied component: %q", view)
+	if !strings.Contains(view, "plan completed successfully") {
+		t.Errorf("run view does not show completion: %q", view)
 	}
 }
 

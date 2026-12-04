@@ -57,9 +57,10 @@ type Model struct {
 	quit     bool
 	previous screen
 
-	running bool
-	results []engine.Result
-	runErr  error
+	running  bool
+	finished bool
+	results  []engine.Result
+	runErr   error
 
 	events   chan engine.Event
 	runItems []runItem
@@ -96,12 +97,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.results = message.results
 		m.runErr = message.err
 		m.running = false
-		m.screen = screenSummary
+		m.finished = true
 		return m, nil
 	case engine.Event:
 		return m.updateProgress(message)
 	case spinner.TickMsg:
-		if m.screen != screenRun {
+		if m.screen != screenRun || m.finished {
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -197,7 +198,8 @@ func (m *Model) cancelQuit() {
 func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 	if message.err != nil {
 		m.runErr = message.err
-		m.screen = screenSummary
+		m.finished = true
+		m.screen = screenRun
 		return m, nil
 	}
 	m.account = message.account
@@ -271,12 +273,13 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case tea.KeyEnter:
 			m.verb = m.cursor
 			m.running = true
+			m.finished = false
 			m.prepareRun()
 			m.screen = screenRun
 			return m, tea.Batch(m.spin.Tick, m.waitForEvent(), m.runCmd())
 		}
-	case screenSummary:
-		if key == tea.KeyEnter {
+	case screenRun:
+		if m.finished && key == tea.KeyEnter {
 			m.screen = screenStacks
 			m.cursor = 0
 		}
@@ -323,7 +326,7 @@ func (m *Model) back() {
 	switch m.screen {
 	case screenStacks:
 		m.screen = screenPlane
-	case screenCheck, screenMFA, screenVerb, screenSummary:
+	case screenCheck, screenMFA, screenVerb, screenRun:
 		m.screen = screenStacks
 		m.cursor = 0
 		m.refreshVisible()
@@ -419,7 +422,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.results = event.Results
 		m.runErr = event.Err
 		m.running = false
-		m.screen = screenSummary
+		m.finished = true
 		return m, nil
 	}
 	return m, m.waitForEvent()
@@ -546,19 +549,24 @@ func (m *Model) View() tea.View {
 			fmt.Fprintf(&b, "%s %-24s %s\n", indicator, item.label, item.status)
 		}
 		fmt.Fprintf(&b, "\n%s  %d/%d\n", m.bar.View(), m.done, m.total)
-	case screenSummary:
-		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Summary"))
-		for _, result := range m.results {
-			if result.Status == "skipped" {
-				continue
+		if m.finished {
+			verb := strings.ToLower(verbs[m.verb])
+			if m.runErr != nil {
+				fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("Done — "+verb+" finished with errors: "+m.runErr.Error()))
+			} else {
+				failed := false
+				for _, result := range m.results {
+					if result.Status == "failed" || result.Err != nil || result.Driver.ExitCode != 0 {
+						failed = true
+						fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("  "+result.Component+": "+statusError(result)))
+					}
+				}
+				if !failed {
+					fmt.Fprintf(&b, "\n%s\n", selectedStyle.Render("Done — "+verb+" completed successfully."))
+				} else {
+					fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("Done — "+verb+" finished with errors."))
+				}
 			}
-			fmt.Fprintf(&b, "  %-24s %-12s exit %d\n", result.Component, result.Status, result.Driver.ExitCode)
-			if result.Err != nil {
-				fmt.Fprintf(&b, "    %s\n", errorStyle.Render(result.Err.Error()))
-			}
-		}
-		if m.runErr != nil {
-			fmt.Fprintf(&b, "%s\n", errorStyle.Render(m.runErr.Error()))
 		}
 	case screenQuit:
 		if m.confirm != nil {
@@ -569,9 +577,21 @@ func (m *Model) View() tea.View {
 	footer := "↑/↓ move · space select · enter continue · esc back · q quit"
 	if m.screen == screenQuit {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
+	} else if m.screen == screenRun && m.finished {
+		footer = "enter continue · ctrl+c quit"
 	}
 	fmt.Fprintf(&b, "\n%s", mutedStyle.Render(footer))
 	return tea.NewView(b.String())
+}
+
+func statusError(result engine.Result) string {
+	if result.Err != nil {
+		return result.Err.Error()
+	}
+	if result.Driver.Stderr != "" {
+		return result.Driver.Stderr
+	}
+	return fmt.Sprintf("exit code %d", result.Driver.ExitCode)
 }
 
 func (m *Model) dependencyMarker(id string) string {
