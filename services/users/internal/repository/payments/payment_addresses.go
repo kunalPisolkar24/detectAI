@@ -1,4 +1,4 @@
-package repository
+package payments
 
 import (
 	"context"
@@ -7,37 +7,33 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-type PaymentAddressRepository interface {
-	UpsertPaymentAddress(ctx context.Context, address models.PaymentAddress) error
-	GetPaymentAddress(ctx context.Context, environment, addressID string) (models.PaymentAddress, error)
-}
-
-func (r *Postgres) UpsertPaymentAddress(ctx context.Context, address models.PaymentAddress) error {
+func (r *PaymentStore) UpsertPaymentAddress(ctx context.Context, address models.PaymentAddress) error {
 	err := r.queries.UpsertPaymentAddress(ctx, sqlc.UpsertPaymentAddressParams{
 		Environment:    address.Environment,
 		AddressID:      address.AddressID,
 		CustomerID:     address.CustomerID,
 		CountryCode:    address.CountryCode,
-		Region:         text(address.Region),
-		City:           text(address.City),
-		PostalCode:     text(address.PostalCode),
-		Description:    text(address.Description),
-		Status:         text(address.Status),
+		Region:         pgutil.Text(address.Region),
+		City:           pgutil.Text(address.City),
+		PostalCode:     pgutil.Text(address.PostalCode),
+		Description:    pgutil.Text(address.Description),
+		Status:         pgutil.Text(address.Status),
 		LastEventID:    address.LastEventID,
-		LastOccurredAt: timestamp(address.LastOccurredAt),
+		LastOccurredAt: pgutil.Timestamp(address.LastOccurredAt),
 	})
-	return wrap("upsert payment address", err, models.ErrNotFound, nil)
+	return pgutil.Wrap("upsert payment address", err, models.ErrNotFound, nil)
 }
 
-func (r *Postgres) GetPaymentAddress(ctx context.Context, environment, addressID string) (models.PaymentAddress, error) {
+func (r *PaymentStore) GetPaymentAddress(ctx context.Context, environment, addressID string) (models.PaymentAddress, error) {
 	row, err := r.queries.GetPaymentAddress(ctx, sqlc.GetPaymentAddressParams{
 		Environment: environment,
 		AddressID:   addressID,
 	})
 	if err != nil {
-		return models.PaymentAddress{}, wrap("get payment address", err, models.ErrNotFound, nil)
+		return models.PaymentAddress{}, pgutil.Wrap("get payment address", err, models.ErrNotFound, nil)
 	}
 	return paymentAddressFrom(
 		row.Environment, row.AddressID, row.CustomerID, row.CountryCode,
@@ -56,11 +52,11 @@ func paymentAddressFrom(
 		AddressID:      addressID,
 		CustomerID:     customerID,
 		CountryCode:    countryCode,
-		Region:         nullString(region),
-		City:           nullString(city),
-		PostalCode:     nullString(postalCode),
-		Description:    nullString(description),
-		Status:         nullString(status),
+		Region:         pgutil.NullString(region),
+		City:           pgutil.NullString(city),
+		PostalCode:     pgutil.NullString(postalCode),
+		Description:    pgutil.NullString(description),
+		Status:         pgutil.NullString(status),
 		LastEventID:    lastEventID,
 		LastOccurredAt: lastOccurredAt.Time,
 		CreatedAt:      createdAt.Time,

@@ -1,4 +1,4 @@
-package repository
+package payments
 
 import (
 	"context"
@@ -8,34 +8,29 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-type PaymentCustomerRepository interface {
-	UpsertPaymentCustomer(ctx context.Context, customer models.PaymentCustomer) error
-	GetPaymentCustomer(ctx context.Context, environment, customerID string) (models.PaymentCustomer, error)
-	ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]models.PaymentCustomer, error)
-}
-
-func (r *Postgres) UpsertPaymentCustomer(ctx context.Context, customer models.PaymentCustomer) error {
+func (r *PaymentStore) UpsertPaymentCustomer(ctx context.Context, customer models.PaymentCustomer) error {
 	err := r.queries.UpsertPaymentCustomer(ctx, sqlc.UpsertPaymentCustomerParams{
 		Environment:    customer.Environment,
 		CustomerID:     customer.CustomerID,
 		UserID:         customer.UserID,
-		Email:          text(customer.Email),
-		Status:         text(customer.Status),
+		Email:          pgutil.Text(customer.Email),
+		Status:         pgutil.Text(customer.Status),
 		LastEventID:    customer.LastEventID,
-		LastOccurredAt: timestamp(customer.LastOccurredAt),
+		LastOccurredAt: pgutil.Timestamp(customer.LastOccurredAt),
 	})
-	return wrap("upsert payment customer", err, models.ErrNotFound, models.ErrConflict)
+	return pgutil.Wrap("upsert payment customer", err, models.ErrNotFound, models.ErrConflict)
 }
 
-func (r *Postgres) GetPaymentCustomer(ctx context.Context, environment, customerID string) (models.PaymentCustomer, error) {
+func (r *PaymentStore) GetPaymentCustomer(ctx context.Context, environment, customerID string) (models.PaymentCustomer, error) {
 	row, err := r.queries.GetPaymentCustomer(ctx, sqlc.GetPaymentCustomerParams{
 		Environment: environment,
 		CustomerID:  customerID,
 	})
 	if err != nil {
-		return models.PaymentCustomer{}, wrap("get payment customer", err, models.ErrNotFound, nil)
+		return models.PaymentCustomer{}, pgutil.Wrap("get payment customer", err, models.ErrNotFound, nil)
 	}
 	return paymentCustomerFrom(
 		row.Environment, row.CustomerID, row.UserID, row.Email, row.Status,
@@ -43,10 +38,10 @@ func (r *Postgres) GetPaymentCustomer(ctx context.Context, environment, customer
 	), nil
 }
 
-func (r *Postgres) ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]models.PaymentCustomer, error) {
+func (r *PaymentStore) ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]models.PaymentCustomer, error) {
 	rows, err := r.queries.ListPaymentCustomersForUser(ctx, userID)
 	if err != nil {
-		return nil, wrap("list payment customers for user", err, nil, nil)
+		return nil, pgutil.Wrap("list payment customers for user", err, nil, nil)
 	}
 	customers := make([]models.PaymentCustomer, 0, len(rows))
 	for _, row := range rows {
@@ -68,8 +63,8 @@ func paymentCustomerFrom(
 		Environment:    environment,
 		CustomerID:     customerID,
 		UserID:         userID,
-		Email:          nullString(email),
-		Status:         nullString(status),
+		Email:          pgutil.NullString(email),
+		Status:         pgutil.NullString(status),
 		LastEventID:    lastEventID,
 		LastOccurredAt: lastOccurredAt.Time,
 		CreatedAt:      createdAt.Time,

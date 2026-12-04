@@ -1,4 +1,4 @@
-package services
+package payments
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
 const (
@@ -48,7 +49,7 @@ type PaymentService struct {
 	tx            repository.Transactor
 	events        repository.PaymentEventRepository
 	subscriptions repository.PaymentSubscriptionRepository
-	cache         UserCacheInvalidator
+	cache         services.UserCacheInvalidator
 }
 
 func (s *PaymentService) IngestEvent(ctx context.Context, event models.PaymentEvent) (bool, error) {
@@ -67,7 +68,7 @@ func (s *PaymentService) IngestEvent(ctx context.Context, event models.PaymentEv
 func (s *PaymentService) ProcessBatch(ctx context.Context, batchLimit int, lease time.Duration) (PaymentBatchResult, error) {
 	var result PaymentBatchResult
 	if batchLimit < 1 || batchLimit > maxPaymentBatch || lease <= 0 {
-		return result, ErrInvalidInput
+		return result, services.ErrInvalidInput
 	}
 	for range batchLimit {
 		var userID *uuid.UUID
@@ -113,7 +114,7 @@ func (s *PaymentService) ProcessBatch(ctx context.Context, batchLimit int, lease
 
 func (s *PaymentService) Sweep(ctx context.Context, environment string, batchLimit int, sweepTime time.Time) (int, error) {
 	if batchLimit < 1 || batchLimit > maxPaymentBatch || sweepTime.IsZero() {
-		return 0, ErrInvalidInput
+		return 0, services.ErrInvalidInput
 	}
 	affected := make(map[uuid.UUID]struct{})
 	canceled := 0
@@ -150,7 +151,7 @@ func (s *PaymentService) Sweep(ctx context.Context, environment string, batchLim
 
 func (s *PaymentService) Cleanup(ctx context.Context, olderThan time.Duration, batchLimit int) (int, error) {
 	if batchLimit < 1 || batchLimit > maxPaymentBatch || olderThan <= 0 {
-		return 0, ErrInvalidInput
+		return 0, services.ErrInvalidInput
 	}
 	deleted, err := s.events.CleanupPaymentEvents(ctx, olderThan, batchLimit)
 	if err != nil {

@@ -3,22 +3,23 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/usage"
 )
 
 type Postgres struct {
+	*auth.AuthStore
+	*payments.PaymentStore
+	*usage.UsageStore
+
 	queries sqlc.Querier
 	pool    *pgxpool.Pool
 	tx      pgx.Tx
@@ -43,20 +44,26 @@ type Transactor interface {
 }
 
 var (
-	_ UserRepository                = (*Postgres)(nil)
-	_ AuthIdentityRepository        = (*Postgres)(nil)
-	_ SessionRepository             = (*Postgres)(nil)
-	_ PaymentCustomerRepository     = (*Postgres)(nil)
-	_ PaymentAddressRepository      = (*Postgres)(nil)
-	_ PaymentSubscriptionRepository = (*Postgres)(nil)
-	_ PaymentTransactionRepository  = (*Postgres)(nil)
-	_ PaymentEventRepository        = (*Postgres)(nil)
-	_ UsageCounterRepository        = (*Postgres)(nil)
+	_ UserRepository                = (*auth.AuthStore)(nil)
+	_ AuthIdentityRepository        = (*auth.AuthStore)(nil)
+	_ SessionRepository             = (*auth.AuthStore)(nil)
+	_ PaymentCustomerRepository     = (*payments.PaymentStore)(nil)
+	_ PaymentAddressRepository      = (*payments.PaymentStore)(nil)
+	_ PaymentSubscriptionRepository = (*payments.PaymentStore)(nil)
+	_ PaymentTransactionRepository  = (*payments.PaymentStore)(nil)
+	_ PaymentEventRepository        = (*payments.PaymentStore)(nil)
+	_ UsageCounterRepository        = (*usage.UsageStore)(nil)
 	_ Transactor                    = (*Postgres)(nil)
 )
 
 func New(queries sqlc.Querier, pool *pgxpool.Pool) *Postgres {
-	return &Postgres{queries: queries, pool: pool}
+	return &Postgres{
+		AuthStore:    auth.NewStore(queries),
+		PaymentStore: payments.NewStore(queries),
+		UsageStore:   usage.NewStore(queries),
+		queries:      queries,
+		pool:         pool,
+	}
 }
 
 func (r *Postgres) WithTx(ctx context.Context, fn func(Repositories) error) error {
@@ -101,80 +108,4 @@ func (r *Postgres) WithSavepoint(ctx context.Context, fn func(Repositories) erro
 		return err
 	}
 	return savepoint.Commit(ctx)
-}
-
-func wrap(op string, err error, notFound, conflict error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, pgx.ErrNoRows) && notFound != nil {
-		return fmt.Errorf("repository: %s: %w: %w", op, notFound, err)
-	}
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
-		switch pgErr.Code {
-		case "23505":
-			if conflict != nil {
-				return fmt.Errorf("repository: %s: %w: %w", op, conflict, err)
-			}
-		case "23503":
-			if notFound != nil {
-				return fmt.Errorf("repository: %s: %w: %w", op, notFound, err)
-			}
-		}
-	}
-	if pgconn.Timeout(err) || pgconn.SafeToRetry(err) || errors.Is(err, context.Canceled) {
-		return fmt.Errorf("repository: %s: %w: %w", op, models.ErrUnavailable, err)
-	}
-	return fmt.Errorf("repository: %s: %w", op, err)
-}
-
-func nullString(value string) sql.NullString {
-	if value == "" {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: value, Valid: true}
-}
-
-func text(value sql.NullString) string {
-	if !value.Valid {
-		return ""
-	}
-	return value.String
-}
-
-func nullTime(value pgtype.Timestamptz) sql.NullTime {
-	if !value.Valid {
-		return sql.NullTime{}
-	}
-	return sql.NullTime{Time: value.Time, Valid: true}
-}
-
-func timestamp(value time.Time) pgtype.Timestamptz {
-	return pgtype.Timestamptz{Time: value, Valid: true}
-}
-
-func date(value time.Time) pgtype.Date {
-	return pgtype.Date{Time: value, Valid: true}
-}
-
-func nullableTimestamp(value sql.NullTime) pgtype.Timestamptz {
-	return pgtype.Timestamptz{Time: value.Time, Valid: value.Valid}
-}
-
-func nullableUUID(value uuid.UUID) *uuid.UUID {
-	if value == uuid.Nil {
-		return nil
-	}
-	return &value
-}
-
-func uuidValue(value *uuid.UUID) uuid.UUID {
-	if value == nil {
-		return uuid.Nil
-	}
-	return *value
-}
-
-func interval(value time.Duration) pgtype.Interval {
-	return pgtype.Interval{Microseconds: value.Microseconds(), Valid: true}
 }

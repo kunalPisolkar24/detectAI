@@ -1,4 +1,4 @@
-package repository
+package usage
 
 import (
 	"context"
@@ -8,21 +8,17 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-type UsageCounterRepository interface {
-	ConsumeUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (models.UsageDecision, error)
-	GetUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (models.Usage, error)
-}
-
-func (r *Postgres) ConsumeUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (models.UsageDecision, error) {
+func (r *UsageStore) ConsumeUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (models.UsageDecision, error) {
 	row, err := r.queries.ConsumeUsage(ctx, sqlc.ConsumeUsageParams{
 		UserID:     userID,
-		Day:        date(day),
+		Day:        pgutil.Date(day),
 		DailyLimit: int32(limit),
 	})
 	if err != nil {
-		return models.UsageDecision{}, wrap("consume usage", err, nil, nil)
+		return models.UsageDecision{}, pgutil.Wrap("consume usage", err, nil, nil)
 	}
 	return models.UsageDecision{
 		Allowed:    row.Allowed,
@@ -32,14 +28,14 @@ func (r *Postgres) ConsumeUsage(ctx context.Context, userID uuid.UUID, day time.
 	}, nil
 }
 
-func (r *Postgres) GetUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (models.Usage, error) {
+func (r *UsageStore) GetUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (models.Usage, error) {
 	row, err := r.queries.GetUsage(ctx, sqlc.GetUsageParams{
 		UserID:     userID,
-		Day:        date(day),
+		Day:        pgutil.Date(day),
 		DailyLimit: int32(limit),
 	})
 	if err != nil {
-		return models.Usage{}, wrap("get usage", err, nil, nil)
+		return models.Usage{}, pgutil.Wrap("get usage", err, nil, nil)
 	}
 	return models.Usage{
 		UsageDay:   row.UsageDay.Time,

@@ -1,4 +1,4 @@
-package services
+package auth
 
 import (
 	"context"
@@ -15,12 +15,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
-)
-
-var (
-	ErrOAuthVerification    = errors.New("services: oauth verification failed")
-	ErrOAuthEmailUnverified = errors.New("services: oauth email unverified")
-	ErrOAuthProviderLinked  = errors.New("services: oauth provider already linked")
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
 type OAuthVerifier interface {
@@ -57,35 +52,35 @@ func NewOAuthService(
 	}
 }
 
-func (s *OAuthService) SignIn(ctx context.Context, provider models.Provider, credential string, client models.ClientInfo) (AuthSession, error) {
+func (s *OAuthService) SignIn(ctx context.Context, provider models.Provider, credential string, client models.ClientInfo) (services.AuthSession, error) {
 	if !provider.IsOAuth() || strings.TrimSpace(credential) == "" {
-		return AuthSession{}, ErrInvalidInput
+		return services.AuthSession{}, services.ErrInvalidInput
 	}
 
 	profile, err := s.verifier.Verify(ctx, provider, credential)
 	if err != nil {
 		slog.Warn("services: oauth verification failed", "provider", provider, "error", err)
-		return AuthSession{}, fmt.Errorf("services: verify oauth: %w", ErrOAuthVerification)
+		return services.AuthSession{}, fmt.Errorf("services: verify oauth: %w", services.ErrOAuthVerification)
 	}
 
 	email := strings.ToLower(strings.TrimSpace(profile.Email))
 	if profile.ProviderAccountID == "" || email == "" {
-		return AuthSession{}, ErrInvalidInput
+		return services.AuthSession{}, services.ErrInvalidInput
 	}
 	if !profile.EmailVerified {
-		return AuthSession{}, ErrOAuthEmailUnverified
+		return services.AuthSession{}, services.ErrOAuthEmailUnverified
 	}
 
 	identity, err := s.identities.GetAuthIdentity(ctx, provider, profile.ProviderAccountID)
 	if err == nil {
 		user, err := s.users.GetUserByID(ctx, identity.UserID)
 		if err != nil {
-			return AuthSession{}, err
+			return services.AuthSession{}, err
 		}
 		return s.newSessionFor(ctx, user, client)
 	}
 	if !errors.Is(err, models.ErrNotFound) {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 
 	user, err := s.users.GetUserByEmail(ctx, email)
@@ -93,12 +88,12 @@ func (s *OAuthService) SignIn(ctx context.Context, provider models.Provider, cre
 		return s.linkAndSignIn(ctx, user, provider, profile, email, client)
 	}
 	if !errors.Is(err, models.ErrNotFound) {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 	return s.registerAndSignIn(ctx, provider, profile, email, client)
 }
 
-func (s *OAuthService) linkAndSignIn(ctx context.Context, user models.User, provider models.Provider, profile models.OAuthProfile, email string, client models.ClientInfo) (AuthSession, error) {
+func (s *OAuthService) linkAndSignIn(ctx context.Context, user models.User, provider models.Provider, profile models.OAuthProfile, email string, client models.ClientInfo) (services.AuthSession, error) {
 	err := s.identities.CreateAuthIdentity(ctx, models.Identity{
 		ID:                uuid.New(),
 		UserID:            user.ID,
@@ -108,28 +103,28 @@ func (s *OAuthService) linkAndSignIn(ctx context.Context, user models.User, prov
 	})
 	if err != nil {
 		if errors.Is(err, models.ErrConflict) {
-			return AuthSession{}, ErrOAuthProviderLinked
+			return services.AuthSession{}, services.ErrOAuthProviderLinked
 		}
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 
 	if !user.EmailVerifiedAt.Valid {
 		if err := s.users.SetEmailVerified(ctx, user.ID, time.Now()); err != nil {
-			return AuthSession{}, err
+			return services.AuthSession{}, err
 		}
 		user, err = s.users.GetUserByID(ctx, user.ID)
 		if err != nil {
-			return AuthSession{}, err
+			return services.AuthSession{}, err
 		}
 	}
 	return s.newSessionFor(ctx, user, client)
 }
 
-func (s *OAuthService) registerAndSignIn(ctx context.Context, provider models.Provider, profile models.OAuthProfile, email string, client models.ClientInfo) (AuthSession, error) {
+func (s *OAuthService) registerAndSignIn(ctx context.Context, provider models.Provider, profile models.OAuthProfile, email string, client models.ClientInfo) (services.AuthSession, error) {
 	userID := uuid.New()
 	session, err := newSession(ctx, s.refreshTokens, userID, client, s.locator)
 	if err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 
 	verifiedAt := time.Now()
@@ -147,32 +142,32 @@ func (s *OAuthService) registerAndSignIn(ctx context.Context, provider models.Pr
 		if errors.Is(err, models.ErrConflict) {
 			return s.existingIdentitySession(ctx, provider, profile, client)
 		}
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
-	return AuthSession{SessionID: session.ID, User: user}, nil
+	return services.AuthSession{SessionID: session.ID, User: user}, nil
 }
 
-func (s *OAuthService) existingIdentitySession(ctx context.Context, provider models.Provider, profile models.OAuthProfile, client models.ClientInfo) (AuthSession, error) {
+func (s *OAuthService) existingIdentitySession(ctx context.Context, provider models.Provider, profile models.OAuthProfile, client models.ClientInfo) (services.AuthSession, error) {
 	identity, err := s.identities.GetAuthIdentity(ctx, provider, profile.ProviderAccountID)
 	if err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 	user, err := s.users.GetUserByID(ctx, identity.UserID)
 	if err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 	return s.newSessionFor(ctx, user, client)
 }
 
-func (s *OAuthService) newSessionFor(ctx context.Context, user models.User, client models.ClientInfo) (AuthSession, error) {
+func (s *OAuthService) newSessionFor(ctx context.Context, user models.User, client models.ClientInfo) (services.AuthSession, error) {
 	session, err := newSession(ctx, s.refreshTokens, user.ID, client, s.locator)
 	if err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 	if err := s.sessions.CreateSession(ctx, session); err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
-	return AuthSession{SessionID: session.ID, User: user}, nil
+	return services.AuthSession{SessionID: session.ID, User: user}, nil
 }
 
 func nullableString(value string) sql.NullString {

@@ -10,7 +10,9 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/router"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
+	authcache "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth/cache"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
 )
 
 func newRouter(cfg config.Config, deps *dependencies) http.Handler {
@@ -20,9 +22,9 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	cachedUsers := newCachedUsers(cfg, deps, policy, flights)
 	cachedSessions := newCachedSessions(cfg, deps, policy, flights)
 	authService := newAuthService(cfg, deps, cachedUsers, cachedSessions, policy)
-	userService := services.NewUserService(cachedUsers, cachedSessions, cachedUsers)
+	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 	oauthService := newOAuthService(deps, cachedUsers, cachedSessions)
-	paymentService := services.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers)
+	paymentService := payments.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers)
 
 	limits := handlers.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
 	clientInfo := handlers.NewClientInfoInterceptor()
@@ -41,25 +43,25 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	)
 }
 
-func newCachedUsers(cfg config.Config, deps *dependencies, policy lock.Policy, flights coalescer.Coalescer) *services.CachedUsers {
-	return services.NewCachedUsers(
+func newCachedUsers(cfg config.Config, deps *dependencies, policy lock.Policy, flights coalescer.Coalescer) *authcache.CachedUsers {
+	return authcache.NewCachedUsers(
 		deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights,
 	)
 }
 
-func newCachedSessions(cfg config.Config, deps *dependencies, policy lock.Policy, flights coalescer.Coalescer) *services.CachedSessions {
-	return services.NewCachedSessions(
+func newCachedSessions(cfg config.Config, deps *dependencies, policy lock.Policy, flights coalescer.Coalescer) *authcache.CachedSessions {
+	return authcache.NewCachedSessions(
 		deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights,
 	)
 }
 
-func newAuthService(cfg config.Config, deps *dependencies, users *services.CachedUsers, sessions *services.CachedSessions, policy lock.Policy) *services.AuthService {
-	return services.NewAuthService(
+func newAuthService(cfg config.Config, deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions, policy lock.Policy) *auth.AuthService {
+	return auth.NewAuthService(
 		users, sessions, password.New(), deps.access, deps.refresh,
 		cfg.AccessTokenTTL, deps.plane.Locker, policy, deps.locator,
 	)
 }
 
-func newOAuthService(deps *dependencies, users *services.CachedUsers, sessions *services.CachedSessions) *services.OAuthService {
-	return services.NewOAuthService(users, deps.repo, sessions, deps.verifier, deps.refresh, deps.locator)
+func newOAuthService(deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions) *auth.OAuthService {
+	return auth.NewOAuthService(users, deps.repo, sessions, deps.verifier, deps.refresh, deps.locator)
 }

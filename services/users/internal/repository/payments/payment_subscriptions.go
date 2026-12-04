@@ -1,4 +1,4 @@
-package repository
+package payments
 
 import (
 	"context"
@@ -9,45 +9,39 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-type PaymentSubscriptionRepository interface {
-	UpsertPaymentSubscription(ctx context.Context, subscription models.PaymentSubscription) error
-	GetPaymentSubscription(ctx context.Context, environment, subscriptionID string) (models.PaymentSubscription, error)
-	ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]models.PaymentSubscription, error)
-	ListDuePaymentSubscriptions(ctx context.Context, environment string, sweepTime time.Time, limit int) ([]models.PaymentSubscription, error)
-}
-
-func (r *Postgres) UpsertPaymentSubscription(ctx context.Context, subscription models.PaymentSubscription) error {
+func (r *PaymentStore) UpsertPaymentSubscription(ctx context.Context, subscription models.PaymentSubscription) error {
 	err := r.queries.UpsertPaymentSubscription(ctx, sqlc.UpsertPaymentSubscriptionParams{
 		Environment:          subscription.Environment,
 		SubscriptionID:       subscription.SubscriptionID,
 		UserID:               subscription.UserID,
-		CustomerID:           text(subscription.CustomerID),
-		AddressID:            text(subscription.AddressID),
-		TransactionID:        text(subscription.TransactionID),
+		CustomerID:           pgutil.Text(subscription.CustomerID),
+		AddressID:            pgutil.Text(subscription.AddressID),
+		TransactionID:        pgutil.Text(subscription.TransactionID),
 		Status:               subscription.Status,
-		PriceID:              text(subscription.PriceID),
-		ScheduledAction:      text(subscription.ScheduledAction),
-		ScheduledEffectiveAt: nullableTimestamp(subscription.ScheduledEffectiveAt),
-		CancelRequestedAt:    nullableTimestamp(subscription.CancelRequestedAt),
-		CurrentPeriodStart:   nullableTimestamp(subscription.CurrentPeriodStart),
-		CurrentPeriodEnd:     nullableTimestamp(subscription.CurrentPeriodEnd),
-		NextBilledAt:         nullableTimestamp(subscription.NextBilledAt),
-		CanceledAt:           nullableTimestamp(subscription.CanceledAt),
+		PriceID:              pgutil.Text(subscription.PriceID),
+		ScheduledAction:      pgutil.Text(subscription.ScheduledAction),
+		ScheduledEffectiveAt: pgutil.NullableTimestamp(subscription.ScheduledEffectiveAt),
+		CancelRequestedAt:    pgutil.NullableTimestamp(subscription.CancelRequestedAt),
+		CurrentPeriodStart:   pgutil.NullableTimestamp(subscription.CurrentPeriodStart),
+		CurrentPeriodEnd:     pgutil.NullableTimestamp(subscription.CurrentPeriodEnd),
+		NextBilledAt:         pgutil.NullableTimestamp(subscription.NextBilledAt),
+		CanceledAt:           pgutil.NullableTimestamp(subscription.CanceledAt),
 		LastEventID:          subscription.LastEventID,
-		LastOccurredAt:       timestamp(subscription.LastOccurredAt),
+		LastOccurredAt:       pgutil.Timestamp(subscription.LastOccurredAt),
 	})
-	return wrap("upsert payment subscription", err, models.ErrNotFound, nil)
+	return pgutil.Wrap("upsert payment subscription", err, models.ErrNotFound, nil)
 }
 
-func (r *Postgres) GetPaymentSubscription(ctx context.Context, environment, subscriptionID string) (models.PaymentSubscription, error) {
+func (r *PaymentStore) GetPaymentSubscription(ctx context.Context, environment, subscriptionID string) (models.PaymentSubscription, error) {
 	row, err := r.queries.GetPaymentSubscription(ctx, sqlc.GetPaymentSubscriptionParams{
 		Environment:    environment,
 		SubscriptionID: subscriptionID,
 	})
 	if err != nil {
-		return models.PaymentSubscription{}, wrap("get payment subscription", err, models.ErrNotFound, nil)
+		return models.PaymentSubscription{}, pgutil.Wrap("get payment subscription", err, models.ErrNotFound, nil)
 	}
 	return paymentSubscriptionFrom(
 		row.Environment, row.SubscriptionID, row.UserID,
@@ -59,10 +53,10 @@ func (r *Postgres) GetPaymentSubscription(ctx context.Context, environment, subs
 	), nil
 }
 
-func (r *Postgres) ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]models.PaymentSubscription, error) {
+func (r *PaymentStore) ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]models.PaymentSubscription, error) {
 	rows, err := r.queries.ListPaymentSubscriptionsForUser(ctx, userID)
 	if err != nil {
-		return nil, wrap("list payment subscriptions for user", err, nil, nil)
+		return nil, pgutil.Wrap("list payment subscriptions for user", err, nil, nil)
 	}
 	subscriptions := make([]models.PaymentSubscription, 0, len(rows))
 	for _, row := range rows {
@@ -78,14 +72,14 @@ func (r *Postgres) ListPaymentSubscriptionsForUser(ctx context.Context, userID u
 	return subscriptions, nil
 }
 
-func (r *Postgres) ListDuePaymentSubscriptions(ctx context.Context, environment string, sweepTime time.Time, limit int) ([]models.PaymentSubscription, error) {
+func (r *PaymentStore) ListDuePaymentSubscriptions(ctx context.Context, environment string, sweepTime time.Time, limit int) ([]models.PaymentSubscription, error) {
 	rows, err := r.queries.ListDuePaymentSubscriptions(ctx, sqlc.ListDuePaymentSubscriptionsParams{
 		Environment: environment,
-		SweepTime:   timestamp(sweepTime),
+		SweepTime:   pgutil.Timestamp(sweepTime),
 		BatchLimit:  int32(limit),
 	})
 	if err != nil {
-		return nil, wrap("list due payment subscriptions", err, nil, nil)
+		return nil, pgutil.Wrap("list due payment subscriptions", err, nil, nil)
 	}
 	subscriptions := make([]models.PaymentSubscription, 0, len(rows))
 	for _, row := range rows {
@@ -114,18 +108,18 @@ func paymentSubscriptionFrom(
 		Environment:          environment,
 		SubscriptionID:       subscriptionID,
 		UserID:               userID,
-		CustomerID:           nullString(customerID),
-		AddressID:            nullString(addressID),
-		TransactionID:        nullString(transactionID),
+		CustomerID:           pgutil.NullString(customerID),
+		AddressID:            pgutil.NullString(addressID),
+		TransactionID:        pgutil.NullString(transactionID),
 		Status:               status,
-		PriceID:              nullString(priceID),
-		ScheduledAction:      nullString(scheduledAction),
-		ScheduledEffectiveAt: nullTime(scheduledEffectiveAt),
-		CancelRequestedAt:    nullTime(cancelRequestedAt),
-		CurrentPeriodStart:   nullTime(currentPeriodStart),
-		CurrentPeriodEnd:     nullTime(currentPeriodEnd),
-		NextBilledAt:         nullTime(nextBilledAt),
-		CanceledAt:           nullTime(canceledAt),
+		PriceID:              pgutil.NullString(priceID),
+		ScheduledAction:      pgutil.NullString(scheduledAction),
+		ScheduledEffectiveAt: pgutil.NullTime(scheduledEffectiveAt),
+		CancelRequestedAt:    pgutil.NullTime(cancelRequestedAt),
+		CurrentPeriodStart:   pgutil.NullTime(currentPeriodStart),
+		CurrentPeriodEnd:     pgutil.NullTime(currentPeriodEnd),
+		NextBilledAt:         pgutil.NullTime(nextBilledAt),
+		CanceledAt:           pgutil.NullTime(canceledAt),
 		LastEventID:          lastEventID,
 		LastOccurredAt:       lastOccurredAt.Time,
 		CreatedAt:            createdAt.Time,

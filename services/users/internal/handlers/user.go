@@ -8,18 +8,18 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
+	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto"
 	"github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
 )
 
 type User struct {
-	users *services.UserService
+	users *authsvc.UserService
 }
 
 var _ usersv1connect.UserServiceHandler = (*User)(nil)
 
-func NewUser(users *services.UserService) *User {
+func NewUser(users *authsvc.UserService) *User {
 	return &User{users: users}
 }
 

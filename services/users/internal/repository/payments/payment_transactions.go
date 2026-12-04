@@ -1,4 +1,4 @@
-package repository
+package payments
 
 import (
 	"context"
@@ -8,25 +8,20 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-type PaymentTransactionRepository interface {
-	UpsertPaymentTransaction(ctx context.Context, transaction models.PaymentTransaction) error
-	GetPaymentTransaction(ctx context.Context, environment, transactionID string) (models.PaymentTransaction, error)
-	ListPaymentTransactionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]models.PaymentTransaction, error)
-}
-
-func (r *Postgres) UpsertPaymentTransaction(ctx context.Context, transaction models.PaymentTransaction) error {
+func (r *PaymentStore) UpsertPaymentTransaction(ctx context.Context, transaction models.PaymentTransaction) error {
 	err := r.queries.UpsertPaymentTransaction(ctx, sqlc.UpsertPaymentTransactionParams{
 		Environment:    transaction.Environment,
 		TransactionID:  transaction.TransactionID,
-		UserID:         uuidValue(transaction.UserID),
-		SubscriptionID: text(transaction.SubscriptionID),
-		CustomerID:     text(transaction.CustomerID),
-		AddressID:      text(transaction.AddressID),
+		UserID:         pgutil.UUIDValue(transaction.UserID),
+		SubscriptionID: pgutil.Text(transaction.SubscriptionID),
+		CustomerID:     pgutil.Text(transaction.CustomerID),
+		AddressID:      pgutil.Text(transaction.AddressID),
 		Status:         transaction.Status,
-		Origin:         text(transaction.Origin),
-		InvoiceNumber:  text(transaction.InvoiceNumber),
+		Origin:         pgutil.Text(transaction.Origin),
+		InvoiceNumber:  pgutil.Text(transaction.InvoiceNumber),
 		CurrencyCode:   transaction.CurrencyCode,
 		SubtotalMinor:  transaction.SubtotalMinor,
 		DiscountMinor:  transaction.DiscountMinor,
@@ -35,20 +30,20 @@ func (r *Postgres) UpsertPaymentTransaction(ctx context.Context, transaction mod
 		BalanceMinor:   transaction.BalanceMinor,
 		FeeMinor:       transaction.FeeMinor,
 		EarningsMinor:  transaction.EarningsMinor,
-		BilledAt:       nullableTimestamp(transaction.BilledAt),
+		BilledAt:       pgutil.NullableTimestamp(transaction.BilledAt),
 		LastEventID:    transaction.LastEventID,
-		LastOccurredAt: timestamp(transaction.LastOccurredAt),
+		LastOccurredAt: pgutil.Timestamp(transaction.LastOccurredAt),
 	})
-	return wrap("upsert payment transaction", err, models.ErrNotFound, nil)
+	return pgutil.Wrap("upsert payment transaction", err, models.ErrNotFound, nil)
 }
 
-func (r *Postgres) GetPaymentTransaction(ctx context.Context, environment, transactionID string) (models.PaymentTransaction, error) {
+func (r *PaymentStore) GetPaymentTransaction(ctx context.Context, environment, transactionID string) (models.PaymentTransaction, error) {
 	row, err := r.queries.GetPaymentTransaction(ctx, sqlc.GetPaymentTransactionParams{
 		Environment:   environment,
 		TransactionID: transactionID,
 	})
 	if err != nil {
-		return models.PaymentTransaction{}, wrap("get payment transaction", err, models.ErrNotFound, nil)
+		return models.PaymentTransaction{}, pgutil.Wrap("get payment transaction", err, models.ErrNotFound, nil)
 	}
 	return paymentTransactionFrom(
 		row.Environment, row.TransactionID, row.UserID,
@@ -60,13 +55,13 @@ func (r *Postgres) GetPaymentTransaction(ctx context.Context, environment, trans
 	), nil
 }
 
-func (r *Postgres) ListPaymentTransactionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]models.PaymentTransaction, error) {
+func (r *PaymentStore) ListPaymentTransactionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]models.PaymentTransaction, error) {
 	rows, err := r.queries.ListPaymentTransactionsForUser(ctx, sqlc.ListPaymentTransactionsForUserParams{
 		UserID:     userID,
 		BatchLimit: int32(limit),
 	})
 	if err != nil {
-		return nil, wrap("list payment transactions for user", err, nil, nil)
+		return nil, pgutil.Wrap("list payment transactions for user", err, nil, nil)
 	}
 	transactions := make([]models.PaymentTransaction, 0, len(rows))
 	for _, row := range rows {
@@ -94,13 +89,13 @@ func paymentTransactionFrom(
 	return models.PaymentTransaction{
 		Environment:    environment,
 		TransactionID:  transactionID,
-		UserID:         nullableUUID(userID),
-		SubscriptionID: nullString(subscriptionID),
-		CustomerID:     nullString(customerID),
-		AddressID:      nullString(addressID),
+		UserID:         pgutil.NullableUUID(userID),
+		SubscriptionID: pgutil.NullString(subscriptionID),
+		CustomerID:     pgutil.NullString(customerID),
+		AddressID:      pgutil.NullString(addressID),
 		Status:         status,
-		Origin:         nullString(origin),
-		InvoiceNumber:  nullString(invoiceNumber),
+		Origin:         pgutil.NullString(origin),
+		InvoiceNumber:  pgutil.NullString(invoiceNumber),
 		CurrencyCode:   currencyCode,
 		SubtotalMinor:  subtotalMinor,
 		DiscountMinor:  discountMinor,
@@ -109,7 +104,7 @@ func paymentTransactionFrom(
 		BalanceMinor:   balanceMinor,
 		FeeMinor:       feeMinor,
 		EarningsMinor:  earningsMinor,
-		BilledAt:       nullTime(billedAt),
+		BilledAt:       pgutil.NullTime(billedAt),
 		LastEventID:    lastEventID,
 		LastOccurredAt: lastOccurredAt.Time,
 		CreatedAt:      createdAt.Time,

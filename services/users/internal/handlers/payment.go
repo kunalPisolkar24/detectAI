@@ -9,18 +9,18 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
+	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
 )
 
 type Payment struct {
-	payments *services.PaymentService
+	payments *paymentsvc.PaymentService
 }
 
 var _ usersv1connect.PaymentServiceHandler = (*Payment)(nil)
 
-func NewPayment(payments *services.PaymentService) *Payment {
+func NewPayment(payments *paymentsvc.PaymentService) *Payment {
 	return &Payment{payments: payments}
 }
 

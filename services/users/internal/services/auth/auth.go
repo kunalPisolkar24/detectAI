@@ -1,4 +1,4 @@
-package services
+package auth
 
 import (
 	"context"
@@ -18,22 +18,8 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
-
-var (
-	ErrInvalidCredentials = errors.New("services: invalid credentials")
-	ErrInvalidInput       = errors.New("services: invalid input")
-)
-
-type AuthSession struct {
-	SessionID uuid.UUID
-	User      models.User
-}
-
-type AccessToken struct {
-	Value     string
-	ExpiresIn time.Duration
-}
 
 type AuthService struct {
 	users         repository.UserRepository
@@ -47,15 +33,15 @@ type AuthService struct {
 	locator       geo.Locator
 }
 
-func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstName, lastName string, client models.ClientInfo) (AuthSession, error) {
+func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstName, lastName string, client models.ClientInfo) (services.AuthSession, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || rawPassword == "" || len(rawPassword) > password.MaxPasswordBytes {
-		return AuthSession{}, ErrInvalidInput
+		return services.AuthSession{}, services.ErrInvalidInput
 	}
 
 	hash, err := s.hasher.Hash(rawPassword)
 	if err != nil {
-		return AuthSession{}, fmt.Errorf("services: hash password: %w", err)
+		return services.AuthSession{}, fmt.Errorf("services: hash password: %w", err)
 	}
 
 	user := models.User{
@@ -67,84 +53,84 @@ func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstNam
 	}
 	session, err := newSession(ctx, s.refreshTokens, user.ID, client, s.locator)
 	if err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 	if err := s.sessions.RegisterUser(ctx, user, session, uuid.New()); err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 
 	user.PasswordHash = sql.NullString{}
-	return AuthSession{SessionID: session.ID, User: user}, nil
+	return services.AuthSession{SessionID: session.ID, User: user}, nil
 }
 
-func (s *AuthService) Login(ctx context.Context, email, rawPassword string, client models.ClientInfo) (AuthSession, error) {
+func (s *AuthService) Login(ctx context.Context, email, rawPassword string, client models.ClientInfo) (services.AuthSession, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || rawPassword == "" || len(rawPassword) > password.MaxPasswordBytes {
-		return AuthSession{}, ErrInvalidCredentials
+		return services.AuthSession{}, services.ErrInvalidCredentials
 	}
 
 	credentials, err := s.users.GetCredentialsByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, models.ErrNotFound) {
-			return AuthSession{}, ErrInvalidCredentials
+			return services.AuthSession{}, services.ErrInvalidCredentials
 		}
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 	if credentials.PasswordHash == "" {
-		return AuthSession{}, ErrInvalidCredentials
+		return services.AuthSession{}, services.ErrInvalidCredentials
 	}
 
 	matches, err := s.hasher.Verify(credentials.PasswordHash, rawPassword)
 	if err != nil {
-		return AuthSession{}, fmt.Errorf("services: verify password: %w", err)
+		return services.AuthSession{}, fmt.Errorf("services: verify password: %w", err)
 	}
 	if !matches {
-		return AuthSession{}, ErrInvalidCredentials
+		return services.AuthSession{}, services.ErrInvalidCredentials
 	}
 
 	user, err := s.users.GetUserByID(ctx, credentials.UserID)
 	if err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 
 	session, err := newSession(ctx, s.refreshTokens, user.ID, client, s.locator)
 	if err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 	if err := s.sessions.CreateSession(ctx, session); err != nil {
-		return AuthSession{}, err
+		return services.AuthSession{}, err
 	}
 
-	return AuthSession{SessionID: session.ID, User: user}, nil
+	return services.AuthSession{SessionID: session.ID, User: user}, nil
 }
 
-func (s *AuthService) Refresh(ctx context.Context, sessionID uuid.UUID) (AccessToken, error) {
+func (s *AuthService) Refresh(ctx context.Context, sessionID uuid.UUID) (services.AccessToken, error) {
 	resource := keys.RefreshResource(sessionID.String())
-	return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.lockPolicy, func(ctx context.Context) (AccessToken, error) {
+	return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.lockPolicy, func(ctx context.Context) (services.AccessToken, error) {
 		lookup, err := s.sessions.GetSessionByID(ctx, sessionID)
 		if err != nil {
-			return AccessToken{}, err
+			return services.AccessToken{}, err
 		}
 		if lookup.Session.RevokedAt.Valid || !lookup.Session.ExpiresAt.After(time.Now()) {
-			return AccessToken{}, fmt.Errorf("services: refresh: %w", models.ErrInvalidToken)
+			return services.AccessToken{}, fmt.Errorf("services: refresh: %w", models.ErrInvalidToken)
 		}
 
 		access, _, err := s.access.Issue(lookup.Session.UserID, lookup.TokenVersion)
 		if err != nil {
-			return AccessToken{}, fmt.Errorf("services: issue access token: %w", err)
+			return services.AccessToken{}, fmt.Errorf("services: issue access token: %w", err)
 		}
 
 		rotated, err := s.refreshTokens.New()
 		if err != nil {
-			return AccessToken{}, fmt.Errorf("services: issue refresh token: %w", err)
+			return services.AccessToken{}, fmt.Errorf("services: issue refresh token: %w", err)
 		}
 		if err := s.sessions.RotateSession(
 			ctx, sessionID, rotated.Hash, lookup.TokenVersion, rotated.ExpiresAt,
 		); err != nil {
-			return AccessToken{}, err
+			return services.AccessToken{}, err
 		}
 
-		return AccessToken{Value: access, ExpiresIn: s.accessTTL}, nil
+		return services.AccessToken{Value: access, ExpiresIn: s.accessTTL}, nil
 	})
 }
 

@@ -1,4 +1,4 @@
-package repository
+package auth
 
 import (
 	"context"
@@ -10,34 +10,22 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-type SessionRepository interface {
-	RegisterUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID) error
-	RegisterOAuthUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider models.Provider, providerAccountID string) error
-	CreateSession(ctx context.Context, session models.Session) error
-	GetSessionByID(ctx context.Context, id uuid.UUID) (models.SessionLookup, error)
-	RotateSession(ctx context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error
-	TouchSession(ctx context.Context, id uuid.UUID, seenAt time.Time) (bool, error)
-	ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]models.SessionSummary, error)
-	RevokeSession(ctx context.Context, id, userID uuid.UUID) error
-	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
-	CleanupExpiredSessions(ctx context.Context, limit int) (int, error)
-}
-
-func (r *Postgres) RegisterUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID) error {
+func (r *AuthStore) RegisterUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID) error {
 	err := r.queries.RegisterUser(ctx, sqlc.RegisterUserParams{
 		ID:             user.ID,
 		IdentityID:     identityID,
 		Email:          user.Email,
-		PasswordHash:   text(user.PasswordHash),
-		FirstName:      text(user.FirstName),
-		LastName:       text(user.LastName),
-		Name:           text(user.Name),
-		Image:          text(user.Image),
+		PasswordHash:   pgutil.Text(user.PasswordHash),
+		FirstName:      pgutil.Text(user.FirstName),
+		LastName:       pgutil.Text(user.LastName),
+		Name:           pgutil.Text(user.Name),
+		Image:          pgutil.Text(user.Image),
 		SessionID:      session.ID,
 		TokenHash:      session.TokenHash,
-		ExpiresAt:      timestamp(session.ExpiresAt),
+		ExpiresAt:      pgutil.Timestamp(session.ExpiresAt),
 		IpAddress:      inetValue(session.IPAddress),
 		UserAgent:      session.UserAgent,
 		Browser:        session.Browser,
@@ -47,24 +35,24 @@ func (r *Postgres) RegisterUser(ctx context.Context, user models.User, session m
 		CountryCode:    session.CountryCode,
 		City:           session.City,
 	})
-	return wrap("register user", err, nil, models.ErrEmailTaken)
+	return pgutil.Wrap("register user", err, nil, models.ErrEmailTaken)
 }
 
-func (r *Postgres) RegisterOAuthUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider models.Provider, providerAccountID string) error {
+func (r *AuthStore) RegisterOAuthUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider models.Provider, providerAccountID string) error {
 	err := r.queries.RegisterOAuthUser(ctx, sqlc.RegisterOAuthUserParams{
 		ID:                user.ID,
 		IdentityID:        identityID,
 		Email:             user.Email,
-		EmailVerifiedAt:   timestamp(emailVerifiedAt),
-		FirstName:         text(user.FirstName),
-		LastName:          text(user.LastName),
-		Name:              text(user.Name),
-		Image:             text(user.Image),
+		EmailVerifiedAt:   pgutil.Timestamp(emailVerifiedAt),
+		FirstName:         pgutil.Text(user.FirstName),
+		LastName:          pgutil.Text(user.LastName),
+		Name:              pgutil.Text(user.Name),
+		Image:             pgutil.Text(user.Image),
 		Provider:          string(provider),
 		ProviderAccountID: providerAccountID,
 		SessionID:         session.ID,
 		TokenHash:         session.TokenHash,
-		ExpiresAt:         timestamp(session.ExpiresAt),
+		ExpiresAt:         pgutil.Timestamp(session.ExpiresAt),
 		IpAddress:         inetValue(session.IPAddress),
 		UserAgent:         session.UserAgent,
 		Browser:           session.Browser,
@@ -74,15 +62,15 @@ func (r *Postgres) RegisterOAuthUser(ctx context.Context, user models.User, sess
 		CountryCode:       session.CountryCode,
 		City:              session.City,
 	})
-	return wrap("register oauth user", err, nil, models.ErrConflict)
+	return pgutil.Wrap("register oauth user", err, nil, models.ErrConflict)
 }
 
-func (r *Postgres) CreateSession(ctx context.Context, session models.Session) error {
+func (r *AuthStore) CreateSession(ctx context.Context, session models.Session) error {
 	err := r.queries.CreateSession(ctx, sqlc.CreateSessionParams{
 		ID:             session.ID,
 		UserID:         session.UserID,
 		TokenHash:      session.TokenHash,
-		ExpiresAt:      timestamp(session.ExpiresAt),
+		ExpiresAt:      pgutil.Timestamp(session.ExpiresAt),
 		IpAddress:      inetValue(session.IPAddress),
 		UserAgent:      session.UserAgent,
 		Browser:        session.Browser,
@@ -92,13 +80,13 @@ func (r *Postgres) CreateSession(ctx context.Context, session models.Session) er
 		CountryCode:    session.CountryCode,
 		City:           session.City,
 	})
-	return wrap("create session", err, nil, nil)
+	return pgutil.Wrap("create session", err, nil, nil)
 }
 
-func (r *Postgres) GetSessionByID(ctx context.Context, id uuid.UUID) (models.SessionLookup, error) {
+func (r *AuthStore) GetSessionByID(ctx context.Context, id uuid.UUID) (models.SessionLookup, error) {
 	row, err := r.queries.GetSessionByID(ctx, id)
 	if err != nil {
-		return models.SessionLookup{}, wrap("get session by id", err, models.ErrInvalidToken, nil)
+		return models.SessionLookup{}, pgutil.Wrap("get session by id", err, models.ErrInvalidToken, nil)
 	}
 	return models.SessionLookup{
 		Session: models.Session{
@@ -106,7 +94,7 @@ func (r *Postgres) GetSessionByID(ctx context.Context, id uuid.UUID) (models.Ses
 			UserID:         row.UserID,
 			TokenHash:      row.TokenHash,
 			ExpiresAt:      row.ExpiresAt.Time,
-			RevokedAt:      nullTime(row.RevokedAt),
+			RevokedAt:      pgutil.NullTime(row.RevokedAt),
 			IPAddress:      address(row.IpAddress),
 			UserAgent:      row.UserAgent,
 			Browser:        row.Browser,
@@ -123,15 +111,15 @@ func (r *Postgres) GetSessionByID(ctx context.Context, id uuid.UUID) (models.Ses
 	}, nil
 }
 
-func (r *Postgres) RotateSession(ctx context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error {
+func (r *AuthStore) RotateSession(ctx context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error {
 	rotated, err := r.queries.RotateSession(ctx, sqlc.RotateSessionParams{
 		ID:              id,
 		NewHash:         newHash,
 		ExpectedVersion: int32(expectedVersion),
-		NewExpiresAt:    timestamp(newExpiresAt),
+		NewExpiresAt:    pgutil.Timestamp(newExpiresAt),
 	})
 	if err != nil {
-		return wrap("rotate session", err, models.ErrInvalidToken, nil)
+		return pgutil.Wrap("rotate session", err, models.ErrInvalidToken, nil)
 	}
 	if !rotated {
 		return fmt.Errorf("repository: rotate session: %w", models.ErrInvalidToken)
@@ -139,21 +127,21 @@ func (r *Postgres) RotateSession(ctx context.Context, id uuid.UUID, newHash []by
 	return nil
 }
 
-func (r *Postgres) TouchSession(ctx context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
+func (r *AuthStore) TouchSession(ctx context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
 	touched, err := r.queries.TouchSession(ctx, sqlc.TouchSessionParams{
 		ID:     id,
-		SeenAt: timestamp(seenAt),
+		SeenAt: pgutil.Timestamp(seenAt),
 	})
 	if err != nil {
-		return false, wrap("touch session", err, nil, nil)
+		return false, pgutil.Wrap("touch session", err, nil, nil)
 	}
 	return touched, nil
 }
 
-func (r *Postgres) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]models.SessionSummary, error) {
+func (r *AuthStore) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]models.SessionSummary, error) {
 	rows, err := r.queries.ListSessionsForUser(ctx, userID)
 	if err != nil {
-		return nil, wrap("list sessions for user", err, nil, nil)
+		return nil, pgutil.Wrap("list sessions for user", err, nil, nil)
 	}
 	sessions := make([]models.SessionSummary, 0, len(rows))
 	for _, row := range rows {
@@ -174,21 +162,21 @@ func (r *Postgres) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([
 	return sessions, nil
 }
 
-func (r *Postgres) RevokeSession(ctx context.Context, id, userID uuid.UUID) error {
-	return wrap("revoke session", r.queries.RevokeSession(ctx, sqlc.RevokeSessionParams{
+func (r *AuthStore) RevokeSession(ctx context.Context, id, userID uuid.UUID) error {
+	return pgutil.Wrap("revoke session", r.queries.RevokeSession(ctx, sqlc.RevokeSessionParams{
 		ID:     id,
 		UserID: userID,
 	}), nil, nil)
 }
 
-func (r *Postgres) RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error {
-	return wrap("revoke all sessions for user", r.queries.RevokeAllSessionsForUser(ctx, userID), nil, nil)
+func (r *AuthStore) RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error {
+	return pgutil.Wrap("revoke all sessions for user", r.queries.RevokeAllSessionsForUser(ctx, userID), nil, nil)
 }
 
-func (r *Postgres) CleanupExpiredSessions(ctx context.Context, limit int) (int, error) {
+func (r *AuthStore) CleanupExpiredSessions(ctx context.Context, limit int) (int, error) {
 	deleted, err := r.queries.CleanupExpiredSessions(ctx, int32(limit))
 	if err != nil {
-		return 0, wrap("cleanup expired sessions", err, nil, nil)
+		return 0, pgutil.Wrap("cleanup expired sessions", err, nil, nil)
 	}
 	return int(deleted), nil
 }

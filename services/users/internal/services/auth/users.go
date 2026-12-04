@@ -1,4 +1,4 @@
-package services
+package auth
 
 import (
 	"context"
@@ -8,18 +8,15 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
 const maxCleanupBatch = 10000
 
-type UserCacheInvalidator interface {
-	Invalidate(ctx context.Context, id uuid.UUID) error
-}
-
 type UserService struct {
 	users    repository.UserRepository
 	sessions repository.SessionRepository
-	cache    UserCacheInvalidator
+	cache    services.UserCacheInvalidator
 }
 
 func (s *UserService) GetMe(ctx context.Context, id uuid.UUID) (models.User, error) {
@@ -53,7 +50,7 @@ func (s *UserService) LogoutAll(ctx context.Context, userID uuid.UUID) error {
 
 func (s *UserService) Cleanup(ctx context.Context, batchLimit int) (int, error) {
 	if batchLimit < 1 || batchLimit > maxCleanupBatch {
-		return 0, ErrInvalidInput
+		return 0, services.ErrInvalidInput
 	}
 	return s.sessions.CleanupExpiredSessions(ctx, batchLimit)
 }

@@ -8,19 +8,19 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
+	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto"
 	"github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
 )
 
 type Auth struct {
-	auth  *services.AuthService
-	oauth *services.OAuthService
+	auth  *authsvc.AuthService
+	oauth *authsvc.OAuthService
 }
 
 var _ usersv1connect.AuthServiceHandler = (*Auth)(nil)
 
-func NewAuth(auth *services.AuthService, oauth *services.OAuthService) *Auth {
+func NewAuth(auth *authsvc.AuthService, oauth *authsvc.OAuthService) *Auth {
 	return &Auth{auth: auth, oauth: oauth}
 }
 
