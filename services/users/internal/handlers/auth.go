@@ -29,7 +29,7 @@ func (a *Auth) Register(ctx context.Context, req *connect.Request[usersv1.Regist
 		return nil, unimplemented()
 	}
 	msg := req.Msg
-	session, err := a.auth.Register(ctx, msg.GetEmail(), msg.GetPassword(), msg.GetFirstName(), msg.GetLastName())
+	session, err := a.auth.Register(ctx, msg.GetEmail(), msg.GetPassword(), msg.GetFirstName(), msg.GetLastName(), ClientInfoFrom(ctx))
 	if err != nil {
 		return nil, connectError(err)
 	}
@@ -40,7 +40,7 @@ func (a *Auth) Login(ctx context.Context, req *connect.Request[usersv1.LoginRequ
 	if a.auth == nil {
 		return nil, unimplemented()
 	}
-	session, err := a.auth.Login(ctx, req.Msg.GetEmail(), req.Msg.GetPassword())
+	session, err := a.auth.Login(ctx, req.Msg.GetEmail(), req.Msg.GetPassword(), ClientInfoFrom(ctx))
 	if err != nil {
 		return nil, connectError(err)
 	}
@@ -71,7 +71,7 @@ func (a *Auth) OAuthSignIn(ctx context.Context, req *connect.Request[usersv1.OAu
 	if err != nil {
 		return nil, err
 	}
-	session, err := a.oauth.SignIn(ctx, provider, credential)
+	session, err := a.oauth.SignIn(ctx, provider, credential, ClientInfoFrom(ctx))
 	if err != nil {
 		return nil, connectError(err)
 	}

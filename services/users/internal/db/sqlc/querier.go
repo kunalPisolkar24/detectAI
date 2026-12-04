@@ -36,6 +36,7 @@ type Querier interface {
 	ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]ListPaymentCustomersForUserRow, error)
 	ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]ListPaymentSubscriptionsForUserRow, error)
 	ListPaymentTransactionsForUser(ctx context.Context, arg ListPaymentTransactionsForUserParams) ([]ListPaymentTransactionsForUserRow, error)
+	ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsForUserRow, error)
 	MarkPaymentEventApplied(ctx context.Context, arg MarkPaymentEventAppliedParams) error
 	MarkPaymentEventFailed(ctx context.Context, arg MarkPaymentEventFailedParams) error
 	RegisterOAuthUser(ctx context.Context, arg RegisterOAuthUserParams) error
@@ -46,6 +47,7 @@ type Querier interface {
 	RotateSession(ctx context.Context, arg RotateSessionParams) (bool, error)
 	SetEmailVerified(ctx context.Context, arg SetEmailVerifiedParams) error
 	SetPaymentEventStatus(ctx context.Context, arg SetPaymentEventStatusParams) error
+	TouchSession(ctx context.Context, arg TouchSessionParams) (bool, error)
 	UpdateAuthIdentityEmail(ctx context.Context, arg UpdateAuthIdentityEmailParams) error
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error
 	UpsertPaymentAddress(ctx context.Context, arg UpsertPaymentAddressParams) error

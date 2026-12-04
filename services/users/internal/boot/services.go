@@ -1,6 +1,7 @@
 package boot
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/coalescer"
@@ -24,6 +25,8 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	paymentService := services.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers)
 
 	limits := handlers.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
+	clientInfo := handlers.NewClientInfoInterceptor()
+	activity := handlers.NewSessionActivityInterceptor(deps.repo, deps.plane.Store, slog.Default())
 	return router.New(
 		deps.dbClient,
 		handlers.NewAuth(authService, oauthService),
@@ -33,6 +36,8 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 		cachedSessions,
 		deps.plane.Limiter,
 		limits,
+		clientInfo,
+		activity,
 	)
 }
 
@@ -51,10 +56,10 @@ func newCachedSessions(cfg config.Config, deps *dependencies, policy lock.Policy
 func newAuthService(cfg config.Config, deps *dependencies, users *services.CachedUsers, sessions *services.CachedSessions, policy lock.Policy) *services.AuthService {
 	return services.NewAuthService(
 		users, sessions, password.New(), deps.access, deps.refresh,
-		cfg.AccessTokenTTL, deps.plane.Locker, policy,
+		cfg.AccessTokenTTL, deps.plane.Locker, policy, deps.locator,
 	)
 }
 
 func newOAuthService(deps *dependencies, users *services.CachedUsers, sessions *services.CachedSessions) *services.OAuthService {
-	return services.NewOAuthService(users, deps.repo, sessions, deps.verifier, deps.refresh)
+	return services.NewOAuthService(users, deps.repo, sessions, deps.verifier, deps.refresh, deps.locator)
 }

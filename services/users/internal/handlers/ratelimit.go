@@ -6,9 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
-	"net"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -27,13 +25,15 @@ const (
 
 // A procedure that is not listed is not limited.
 var scopeByProcedure = map[string]scope{
-	usersv1connect.UserServiceGetMeProcedure:       scopeRead,
-	usersv1connect.AuthServiceRegisterProcedure:    scopeWrite,
-	usersv1connect.AuthServiceLoginProcedure:       scopeWrite,
-	usersv1connect.AuthServiceRefreshProcedure:     scopeWrite,
-	usersv1connect.AuthServiceOAuthSignInProcedure: scopeWrite,
-	usersv1connect.UserServiceLogoutProcedure:      scopeWrite,
-	usersv1connect.UserServiceLogoutAllProcedure:   scopeWrite,
+	usersv1connect.UserServiceGetMeProcedure:         scopeRead,
+	usersv1connect.AuthServiceRegisterProcedure:      scopeWrite,
+	usersv1connect.AuthServiceLoginProcedure:         scopeWrite,
+	usersv1connect.AuthServiceRefreshProcedure:       scopeWrite,
+	usersv1connect.AuthServiceOAuthSignInProcedure:   scopeWrite,
+	usersv1connect.UserServiceLogoutProcedure:        scopeWrite,
+	usersv1connect.UserServiceLogoutAllProcedure:     scopeWrite,
+	usersv1connect.UserServiceListSessionsProcedure:  scopeRead,
+	usersv1connect.UserServiceRevokeSessionProcedure: scopeWrite,
 }
 
 type Limits struct {
@@ -120,23 +120,6 @@ func rateLimitIdentity(ctx context.Context, req connectrpc.AnyRequest) string {
 		return "u:" + shortDigest(userID.String())
 	}
 	return "ip:" + shortDigest(clientIP(req))
-}
-
-func clientIP(req connectrpc.AnyRequest) string {
-	if forwarded := req.Header().Get("X-Forwarded-For"); forwarded != "" {
-		first, _, _ := strings.Cut(forwarded, ",")
-		if ip := strings.TrimSpace(first); ip != "" {
-			return ip
-		}
-	}
-	if real := req.Header().Get("X-Real-IP"); real != "" {
-		return strings.TrimSpace(real)
-	}
-	host, _, err := net.SplitHostPort(req.Peer().Addr)
-	if err == nil {
-		return host
-	}
-	return req.Peer().Addr
 }
 
 func shortDigest(value string) string {

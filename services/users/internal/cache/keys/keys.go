@@ -13,12 +13,16 @@ const (
 	SessionTTL      = 5 * time.Minute
 	SessionEpochTTL = 24 * time.Hour
 	NegativeTTL     = time.Minute
+	SessionTouchTTL = time.Minute
+	GeoIPTTL        = 24 * time.Hour
 
 	keyPrefix        = "users:"
 	lockSegment      = "lock:"
 	missSegment      = "nf:"
 	flightSegment    = "flight:"
 	rateLimitSegment = "rate_limit:"
+	geoIPSegment     = "geo:"
+	touchSegment     = "session_touch:"
 	hashLength       = 16
 )
 
@@ -60,6 +64,14 @@ func FlightKey(kind, resource string) string {
 
 func RateLimitKey(identity, scope string) string {
 	return keyPrefix + rateLimitSegment + identity + ":" + scope
+}
+
+func GeoIPResource(ip string) string {
+	return geoIPSegment + ip
+}
+
+func SessionTouchResource(id string) string {
+	return touchSegment + id
 }
 
 func emailHash(email string) string {

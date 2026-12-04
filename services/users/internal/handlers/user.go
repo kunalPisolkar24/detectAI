@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"context"
+	"errors"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
@@ -63,6 +65,44 @@ func (u *User) LogoutAll(ctx context.Context, req *connect.Request[usersv1.Logou
 		return nil, unauthenticated()
 	}
 	if err := u.users.LogoutAll(ctx, userID); err != nil {
+		return nil, connectError(err)
+	}
+	return connect.NewResponse(&emptypb.Empty{}), nil
+}
+
+func (u *User) ListSessions(ctx context.Context, req *connect.Request[usersv1.ListSessionsRequest]) (*connect.Response[usersv1.ListSessionsResponse], error) {
+	if u.users == nil {
+		return nil, unimplemented()
+	}
+	userID, ok := UserIDFrom(ctx)
+	if !ok {
+		return nil, unauthenticated()
+	}
+	currentID, _ := sessionID(req.Header())
+	sessions, err := u.users.ListSessions(ctx, userID)
+	if err != nil {
+		return nil, connectError(err)
+	}
+	items := make([]*usersv1.Session, 0, len(sessions))
+	for _, session := range sessions {
+		items = append(items, sessionProto(session, currentID))
+	}
+	return connect.NewResponse(&usersv1.ListSessionsResponse{Sessions: items}), nil
+}
+
+func (u *User) RevokeSession(ctx context.Context, req *connect.Request[usersv1.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
+	if u.users == nil {
+		return nil, unimplemented()
+	}
+	userID, ok := UserIDFrom(ctx)
+	if !ok {
+		return nil, unauthenticated()
+	}
+	id, err := uuid.Parse(req.Msg.GetSessionId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid session id"))
+	}
+	if err := u.users.RevokeSession(ctx, userID, id); err != nil {
 		return nil, connectError(err)
 	}
 	return connect.NewResponse(&emptypb.Empty{}), nil

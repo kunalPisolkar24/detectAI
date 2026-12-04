@@ -12,19 +12,21 @@ import (
 
 // Config is the typed boot contract; plane keys without a field are ignored.
 type Config struct {
-	Port              int
-	DrainTimeout      time.Duration
-	APIKey            string
-	GoogleClientID    string
-	DatabaseURL       string
-	RedisEndpoint     string
-	TokenPrivateKey   ed25519.PrivateKey
-	AccessTokenTTL    time.Duration
-	RefreshTokenTTL   time.Duration
-	QueryTimeout      time.Duration
-	LockTTL           time.Duration
-	RateLimitReadMax  int
-	RateLimitWriteMax int
+	Port                int
+	DrainTimeout        time.Duration
+	APIKey              string
+	GoogleClientID      string
+	DatabaseURL         string
+	RedisEndpoint       string
+	TokenPrivateKey     ed25519.PrivateKey
+	AccessTokenTTL      time.Duration
+	RefreshTokenTTL     time.Duration
+	QueryTimeout        time.Duration
+	LockTTL             time.Duration
+	RateLimitReadMax    int
+	RateLimitWriteMax   int
+	GeoTrackingEnabled  bool
+	IPGeolocationAPIKey string
 }
 
 const (
@@ -99,7 +101,27 @@ func Resolve(source Source) (Config, error) {
 	if err := resolveRateLimits(source, &cfg); err != nil {
 		return Config{}, err
 	}
+	if err := resolveGeoTracking(source, &cfg); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func resolveGeoTracking(source Source, cfg *Config) error {
+	if raw, ok := source.Get("GEO_TRACKING_ENABLED"); ok {
+		enabled, err := strconv.ParseBool(strings.TrimSpace(raw))
+		if err != nil {
+			return fmt.Errorf("config: GEO_TRACKING_ENABLED must be a boolean; got %q", raw)
+		}
+		cfg.GeoTrackingEnabled = enabled
+	}
+	if raw, ok := source.Get("IPGEOLOCATION_API_KEY"); ok {
+		cfg.IPGeolocationAPIKey = strings.TrimSpace(raw)
+	}
+	if cfg.GeoTrackingEnabled && cfg.IPGeolocationAPIKey == "" {
+		return fmt.Errorf("config: IPGEOLOCATION_API_KEY is required when GEO_TRACKING_ENABLED is true")
+	}
+	return nil
 }
 
 func resolveRateLimits(source Source, cfg *Config) error {

@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/setup"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/geo"
 	oauthverifier "github.com/kunalPisolkar24/detectAI/services/users/internal/oauth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/token"
@@ -22,6 +24,7 @@ type dependencies struct {
 	access   token.AccessIssuer
 	refresh  *token.RefreshTokens
 	verifier *oauthverifier.Verifier
+	locator  geo.Locator
 }
 
 func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycle) (*dependencies, error) {
@@ -44,6 +47,10 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 	if err != nil {
 		return nil, err
 	}
+	locator, err := newGeoLocator(cfg, plane, lifecycle)
+	if err != nil {
+		return nil, err
+	}
 
 	return &dependencies{
 		dbClient: dbClient,
@@ -52,7 +59,23 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 		access:   access,
 		refresh:  refresh,
 		verifier: verifier,
+		locator:  locator,
 	}, nil
+}
+
+func newGeoLocator(cfg config.Config, plane setup.Plane, lifecycle *lifecycle) (geo.Locator, error) {
+	if !cfg.GeoTrackingEnabled {
+		return geo.Null{}, nil
+	}
+	client, err := geo.NewIPGeolocation(cfg.IPGeolocationAPIKey)
+	if err != nil {
+		return nil, fmt.Errorf("boot: ipgeolocation: %w", err)
+	}
+	lifecycle.add("ipgeolocation", func(context.Context) error {
+		client.Close()
+		return nil
+	})
+	return geo.NewCached(client, plane.Store, keys.GeoIPTTL), nil
 }
 
 func connectDatabase(ctx context.Context, cfg config.Config, lifecycle *lifecycle) (*db.Client, error) {

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
@@ -18,6 +19,27 @@ func userProto(user models.User) *usersv1.User {
 		Image:         user.Image.String,
 		EmailVerified: user.EmailVerifiedAt.Valid,
 		CreatedAt:     timestamppb.New(user.CreatedAt),
+	}
+}
+
+func sessionProto(session models.SessionSummary, currentID uuid.UUID) *usersv1.Session {
+	ip := ""
+	if session.IPAddress.IsValid() {
+		ip = session.IPAddress.String()
+	}
+	return &usersv1.Session{
+		Id:             session.ID.String(),
+		CreatedAt:      timestamppb.New(session.CreatedAt),
+		LastSeenAt:     timestamppb.New(session.LastSeenAt),
+		ExpiresAt:      timestamppb.New(session.ExpiresAt),
+		IpAddress:      ip,
+		Browser:        session.Browser,
+		BrowserVersion: session.BrowserVersion,
+		Os:             session.OS,
+		DeviceType:     session.DeviceType,
+		CountryCode:    session.CountryCode,
+		City:           session.City,
+		Current:        session.ID == currentID,
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/store"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/token"
@@ -56,7 +57,11 @@ func NewAuthService(
 	accessTTL time.Duration,
 	locker lock.Locker,
 	lockPolicy lock.Policy,
+	locator geo.Locator,
 ) *AuthService {
+	if locator == nil {
+		locator = geo.Null{}
+	}
 	return &AuthService{
 		users:         users,
 		sessions:      sessions,
@@ -66,6 +71,7 @@ func NewAuthService(
 		accessTTL:     accessTTL,
 		locker:        locker,
 		lockPolicy:    lockPolicy,
+		locator:       locator,
 	}
 }
 

@@ -10,7 +10,15 @@ SELECT register_user(
     sqlc.arg(image),
     sqlc.arg(session_id),
     sqlc.arg(token_hash),
-    sqlc.arg(expires_at)
+    sqlc.arg(expires_at),
+    sqlc.arg(ip_address),
+    sqlc.arg(user_agent),
+    sqlc.arg(browser),
+    sqlc.arg(browser_version),
+    sqlc.arg(os),
+    sqlc.arg(device_type),
+    sqlc.arg(country_code),
+    sqlc.arg(city)
 );
 
 -- name: RegisterOAuthUser :exec
@@ -27,11 +35,32 @@ SELECT register_oauth_user(
     sqlc.arg(provider_account_id),
     sqlc.arg(session_id),
     sqlc.arg(token_hash),
-    sqlc.arg(expires_at)
+    sqlc.arg(expires_at),
+    sqlc.arg(ip_address),
+    sqlc.arg(user_agent),
+    sqlc.arg(browser),
+    sqlc.arg(browser_version),
+    sqlc.arg(os),
+    sqlc.arg(device_type),
+    sqlc.arg(country_code),
+    sqlc.arg(city)
 );
 
 -- name: CreateSession :exec
-SELECT sessions_create(sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(token_hash), sqlc.arg(expires_at));
+SELECT sessions_create(
+    sqlc.arg(id),
+    sqlc.arg(user_id),
+    sqlc.arg(token_hash),
+    sqlc.arg(expires_at),
+    sqlc.arg(ip_address),
+    sqlc.arg(user_agent),
+    sqlc.arg(browser),
+    sqlc.arg(browser_version),
+    sqlc.arg(os),
+    sqlc.arg(device_type),
+    sqlc.arg(country_code),
+    sqlc.arg(city)
+);
 
 -- name: GetSessionByID :one
 SELECT s.id::uuid AS id,
@@ -41,7 +70,16 @@ SELECT s.id::uuid AS id,
        s.revoked_at::timestamptz AS revoked_at,
        s.created_at::timestamptz AS created_at,
        s.updated_at::timestamptz AS updated_at,
-       s.token_version::integer AS token_version
+       s.token_version::integer AS token_version,
+       coalesce(s.ip_address, '0.0.0.0'::inet)::inet AS ip_address,
+       s.user_agent::text AS user_agent,
+       s.browser::text AS browser,
+       s.browser_version::text AS browser_version,
+       s.os::text AS os,
+       s.device_type::text AS device_type,
+       s.country_code::text AS country_code,
+       s.city::text AS city,
+       s.last_seen_at::timestamptz AS last_seen_at
 FROM sessions_get_by_id(sqlc.arg(id)) AS s;
 
 -- name: RotateSession :one
@@ -51,6 +89,24 @@ SELECT sessions_rotate(
     sqlc.arg(expected_version),
     sqlc.arg(new_expires_at)
 );
+
+-- name: TouchSession :one
+SELECT sessions_touch(sqlc.arg(id), sqlc.arg(seen_at));
+
+-- name: ListSessionsForUser :many
+SELECT s.id::uuid AS id,
+       s.created_at::timestamptz AS created_at,
+       s.last_seen_at::timestamptz AS last_seen_at,
+       s.expires_at::timestamptz AS expires_at,
+       coalesce(s.ip_address, '0.0.0.0'::inet)::inet AS ip_address,
+       s.user_agent::text AS user_agent,
+       s.browser::text AS browser,
+       s.browser_version::text AS browser_version,
+       s.os::text AS os,
+       s.device_type::text AS device_type,
+       s.country_code::text AS country_code,
+       s.city::text AS city
+FROM sessions_list_for_user(sqlc.arg(user_id)) AS s;
 
 -- name: RevokeSession :exec
 SELECT sessions_revoke(sqlc.arg(id), sqlc.arg(user_id));

@@ -52,6 +52,12 @@ const (
 	UserServiceLogoutProcedure = "/users.v1.UserService/Logout"
 	// UserServiceLogoutAllProcedure is the fully-qualified name of the UserService's LogoutAll RPC.
 	UserServiceLogoutAllProcedure = "/users.v1.UserService/LogoutAll"
+	// UserServiceListSessionsProcedure is the fully-qualified name of the UserService's ListSessions
+	// RPC.
+	UserServiceListSessionsProcedure = "/users.v1.UserService/ListSessions"
+	// UserServiceRevokeSessionProcedure is the fully-qualified name of the UserService's RevokeSession
+	// RPC.
+	UserServiceRevokeSessionProcedure = "/users.v1.UserService/RevokeSession"
 	// UserServiceCleanupProcedure is the fully-qualified name of the UserService's Cleanup RPC.
 	UserServiceCleanupProcedure = "/users.v1.UserService/Cleanup"
 	// PaymentServiceIngestEventProcedure is the fully-qualified name of the PaymentService's
@@ -219,6 +225,8 @@ type UserServiceClient interface {
 	GetMe(context.Context, *connect.Request[proto.GetMeRequest]) (*connect.Response[proto.User], error)
 	Logout(context.Context, *connect.Request[proto.LogoutRequest]) (*connect.Response[emptypb.Empty], error)
 	LogoutAll(context.Context, *connect.Request[proto.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error)
+	ListSessions(context.Context, *connect.Request[proto.ListSessionsRequest]) (*connect.Response[proto.ListSessionsResponse], error)
+	RevokeSession(context.Context, *connect.Request[proto.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error)
 	Cleanup(context.Context, *connect.Request[proto.CleanupRequest]) (*connect.Response[proto.CleanupResponse], error)
 }
 
@@ -251,6 +259,18 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("LogoutAll")),
 			connect.WithClientOptions(opts...),
 		),
+		listSessions: connect.NewClient[proto.ListSessionsRequest, proto.ListSessionsResponse](
+			httpClient,
+			baseURL+UserServiceListSessionsProcedure,
+			connect.WithSchema(userServiceMethods.ByName("ListSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeSession: connect.NewClient[proto.RevokeSessionRequest, emptypb.Empty](
+			httpClient,
+			baseURL+UserServiceRevokeSessionProcedure,
+			connect.WithSchema(userServiceMethods.ByName("RevokeSession")),
+			connect.WithClientOptions(opts...),
+		),
 		cleanup: connect.NewClient[proto.CleanupRequest, proto.CleanupResponse](
 			httpClient,
 			baseURL+UserServiceCleanupProcedure,
@@ -262,10 +282,12 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // userServiceClient implements UserServiceClient.
 type userServiceClient struct {
-	getMe     *connect.Client[proto.GetMeRequest, proto.User]
-	logout    *connect.Client[proto.LogoutRequest, emptypb.Empty]
-	logoutAll *connect.Client[proto.LogoutAllRequest, emptypb.Empty]
-	cleanup   *connect.Client[proto.CleanupRequest, proto.CleanupResponse]
+	getMe         *connect.Client[proto.GetMeRequest, proto.User]
+	logout        *connect.Client[proto.LogoutRequest, emptypb.Empty]
+	logoutAll     *connect.Client[proto.LogoutAllRequest, emptypb.Empty]
+	listSessions  *connect.Client[proto.ListSessionsRequest, proto.ListSessionsResponse]
+	revokeSession *connect.Client[proto.RevokeSessionRequest, emptypb.Empty]
+	cleanup       *connect.Client[proto.CleanupRequest, proto.CleanupResponse]
 }
 
 // GetMe calls users.v1.UserService.GetMe.
@@ -283,6 +305,16 @@ func (c *userServiceClient) LogoutAll(ctx context.Context, req *connect.Request[
 	return c.logoutAll.CallUnary(ctx, req)
 }
 
+// ListSessions calls users.v1.UserService.ListSessions.
+func (c *userServiceClient) ListSessions(ctx context.Context, req *connect.Request[proto.ListSessionsRequest]) (*connect.Response[proto.ListSessionsResponse], error) {
+	return c.listSessions.CallUnary(ctx, req)
+}
+
+// RevokeSession calls users.v1.UserService.RevokeSession.
+func (c *userServiceClient) RevokeSession(ctx context.Context, req *connect.Request[proto.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
+	return c.revokeSession.CallUnary(ctx, req)
+}
+
 // Cleanup calls users.v1.UserService.Cleanup.
 func (c *userServiceClient) Cleanup(ctx context.Context, req *connect.Request[proto.CleanupRequest]) (*connect.Response[proto.CleanupResponse], error) {
 	return c.cleanup.CallUnary(ctx, req)
@@ -293,6 +325,8 @@ type UserServiceHandler interface {
 	GetMe(context.Context, *connect.Request[proto.GetMeRequest]) (*connect.Response[proto.User], error)
 	Logout(context.Context, *connect.Request[proto.LogoutRequest]) (*connect.Response[emptypb.Empty], error)
 	LogoutAll(context.Context, *connect.Request[proto.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error)
+	ListSessions(context.Context, *connect.Request[proto.ListSessionsRequest]) (*connect.Response[proto.ListSessionsResponse], error)
+	RevokeSession(context.Context, *connect.Request[proto.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error)
 	Cleanup(context.Context, *connect.Request[proto.CleanupRequest]) (*connect.Response[proto.CleanupResponse], error)
 }
 
@@ -321,6 +355,18 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("LogoutAll")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceListSessionsHandler := connect.NewUnaryHandler(
+		UserServiceListSessionsProcedure,
+		svc.ListSessions,
+		connect.WithSchema(userServiceMethods.ByName("ListSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceRevokeSessionHandler := connect.NewUnaryHandler(
+		UserServiceRevokeSessionProcedure,
+		svc.RevokeSession,
+		connect.WithSchema(userServiceMethods.ByName("RevokeSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	userServiceCleanupHandler := connect.NewUnaryHandler(
 		UserServiceCleanupProcedure,
 		svc.Cleanup,
@@ -335,6 +381,10 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceLogoutHandler.ServeHTTP(w, r)
 		case UserServiceLogoutAllProcedure:
 			userServiceLogoutAllHandler.ServeHTTP(w, r)
+		case UserServiceListSessionsProcedure:
+			userServiceListSessionsHandler.ServeHTTP(w, r)
+		case UserServiceRevokeSessionProcedure:
+			userServiceRevokeSessionHandler.ServeHTTP(w, r)
 		case UserServiceCleanupProcedure:
 			userServiceCleanupHandler.ServeHTTP(w, r)
 		default:
@@ -356,6 +406,14 @@ func (UnimplementedUserServiceHandler) Logout(context.Context, *connect.Request[
 
 func (UnimplementedUserServiceHandler) LogoutAll(context.Context, *connect.Request[proto.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.LogoutAll is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) ListSessions(context.Context, *connect.Request[proto.ListSessionsRequest]) (*connect.Response[proto.ListSessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.ListSessions is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) RevokeSession(context.Context, *connect.Request[proto.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.RevokeSession is not implemented"))
 }
 
 func (UnimplementedUserServiceHandler) Cleanup(context.Context, *connect.Request[proto.CleanupRequest]) (*connect.Response[proto.CleanupResponse], error) {

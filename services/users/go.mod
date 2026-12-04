@@ -4,6 +4,7 @@ go 1.27.1
 
 require (
 	connectrpc.com/connect v1.21.1
+	github.com/IPGeolocation/ip-geolocation-go-sdk/v2 v2.1.0
 	github.com/MicahParks/keyfunc/v3 v3.9.2
 	github.com/alexedwards/argon2id v1.0.0
 	github.com/aws/aws-sdk-go-v2 v1.48.0
@@ -15,6 +16,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/mileusna/useragent v1.3.5
 	github.com/redis/go-redis/v9 v9.7.3
 	golang.org/x/sync v0.22.0
 	google.golang.org/protobuf v1.36.12

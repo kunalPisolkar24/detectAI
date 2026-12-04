@@ -33,6 +33,8 @@ service UserService {
   rpc GetMe(GetMeRequest) returns (User);
   rpc Logout(LogoutRequest) returns (google.protobuf.Empty);
   rpc LogoutAll(LogoutAllRequest) returns (google.protobuf.Empty);
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  rpc RevokeSession(RevokeSessionRequest) returns (google.protobuf.Empty);
   rpc Cleanup(CleanupRequest) returns (CleanupResponse);
 }
 
@@ -62,6 +64,31 @@ message GetMeRequest {}
 message LogoutRequest {}
 
 message LogoutAllRequest {}
+
+message ListSessionsRequest {}
+
+message ListSessionsResponse {
+  repeated Session sessions = 1;
+}
+
+message RevokeSessionRequest {
+  string session_id = 1;
+}
+
+message Session {
+  string id = 1;
+  google.protobuf.Timestamp created_at = 2;
+  google.protobuf.Timestamp last_seen_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  string ip_address = 5;
+  string browser = 6;
+  string browser_version = 7;
+  string os = 8;
+  string device_type = 9;
+  string country_code = 10;
+  string city = 11;
+  bool current = 12;
+}
 
 message CleanupRequest {
   int32 batch_limit = 1;

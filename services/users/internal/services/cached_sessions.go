@@ -16,7 +16,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 
-const sessionEnvelopeVersion = 1
+const sessionEnvelopeVersion = 2
 
 type sessionEnvelope struct {
 	Version int                  `json:"v"`
@@ -86,6 +86,18 @@ func (s *CachedSessions) RotateSession(ctx context.Context, id uuid.UUID, newHas
 		}
 		s.invalidate(ctx, keys.DataKey(resource), keys.MissKey(resource))
 		return nil
+	})
+}
+
+func (s *CachedSessions) TouchSession(ctx context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
+	return within(ctx, s.queryTimeout, func(ctx context.Context) (bool, error) {
+		return s.repo.TouchSession(ctx, id, seenAt)
+	})
+}
+
+func (s *CachedSessions) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]models.SessionSummary, error) {
+	return within(ctx, s.queryTimeout, func(ctx context.Context) ([]models.SessionSummary, error) {
+		return s.repo.ListSessionsForUser(ctx, userID)
 	})
 }
 

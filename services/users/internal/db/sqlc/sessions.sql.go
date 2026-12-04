@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,14 +25,35 @@ func (q *Queries) CleanupExpiredSessions(ctx context.Context, batchLimit int32) 
 }
 
 const createSession = `-- name: CreateSession :exec
-SELECT sessions_create($1, $2, $3, $4)
+SELECT sessions_create(
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6,
+    $7,
+    $8,
+    $9,
+    $10,
+    $11,
+    $12
+)
 `
 
 type CreateSessionParams struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	TokenHash []byte
-	ExpiresAt pgtype.Timestamptz
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	TokenHash      []byte
+	ExpiresAt      pgtype.Timestamptz
+	IpAddress      netip.Addr
+	UserAgent      string
+	Browser        string
+	BrowserVersion string
+	Os             string
+	DeviceType     string
+	CountryCode    string
+	City           string
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
@@ -40,6 +62,14 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 		arg.UserID,
 		arg.TokenHash,
 		arg.ExpiresAt,
+		arg.IpAddress,
+		arg.UserAgent,
+		arg.Browser,
+		arg.BrowserVersion,
+		arg.Os,
+		arg.DeviceType,
+		arg.CountryCode,
+		arg.City,
 	)
 	return err
 }
@@ -52,19 +82,37 @@ SELECT s.id::uuid AS id,
        s.revoked_at::timestamptz AS revoked_at,
        s.created_at::timestamptz AS created_at,
        s.updated_at::timestamptz AS updated_at,
-       s.token_version::integer AS token_version
+       s.token_version::integer AS token_version,
+       coalesce(s.ip_address, '0.0.0.0'::inet)::inet AS ip_address,
+       s.user_agent::text AS user_agent,
+       s.browser::text AS browser,
+       s.browser_version::text AS browser_version,
+       s.os::text AS os,
+       s.device_type::text AS device_type,
+       s.country_code::text AS country_code,
+       s.city::text AS city,
+       s.last_seen_at::timestamptz AS last_seen_at
 FROM sessions_get_by_id($1) AS s
 `
 
 type GetSessionByIDRow struct {
-	ID           uuid.UUID
-	UserID       uuid.UUID
-	TokenHash    []byte
-	ExpiresAt    pgtype.Timestamptz
-	RevokedAt    pgtype.Timestamptz
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-	TokenVersion int32
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	TokenHash      []byte
+	ExpiresAt      pgtype.Timestamptz
+	RevokedAt      pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	TokenVersion   int32
+	IpAddress      netip.Addr
+	UserAgent      string
+	Browser        string
+	BrowserVersion string
+	Os             string
+	DeviceType     string
+	CountryCode    string
+	City           string
+	LastSeenAt     pgtype.Timestamptz
 }
 
 func (q *Queries) GetSessionByID(ctx context.Context, id uuid.UUID) (GetSessionByIDRow, error) {
@@ -79,8 +127,81 @@ func (q *Queries) GetSessionByID(ctx context.Context, id uuid.UUID) (GetSessionB
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TokenVersion,
+		&i.IpAddress,
+		&i.UserAgent,
+		&i.Browser,
+		&i.BrowserVersion,
+		&i.Os,
+		&i.DeviceType,
+		&i.CountryCode,
+		&i.City,
+		&i.LastSeenAt,
 	)
 	return i, err
+}
+
+const listSessionsForUser = `-- name: ListSessionsForUser :many
+SELECT s.id::uuid AS id,
+       s.created_at::timestamptz AS created_at,
+       s.last_seen_at::timestamptz AS last_seen_at,
+       s.expires_at::timestamptz AS expires_at,
+       coalesce(s.ip_address, '0.0.0.0'::inet)::inet AS ip_address,
+       s.user_agent::text AS user_agent,
+       s.browser::text AS browser,
+       s.browser_version::text AS browser_version,
+       s.os::text AS os,
+       s.device_type::text AS device_type,
+       s.country_code::text AS country_code,
+       s.city::text AS city
+FROM sessions_list_for_user($1) AS s
+`
+
+type ListSessionsForUserRow struct {
+	ID             uuid.UUID
+	CreatedAt      pgtype.Timestamptz
+	LastSeenAt     pgtype.Timestamptz
+	ExpiresAt      pgtype.Timestamptz
+	IpAddress      netip.Addr
+	UserAgent      string
+	Browser        string
+	BrowserVersion string
+	Os             string
+	DeviceType     string
+	CountryCode    string
+	City           string
+}
+
+func (q *Queries) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsForUserRow, error) {
+	rows, err := q.db.Query(ctx, listSessionsForUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionsForUserRow{}
+	for rows.Next() {
+		var i ListSessionsForUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.ExpiresAt,
+			&i.IpAddress,
+			&i.UserAgent,
+			&i.Browser,
+			&i.BrowserVersion,
+			&i.Os,
+			&i.DeviceType,
+			&i.CountryCode,
+			&i.City,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const registerOAuthUser = `-- name: RegisterOAuthUser :exec
@@ -97,7 +218,15 @@ SELECT register_oauth_user(
     $10,
     $11,
     $12,
-    $13
+    $13,
+    $14,
+    $15,
+    $16,
+    $17,
+    $18,
+    $19,
+    $20,
+    $21
 )
 `
 
@@ -115,6 +244,14 @@ type RegisterOAuthUserParams struct {
 	SessionID         uuid.UUID
 	TokenHash         []byte
 	ExpiresAt         pgtype.Timestamptz
+	IpAddress         netip.Addr
+	UserAgent         string
+	Browser           string
+	BrowserVersion    string
+	Os                string
+	DeviceType        string
+	CountryCode       string
+	City              string
 }
 
 func (q *Queries) RegisterOAuthUser(ctx context.Context, arg RegisterOAuthUserParams) error {
@@ -132,6 +269,14 @@ func (q *Queries) RegisterOAuthUser(ctx context.Context, arg RegisterOAuthUserPa
 		arg.SessionID,
 		arg.TokenHash,
 		arg.ExpiresAt,
+		arg.IpAddress,
+		arg.UserAgent,
+		arg.Browser,
+		arg.BrowserVersion,
+		arg.Os,
+		arg.DeviceType,
+		arg.CountryCode,
+		arg.City,
 	)
 	return err
 }
@@ -148,22 +293,38 @@ SELECT register_user(
     $8,
     $9,
     $10,
-    $11
+    $11,
+    $12,
+    $13,
+    $14,
+    $15,
+    $16,
+    $17,
+    $18,
+    $19
 )
 `
 
 type RegisterUserParams struct {
-	ID           uuid.UUID
-	IdentityID   uuid.UUID
-	Email        string
-	PasswordHash string
-	FirstName    string
-	LastName     string
-	Name         string
-	Image        string
-	SessionID    uuid.UUID
-	TokenHash    []byte
-	ExpiresAt    pgtype.Timestamptz
+	ID             uuid.UUID
+	IdentityID     uuid.UUID
+	Email          string
+	PasswordHash   string
+	FirstName      string
+	LastName       string
+	Name           string
+	Image          string
+	SessionID      uuid.UUID
+	TokenHash      []byte
+	ExpiresAt      pgtype.Timestamptz
+	IpAddress      netip.Addr
+	UserAgent      string
+	Browser        string
+	BrowserVersion string
+	Os             string
+	DeviceType     string
+	CountryCode    string
+	City           string
 }
 
 func (q *Queries) RegisterUser(ctx context.Context, arg RegisterUserParams) error {
@@ -179,6 +340,14 @@ func (q *Queries) RegisterUser(ctx context.Context, arg RegisterUserParams) erro
 		arg.SessionID,
 		arg.TokenHash,
 		arg.ExpiresAt,
+		arg.IpAddress,
+		arg.UserAgent,
+		arg.Browser,
+		arg.BrowserVersion,
+		arg.Os,
+		arg.DeviceType,
+		arg.CountryCode,
+		arg.City,
 	)
 	return err
 }
@@ -232,4 +401,20 @@ func (q *Queries) RotateSession(ctx context.Context, arg RotateSessionParams) (b
 	var sessions_rotate bool
 	err := row.Scan(&sessions_rotate)
 	return sessions_rotate, err
+}
+
+const touchSession = `-- name: TouchSession :one
+SELECT sessions_touch($1, $2)
+`
+
+type TouchSessionParams struct {
+	ID     uuid.UUID
+	SeenAt pgtype.Timestamptz
+}
+
+func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, touchSession, arg.ID, arg.SeenAt)
+	var sessions_touch bool
+	err := row.Scan(&sessions_touch)
+	return sessions_touch, err
 }

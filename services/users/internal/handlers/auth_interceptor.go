@@ -24,10 +24,12 @@ func UserIDFrom(ctx context.Context) (uuid.UUID, bool) {
 }
 
 var authenticatedProcedures = map[string]bool{
-	usersv1connect.UserServiceGetMeProcedure:     true,
-	usersv1connect.UserServiceLogoutProcedure:    true,
-	usersv1connect.UserServiceLogoutAllProcedure: true,
-	usersv1connect.AuthServiceRefreshProcedure:   true,
+	usersv1connect.UserServiceGetMeProcedure:         true,
+	usersv1connect.UserServiceLogoutProcedure:        true,
+	usersv1connect.UserServiceLogoutAllProcedure:     true,
+	usersv1connect.UserServiceListSessionsProcedure:  true,
+	usersv1connect.UserServiceRevokeSessionProcedure: true,
+	usersv1connect.AuthServiceRefreshProcedure:       true,
 }
 
 func NewUserAuthInterceptor(sessions SessionLookup) connectrpc.UnaryInterceptorFunc {

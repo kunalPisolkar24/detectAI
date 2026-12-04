@@ -33,6 +33,17 @@ func (s *UserService) Logout(ctx context.Context, userID, sessionID uuid.UUID) e
 	return s.invalidateCache(ctx, userID)
 }
 
+func (s *UserService) ListSessions(ctx context.Context, userID uuid.UUID) ([]models.SessionSummary, error) {
+	return s.sessions.ListSessionsForUser(ctx, userID)
+}
+
+func (s *UserService) RevokeSession(ctx context.Context, userID, sessionID uuid.UUID) error {
+	if err := s.sessions.RevokeSession(ctx, sessionID, userID); err != nil {
+		return err
+	}
+	return s.invalidateCache(ctx, userID)
+}
+
 func (s *UserService) LogoutAll(ctx context.Context, userID uuid.UUID) error {
 	if err := s.sessions.RevokeAllSessionsForUser(ctx, userID); err != nil {
 		return err
