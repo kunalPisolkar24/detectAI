@@ -18,9 +18,9 @@ Each stack has a healthcheck (`wget` on ElasticMQ, `mongosh ping`, `pg_isready` 
 ```mermaid
 graph TB
     subgraph EQ["infra/docker/elasticmq"]
-        E1["elasticmq :9324<br/>in-memory SQS"]
-        E2["elasticmq-ui :3001<br/>SQS_ENDPOINT → elasticmq:9324"]
-        CONF["elasticmq.conf<br/>queues + redrive"]
+        E1["elasticmq :9324<br/>in-memory SQS<br/>1 vCPU / 1 GB"]
+        E2["elasticmq-ui :3001<br/>SQS_ENDPOINT → elasticmq:9324<br/>0.5 vCPU / 256 MB"]
+        CONF["elasticmq.conf<br/>queues + redrive<br/>HTTP limits"]
         E1 --> E2
         CONF --> E1
     end
@@ -90,6 +90,12 @@ graph TB
     LOST --> END(["end: twin stopped"])
     KEPT --> END
 ```
+
+## ElasticMQ limits and tuning
+
+The emulator is capped at 1 vCPU and 1 GB, the UI at 0.5 vCPU and 256 MB, via `deploy.resources.limits`. The keys are `ELASTICMQ_CPU_LIMIT`, `ELASTICMQ_MEMORY_LIMIT` and `ELASTICMQ_SHM_SIZE`, plus the `ELASTICMQ_UI_*` equivalents in `infra/docker/elasticmq/.env`. The image is a GraalVM native binary, so there is no JVM heap flag to tune — the container limit is the effective cap.
+
+`elasticmq.conf` bounds Pekko HTTP connections, request timeout and body size, which limits buffering inside that cap. It leaves strict SQS limits and the queue definitions alone; retention stays IaC-only. A config edit needs `docker compose restart`, and the emulator's in-memory messages are lost on recreate either way.
 
 ## MongoDB limits and tuning
 

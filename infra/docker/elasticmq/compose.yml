@@ -9,6 +9,12 @@ services:
       - "${ELASTICMQ_PORT:-9324}:9324"
     volumes:
       - ./elasticmq.conf:/opt/elasticmq.conf:ro
+    shm_size: "${ELASTICMQ_SHM_SIZE:-256m}"
+    deploy:
+      resources:
+        limits:
+          cpus: "${ELASTICMQ_CPU_LIMIT:-1.0}"
+          memory: "${ELASTICMQ_MEMORY_LIMIT:-1g}"
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:9324/health"]
       interval: 5s
@@ -26,3 +32,9 @@ services:
       SQS_ENDPOINT: http://elasticmq:9324
     ports:
       - "${ELASTICMQ_UI_PORT:-3001}:3000"
+    shm_size: "${ELASTICMQ_UI_SHM_SIZE:-128m}"
+    deploy:
+      resources:
+        limits:
+          cpus: "${ELASTICMQ_UI_CPU_LIMIT:-0.5}"
+          memory: "${ELASTICMQ_UI_MEMORY_LIMIT:-256m}"
