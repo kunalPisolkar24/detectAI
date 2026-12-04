@@ -1,11 +1,20 @@
 CREATE TABLE IF NOT EXISTS sessions (
-    id           uuid PRIMARY KEY,
-    user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash   bytea NOT NULL UNIQUE,
-    expires_at   timestamptz NOT NULL,
-    revoked_at   timestamptz,
-    created_at   timestamptz NOT NULL DEFAULT now(),
-    updated_at   timestamptz NOT NULL DEFAULT now()
+    id              uuid PRIMARY KEY,
+    user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash      bytea NOT NULL UNIQUE,
+    expires_at      timestamptz NOT NULL,
+    revoked_at      timestamptz,
+    ip_address      inet,
+    user_agent      text NOT NULL DEFAULT '',
+    browser         text NOT NULL DEFAULT '',
+    browser_version text NOT NULL DEFAULT '',
+    os              text NOT NULL DEFAULT '',
+    device_type     text NOT NULL DEFAULT 'unknown' CHECK (device_type IN ('desktop', 'mobile', 'tablet', 'bot', 'unknown')),
+    country_code    text NOT NULL DEFAULT '',
+    city            text NOT NULL DEFAULT '',
+    last_seen_at    timestamptz NOT NULL DEFAULT now(),
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS sessions_active_user_idx
@@ -21,7 +30,15 @@ CREATE OR REPLACE FUNCTION sessions_create(
     p_id uuid,
     p_user_id uuid,
     p_token_hash bytea,
-    p_expires_at timestamptz
+    p_expires_at timestamptz,
+    p_ip_address inet,
+    p_user_agent text,
+    p_browser text,
+    p_browser_version text,
+    p_os text,
+    p_device_type text,
+    p_country_code text,
+    p_city text
 ) RETURNS void LANGUAGE sql AS $$
     WITH cleaned AS (
         DELETE FROM sessions s
@@ -32,8 +49,16 @@ CREATE OR REPLACE FUNCTION sessions_create(
           )
         RETURNING s.id
     )
-    INSERT INTO sessions (id, user_id, token_hash, expires_at)
-    VALUES (p_id, p_user_id, p_token_hash, p_expires_at);
+    INSERT INTO sessions (
+        id, user_id, token_hash, expires_at,
+        ip_address, user_agent, browser, browser_version, os, device_type,
+        country_code, city
+    )
+    VALUES (
+        p_id, p_user_id, p_token_hash, p_expires_at,
+        p_ip_address, p_user_agent, p_browser, p_browser_version, p_os, p_device_type,
+        p_country_code, p_city
+    );
 $$;
 
 CREATE OR REPLACE FUNCTION register_user(
@@ -47,12 +72,24 @@ CREATE OR REPLACE FUNCTION register_user(
     p_image text,
     p_session_id uuid,
     p_token_hash bytea,
-    p_expires_at timestamptz
+    p_expires_at timestamptz,
+    p_ip_address inet,
+    p_user_agent text,
+    p_browser text,
+    p_browser_version text,
+    p_os text,
+    p_device_type text,
+    p_country_code text,
+    p_city text
 ) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
     PERFORM users_create(p_id, p_email, p_first_name, p_last_name, p_name, p_image);
     PERFORM auth_identities_create(p_identity_id, p_id, 'credential', lower(p_email), p_email, p_password_hash);
-    PERFORM sessions_create(p_session_id, p_id, p_token_hash, p_expires_at);
+    PERFORM sessions_create(
+        p_session_id, p_id, p_token_hash, p_expires_at,
+        p_ip_address, p_user_agent, p_browser, p_browser_version, p_os, p_device_type,
+        p_country_code, p_city
+    );
 END;
 $$;
 
@@ -69,7 +106,15 @@ CREATE OR REPLACE FUNCTION register_oauth_user(
     p_provider_account_id text,
     p_session_id uuid,
     p_token_hash bytea,
-    p_expires_at timestamptz
+    p_expires_at timestamptz,
+    p_ip_address inet,
+    p_user_agent text,
+    p_browser text,
+    p_browser_version text,
+    p_os text,
+    p_device_type text,
+    p_country_code text,
+    p_city text
 ) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
     PERFORM users_create(p_id, p_email, p_first_name, p_last_name, p_name, p_image);
@@ -79,7 +124,11 @@ BEGIN
     PERFORM auth_identities_create(
         p_identity_id, p_id, p_provider, p_provider_account_id, lower(p_email), ''
     );
-    PERFORM sessions_create(p_session_id, p_id, p_token_hash, p_expires_at);
+    PERFORM sessions_create(
+        p_session_id, p_id, p_token_hash, p_expires_at,
+        p_ip_address, p_user_agent, p_browser, p_browser_version, p_os, p_device_type,
+        p_country_code, p_city
+    );
 END;
 $$;
 
@@ -92,9 +141,20 @@ RETURNS TABLE (
     revoked_at timestamptz,
     created_at timestamptz,
     updated_at timestamptz,
-    token_version integer
+    token_version integer,
+    ip_address inet,
+    user_agent text,
+    browser text,
+    browser_version text,
+    os text,
+    device_type text,
+    country_code text,
+    city text,
+    last_seen_at timestamptz
 ) LANGUAGE sql AS $$
-    SELECT s.id, s.user_id, s.token_hash, s.expires_at, s.revoked_at, s.created_at, s.updated_at, u.token_version
+    SELECT s.id, s.user_id, s.token_hash, s.expires_at, s.revoked_at, s.created_at,
+           s.updated_at, u.token_version, s.ip_address, s.user_agent, s.browser,
+           s.browser_version, s.os, s.device_type, s.country_code, s.city, s.last_seen_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.id = p_id;
@@ -110,6 +170,7 @@ CREATE OR REPLACE FUNCTION sessions_rotate(
         UPDATE sessions s
         SET token_hash = p_new_hash,
             expires_at = p_new_expires_at,
+            last_seen_at = now(),
             updated_at = now()
         FROM users u
         WHERE s.id = p_id
@@ -158,4 +219,42 @@ RETURNS integer LANGUAGE sql AS $$
         RETURNING s.id
     )
     SELECT count(*)::integer FROM deleted;
+$$;
+
+CREATE OR REPLACE FUNCTION sessions_touch(p_id uuid, p_seen_at timestamptz)
+RETURNS boolean LANGUAGE sql AS $$
+    WITH touched AS (
+        UPDATE sessions s
+        SET last_seen_at = p_seen_at, updated_at = now()
+        WHERE s.id = p_id
+          AND s.revoked_at IS NULL
+          AND s.expires_at > now()
+        RETURNING s.id
+    )
+    SELECT EXISTS (SELECT 1 FROM touched);
+$$;
+
+CREATE OR REPLACE FUNCTION sessions_list_for_user(p_user_id uuid)
+RETURNS TABLE (
+    id uuid,
+    created_at timestamptz,
+    last_seen_at timestamptz,
+    expires_at timestamptz,
+    ip_address inet,
+    user_agent text,
+    browser text,
+    browser_version text,
+    os text,
+    device_type text,
+    country_code text,
+    city text
+) LANGUAGE sql STABLE AS $$
+    SELECT s.id, s.created_at, s.last_seen_at, s.expires_at, s.ip_address,
+           s.user_agent, s.browser, s.browser_version, s.os, s.device_type,
+           s.country_code, s.city
+    FROM sessions s
+    WHERE s.user_id = p_user_id
+      AND s.revoked_at IS NULL
+      AND s.expires_at > now()
+    ORDER BY s.last_seen_at DESC;
 $$;
