@@ -11,6 +11,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/inject"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
 
@@ -28,6 +29,7 @@ type Result struct {
 	Component string
 	Stack     string
 	Status    string
+	Detail    string
 	Driver    driver.Result
 	Err       error
 }
@@ -218,7 +220,61 @@ func (r *Runner) runWork(
 	}
 	maps.Copy(built.Env, overlay)
 
-	executed, err := r.execute(ctx, item, stack, plane, verb, built.Env, built.Backend, targets)
+	if plane == "dev" && item.Compose != "" {
+		return r.runComposeWork(ctx, item, verb, built.Env, result)
+	}
+	opts := driver.Options{Backend: built.Backend, Env: built.Env, Targets: targets}
+	var executed driver.Result
+	switch verb {
+	case "plan":
+		executed, err = r.Driver.Plan(ctx, stack, opts)
+	case "apply":
+		executed, err = r.Driver.Apply(ctx, stack, opts)
+	default:
+		executed, err = r.Driver.Destroy(ctx, stack, opts)
+	}
+	return finish(result, executed, err, verb)
+}
+
+func (r *Runner) runComposeWork(
+	ctx context.Context,
+	item manifest.Component,
+	verb string,
+	env map[string]string,
+	result Result,
+) Result {
+	snapshot, err := r.Compose.Inspect(ctx, item, env)
+	if err != nil {
+		result.Status = "failed"
+		result.Err = err
+		return result
+	}
+	decision := plan.Decide(snapshot.Services, snapshot.Actual)
+	result.Detail = decision.Detail(verb)
+	switch verb {
+	case "plan":
+		result.Status = "planned"
+		return result
+	case "destroy":
+		if !decision.HasContainers {
+			result.Status = "skipped"
+			result.Detail = "nothing running"
+			return result
+		}
+		executed, err := r.Compose.Destroy(ctx, item, env)
+		return finish(result, executed, err, verb)
+	default:
+		if !decision.ForceRecreate && len(decision.Start) == 0 {
+			result.Status = "skipped"
+			return result
+		}
+		opts := driver.ComponentOptions{Services: decision.Start, ForceRecreate: decision.ForceRecreate}
+		executed, err := r.Compose.Apply(ctx, item, env, opts)
+		return finish(result, executed, err, verb)
+	}
+}
+
+func finish(result Result, executed driver.Result, err error, verb string) Result {
 	result.Driver = executed
 	if err != nil {
 		result.Status = "failed"
@@ -232,40 +288,6 @@ func (r *Runner) runWork(
 	}
 	result.Status = statusFor(verb)
 	return result
-}
-
-func (r *Runner) execute(
-	ctx context.Context,
-	item manifest.Component,
-	stack manifest.Stack,
-	plane, verb string,
-	env map[string]string,
-	backend driver.Backend,
-	targets []string,
-) (driver.Result, error) {
-	if plane == "dev" && item.Compose != "" {
-		return r.runCompose(ctx, item, verb, env)
-	}
-	opts := driver.Options{Backend: backend, Env: env, Targets: targets}
-	switch verb {
-	case "plan":
-		return r.Driver.Plan(ctx, stack, opts)
-	case "apply":
-		return r.Driver.Apply(ctx, stack, opts)
-	default:
-		return r.Driver.Destroy(ctx, stack, opts)
-	}
-}
-
-func (r *Runner) runCompose(ctx context.Context, item manifest.Component, verb string, env map[string]string) (driver.Result, error) {
-	switch verb {
-	case "plan":
-		return r.Compose.Plan(ctx, item, env)
-	case "apply":
-		return r.Compose.Apply(ctx, item, env)
-	default:
-		return r.Compose.Destroy(ctx, item, env)
-	}
 }
 
 func (r *Runner) stackNamed(name string) (manifest.Stack, bool) {

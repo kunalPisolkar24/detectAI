@@ -11,6 +11,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
 
@@ -381,6 +382,115 @@ func TestDevUsesComposeForComponents(t *testing.T) {
 	}
 	if statusOf(results, "queue") != "applied" {
 		t.Errorf("queue status = %s", statusOf(results, "queue"))
+	}
+}
+
+func devRunner(m *manifest.Manifest, compose *fakeCompose) *engine.Runner {
+	return &engine.Runner{
+		Manifest:    m,
+		Resolver:    &values.Resolver{Sources: []values.ValueSource{values.SourceFunc(emptySource)}},
+		Driver:      &fakeDriver{},
+		Compose:     compose,
+		Credentials: carrier.Basic{},
+	}
+}
+
+func devComponent(t *testing.T, m *manifest.Manifest) []manifest.Component {
+	t.Helper()
+	return selectComponents(t, m, "queue")
+}
+
+func TestDevApplySkipsRunningService(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "svc", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "svc", State: plan.StateRunning, Health: "healthy", Hash: "abc"}},
+	}}
+	results, err := devRunner(m, compose).Run(context.Background(), devComponent(t, m), "dev", "apply", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 0 {
+		t.Fatalf("compose should not run: %+v", compose.calls)
+	}
+	if len(results) != 1 || results[0].Status != "skipped" {
+		t.Fatalf("results = %+v", results)
+	}
+	if results[0].Detail != "svc running — no action" {
+		t.Errorf("detail = %q", results[0].Detail)
+	}
+}
+
+func TestDevApplyRecreatesDriftedService(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "svc", Hash: "new"}},
+		Actual:   []plan.ServiceState{{Service: "svc", State: plan.StateRunning, Hash: "old"}},
+	}}
+	results, err := devRunner(m, compose).Run(context.Background(), devComponent(t, m), "dev", "apply", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 1 || !compose.calls[0].force || len(compose.calls[0].services) != 0 {
+		t.Fatalf("compose calls = %+v", compose.calls)
+	}
+	if statusOf(results, "queue") != "applied" {
+		t.Errorf("status = %s", statusOf(results, "queue"))
+	}
+}
+
+func TestDevApplyStartsStoppedService(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "svc", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "svc", State: plan.StateExited, Hash: "abc"}},
+	}}
+	if _, err := devRunner(m, compose).Run(context.Background(), devComponent(t, m), "dev", "apply", "123"); err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 1 || compose.calls[0].force {
+		t.Fatalf("compose calls = %+v", compose.calls)
+	}
+	if len(compose.calls[0].services) != 1 || compose.calls[0].services[0] != "svc" {
+		t.Errorf("services = %v", compose.calls[0].services)
+	}
+}
+
+func TestDevPlanReportsStateWithoutRunningCompose(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "svc", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "svc", State: plan.StateRunning, Hash: "abc"}},
+	}}
+	results, err := devRunner(m, compose).Run(context.Background(), devComponent(t, m), "dev", "plan", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 0 {
+		t.Fatalf("plan should not run compose: %+v", compose.calls)
+	}
+	if len(results) != 1 || results[0].Status != "planned" {
+		t.Fatalf("results = %+v", results)
+	}
+	if results[0].Detail != "svc running — no action" {
+		t.Errorf("detail = %q", results[0].Detail)
+	}
+}
+
+func TestDevDestroySkipsWhenNoContainers(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "svc", Hash: "abc"}},
+	}}
+	results, err := devRunner(m, compose).Run(context.Background(), devComponent(t, m), "dev", "destroy", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 0 {
+		t.Fatalf("compose should not run: %+v", compose.calls)
+	}
+	if len(results) != 1 || results[0].Status != "skipped" || results[0].Detail != "nothing running" {
+		t.Fatalf("results = %+v", results)
 	}
 }
 

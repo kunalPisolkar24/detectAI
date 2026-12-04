@@ -98,6 +98,48 @@ func TestRunShowsCompletion(t *testing.T) {
 	}
 }
 
+func TestRunRowShowsStateDetail(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "planned", Detail: "first running — no action"}}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	if runner.plane != "dev" || runner.verb != "plan" {
+		t.Errorf("runner got plane=%q verb=%q", runner.plane, runner.verb)
+	}
+	if view := app.View().Content; !strings.Contains(view, "first running — no action") {
+		t.Errorf("run view does not show state detail: %q", view)
+	}
+}
+
+func TestProgressHidesNoOpApplyRow(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{
+		Component: "first", Status: "skipped", Detail: "first running — no action",
+	}})
+
+	view := app.View().Content
+	if strings.Contains(view, "first running — no action") {
+		t.Errorf("no-op row should be hidden: %q", view)
+	}
+	if !strings.Contains(view, "1/1") {
+		t.Errorf("progress count did not advance on no-op: %q", view)
+	}
+}
+
 func TestCheckErrorSurfaces(t *testing.T) {
 	carrier := &fakeCarrier{checkErr: errors.New("no AWS identity")}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)

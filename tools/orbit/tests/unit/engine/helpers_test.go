@@ -9,6 +9,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
 )
 
 type driverCall struct {
@@ -70,14 +71,17 @@ func (r *recordingProgress) Send(event engine.Event) {
 type composeCall struct {
 	verb      string
 	component string
+	services  []string
+	force     bool
 }
 
 type fakeCompose struct {
-	calls []composeCall
-	err   error
+	calls    []composeCall
+	err      error
+	snapshot plan.Snapshot
 }
 
-func (f *fakeCompose) record(verb string, component manifest.Component, _ map[string]string) (driver.Result, error) {
+func (f *fakeCompose) record(verb string, component manifest.Component) (driver.Result, error) {
 	f.calls = append(f.calls, composeCall{verb: verb, component: component.ID})
 	if f.err != nil {
 		return driver.Result{}, f.err
@@ -85,16 +89,23 @@ func (f *fakeCompose) record(verb string, component manifest.Component, _ map[st
 	return driver.Result{Stdout: "ok"}, nil
 }
 
-func (f *fakeCompose) Plan(_ context.Context, component manifest.Component, env map[string]string) (driver.Result, error) {
-	return f.record("plan", component, env)
+func (f *fakeCompose) Apply(_ context.Context, component manifest.Component, _ map[string]string, opts driver.ComponentOptions) (driver.Result, error) {
+	result, err := f.record("apply", component)
+	last := &f.calls[len(f.calls)-1]
+	last.services = opts.Services
+	last.force = opts.ForceRecreate
+	return result, err
 }
 
-func (f *fakeCompose) Apply(_ context.Context, component manifest.Component, env map[string]string) (driver.Result, error) {
-	return f.record("apply", component, env)
+func (f *fakeCompose) Destroy(_ context.Context, component manifest.Component, _ map[string]string) (driver.Result, error) {
+	return f.record("destroy", component)
 }
 
-func (f *fakeCompose) Destroy(_ context.Context, component manifest.Component, env map[string]string) (driver.Result, error) {
-	return f.record("destroy", component, env)
+func (f *fakeCompose) Inspect(_ context.Context, _ manifest.Component, _ map[string]string) (plan.Snapshot, error) {
+	if f.snapshot.Services == nil {
+		return plan.Snapshot{Services: []plan.Service{{Name: "svc"}}}, nil
+	}
+	return f.snapshot, nil
 }
 
 type fakeCredentials struct {

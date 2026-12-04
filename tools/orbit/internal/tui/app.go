@@ -27,6 +27,7 @@ type runItem struct {
 	label  string
 	layer  string
 	status string
+	detail string
 }
 
 type checkMsg struct {
@@ -99,6 +100,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.runErr = message.err
 		m.running = false
 		m.finished = true
+		for _, result := range message.results {
+			m.setDetail(result.Component, result.Detail)
+		}
 		return m, nil
 	case engine.Event:
 		return m.updateProgress(message)
@@ -424,6 +428,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 				status = "failed"
 			}
 			m.setStatus(event.Result.Component, status)
+			m.setDetail(event.Result.Component, event.Result.Detail)
 		}
 		m.done++
 		return m, tea.Batch(m.waitForEvent(), m.bar.SetPercent(float64(m.done)/float64(m.total)))
@@ -441,6 +446,14 @@ func (m *Model) setStatus(id, status string) {
 	for i := range m.runItems {
 		if m.runItems[i].id == id {
 			m.runItems[i].status = status
+		}
+	}
+}
+
+func (m *Model) setDetail(id, detail string) {
+	for i := range m.runItems {
+		if m.runItems[i].id == id {
+			m.runItems[i].detail = detail
 		}
 	}
 }
@@ -555,7 +568,11 @@ func (m *Model) View() tea.View {
 			case "failed":
 				indicator = errorStyle.Render("✗")
 			}
-			fmt.Fprintf(&b, "%s %-24s %s\n", indicator, item.label, item.status)
+			text := item.status
+			if item.detail != "" {
+				text = item.detail
+			}
+			fmt.Fprintf(&b, "%s %-24s %s\n", indicator, item.label, text)
 		}
 		fmt.Fprintf(&b, "\n%s  %d/%d\n", m.bar.View(), m.done, m.total)
 		if m.finished {
