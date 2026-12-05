@@ -1,10 +1,11 @@
-package jobs
+package payments
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
 
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/contracts"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
 )
 
@@ -13,9 +14,9 @@ const paymentBatchPath = "/users.v1.PaymentService/ProcessBatch"
 // PaymentBatch asks users to claim and process one batch of payment events.
 type PaymentBatch struct{}
 
-func (PaymentBatch) Name() string { return PaymentBatchName }
+func (PaymentBatch) Name() string { return contracts.PaymentBatchName }
 
-func (PaymentBatch) Run(ctx context.Context, client *usersclient.Client, params Parameters) (Result, error) {
+func (PaymentBatch) Run(ctx context.Context, client *usersclient.Client, params contracts.Parameters) (contracts.Result, error) {
 	request := struct {
 		BatchLimit int    `json:"batchLimit"`
 		Lease      string `json:"lease"`
@@ -26,7 +27,7 @@ func (PaymentBatch) Run(ctx context.Context, client *usersclient.Client, params 
 
 	raw, err := client.Post(ctx, paymentBatchPath, request)
 	if err != nil {
-		return Result{}, err
+		return contracts.Result{}, err
 	}
 	var response struct {
 		Applied  int `json:"applied"`
@@ -36,9 +37,9 @@ func (PaymentBatch) Run(ctx context.Context, client *usersclient.Client, params 
 		Orphaned int `json:"orphaned"`
 	}
 	if err := json.Unmarshal(raw, &response); err != nil {
-		return Result{}, fmt.Errorf("users: decode %s response: %w", paymentBatchPath, err)
+		return contracts.Result{}, fmt.Errorf("users: decode %s response: %w", paymentBatchPath, err)
 	}
-	return Result{
+	return contracts.Result{
 		Applied:  response.Applied,
 		Stale:    response.Stale,
 		Ignored:  response.Ignored,

@@ -1,4 +1,4 @@
-package jobs
+package payments
 
 import (
 	"fmt"

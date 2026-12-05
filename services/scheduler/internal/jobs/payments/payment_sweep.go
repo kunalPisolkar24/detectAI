@@ -1,4 +1,4 @@
-package jobs
+package payments
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/contracts"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
 )
 
@@ -14,9 +15,9 @@ const paymentSweepPath = "/users.v1.PaymentService/Sweep"
 // PaymentSweep cancels subscriptions whose current period has ended.
 type PaymentSweep struct{}
 
-func (PaymentSweep) Name() string { return PaymentSweepName }
+func (PaymentSweep) Name() string { return contracts.PaymentSweepName }
 
-func (PaymentSweep) Run(ctx context.Context, client *usersclient.Client, params Parameters) (Result, error) {
+func (PaymentSweep) Run(ctx context.Context, client *usersclient.Client, params contracts.Parameters) (contracts.Result, error) {
 	request := struct {
 		Environment string `json:"environment"`
 		BatchLimit  int    `json:"batchLimit"`
@@ -29,13 +30,13 @@ func (PaymentSweep) Run(ctx context.Context, client *usersclient.Client, params 
 
 	raw, err := client.Post(ctx, paymentSweepPath, request)
 	if err != nil {
-		return Result{}, err
+		return contracts.Result{}, err
 	}
 	var response struct {
 		Canceled int `json:"canceled"`
 	}
 	if err := json.Unmarshal(raw, &response); err != nil {
-		return Result{}, fmt.Errorf("users: decode %s response: %w", paymentSweepPath, err)
+		return contracts.Result{}, fmt.Errorf("users: decode %s response: %w", paymentSweepPath, err)
 	}
-	return Result{Canceled: response.Canceled}, nil
+	return contracts.Result{Canceled: response.Canceled}, nil
 }

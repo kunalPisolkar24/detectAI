@@ -1,10 +1,11 @@
-package jobs
+package payments
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
 
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/contracts"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
 )
 
@@ -13,9 +14,9 @@ const paymentEventsCleanupPath = "/users.v1.PaymentService/Cleanup"
 // PaymentEventsCleanup deletes processed payment events older than the retention window.
 type PaymentEventsCleanup struct{}
 
-func (PaymentEventsCleanup) Name() string { return PaymentEventsCleanupName }
+func (PaymentEventsCleanup) Name() string { return contracts.PaymentEventsCleanupName }
 
-func (PaymentEventsCleanup) Run(ctx context.Context, client *usersclient.Client, params Parameters) (Result, error) {
+func (PaymentEventsCleanup) Run(ctx context.Context, client *usersclient.Client, params contracts.Parameters) (contracts.Result, error) {
 	request := struct {
 		OlderThan  string `json:"olderThan"`
 		BatchLimit int    `json:"batchLimit"`
@@ -26,13 +27,13 @@ func (PaymentEventsCleanup) Run(ctx context.Context, client *usersclient.Client,
 
 	raw, err := client.Post(ctx, paymentEventsCleanupPath, request)
 	if err != nil {
-		return Result{}, err
+		return contracts.Result{}, err
 	}
 	var response struct {
 		Deleted int `json:"deleted"`
 	}
 	if err := json.Unmarshal(raw, &response); err != nil {
-		return Result{}, fmt.Errorf("users: decode %s response: %w", paymentEventsCleanupPath, err)
+		return contracts.Result{}, fmt.Errorf("users: decode %s response: %w", paymentEventsCleanupPath, err)
 	}
-	return Result{Deleted: response.Deleted}, nil
+	return contracts.Result{Deleted: response.Deleted}, nil
 }

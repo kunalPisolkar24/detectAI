@@ -2,48 +2,30 @@
 package jobs
 
 import (
-	"context"
 	"sort"
-	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/contracts"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/payments"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/sessions"
 )
 
 const (
-	SessionCleanupName       = "session-cleanup"
-	PaymentSweepName         = "payment-sweep"
-	PaymentEventsCleanupName = "payment-events-cleanup"
-	PaymentBatchName         = "payment-events-process"
+	SessionCleanupName       = contracts.SessionCleanupName
+	PaymentSweepName         = contracts.PaymentSweepName
+	PaymentEventsCleanupName = contracts.PaymentEventsCleanupName
+	PaymentBatchName         = contracts.PaymentBatchName
 )
 
-// Result carries the counters returned by the users service; each job fills
-// only the fields its endpoint reports.
-type Result struct {
-	Deleted  int
-	Canceled int
-	Applied  int
-	Stale    int
-	Ignored  int
-	Retried  int
-	Orphaned int
-}
+type (
+	Result     = contracts.Result
+	Parameters = contracts.Parameters
+	Job        = contracts.Job
 
-// Parameters are the resolved request values shared by the jobs.
-type Parameters struct {
-	SweepEnvironment          string
-	SessionCleanupBatchLimit  int
-	PaymentSweepBatchLimit    int
-	PaymentEventsCleanupLimit int
-	PaymentEventsOlderThan    time.Duration
-	PaymentBatchLimit         int
-	PaymentBatchLease         time.Duration
-}
-
-// Job is one HTTP call against the users service.
-type Job interface {
-	Name() string
-	Run(ctx context.Context, client *usersclient.Client, params Parameters) (Result, error)
-}
+	SessionCleanup       = sessions.SessionCleanup
+	PaymentSweep         = payments.PaymentSweep
+	PaymentEventsCleanup = payments.PaymentEventsCleanup
+	PaymentBatch         = payments.PaymentBatch
+)
 
 // Registry is the fixed set of jobs both entrypoints draw from.
 type Registry struct {
@@ -54,10 +36,10 @@ type Registry struct {
 func NewRegistry() *Registry {
 	registry := &Registry{jobs: make(map[string]Job)}
 	for _, job := range []Job{
-		SessionCleanup{},
-		PaymentSweep{},
-		PaymentEventsCleanup{},
-		PaymentBatch{},
+		sessions.SessionCleanup{},
+		payments.PaymentSweep{},
+		payments.PaymentEventsCleanup{},
+		payments.PaymentBatch{},
 	} {
 		registry.jobs[job.Name()] = job
 	}
