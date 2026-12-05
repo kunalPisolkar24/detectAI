@@ -4,7 +4,7 @@ package router
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
 )
 
 // New builds the dev HTTP engine; scheduled work never enters through it.

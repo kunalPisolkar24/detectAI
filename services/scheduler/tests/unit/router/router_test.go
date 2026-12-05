@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/router"
 )
 

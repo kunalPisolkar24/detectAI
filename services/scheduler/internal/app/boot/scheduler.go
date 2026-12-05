@@ -9,7 +9,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/runner"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/runner"
 )
 
 // NewScheduler registers only jobs with a configured spec; unset specs leave

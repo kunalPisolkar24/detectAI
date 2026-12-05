@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
 func params() jobs.Parameters {

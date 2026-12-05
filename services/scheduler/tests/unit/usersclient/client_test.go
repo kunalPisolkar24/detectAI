@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
 func TestPostSendsConnectHeadersAndBody(t *testing.T) {

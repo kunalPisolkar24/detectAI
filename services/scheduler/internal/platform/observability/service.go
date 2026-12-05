@@ -14,7 +14,7 @@ import (
 	otelmetric "go.opentelemetry.io/otel/metric"
 	oteltrace "go.opentelemetry.io/otel/trace"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/observability/adapters"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability/adapters"
 )
 
 // Instrument names are frozen; a rename is a dashboard/alert migration, not an edit.

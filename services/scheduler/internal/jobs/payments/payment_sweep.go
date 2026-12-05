@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/contracts"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
 const paymentSweepPath = "/users.v1.PaymentService/Sweep"

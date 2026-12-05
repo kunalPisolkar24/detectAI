@@ -13,7 +13,7 @@ import (
 	otlptracehttp "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/observability/adapters"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability/adapters"
 )
 
 // Boot switches on the endpoint: blank returns NullTelemetry, set pushes OTLP/HTTPS gzip.

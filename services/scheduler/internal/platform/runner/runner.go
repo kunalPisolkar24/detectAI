@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
 // Runner is the single execution seam shared by the dev scheduler and the Lambda.

@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/contracts"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
 const paymentBatchPath = "/users.v1.PaymentService/ProcessBatch"

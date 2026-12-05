@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/runner"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/usersclient"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/runner"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
 type fakeTelemetry struct {

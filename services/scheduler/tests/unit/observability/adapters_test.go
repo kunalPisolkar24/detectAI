@@ -8,7 +8,7 @@ import (
 	sdkmetricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/observability/adapters"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability/adapters"
 )
 
 func TestAdaptersStartOnceAndGuardUnstartedUse(t *testing.T) {

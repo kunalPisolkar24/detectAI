@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
 )
 
 type otlpReceiver struct {
