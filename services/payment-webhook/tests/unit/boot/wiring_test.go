@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/boot"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/app/boot"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/observability"
 )

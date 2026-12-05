@@ -7,10 +7,10 @@ import (
 	"log"
 	"time"
 
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/observability"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/router"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/server"
 )
 
 const telemetryBudget = 15 * time.Second
