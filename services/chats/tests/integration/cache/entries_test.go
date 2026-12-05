@@ -8,10 +8,10 @@ import (
 	"github.com/google/uuid"
 	driver "github.com/redis/go-redis/v9"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/entries"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/keys"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/store"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/keys"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/store"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
 

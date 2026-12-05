@@ -3,8 +3,8 @@ package chat
 import (
 	"log/slog"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 )

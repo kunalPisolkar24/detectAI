@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
 
 // NewTelemetryInterceptor opens the procedure's span and records the answer. It

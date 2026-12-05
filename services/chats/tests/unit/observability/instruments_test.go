@@ -14,7 +14,7 @@ import (
 	otlptrace "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
 
 type metricPoint struct {

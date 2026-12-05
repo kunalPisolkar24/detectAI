@@ -17,7 +17,7 @@ import (
 	commonv1 "go.opentelemetry.io/proto/otlp/common/v1"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
 
 type otlpReceiver struct {

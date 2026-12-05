@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
 )
 
 func Health(c *gin.Context) {

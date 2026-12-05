@@ -8,10 +8,10 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/setup"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/setup"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 )
 

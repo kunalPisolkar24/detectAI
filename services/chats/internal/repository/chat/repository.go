@@ -11,7 +11,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
 
 const (

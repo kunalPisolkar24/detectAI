@@ -11,7 +11,7 @@ Consumers today and the namespaces they own:
 | Service | Prefix | Backing module |
 |---------|--------|----------------|
 | `web` (Next.js BFF) | `web:` | `apps/web/lib/domain/cache-keys.ts` |
-| `chats` | `chats:` | `services/chats/internal/cache/keys.go` |
+| `chats` | `chats:` | `services/chats/internal/platform/cache/keys/keys.go` |
 | `workers`, `inference` | `worker:`, `inference:` | reserved, no keys yet |
 
 ## Namespace convention

@@ -80,7 +80,7 @@ The RPC interceptor runs **outermost** in the connect chain, so the refusals of 
 
 ## The seam
 
-`internal/observability` is one facade the whole service mounts. No OTel type crosses it: the layers call the `Telemetry` interface and never see a span, a meter, or a provider.
+`internal/platform/observability` is one facade the whole service mounts. No OTel type crosses it: the layers call the `Telemetry` interface and never see a span, a meter, or a provider.
 
 ```go
 type Telemetry interface {
@@ -113,7 +113,7 @@ The SDK's global text-map propagator is a no-op until one is registered, so the 
 ## Decisions
 
 - **One facade, two realizations** — the null build implements the same seam, so no layer carries an "is telemetry on" branch.
-- **The seam carries no OTel type** — service packages depend on an interface, never the SDK; the SDK stays behind `internal/observability`.
+- **The seam carries no OTel type** — service packages depend on an interface, never the SDK; the SDK stays behind `internal/platform/observability`.
 - **An in-house connect interceptor** — no OpenTelemetry contrib module exists for ConnectRPC, and a third-party one would own the attribute names the dashboards facet on.
 - **The interceptor runs outermost** — an unauthenticated or rate-limited call is a signal, not a gap.
 - **One procedure attribute, derived from the wire** — the method name comes from `req.Spec().Procedure`, so it cannot drift from the proto.

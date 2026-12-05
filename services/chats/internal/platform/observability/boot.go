@@ -14,7 +14,7 @@ import (
 	otlptracehttp "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability/adapters"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/adapters"
 )
 
 const (

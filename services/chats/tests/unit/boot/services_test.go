@@ -8,7 +8,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/boot"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
 
 func TestNewChatService(t *testing.T) {

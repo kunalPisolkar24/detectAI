@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
 
 func TestNullTelemetryAcceptsEveryRecordingCall(t *testing.T) {

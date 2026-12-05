@@ -4,11 +4,11 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/client"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/entries"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/limiter"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/store"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/client"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/limiter"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/store"
 )
 
 type Plane struct {

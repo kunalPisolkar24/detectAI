@@ -3,9 +3,9 @@ package entries
 import (
 	"context"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/keys"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/store"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/keys"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/store"
 )
 
 // Cache is the cache-aside surface over a chat's meta, the head page of its

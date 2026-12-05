@@ -5,12 +5,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/coalescer"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/keys"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/coalescer"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/keys"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
 
 // cachedChat returns the chat meta, cache first. Same-process duplicates are

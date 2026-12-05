@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/entries"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
 )
 
 func TestNullCacheServesEveryReadFromTheRepository(t *testing.T) {

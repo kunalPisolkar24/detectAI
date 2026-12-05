@@ -9,14 +9,14 @@ import (
 	"connectrpc.com/grpcreflect"
 	"github.com/gin-gonic/gin"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/limiter"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
 	chathandler "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/chat"
 	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
 	ratelimit "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/ratelimit"
 	telemetry "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/telemetry"
 	timeout "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/timeout"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/limiter"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
 )

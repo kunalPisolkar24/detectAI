@@ -4,10 +4,10 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/coalescer"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
 	ratelimit "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/ratelimit"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/coalescer"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/router"
 	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 )

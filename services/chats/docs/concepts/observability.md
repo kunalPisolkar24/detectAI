@@ -84,7 +84,7 @@ sequenceDiagram
 
 ## The seam
 
-`internal/observability` is one facade the whole service mounts. No OTel type crosses it — every layer calls the `Telemetry` interface, and the service packages hold that interface so they never import the SDK.
+`internal/platform/observability` is one facade the whole service mounts. No OTel type crosses it — every layer calls the `Telemetry` interface, and the service packages hold that interface so they never import the SDK.
 
 ```mermaid
 classDiagram

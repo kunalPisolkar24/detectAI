@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 )
 

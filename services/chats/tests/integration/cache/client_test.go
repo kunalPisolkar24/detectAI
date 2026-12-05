@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/client"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
 

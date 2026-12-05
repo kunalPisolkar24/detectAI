@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/entries"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/limiter"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/setup"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/limiter"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/setup"
 )
 
 func TestSetupDegradesWhenRedisIsUnreachable(t *testing.T) {
