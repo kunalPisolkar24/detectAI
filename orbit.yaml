@@ -300,7 +300,7 @@ layers:
       - name: users
         slug: users
         driver: terraform
-        values: services/users/infra/.env
+        values: services/users/infra/environments/.env
         tags: [service, in-progress]
     components:
       - id: chats-secrets
