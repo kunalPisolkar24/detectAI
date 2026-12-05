@@ -6,7 +6,7 @@ import (
 
 	connectrpc "connectrpc.com/connect"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/client/device"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/device"
 )
 
 type clientInfoContextKey struct{}

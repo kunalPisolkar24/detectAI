@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/usage"

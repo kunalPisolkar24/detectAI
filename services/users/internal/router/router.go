@@ -7,10 +7,10 @@ import (
 	connectrpc "connectrpc.com/connect"
 	"github.com/gin-gonic/gin"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/limiter"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/ratelimit"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/limiter"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
 )
 

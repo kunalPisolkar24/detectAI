@@ -6,8 +6,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/keys"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/store"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
 )
 
 type Cached struct {

@@ -6,9 +6,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/password"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 

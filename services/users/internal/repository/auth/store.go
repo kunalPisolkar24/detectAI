@@ -1,6 +1,6 @@
 package auth
 
-import "github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
+import "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
 
 type AuthStore struct {
 	queries sqlc.Querier

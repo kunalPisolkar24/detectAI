@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/db"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 )
 
 const readyPingBudget = 2 * time.Second

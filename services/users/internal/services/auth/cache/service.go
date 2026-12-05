@@ -3,9 +3,9 @@ package cache
 import (
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/coalescer"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/lock"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/store"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/coalescer"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 

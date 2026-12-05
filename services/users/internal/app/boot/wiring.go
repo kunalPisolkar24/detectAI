@@ -6,14 +6,14 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/oauth"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/token"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/keys"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/setup"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/db"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/oauth"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/setup"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 

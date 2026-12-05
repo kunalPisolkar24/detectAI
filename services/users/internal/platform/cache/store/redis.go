@@ -10,7 +10,7 @@ import (
 
 	driver "github.com/redis/go-redis/v9"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/client"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
 )
 
 const ttlJitterPercent = 15
