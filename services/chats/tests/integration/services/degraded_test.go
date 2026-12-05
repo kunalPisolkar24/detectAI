@@ -11,8 +11,8 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/setup"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/repository"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
+	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
 
@@ -46,7 +46,7 @@ func TestBootDegradesToTheSourceWhenRedisIsUnreachable(t *testing.T) {
 	}
 }
 
-func newDegradedService(t *testing.T) *services.ChatService {
+func newDegradedService(t *testing.T) *chatservice.ChatService {
 	t.Helper()
 	ctx := testContext(t)
 
@@ -56,13 +56,13 @@ func newDegradedService(t *testing.T) *services.ChatService {
 	}
 	t.Cleanup(func() { _ = dbClient.Disconnect(context.Background()) })
 
-	repo, err := repository.New(ctx, dbClient.Database(), observability.NullTelemetry{})
+	repo, err := chatrepo.New(ctx, dbClient.Database(), observability.NullTelemetry{})
 	if err != nil {
-		t.Fatalf("repository.New: %v", err)
+		t.Fatalf("chatrepo.New: %v", err)
 	}
 
 	plane, drain := setup.New(ctx, "redis://127.0.0.1:1")
 	t.Cleanup(func() { _ = drain(context.Background()) })
 
-	return services.NewChatService(repo, plane.Entries, plane.Locker, coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.New(slog.DiscardHandler), observability.NullTelemetry{})
+	return chatservice.NewChatService(repo, plane.Entries, plane.Locker, coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.New(slog.DiscardHandler), observability.NullTelemetry{})
 }

@@ -7,14 +7,14 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers"
+	ratelimit "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/ratelimit"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/router"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
+	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 )
 
 func NewRouter(cfg config.Config, deps *Dependencies) http.Handler {
 	service := NewChatService(cfg, deps)
-	limits := handlers.Limits{
+	limits := ratelimit.Limits{
 		Read:   cfg.RateLimitReadMax,
 		Create: cfg.RateLimitCreateMax,
 		Write:  cfg.RateLimitWriteMax,
@@ -24,8 +24,8 @@ func NewRouter(cfg config.Config, deps *Dependencies) http.Handler {
 	)
 }
 
-func NewChatService(cfg config.Config, deps *Dependencies) *services.ChatService {
-	return services.NewChatService(
+func NewChatService(cfg config.Config, deps *Dependencies) *chatservice.ChatService {
+	return chatservice.NewChatService(
 		deps.Repo, deps.Plane.Entries, deps.Plane.Locker,
 		coalescer.NewFlightGroup(), lock.NewPolicy(cfg.LockTTL),
 		slog.Default(), deps.Obs,

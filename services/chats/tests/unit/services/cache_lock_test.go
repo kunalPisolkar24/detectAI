@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
+	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 )
 
 type passthroughCoalescer struct{}
@@ -48,37 +48,37 @@ func (l *singleHolderLocker) Release(_ context.Context, key, _ string) error {
 
 type stampedeCache struct {
 	mu     sync.Mutex
-	chats  map[string]models.Chat
+	chats  map[string]chatmodels.Chat
 	misses map[string]bool
 }
 
-func (c *stampedeCache) Chat(_ context.Context, chatID string) (models.Chat, bool, error) {
+func (c *stampedeCache) Chat(_ context.Context, chatID string) (chatmodels.Chat, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	chat, ok := c.chats[chatID]
 	return chat, ok, nil
 }
 
-func (c *stampedeCache) PutChat(_ context.Context, chat models.Chat) error {
+func (c *stampedeCache) PutChat(_ context.Context, chat chatmodels.Chat) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.chats[chat.ID] = chat
 	return nil
 }
 
-func (c *stampedeCache) ChatList(context.Context, string) ([]models.ChatSummary, bool, error) {
+func (c *stampedeCache) ChatList(context.Context, string) ([]chatmodels.ChatSummary, bool, error) {
 	return nil, false, nil
 }
-func (c *stampedeCache) PutChatList(context.Context, string, []models.ChatSummary) error {
+func (c *stampedeCache) PutChatList(context.Context, string, []chatmodels.ChatSummary) error {
 	return nil
 }
-func (c *stampedeCache) Head(context.Context, string) (models.Page, bool, error) {
-	return models.Page{}, false, nil
+func (c *stampedeCache) Head(context.Context, string) (chatmodels.Page, bool, error) {
+	return chatmodels.Page{}, false, nil
 }
-func (c *stampedeCache) PutHead(context.Context, string, models.Page) error { return nil }
-func (c *stampedeCache) InvalidateMeta(context.Context, string) error       { return nil }
-func (c *stampedeCache) InvalidateChat(context.Context, string) error       { return nil }
-func (c *stampedeCache) InvalidateOwner(context.Context, string) error      { return nil }
+func (c *stampedeCache) PutHead(context.Context, string, chatmodels.Page) error { return nil }
+func (c *stampedeCache) InvalidateMeta(context.Context, string) error           { return nil }
+func (c *stampedeCache) InvalidateChat(context.Context, string) error           { return nil }
+func (c *stampedeCache) InvalidateOwner(context.Context, string) error          { return nil }
 
 func (c *stampedeCache) Missing(_ context.Context, ownerID, chatID string) (bool, error) {
 	c.mu.Lock()
@@ -104,36 +104,36 @@ type stampedeRepo struct {
 	chats atomic.Int32
 }
 
-func (r *stampedeRepo) Chat(_ context.Context, ownerID, chatID string) (models.Chat, error) {
+func (r *stampedeRepo) Chat(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 	r.chats.Add(1)
 	time.Sleep(20 * time.Millisecond)
-	return models.Chat{ID: chatID, UserID: ownerID, Title: "filled"}, nil
+	return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "filled"}, nil
 }
 
-func (r *stampedeRepo) CreateChat(context.Context, string, string) (models.Chat, error) {
-	return models.Chat{}, nil
+func (r *stampedeRepo) CreateChat(context.Context, string, string) (chatmodels.Chat, error) {
+	return chatmodels.Chat{}, nil
 }
-func (r *stampedeRepo) Chats(context.Context, string, int) ([]models.ChatSummary, error) {
+func (r *stampedeRepo) Chats(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
 	return nil, nil
 }
-func (r *stampedeRepo) RenameChat(context.Context, string, string, string) (models.ChatSummary, error) {
-	return models.ChatSummary{}, nil
+func (r *stampedeRepo) RenameChat(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
+	return chatmodels.ChatSummary{}, nil
 }
 func (r *stampedeRepo) DeleteChat(context.Context, string, string) error { return nil }
-func (r *stampedeRepo) SaveUserMessage(context.Context, string, models.Message) (models.Message, error) {
-	return models.Message{}, nil
+func (r *stampedeRepo) SaveUserMessage(context.Context, string, chatmodels.Message) (chatmodels.Message, error) {
+	return chatmodels.Message{}, nil
 }
-func (r *stampedeRepo) SaveAnalysisMessage(context.Context, string, models.Message) (models.Message, error) {
-	return models.Message{}, nil
+func (r *stampedeRepo) SaveAnalysisMessage(context.Context, string, chatmodels.Message) (chatmodels.Message, error) {
+	return chatmodels.Message{}, nil
 }
-func (r *stampedeRepo) ChatHistory(context.Context, string, string, string, int) ([]models.Message, string, error) {
+func (r *stampedeRepo) ChatHistory(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
 	return nil, "", nil
 }
 
 func TestConcurrentColdReadsFetchTheSourceOnce(t *testing.T) {
 	repo := &stampedeRepo{}
-	entries := &stampedeCache{chats: map[string]models.Chat{}, misses: map[string]bool{}}
-	service := services.NewChatService(
+	entries := &stampedeCache{chats: map[string]chatmodels.Chat{}, misses: map[string]bool{}}
+	service := chatservice.NewChatService(
 		repo, entries, newSingleHolderLocker(), passthroughCoalescer{}, lock.NewPolicy(time.Second),
 		slog.New(slog.DiscardHandler), observability.NullTelemetry{},
 	)

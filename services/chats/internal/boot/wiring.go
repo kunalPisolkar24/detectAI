@@ -12,12 +12,12 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/repository"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 )
 
 type Dependencies struct {
 	DBClient *db.Client
-	Repo     *repository.Mongo
+	Repo     *chatrepo.Mongo
 	Plane    setup.Plane
 	Obs      observability.Telemetry
 }
@@ -72,8 +72,8 @@ func ConnectCache(ctx context.Context, cfg config.Config, lifecycle *Lifecycle) 
 	return plane
 }
 
-func NewRepository(ctx context.Context, dbClient *db.Client, obs observability.Telemetry) (*repository.Mongo, error) {
-	repo, err := repository.New(ctx, dbClient.Database(), obs)
+func NewRepository(ctx context.Context, dbClient *db.Client, obs observability.Telemetry) (*chatrepo.Mongo, error) {
+	repo, err := chatrepo.New(ctx, dbClient.Database(), obs)
 	if err != nil {
 		return nil, fmt.Errorf("boot: repository: %w", err)
 	}

@@ -4,24 +4,24 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
+	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 )
 
-func userMessage(content string) models.Message {
-	return models.Message{ID: "m1", ChatID: "chat-1", Role: models.RoleUser, Content: content}
+func userMessage(content string) chatmodels.Message {
+	return chatmodels.Message{ID: "m1", ChatID: "chat-1", Role: chatmodels.RoleUser, Content: content}
 }
 
-func analysisMessage(mutate func(*models.Analysis)) models.Message {
-	payload := &models.Analysis{State: models.StateRunning, Model: models.ModelSpark, SourceMessageID: "m-src"}
+func analysisMessage(mutate func(*chatmodels.Analysis)) chatmodels.Message {
+	payload := &chatmodels.Analysis{State: chatmodels.StateRunning, Model: chatmodels.ModelSpark, SourceMessageID: "m-src"}
 	if mutate != nil {
 		mutate(payload)
 	}
-	return models.Message{ID: "a1", ChatID: "chat-1", Role: models.RoleAssistant, Analysis: payload}
+	return chatmodels.Message{ID: "a1", ChatID: "chat-1", Role: chatmodels.RoleAssistant, Analysis: payload}
 }
 
-func completedResult() *models.AnalysisResult {
-	return &models.AnalysisResult{Label: models.LabelAI, Confidence: 0.9, Scores: models.Scores{AI: 0.9, Human: 0.1}}
+func completedResult() *chatmodels.AnalysisResult {
+	return &chatmodels.AnalysisResult{Label: chatmodels.LabelAI, Confidence: 0.9, Scores: chatmodels.Scores{AI: 0.9, Human: 0.1}}
 }
 
 func assertPayload(t *testing.T, err error, want string) {
@@ -43,64 +43,64 @@ func TestValidateChatTitle(t *testing.T) {
 		wantErr string
 	}{
 		"one character serves":   {title: "a"},
-		"the exact bound serves": {title: strings.Repeat("a", models.MaxTitleLen)},
-		"over the bound fails":   {title: strings.Repeat("a", models.MaxTitleLen+1), wantErr: "title must be at most 200 characters"},
+		"the exact bound serves": {title: strings.Repeat("a", chatmodels.MaxTitleLen)},
+		"over the bound fails":   {title: strings.Repeat("a", chatmodels.MaxTitleLen+1), wantErr: "title must be at most 200 characters"},
 		"empty fails":            {title: "", wantErr: "title must not be empty"},
 		"whitespace-only fails":  {title: "   ", wantErr: "title must not be empty"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assertPayload(t, services.ValidateChatTitle(tc.title), tc.wantErr)
+			assertPayload(t, chatservice.ValidateChatTitle(tc.title), tc.wantErr)
 		})
 	}
 }
 
 func TestValidateChatID(t *testing.T) {
-	assertPayload(t, services.ValidateChatID("chat-1"), "")
-	assertPayload(t, services.ValidateChatID(""), "chat_id must not be empty")
-	assertPayload(t, services.ValidateChatID("   "), "chat_id must not be empty")
+	assertPayload(t, chatservice.ValidateChatID("chat-1"), "")
+	assertPayload(t, chatservice.ValidateChatID(""), "chat_id must not be empty")
+	assertPayload(t, chatservice.ValidateChatID("   "), "chat_id must not be empty")
 }
 
 func TestValidateUserMessage(t *testing.T) {
 	for name, tc := range map[string]struct {
-		msg     models.Message
+		msg     chatmodels.Message
 		wantErr string
 	}{
 		"a well-formed user message serves": {msg: userMessage("hello there")},
-		"the exact content bound serves":    {msg: userMessage(strings.Repeat("a", models.MaxContentLen))},
-		"over the content bound fails":      {msg: userMessage(strings.Repeat("a", models.MaxContentLen+1)), wantErr: "content must be at most 100000 characters"},
+		"the exact content bound serves":    {msg: userMessage(strings.Repeat("a", chatmodels.MaxContentLen))},
+		"over the content bound fails":      {msg: userMessage(strings.Repeat("a", chatmodels.MaxContentLen+1)), wantErr: "content must be at most 100000 characters"},
 		"an empty content fails":            {msg: userMessage(""), wantErr: "content must not be empty"},
 		"a whitespace content fails":        {msg: userMessage("   "), wantErr: "content must not be empty"},
-		"a missing chat id fails":           {msg: models.Message{Role: models.RoleUser, Content: "hi"}, wantErr: "chat_id must not be empty"},
-		"the assistant role fails":          {msg: models.Message{ChatID: "chat-1", Role: models.RoleAssistant, Content: "hi"}, wantErr: `role must be "user" on a user message`},
-		"an unset role fails":               {msg: models.Message{ChatID: "chat-1", Content: "hi"}, wantErr: `role must be "user" on a user message`},
-		"an analysis payload fails":         {msg: models.Message{ChatID: "chat-1", Role: models.RoleUser, Content: "hi", Analysis: &models.Analysis{}}, wantErr: "analysis must be unset on a user message"},
+		"a missing chat id fails":           {msg: chatmodels.Message{Role: chatmodels.RoleUser, Content: "hi"}, wantErr: "chat_id must not be empty"},
+		"the assistant role fails":          {msg: chatmodels.Message{ChatID: "chat-1", Role: chatmodels.RoleAssistant, Content: "hi"}, wantErr: `role must be "user" on a user message`},
+		"an unset role fails":               {msg: chatmodels.Message{ChatID: "chat-1", Content: "hi"}, wantErr: `role must be "user" on a user message`},
+		"an analysis payload fails":         {msg: chatmodels.Message{ChatID: "chat-1", Role: chatmodels.RoleUser, Content: "hi", Analysis: &chatmodels.Analysis{}}, wantErr: "analysis must be unset on a user message"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assertPayload(t, services.ValidateUserMessage(tc.msg), tc.wantErr)
+			assertPayload(t, chatservice.ValidateUserMessage(tc.msg), tc.wantErr)
 		})
 	}
 }
 
 func TestValidateAnalysisMessage(t *testing.T) {
 	for name, tc := range map[string]struct {
-		msg     models.Message
+		msg     chatmodels.Message
 		wantErr string
 	}{
 		"a running save serves":            {msg: analysisMessage(nil)},
-		"a completed save serves":          {msg: analysisMessage(func(a *models.Analysis) { a.State = models.StateCompleted; a.Result = completedResult() })},
-		"a failed save serves":             {msg: analysisMessage(func(a *models.Analysis) { a.State = models.StateFailed; a.Error = "boom" })},
-		"a cancelled save serves":          {msg: analysisMessage(func(a *models.Analysis) { a.State = models.StateCancelled })},
-		"the user role fails":              {msg: models.Message{ChatID: "chat-1", Role: models.RoleUser, Analysis: &models.Analysis{}}, wantErr: `role must be "assistant" on an analysis message`},
-		"content on the message fails":     {msg: models.Message{ChatID: "chat-1", Role: models.RoleAssistant, Content: "hi", Analysis: &models.Analysis{State: models.StateRunning, Model: models.ModelSpark, SourceMessageID: "m-src"}}, wantErr: "content must be empty on an analysis message"},
-		"a missing analysis payload fails": {msg: models.Message{ChatID: "chat-1", Role: models.RoleAssistant}, wantErr: "analysis is required on an analysis message"},
-		"a missing source message fails":   {msg: analysisMessage(func(a *models.Analysis) { a.SourceMessageID = " " }), wantErr: "source_message_id must not be empty"},
-		"an unknown state fails":           {msg: analysisMessage(func(a *models.Analysis) { a.State = "weird" }), wantErr: `state must be running, completed, failed, or cancelled; got "weird"`},
-		"an unknown model fails":           {msg: analysisMessage(func(a *models.Analysis) { a.Model = "gpt" }), wantErr: `model must be spark or flare; got "gpt"`},
-		"completed without a result fails": {msg: analysisMessage(func(a *models.Analysis) { a.State = models.StateCompleted }), wantErr: "result is required when the state is completed"},
-		"failed without an error fails":    {msg: analysisMessage(func(a *models.Analysis) { a.State = models.StateFailed }), wantErr: "error is required when the state is failed"},
+		"a completed save serves":          {msg: analysisMessage(func(a *chatmodels.Analysis) { a.State = chatmodels.StateCompleted; a.Result = completedResult() })},
+		"a failed save serves":             {msg: analysisMessage(func(a *chatmodels.Analysis) { a.State = chatmodels.StateFailed; a.Error = "boom" })},
+		"a cancelled save serves":          {msg: analysisMessage(func(a *chatmodels.Analysis) { a.State = chatmodels.StateCancelled })},
+		"the user role fails":              {msg: chatmodels.Message{ChatID: "chat-1", Role: chatmodels.RoleUser, Analysis: &chatmodels.Analysis{}}, wantErr: `role must be "assistant" on an analysis message`},
+		"content on the message fails":     {msg: chatmodels.Message{ChatID: "chat-1", Role: chatmodels.RoleAssistant, Content: "hi", Analysis: &chatmodels.Analysis{State: chatmodels.StateRunning, Model: chatmodels.ModelSpark, SourceMessageID: "m-src"}}, wantErr: "content must be empty on an analysis message"},
+		"a missing analysis payload fails": {msg: chatmodels.Message{ChatID: "chat-1", Role: chatmodels.RoleAssistant}, wantErr: "analysis is required on an analysis message"},
+		"a missing source message fails":   {msg: analysisMessage(func(a *chatmodels.Analysis) { a.SourceMessageID = " " }), wantErr: "source_message_id must not be empty"},
+		"an unknown state fails":           {msg: analysisMessage(func(a *chatmodels.Analysis) { a.State = "weird" }), wantErr: `state must be running, completed, failed, or cancelled; got "weird"`},
+		"an unknown model fails":           {msg: analysisMessage(func(a *chatmodels.Analysis) { a.Model = "gpt" }), wantErr: `model must be spark or flare; got "gpt"`},
+		"completed without a result fails": {msg: analysisMessage(func(a *chatmodels.Analysis) { a.State = chatmodels.StateCompleted }), wantErr: "result is required when the state is completed"},
+		"failed without an error fails":    {msg: analysisMessage(func(a *chatmodels.Analysis) { a.State = chatmodels.StateFailed }), wantErr: "error is required when the state is failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assertPayload(t, services.ValidateAnalysisMessage(tc.msg), tc.wantErr)
+			assertPayload(t, chatservice.ValidateAnalysisMessage(tc.msg), tc.wantErr)
 		})
 	}
 }
@@ -110,14 +110,14 @@ func TestClampHistoryLimit(t *testing.T) {
 		limit int
 		want  int
 	}{
-		"unset takes the default":    {limit: 0, want: models.DefaultHistoryLimit},
-		"negative takes the default": {limit: -5, want: models.DefaultHistoryLimit},
+		"unset takes the default":    {limit: 0, want: chatmodels.DefaultHistoryLimit},
+		"negative takes the default": {limit: -5, want: chatmodels.DefaultHistoryLimit},
 		"inside the cap rides":       {limit: 10, want: 10},
-		"the cap holds exactly":      {limit: models.MaxHistoryLimit, want: models.MaxHistoryLimit},
-		"over the cap clamps":        {limit: models.MaxHistoryLimit + 1, want: models.MaxHistoryLimit},
+		"the cap holds exactly":      {limit: chatmodels.MaxHistoryLimit, want: chatmodels.MaxHistoryLimit},
+		"over the cap clamps":        {limit: chatmodels.MaxHistoryLimit + 1, want: chatmodels.MaxHistoryLimit},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := models.ClampHistoryLimit(tc.limit); got != tc.want {
+			if got := chatmodels.ClampHistoryLimit(tc.limit); got != tc.want {
 				t.Errorf("ClampHistoryLimit(%d) = %d, want %d", tc.limit, got, tc.want)
 			}
 		})
@@ -129,14 +129,14 @@ func TestClampChatsLimit(t *testing.T) {
 		limit int
 		want  int
 	}{
-		"unset takes the default":    {limit: 0, want: models.DefaultChatsLimit},
-		"negative takes the default": {limit: -5, want: models.DefaultChatsLimit},
+		"unset takes the default":    {limit: 0, want: chatmodels.DefaultChatsLimit},
+		"negative takes the default": {limit: -5, want: chatmodels.DefaultChatsLimit},
 		"inside the cap rides":       {limit: 10, want: 10},
-		"the cap holds exactly":      {limit: models.MaxChatsLimit, want: models.MaxChatsLimit},
-		"over the cap clamps":        {limit: models.MaxChatsLimit + 1, want: models.MaxChatsLimit},
+		"the cap holds exactly":      {limit: chatmodels.MaxChatsLimit, want: chatmodels.MaxChatsLimit},
+		"over the cap clamps":        {limit: chatmodels.MaxChatsLimit + 1, want: chatmodels.MaxChatsLimit},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := models.ClampChatsLimit(tc.limit); got != tc.want {
+			if got := chatmodels.ClampChatsLimit(tc.limit); got != tc.want {
 				t.Errorf("ClampChatsLimit(%d) = %d, want %d", tc.limit, got, tc.want)
 			}
 		})

@@ -5,7 +5,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/store"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 )
 
 // Cache is the cache-aside surface over a chat's meta, the head page of its
@@ -13,12 +13,12 @@ import (
 // an error means the cache plane itself failed and the caller absorbs it,
 // because a cache fault never fails an RPC.
 type Cache interface {
-	Chat(ctx context.Context, chatID string) (models.Chat, bool, error)
-	PutChat(ctx context.Context, chat models.Chat) error
-	ChatList(ctx context.Context, ownerID string) ([]models.ChatSummary, bool, error)
-	PutChatList(ctx context.Context, ownerID string, chats []models.ChatSummary) error
-	Head(ctx context.Context, chatID string) (models.Page, bool, error)
-	PutHead(ctx context.Context, chatID string, page models.Page) error
+	Chat(ctx context.Context, chatID string) (chatmodels.Chat, bool, error)
+	PutChat(ctx context.Context, chat chatmodels.Chat) error
+	ChatList(ctx context.Context, ownerID string) ([]chatmodels.ChatSummary, bool, error)
+	PutChatList(ctx context.Context, ownerID string, chats []chatmodels.ChatSummary) error
+	Head(ctx context.Context, chatID string) (chatmodels.Page, bool, error)
+	PutHead(ctx context.Context, chatID string, page chatmodels.Page) error
 	InvalidateMeta(ctx context.Context, chatID string) error
 	InvalidateChat(ctx context.Context, chatID string) error
 	InvalidateOwner(ctx context.Context, ownerID string) error
@@ -39,48 +39,48 @@ func New(store store.Store) *Entries {
 	return &Entries{store: store}
 }
 
-func (e *Entries) Chat(ctx context.Context, chatID string) (models.Chat, bool, error) {
-	var chat models.Chat
+func (e *Entries) Chat(ctx context.Context, chatID string) (chatmodels.Chat, bool, error) {
+	var chat chatmodels.Chat
 	found, err := e.store.Get(ctx, keys.ChatKey(chatID), &chat)
 	if err != nil || !found {
-		return models.Chat{}, false, err
+		return chatmodels.Chat{}, false, err
 	}
 	return chat, true, nil
 }
 
-func (e *Entries) PutChat(ctx context.Context, chat models.Chat) error {
+func (e *Entries) PutChat(ctx context.Context, chat chatmodels.Chat) error {
 	return e.store.Set(ctx, keys.ChatKey(chat.ID), chat, keys.ChatMetaTTL)
 }
 
-func (e *Entries) ChatList(ctx context.Context, ownerID string) ([]models.ChatSummary, bool, error) {
-	var chats []models.ChatSummary
+func (e *Entries) ChatList(ctx context.Context, ownerID string) ([]chatmodels.ChatSummary, bool, error) {
+	var chats []chatmodels.ChatSummary
 	found, err := e.store.Get(ctx, keys.OwnerChatsKey(ownerID), &chats)
 	if err != nil || !found {
 		return nil, false, err
 	}
 	if chats == nil {
-		chats = []models.ChatSummary{}
+		chats = []chatmodels.ChatSummary{}
 	}
 	return chats, true, nil
 }
 
-func (e *Entries) PutChatList(ctx context.Context, ownerID string, chats []models.ChatSummary) error {
+func (e *Entries) PutChatList(ctx context.Context, ownerID string, chats []chatmodels.ChatSummary) error {
 	return e.store.Set(ctx, keys.OwnerChatsKey(ownerID), chats, keys.ChatListTTL)
 }
 
-func (e *Entries) Head(ctx context.Context, chatID string) (models.Page, bool, error) {
-	var page models.Page
+func (e *Entries) Head(ctx context.Context, chatID string) (chatmodels.Page, bool, error) {
+	var page chatmodels.Page
 	found, err := e.store.Get(ctx, keys.ChatHeadKey(chatID), &page)
 	if err != nil || !found {
-		return models.Page{}, false, err
+		return chatmodels.Page{}, false, err
 	}
 	if page.Messages == nil {
-		page.Messages = []models.Message{}
+		page.Messages = []chatmodels.Message{}
 	}
 	return page, true, nil
 }
 
-func (e *Entries) PutHead(ctx context.Context, chatID string, page models.Page) error {
+func (e *Entries) PutHead(ctx context.Context, chatID string, page chatmodels.Page) error {
 	return e.store.Set(ctx, keys.ChatHeadKey(chatID), page, keys.ChatHeadTTL)
 }
 

@@ -18,8 +18,8 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
-	chatshandlers "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	ratelimit "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/ratelimit"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/router"
 	"github.com/kunalPisolkar24/detectAI/services/chats/proto"
@@ -36,39 +36,39 @@ func (f fakeDatabase) Ping(context.Context) error       { return f.pingErr }
 func (f fakeDatabase) Disconnect(context.Context) error { return nil }
 
 type stubService struct {
-	getChat func(ctx context.Context, ownerID, chatID string) (models.Chat, []models.Message, string, error)
+	getChat func(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error)
 }
 
-func (s stubService) CreateChat(context.Context, string, string) (models.Chat, error) {
-	return models.Chat{}, nil
+func (s stubService) CreateChat(context.Context, string, string) (chatmodels.Chat, error) {
+	return chatmodels.Chat{}, nil
 }
 
-func (s stubService) GetChat(ctx context.Context, ownerID, chatID string) (models.Chat, []models.Message, string, error) {
+func (s stubService) GetChat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 	if s.getChat == nil {
-		return models.Chat{}, nil, "", nil
+		return chatmodels.Chat{}, nil, "", nil
 	}
 	return s.getChat(ctx, ownerID, chatID)
 }
 
-func (s stubService) ListChats(context.Context, string, int) ([]models.ChatSummary, error) {
+func (s stubService) ListChats(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
 	return nil, nil
 }
 
-func (s stubService) RenameChat(context.Context, string, string, string) (models.ChatSummary, error) {
-	return models.ChatSummary{}, nil
+func (s stubService) RenameChat(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
+	return chatmodels.ChatSummary{}, nil
 }
 
 func (s stubService) DeleteChat(context.Context, string, string) error { return nil }
 
-func (s stubService) SaveUserMessage(context.Context, string, string, string, string, time.Time) (models.Message, error) {
-	return models.Message{}, nil
+func (s stubService) SaveUserMessage(context.Context, string, string, string, string, time.Time) (chatmodels.Message, error) {
+	return chatmodels.Message{}, nil
 }
 
-func (s stubService) SaveAnalysisMessage(context.Context, string, string, string, time.Time, *models.Analysis) (models.Message, error) {
-	return models.Message{}, nil
+func (s stubService) SaveAnalysisMessage(context.Context, string, string, string, time.Time, *chatmodels.Analysis) (chatmodels.Message, error) {
+	return chatmodels.Message{}, nil
 }
 
-func (s stubService) GetChatHistory(context.Context, string, string, string, int) ([]models.Message, string, error) {
+func (s stubService) GetChatHistory(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
 	return nil, "", nil
 }
 
@@ -84,7 +84,7 @@ func newServerWithLimiter(t *testing.T, database db.Database, service stubServic
 
 func newServerWithLogger(t *testing.T, database db.Database, service stubService, rateLimiter limiter.Limiter, logger *slog.Logger) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(router.New(database, service, testAPIKey, rateLimiter, chatshandlers.Limits{Read: 600, Create: 10, Write: 60}, logger, observability.NullTelemetry{}))
+	srv := httptest.NewServer(router.New(database, service, testAPIKey, rateLimiter, ratelimit.Limits{Read: 600, Create: 10, Write: 60}, logger, observability.NullTelemetry{}))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -98,7 +98,7 @@ func newH2CServer(t *testing.T, database db.Database, service stubService) *http
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
 
-	srv := httptest.NewUnstartedServer(router.New(database, service, testAPIKey, allowAllLimiter{}, chatshandlers.Limits{Read: 600, Create: 10, Write: 60}, slog.Default(), observability.NullTelemetry{}))
+	srv := httptest.NewUnstartedServer(router.New(database, service, testAPIKey, allowAllLimiter{}, ratelimit.Limits{Read: 600, Create: 10, Write: 60}, slog.Default(), observability.NullTelemetry{}))
 	srv.Config.Protocols = protocols
 	srv.Start()
 	t.Cleanup(srv.Close)
@@ -140,9 +140,9 @@ func TestChatServiceRejectsAWrongAPIKey(t *testing.T) {
 func TestChatServiceResolvesTheOwnerFromTheHeader(t *testing.T) {
 	var ownerID string
 	service := stubService{
-		getChat: func(_ context.Context, owner string, chatID string) (models.Chat, []models.Message, string, error) {
+		getChat: func(_ context.Context, owner string, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			ownerID = owner
-			return models.Chat{ID: chatID, UserID: owner, Title: "a title"}, nil, "", nil
+			return chatmodels.Chat{ID: chatID, UserID: owner, Title: "a title"}, nil, "", nil
 		},
 	}
 	srv := newServer(t, fakeDatabase{}, service)

@@ -11,7 +11,11 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers"
+	chathandler "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/chat"
+	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
+	ratelimit "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/ratelimit"
+	telemetry "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/telemetry"
+	timeout "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/timeout"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
@@ -21,7 +25,7 @@ import (
 // so an unreachable source answers UNAVAILABLE before the deadline fires.
 const rpcTimeout = 8 * time.Second
 
-func New(database db.Database, service services.Service, apiKey string, rateLimiter limiter.Limiter, limits handlers.Limits, logger *slog.Logger, obs observability.Telemetry) *gin.Engine {
+func New(database db.Database, service services.Service, apiKey string, rateLimiter limiter.Limiter, limits ratelimit.Limits, logger *slog.Logger, obs observability.Telemetry) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	// The trace middleware is registered first so its span brackets the
 	// recovery: a panic the recovery absorbs would otherwise leave the span
@@ -44,12 +48,12 @@ func New(database db.Database, service services.Service, apiKey string, rateLimi
 	r.Any(reflectPathAlpha+"*any", gin.WrapH(reflectHandlerAlpha))
 
 	chatPath, chatHandler := chatv1connect.NewChatServiceHandler(
-		handlers.New(service),
+		chathandler.New(service),
 		connectrpc.WithInterceptors(
-			handlers.NewTelemetryInterceptor(obs),
-			handlers.NewTimeoutInterceptor(rpcTimeout),
-			handlers.NewAuthInterceptor(apiKey),
-			handlers.NewRateLimitInterceptor(rateLimiter, limits, logger, obs),
+			telemetry.NewTelemetryInterceptor(obs),
+			timeout.NewTimeoutInterceptor(rpcTimeout),
+			auth.NewAuthInterceptor(apiKey),
+			ratelimit.NewRateLimitInterceptor(rateLimiter, limits, logger, obs),
 		),
 	)
 	r.Any(chatPath+"*any", gin.WrapH(chatHandler))

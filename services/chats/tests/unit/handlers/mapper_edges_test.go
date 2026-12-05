@@ -9,13 +9,14 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	chatshandlers "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers"
+	chathandler "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
 )
 
 func TestEveryRPCRejectsAMissingOwner(t *testing.T) {
-	handler := chatshandlers.New(stubService{})
+	handler := chathandler.New(stubService{})
 	ctx := context.Background()
 
 	calls := map[string]func() error{
@@ -62,29 +63,29 @@ func TestEveryRPCRejectsAMissingOwner(t *testing.T) {
 }
 
 func TestEveryRPCSurfacesAServiceFailure(t *testing.T) {
-	handler := chatshandlers.New(stubService{
-		createChat: func(context.Context, string, string) (models.Chat, error) {
-			return models.Chat{}, models.ErrUnavailable
+	handler := chathandler.New(stubService{
+		createChat: func(context.Context, string, string) (chatmodels.Chat, error) {
+			return chatmodels.Chat{}, models.ErrUnavailable
 		},
-		chat: func(context.Context, string, string) (models.Chat, []models.Message, string, error) {
-			return models.Chat{}, nil, "", models.ErrUnavailable
+		chat: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+			return chatmodels.Chat{}, nil, "", models.ErrUnavailable
 		},
-		chats: func(context.Context, string, int) ([]models.ChatSummary, error) {
+		chats: func(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
 			return nil, models.ErrUnavailable
 		},
-		renameChat: func(context.Context, string, string, string) (models.ChatSummary, error) {
-			return models.ChatSummary{}, models.ErrUnavailable
+		renameChat: func(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
+			return chatmodels.ChatSummary{}, models.ErrUnavailable
 		},
 		deleteChat: func(context.Context, string, string) error {
 			return models.ErrUnavailable
 		},
-		saveUserMessage: func(context.Context, string, string, string, string, time.Time) (models.Message, error) {
-			return models.Message{}, models.ErrUnavailable
+		saveUserMessage: func(context.Context, string, string, string, string, time.Time) (chatmodels.Message, error) {
+			return chatmodels.Message{}, models.ErrUnavailable
 		},
-		saveAnalysisMessage: func(context.Context, string, string, string, time.Time, *models.Analysis) (models.Message, error) {
-			return models.Message{}, models.ErrUnavailable
+		saveAnalysisMessage: func(context.Context, string, string, string, time.Time, *chatmodels.Analysis) (chatmodels.Message, error) {
+			return chatmodels.Message{}, models.ErrUnavailable
 		},
-		chatHistory: func(context.Context, string, string, string, int) ([]models.Message, string, error) {
+		chatHistory: func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
 			return nil, "", models.ErrUnavailable
 		},
 	})
@@ -134,20 +135,20 @@ func TestEveryRPCSurfacesAServiceFailure(t *testing.T) {
 }
 
 func TestMapperFallsBackForUnknownEnums(t *testing.T) {
-	var captured *models.Analysis
+	var captured *chatmodels.Analysis
 	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *models.Analysis) (models.Message, error) {
+		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
 			captured = analysis
-			return models.Message{
-				ID: messageID, ChatID: chatID, Role: models.Role("unknown"), CreatedAt: time.Time{},
-				Analysis: &models.Analysis{
-					State: models.AnalysisState("unknown"), Model: models.Model("unknown"),
-					Result: &models.AnalysisResult{Label: models.Label("unknown")},
+			return chatmodels.Message{
+				ID: messageID, ChatID: chatID, Role: chatmodels.Role("unknown"), CreatedAt: time.Time{},
+				Analysis: &chatmodels.Analysis{
+					State: chatmodels.AnalysisState("unknown"), Model: chatmodels.Model("unknown"),
+					Result: &chatmodels.AnalysisResult{Label: chatmodels.Label("unknown")},
 				},
 			}, nil
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	req := connect.NewRequest(&chatv1.SaveAnalysisMessageRequest{
 		State: chatv1.AnalysisState(99),
@@ -179,22 +180,22 @@ func TestMapperRoundTripsRawAndHighlights(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *models.Analysis) (models.Message, error) {
-			return models.Message{
-				ID: messageID, ChatID: chatID, Role: models.RoleAssistant,
-				Analysis: &models.Analysis{
-					State: models.StateCompleted, Model: models.ModelFlare,
-					Result: &models.AnalysisResult{
-						Label: models.LabelHuman, Confidence: 0.4,
-						Scores:     models.Scores{AI: 0.4, Human: 0.6},
-						Highlights: []models.Highlight{{CharStart: 1, CharEnd: 3, AIConfidence: 0.7, Label: models.LabelAI}},
+		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
+			return chatmodels.Message{
+				ID: messageID, ChatID: chatID, Role: chatmodels.RoleAssistant,
+				Analysis: &chatmodels.Analysis{
+					State: chatmodels.StateCompleted, Model: chatmodels.ModelFlare,
+					Result: &chatmodels.AnalysisResult{
+						Label: chatmodels.LabelHuman, Confidence: 0.4,
+						Scores:     chatmodels.Scores{AI: 0.4, Human: 0.6},
+						Highlights: []chatmodels.Highlight{{CharStart: 1, CharEnd: 3, AIConfidence: 0.7, Label: chatmodels.LabelAI}},
 						Raw:        map[string]any{"verdict": "human"},
 					},
 				},
 			}, nil
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	req := connect.NewRequest(&chatv1.SaveAnalysisMessageRequest{
 		State: chatv1.AnalysisState_ANALYSIS_STATE_COMPLETED,
@@ -220,17 +221,17 @@ func TestMapperRoundTripsRawAndHighlights(t *testing.T) {
 
 func TestMapperRejectsAnUnserialisableRawPayload(t *testing.T) {
 	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *models.Analysis) (models.Message, error) {
-			return models.Message{
+		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
+			return chatmodels.Message{
 				ID: messageID, ChatID: chatID,
-				Analysis: &models.Analysis{
-					State:  models.StateCompleted,
-					Result: &models.AnalysisResult{Raw: map[string]any{"bad": make(chan int)}},
+				Analysis: &chatmodels.Analysis{
+					State:  chatmodels.StateCompleted,
+					Result: &chatmodels.AnalysisResult{Raw: map[string]any{"bad": make(chan int)}},
 				},
 			}, nil
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	_, err := handler.SaveAnalysisMessage(ownerContext(t, testAPIKey, "owner-1"), connect.NewRequest(&chatv1.SaveAnalysisMessageRequest{}))
 	if connect.CodeOf(err) != connect.CodeInternal {
@@ -239,19 +240,19 @@ func TestMapperRejectsAnUnserialisableRawPayload(t *testing.T) {
 }
 
 func TestMapperFaultsFromEveryMessageRPC(t *testing.T) {
-	bad := models.Message{Analysis: &models.Analysis{
-		State:  models.StateCompleted,
-		Result: &models.AnalysisResult{Raw: map[string]any{"bad": make(chan int)}},
+	bad := chatmodels.Message{Analysis: &chatmodels.Analysis{
+		State:  chatmodels.StateCompleted,
+		Result: &chatmodels.AnalysisResult{Raw: map[string]any{"bad": make(chan int)}},
 	}}
-	handler := chatshandlers.New(stubService{
-		chat: func(context.Context, string, string) (models.Chat, []models.Message, string, error) {
-			return models.Chat{}, []models.Message{bad}, "", nil
+	handler := chathandler.New(stubService{
+		chat: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+			return chatmodels.Chat{}, []chatmodels.Message{bad}, "", nil
 		},
-		saveUserMessage: func(context.Context, string, string, string, string, time.Time) (models.Message, error) {
+		saveUserMessage: func(context.Context, string, string, string, string, time.Time) (chatmodels.Message, error) {
 			return bad, nil
 		},
-		chatHistory: func(context.Context, string, string, string, int) ([]models.Message, string, error) {
-			return []models.Message{bad}, "", nil
+		chatHistory: func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
+			return []chatmodels.Message{bad}, "", nil
 		},
 	})
 	ctx := ownerContext(t, testAPIKey, "owner-1")
@@ -281,20 +282,20 @@ func TestMapperFaultsFromEveryMessageRPC(t *testing.T) {
 func TestMapperCoversEveryAnalysisState(t *testing.T) {
 	for _, state := range []struct {
 		wire chatv1.AnalysisState
-		want models.AnalysisState
+		want chatmodels.AnalysisState
 	}{
-		{wire: chatv1.AnalysisState_ANALYSIS_STATE_FAILED, want: models.StateFailed},
-		{wire: chatv1.AnalysisState_ANALYSIS_STATE_CANCELLED, want: models.StateCancelled},
+		{wire: chatv1.AnalysisState_ANALYSIS_STATE_FAILED, want: chatmodels.StateFailed},
+		{wire: chatv1.AnalysisState_ANALYSIS_STATE_CANCELLED, want: chatmodels.StateCancelled},
 	} {
 		t.Run(state.wire.String(), func(t *testing.T) {
-			var captured models.AnalysisState
+			var captured chatmodels.AnalysisState
 			service := stubService{
-				saveAnalysisMessage: func(_ context.Context, _, _, _ string, _ time.Time, analysis *models.Analysis) (models.Message, error) {
+				saveAnalysisMessage: func(_ context.Context, _, _, _ string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
 					captured = analysis.State
-					return models.Message{Analysis: &models.Analysis{State: analysis.State}}, nil
+					return chatmodels.Message{Analysis: &chatmodels.Analysis{State: analysis.State}}, nil
 				},
 			}
-			handler := chatshandlers.New(service)
+			handler := chathandler.New(service)
 
 			resp, err := handler.SaveAnalysisMessage(ownerContext(t, testAPIKey, "owner-1"),
 				connect.NewRequest(&chatv1.SaveAnalysisMessageRequest{State: state.wire, Error: "stopped"}))
@@ -315,12 +316,12 @@ func TestSaveAnalysisMessageMapsAnExplicitTimestamp(t *testing.T) {
 	createdAt := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 	var captured time.Time
 	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, _, _ string, at time.Time, _ *models.Analysis) (models.Message, error) {
+		saveAnalysisMessage: func(_ context.Context, _, _, _ string, at time.Time, _ *chatmodels.Analysis) (chatmodels.Message, error) {
 			captured = at
-			return models.Message{}, nil
+			return chatmodels.Message{}, nil
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	_, err := handler.SaveAnalysisMessage(ownerContext(t, testAPIKey, "owner-1"),
 		connect.NewRequest(&chatv1.SaveAnalysisMessageRequest{CreatedAt: timestamppb.New(createdAt)}))
@@ -335,12 +336,12 @@ func TestSaveAnalysisMessageMapsAnExplicitTimestamp(t *testing.T) {
 func TestSaveAnalysisMessageUsesZeroTimeForAnAbsentTimestamp(t *testing.T) {
 	var createdAt time.Time
 	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, _, _ string, at time.Time, _ *models.Analysis) (models.Message, error) {
+		saveAnalysisMessage: func(_ context.Context, _, _, _ string, at time.Time, _ *chatmodels.Analysis) (chatmodels.Message, error) {
 			createdAt = at
-			return models.Message{}, nil
+			return chatmodels.Message{}, nil
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	if _, err := handler.SaveAnalysisMessage(ownerContext(t, testAPIKey, "owner-1"), connect.NewRequest(&chatv1.SaveAnalysisMessageRequest{})); err != nil {
 		t.Fatalf("SaveAnalysisMessage: %v", err)

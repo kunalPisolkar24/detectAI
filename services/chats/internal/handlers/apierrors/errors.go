@@ -1,4 +1,4 @@
-package handlers
+package apierrors
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 )
 
-func toConnectError(err error) error {
+func ToConnectError(err error) error {
 	switch {
 	case errors.Is(err, models.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, errors.New("chat not found"))

@@ -1,4 +1,4 @@
-package models
+package chat
 
 // Bounds and limit clamps the contract's validation enforces; the spec names
 // no maximums, so these numbers are this repo's recorded decisions.

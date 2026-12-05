@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/repository"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 )
 
 type recordingTelemetry struct {
@@ -42,7 +42,7 @@ type datastoreOp struct {
 
 func TestTheRepositoryRecordsEveryOperationAndItsOutcome(t *testing.T) {
 	recorder := &recordingTelemetry{}
-	repo, err := repository.New(testContext(t), connectContainer(t).Database(), recorder)
+	repo, err := chatrepo.New(testContext(t), connectContainer(t).Database(), recorder)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestTheRepositoryRecordsEveryOperationAndItsOutcome(t *testing.T) {
 
 func TestTheRepositoryRecordsAConflictOutcome(t *testing.T) {
 	recorder := &recordingTelemetry{}
-	repo, err := repository.New(testContext(t), connectContainer(t).Database(), recorder)
+	repo, err := chatrepo.New(testContext(t), connectContainer(t).Database(), recorder)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -88,36 +88,36 @@ func TestTheRepositoryRecordsAConflictOutcome(t *testing.T) {
 	}
 	id := "analysis-1"
 
-	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:     id,
 		ChatID: chat.ID,
-		Role:   models.RoleAssistant,
-		Analysis: &models.Analysis{
-			State:           models.StateCompleted,
-			Model:           models.ModelSpark,
+		Role:   chatmodels.RoleAssistant,
+		Analysis: &chatmodels.Analysis{
+			State:           chatmodels.StateCompleted,
+			Model:           chatmodels.ModelSpark,
 			SourceMessageID: "m1",
-			Result: &models.AnalysisResult{
-				Label:      models.LabelAI,
+			Result: &chatmodels.AnalysisResult{
+				Label:      chatmodels.LabelAI,
 				Confidence: 0.9,
-				Scores:     models.Scores{AI: 0.9, Human: 0.1},
+				Scores:     chatmodels.Scores{AI: 0.9, Human: 0.1},
 			},
 		},
 	}); err != nil {
 		t.Fatalf("SaveAnalysisMessage: %v", err)
 	}
 
-	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:     id,
 		ChatID: chat.ID,
-		Role:   models.RoleAssistant,
-		Analysis: &models.Analysis{
-			State:           models.StateCompleted,
-			Model:           models.ModelSpark,
+		Role:   chatmodels.RoleAssistant,
+		Analysis: &chatmodels.Analysis{
+			State:           chatmodels.StateCompleted,
+			Model:           chatmodels.ModelSpark,
 			SourceMessageID: "m1",
-			Result: &models.AnalysisResult{
-				Label:      models.LabelHuman,
+			Result: &chatmodels.AnalysisResult{
+				Label:      chatmodels.LabelHuman,
 				Confidence: 0.2,
-				Scores:     models.Scores{AI: 0.2, Human: 0.8},
+				Scores:     chatmodels.Scores{AI: 0.2, Human: 0.8},
 			},
 		},
 	}); err == nil {

@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 )
 
 func TestNotFoundIsServedFromTheNegativeMarker(t *testing.T) {
 	calls := 0
-	repo := &fakeRepository{chat: func(context.Context, string, string) (models.Chat, error) {
+	repo := &fakeRepository{chat: func(context.Context, string, string) (chatmodels.Chat, error) {
 		calls++
-		return models.Chat{}, models.ErrNotFound
+		return chatmodels.Chat{}, models.ErrNotFound
 	}}
 	service := newService(repo, newFakeCache())
 
@@ -29,9 +30,9 @@ func TestNotFoundIsServedFromTheNegativeMarker(t *testing.T) {
 
 func TestTheNegativeMarkerIsScopedToTheOwner(t *testing.T) {
 	calls := map[string]int{}
-	repo := &fakeRepository{chat: func(_ context.Context, ownerID, _ string) (models.Chat, error) {
+	repo := &fakeRepository{chat: func(_ context.Context, ownerID, _ string) (chatmodels.Chat, error) {
 		calls[ownerID]++
-		return models.Chat{}, models.ErrNotFound
+		return chatmodels.Chat{}, models.ErrNotFound
 	}}
 	service := newService(repo, newFakeCache())
 
@@ -51,15 +52,15 @@ func TestTheNegativeMarkerIsScopedToTheOwner(t *testing.T) {
 func TestAWriteClearsTheNegativeMarker(t *testing.T) {
 	calls := 0
 	repo := &fakeRepository{
-		chat: func(_ context.Context, ownerID, chatID string) (models.Chat, error) {
+		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 			calls++
 			if calls == 1 {
-				return models.Chat{}, models.ErrNotFound
+				return chatmodels.Chat{}, models.ErrNotFound
 			}
-			return models.Chat{ID: chatID, UserID: ownerID, Title: "now here"}, nil
+			return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "now here"}, nil
 		},
-		renameChat: func(context.Context, string, string, string) (models.ChatSummary, error) {
-			return models.ChatSummary{}, nil
+		renameChat: func(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
+			return chatmodels.ChatSummary{}, nil
 		},
 	}
 	service := newService(repo, newFakeCache())
@@ -81,8 +82,8 @@ func TestAWriteClearsTheNegativeMarker(t *testing.T) {
 }
 
 func TestANegativeWriteFaultDoesNotFailTheCall(t *testing.T) {
-	repo := &fakeRepository{chat: func(context.Context, string, string) (models.Chat, error) {
-		return models.Chat{}, models.ErrNotFound
+	repo := &fakeRepository{chat: func(context.Context, string, string) (chatmodels.Chat, error) {
+		return chatmodels.Chat{}, models.ErrNotFound
 	}}
 	entries := newFakeCache()
 	entries.writeErr = errors.New("redis is down")
@@ -96,9 +97,9 @@ func TestANegativeWriteFaultDoesNotFailTheCall(t *testing.T) {
 
 func TestANegativeReadFaultFailsOpen(t *testing.T) {
 	calls := 0
-	repo := &fakeRepository{chat: func(context.Context, string, string) (models.Chat, error) {
+	repo := &fakeRepository{chat: func(context.Context, string, string) (chatmodels.Chat, error) {
 		calls++
-		return models.Chat{}, models.ErrNotFound
+		return chatmodels.Chat{}, models.ErrNotFound
 	}}
 	entries := newFakeCache()
 	entries.readErr = errors.New("redis is down")

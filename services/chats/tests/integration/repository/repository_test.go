@@ -15,8 +15,9 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/repository"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
 
@@ -30,10 +31,10 @@ func owner() string {
 	return "owner-" + uuid.NewString()
 }
 
-func newRepository(t *testing.T) *repository.Mongo {
+func newRepository(t *testing.T) *chatrepo.Mongo {
 	t.Helper()
 	dbClient := connectContainer(t)
-	repo, err := repository.New(testContext(t), dbClient.Database(), observability.NullTelemetry{})
+	repo, err := chatrepo.New(testContext(t), dbClient.Database(), observability.NullTelemetry{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -47,7 +48,7 @@ func testContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func createChat(t *testing.T, repo *repository.Mongo, ownerID, title string) models.Chat {
+func createChat(t *testing.T, repo *chatrepo.Mongo, ownerID, title string) chatmodels.Chat {
 	t.Helper()
 	chat, err := repo.CreateChat(testContext(t), ownerID, title)
 	if err != nil {
@@ -214,10 +215,10 @@ func TestDeleteChatRemovesChatAndMessages(t *testing.T) {
 	repo := newRepository(t)
 	ownerID := owner()
 	chat := createChat(t, repo, ownerID, "doomed")
-	_, err := repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+	_, err := repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:      uuid.NewString(),
 		ChatID:  chat.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "hello",
 	})
 	if err != nil {
@@ -266,10 +267,10 @@ func TestSaveUserMessageStoresTheMessage(t *testing.T) {
 	ownerID := owner()
 	chat := createChat(t, repo, ownerID, "thread")
 
-	saved, err := repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+	saved, err := repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:      uuid.NewString(),
 		ChatID:  chat.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "hello there",
 	})
 	if err != nil {
@@ -289,20 +290,20 @@ func TestSaveUserMessageReplaysTheStoredMessage(t *testing.T) {
 	chat := createChat(t, repo, ownerID, "thread")
 	id := uuid.NewString()
 
-	first, err := repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+	first, err := repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:      id,
 		ChatID:  chat.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "the original",
 	})
 	if err != nil {
 		t.Fatalf("SaveUserMessage: %v", err)
 	}
 
-	replay, err := repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+	replay, err := repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:      id,
 		ChatID:  chat.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "a different take",
 	})
 	if err != nil {
@@ -323,20 +324,20 @@ func TestSaveUserMessageRejectsMessageBoundToAnotherChat(t *testing.T) {
 	second := createChat(t, repo, ownerID, "second")
 	id := uuid.NewString()
 
-	_, err := repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+	_, err := repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:      id,
 		ChatID:  first.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "hello",
 	})
 	if err != nil {
 		t.Fatalf("SaveUserMessage: %v", err)
 	}
 
-	_, err = repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+	_, err = repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:      id,
 		ChatID:  second.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "hello",
 	})
 	assertErrorIs(t, err, models.ErrNotFound)
@@ -346,10 +347,10 @@ func TestSaveUserMessageRejectsAnotherOwner(t *testing.T) {
 	repo := newRepository(t)
 	chat := createChat(t, repo, owner(), "private")
 
-	_, err := repo.SaveUserMessage(testContext(t), owner(), models.Message{
+	_, err := repo.SaveUserMessage(testContext(t), owner(), chatmodels.Message{
 		ID:      uuid.NewString(),
 		ChatID:  chat.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "hello",
 	})
 	assertErrorIs(t, err, models.ErrNotFound)
@@ -363,10 +364,10 @@ func TestSaveUserMessageBumpsTheSidebarOrder(t *testing.T) {
 	busy := createChat(t, repo, ownerID, "busy")
 
 	time.Sleep(2 * time.Millisecond)
-	if _, err := repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+	if _, err := repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:      uuid.NewString(),
 		ChatID:  quiet.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "hello",
 	}); err != nil {
 		t.Fatalf("SaveUserMessage: %v", err)
@@ -393,36 +394,36 @@ func TestSaveAnalysisMessageWalksTheStateMachine(t *testing.T) {
 	chat := createChat(t, repo, ownerID, "thread")
 	id := uuid.NewString()
 
-	running, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	running, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:     id,
 		ChatID: chat.ID,
-		Role:   models.RoleAssistant,
-		Analysis: &models.Analysis{
-			State:           models.StateRunning,
-			Model:           models.ModelSpark,
+		Role:   chatmodels.RoleAssistant,
+		Analysis: &chatmodels.Analysis{
+			State:           chatmodels.StateRunning,
+			Model:           chatmodels.ModelSpark,
 			SourceMessageID: "m1",
 		},
 	})
 	if err != nil {
 		t.Fatalf("SaveAnalysisMessage: %v", err)
 	}
-	if running.Analysis == nil || running.Analysis.State != models.StateRunning {
+	if running.Analysis == nil || running.Analysis.State != chatmodels.StateRunning {
 		t.Fatalf("analysis = %+v, want the running state", running.Analysis)
 	}
 
-	completed, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	completed, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:     id,
 		ChatID: chat.ID,
-		Role:   models.RoleAssistant,
-		Analysis: &models.Analysis{
-			State:           models.StateCompleted,
-			Model:           models.ModelSpark,
+		Role:   chatmodels.RoleAssistant,
+		Analysis: &chatmodels.Analysis{
+			State:           chatmodels.StateCompleted,
+			Model:           chatmodels.ModelSpark,
 			SourceMessageID: "m1",
-			Result: &models.AnalysisResult{
-				Label:      models.LabelAI,
+			Result: &chatmodels.AnalysisResult{
+				Label:      chatmodels.LabelAI,
 				Confidence: 0.9,
-				Scores:     models.Scores{AI: 0.9, Human: 0.1},
-				Highlights: []models.Highlight{{CharStart: 0, CharEnd: 4, AIConfidence: 0.8, Label: models.LabelAI}},
+				Scores:     chatmodels.Scores{AI: 0.9, Human: 0.1},
+				Highlights: []chatmodels.Highlight{{CharStart: 0, CharEnd: 4, AIConfidence: 0.8, Label: chatmodels.LabelAI}},
 				Raw:        map[string]any{"nested": map[string]any{"score": 0.5}},
 			},
 		},
@@ -430,10 +431,10 @@ func TestSaveAnalysisMessageWalksTheStateMachine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveAnalysisMessage: %v", err)
 	}
-	if completed.Analysis == nil || completed.Analysis.State != models.StateCompleted {
+	if completed.Analysis == nil || completed.Analysis.State != chatmodels.StateCompleted {
 		t.Fatalf("analysis = %+v, want the completed state", completed.Analysis)
 	}
-	if completed.Analysis.Result == nil || completed.Analysis.Result.Label != models.LabelAI {
+	if completed.Analysis.Result == nil || completed.Analysis.Result.Label != chatmodels.LabelAI {
 		t.Errorf("result = %+v, want the ai verdict", completed.Analysis.Result)
 	}
 	if !completed.CreatedAt.Equal(running.CreatedAt) {
@@ -446,26 +447,26 @@ func TestSaveAnalysisMessageAcceptsAnIdenticalReplay(t *testing.T) {
 	ownerID := owner()
 	chat := createChat(t, repo, ownerID, "thread")
 	id := uuid.NewString()
-	failed := &models.Analysis{
-		State:           models.StateFailed,
-		Model:           models.ModelSpark,
+	failed := &chatmodels.Analysis{
+		State:           chatmodels.StateFailed,
+		Model:           chatmodels.ModelSpark,
 		SourceMessageID: "m1",
 		Error:           "inference timeout",
 	}
 
-	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:       id,
 		ChatID:   chat.ID,
-		Role:     models.RoleAssistant,
+		Role:     chatmodels.RoleAssistant,
 		Analysis: failed,
 	}); err != nil {
 		t.Fatalf("SaveAnalysisMessage: %v", err)
 	}
 
-	replay, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	replay, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:       id,
 		ChatID:   chat.ID,
-		Role:     models.RoleAssistant,
+		Role:     chatmodels.RoleAssistant,
 		Analysis: failed,
 	})
 	if err != nil {
@@ -482,36 +483,36 @@ func TestSaveAnalysisMessageRejectsANonReplayTerminalWrite(t *testing.T) {
 	chat := createChat(t, repo, ownerID, "thread")
 	id := uuid.NewString()
 
-	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:     id,
 		ChatID: chat.ID,
-		Role:   models.RoleAssistant,
-		Analysis: &models.Analysis{
-			State:           models.StateCompleted,
-			Model:           models.ModelSpark,
+		Role:   chatmodels.RoleAssistant,
+		Analysis: &chatmodels.Analysis{
+			State:           chatmodels.StateCompleted,
+			Model:           chatmodels.ModelSpark,
 			SourceMessageID: "m1",
-			Result: &models.AnalysisResult{
-				Label:      models.LabelAI,
+			Result: &chatmodels.AnalysisResult{
+				Label:      chatmodels.LabelAI,
 				Confidence: 0.9,
-				Scores:     models.Scores{AI: 0.9, Human: 0.1},
+				Scores:     chatmodels.Scores{AI: 0.9, Human: 0.1},
 			},
 		},
 	}); err != nil {
 		t.Fatalf("SaveAnalysisMessage: %v", err)
 	}
 
-	_, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	_, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:     id,
 		ChatID: chat.ID,
-		Role:   models.RoleAssistant,
-		Analysis: &models.Analysis{
-			State:           models.StateCompleted,
-			Model:           models.ModelSpark,
+		Role:   chatmodels.RoleAssistant,
+		Analysis: &chatmodels.Analysis{
+			State:           chatmodels.StateCompleted,
+			Model:           chatmodels.ModelSpark,
 			SourceMessageID: "m1",
-			Result: &models.AnalysisResult{
-				Label:      models.LabelHuman,
+			Result: &chatmodels.AnalysisResult{
+				Label:      chatmodels.LabelHuman,
 				Confidence: 0.2,
-				Scores:     models.Scores{AI: 0.2, Human: 0.8},
+				Scores:     chatmodels.Scores{AI: 0.2, Human: 0.8},
 			},
 		},
 	})
@@ -525,26 +526,26 @@ func TestSaveAnalysisMessageRejectsMessageBoundToAnotherChat(t *testing.T) {
 	second := createChat(t, repo, ownerID, "second")
 	id := uuid.NewString()
 
-	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	if _, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:     id,
 		ChatID: first.ID,
-		Role:   models.RoleAssistant,
-		Analysis: &models.Analysis{
-			State:           models.StateRunning,
-			Model:           models.ModelSpark,
+		Role:   chatmodels.RoleAssistant,
+		Analysis: &chatmodels.Analysis{
+			State:           chatmodels.StateRunning,
+			Model:           chatmodels.ModelSpark,
 			SourceMessageID: "m1",
 		},
 	}); err != nil {
 		t.Fatalf("SaveAnalysisMessage: %v", err)
 	}
 
-	_, err := repo.SaveAnalysisMessage(testContext(t), ownerID, models.Message{
+	_, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:     id,
 		ChatID: second.ID,
-		Role:   models.RoleAssistant,
-		Analysis: &models.Analysis{
-			State:           models.StateRunning,
-			Model:           models.ModelSpark,
+		Role:   chatmodels.RoleAssistant,
+		Analysis: &chatmodels.Analysis{
+			State:           chatmodels.StateRunning,
+			Model:           chatmodels.ModelSpark,
 			SourceMessageID: "m1",
 		},
 	})
@@ -555,13 +556,13 @@ func TestSaveAnalysisMessageRejectsAnotherOwner(t *testing.T) {
 	repo := newRepository(t)
 	chat := createChat(t, repo, owner(), "private")
 
-	_, err := repo.SaveAnalysisMessage(testContext(t), owner(), models.Message{
+	_, err := repo.SaveAnalysisMessage(testContext(t), owner(), chatmodels.Message{
 		ID:     uuid.NewString(),
 		ChatID: chat.ID,
-		Role:   models.RoleAssistant,
-		Analysis: &models.Analysis{
-			State:           models.StateRunning,
-			Model:           models.ModelSpark,
+		Role:   chatmodels.RoleAssistant,
+		Analysis: &chatmodels.Analysis{
+			State:           chatmodels.StateRunning,
+			Model:           chatmodels.ModelSpark,
 			SourceMessageID: "m1",
 		},
 	})
@@ -575,10 +576,10 @@ func TestChatHistoryPagesWithCursor(t *testing.T) {
 	base := time.Now().UTC().Truncate(time.Second)
 
 	for i := range 5 {
-		if _, err := repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+		if _, err := repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 			ID:        uuid.NewString(),
 			ChatID:    chat.ID,
-			Role:      models.RoleUser,
+			Role:      chatmodels.RoleUser,
 			Content:   "message",
 			CreatedAt: base.Add(time.Duration(i) * time.Second),
 		}); err != nil {
@@ -617,7 +618,7 @@ func TestChatHistoryPagesWithCursor(t *testing.T) {
 	}
 
 	seen := make([]string, 0, 5)
-	for _, page := range [][]models.Message{first, second, last} {
+	for _, page := range [][]chatmodels.Message{first, second, last} {
 		for _, msg := range page {
 			seen = append(seen, msg.CreatedAt.UTC().Format(time.RFC3339))
 		}
@@ -653,18 +654,18 @@ func TestChatHistoryRejectsAForeignCursor(t *testing.T) {
 	first := createChat(t, repo, ownerID, "first")
 	second := createChat(t, repo, ownerID, "second")
 
-	if _, err := repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+	if _, err := repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:      uuid.NewString(),
 		ChatID:  first.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "hello",
 	}); err != nil {
 		t.Fatalf("SaveUserMessage: %v", err)
 	}
-	if _, err := repo.SaveUserMessage(testContext(t), ownerID, models.Message{
+	if _, err := repo.SaveUserMessage(testContext(t), ownerID, chatmodels.Message{
 		ID:      uuid.NewString(),
 		ChatID:  first.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: "hello again",
 	}); err != nil {
 		t.Fatalf("SaveUserMessage: %v", err)

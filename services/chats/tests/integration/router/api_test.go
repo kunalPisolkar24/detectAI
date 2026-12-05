@@ -22,11 +22,11 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/store"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers"
+	ratelimit "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/ratelimit"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/repository"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/router"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
+	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
 	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
@@ -599,9 +599,9 @@ func boot(t *testing.T, mongoURI, redisEndpoint string, createLimit, writeLimit 
 	}
 	t.Cleanup(func() { _ = dbClient.Disconnect(context.Background()) })
 
-	repo, err := repository.New(bootCtx, dbClient.Database(), observability.NullTelemetry{})
+	repo, err := chatrepo.New(bootCtx, dbClient.Database(), observability.NullTelemetry{})
 	if err != nil {
-		t.Fatalf("repository.New: %v", err)
+		t.Fatalf("chatrepo.New: %v", err)
 	}
 
 	cacheClient, err := client.Connect(bootCtx, cfg.RedisEndpoint)
@@ -610,8 +610,8 @@ func boot(t *testing.T, mongoURI, redisEndpoint string, createLimit, writeLimit 
 	}
 	t.Cleanup(func() { _ = cacheClient.Disconnect(context.Background()) })
 
-	service := services.NewChatService(repo, entries.New(store.NewRedis(cacheClient)), lock.NewRedis(cacheClient), coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.Default(), observability.NullTelemetry{})
-	limits := handlers.Limits{Read: cfg.RateLimitReadMax, Create: cfg.RateLimitCreateMax, Write: cfg.RateLimitWriteMax}
+	service := chatservice.NewChatService(repo, entries.New(store.NewRedis(cacheClient)), lock.NewRedis(cacheClient), coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.Default(), observability.NullTelemetry{})
+	limits := ratelimit.Limits{Read: cfg.RateLimitReadMax, Create: cfg.RateLimitCreateMax, Write: cfg.RateLimitWriteMax}
 	srv := httptest.NewServer(router.New(dbClient, service, cfg.APIKey, limiter.NewRedis(cacheClient), limits, slog.Default(), observability.NullTelemetry{}))
 	t.Cleanup(srv.Close)
 

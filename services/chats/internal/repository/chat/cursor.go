@@ -1,12 +1,12 @@
-package repository
+package chat
 
 import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 )
 
-func keysetFilter(chatID string, key models.CursorKey) bson.M {
+func keysetFilter(chatID string, key chatmodels.CursorKey) bson.M {
 	return bson.M{
 		"chat_id": chatID,
 		"$or": bson.A{

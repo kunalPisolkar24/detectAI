@@ -20,9 +20,10 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/store"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/repository"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
+	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
 
@@ -33,7 +34,7 @@ func TestMain(m *testing.M) {
 }
 
 type stack struct {
-	service *services.ChatService
+	service *chatservice.ChatService
 	redis   *driver.Client
 }
 
@@ -60,7 +61,7 @@ func TestCreateChatPersistsTheFirstMessage(t *testing.T) {
 	if messages[0].Content != "who wrote the retry logic" {
 		t.Errorf("content = %q, want the initial message", messages[0].Content)
 	}
-	if messages[0].Role != models.RoleUser {
+	if messages[0].Role != chatmodels.RoleUser {
 		t.Errorf("role = %q, want the user role", messages[0].Role)
 	}
 }
@@ -256,9 +257,9 @@ func newStackWith(t *testing.T, endpoint string, logger *slog.Logger) *stack {
 	}
 	t.Cleanup(func() { _ = dbClient.Disconnect(context.Background()) })
 
-	repo, err := repository.New(ctx, dbClient.Database(), observability.NullTelemetry{})
+	repo, err := chatrepo.New(ctx, dbClient.Database(), observability.NullTelemetry{})
 	if err != nil {
-		t.Fatalf("repository.New: %v", err)
+		t.Fatalf("chatrepo.New: %v", err)
 	}
 
 	cacheClient, err := client.Connect(ctx, endpoint)
@@ -275,7 +276,7 @@ func newStackWith(t *testing.T, endpoint string, logger *slog.Logger) *stack {
 	t.Cleanup(func() { _ = raw.Close() })
 
 	return &stack{
-		service: services.NewChatService(repo, entries.New(store.NewRedis(cacheClient)), lock.NewRedis(cacheClient), coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), logger, observability.NullTelemetry{}),
+		service: chatservice.NewChatService(repo, entries.New(store.NewRedis(cacheClient)), lock.NewRedis(cacheClient), coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), logger, observability.NullTelemetry{}),
 		redis:   raw,
 	}
 }

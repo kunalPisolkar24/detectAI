@@ -8,12 +8,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	chatshandlers "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers"
+	timeout "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/timeout"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
 )
 
 func TestTimeoutInterceptorEndsABlockedCall(t *testing.T) {
-	interceptor := chatshandlers.NewTimeoutInterceptor(20 * time.Millisecond)
+	interceptor := timeout.NewTimeoutInterceptor(20 * time.Millisecond)
 	released := make(chan struct{})
 	next := func(ctx context.Context, _ connect.AnyRequest) (connect.AnyResponse, error) {
 		<-ctx.Done()
@@ -34,7 +34,7 @@ func TestTimeoutInterceptorEndsABlockedCall(t *testing.T) {
 
 func TestTimeoutInterceptorPassesOtherErrorsThrough(t *testing.T) {
 	want := errors.New("boom")
-	interceptor := chatshandlers.NewTimeoutInterceptor(time.Second)
+	interceptor := timeout.NewTimeoutInterceptor(time.Second)
 	next := func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
 		return nil, want
 	}

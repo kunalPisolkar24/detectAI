@@ -6,7 +6,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/entries"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/limiter"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 )
 
 func TestNullCacheAlwaysMisses(t *testing.T) {
@@ -28,13 +28,13 @@ func TestNullCacheDiscardsWrites(t *testing.T) {
 	ctx := context.Background()
 	var cachePlane entries.Cache = entries.Null{}
 
-	if err := cachePlane.PutChat(ctx, models.Chat{ID: "chat-1"}); err != nil {
+	if err := cachePlane.PutChat(ctx, chatmodels.Chat{ID: "chat-1"}); err != nil {
 		t.Errorf("PutChat: %v", err)
 	}
-	if err := cachePlane.PutChatList(ctx, "owner-1", []models.ChatSummary{}); err != nil {
+	if err := cachePlane.PutChatList(ctx, "owner-1", []chatmodels.ChatSummary{}); err != nil {
 		t.Errorf("PutChatList: %v", err)
 	}
-	if err := cachePlane.PutHead(ctx, "chat-1", models.Page{}); err != nil {
+	if err := cachePlane.PutHead(ctx, "chat-1", chatmodels.Page{}); err != nil {
 		t.Errorf("PutHead: %v", err)
 	}
 	if err := cachePlane.InvalidateMeta(ctx, "chat-1"); err != nil {

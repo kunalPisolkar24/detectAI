@@ -1,4 +1,4 @@
-package repository
+package chat
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	driver "go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
 )
 
@@ -21,22 +22,22 @@ const (
 // Repository is the chat data-access contract the service codes against. Every
 // method threads the owner's id — a chat missing or not owned answers models.ErrNotFound.
 type Repository interface {
-	CreateChat(ctx context.Context, ownerID, title string) (models.Chat, error)
-	Chat(ctx context.Context, ownerID, chatID string) (models.Chat, error)
-	Chats(ctx context.Context, ownerID string, limit int) ([]models.ChatSummary, error)
-	RenameChat(ctx context.Context, ownerID, chatID, title string) (models.ChatSummary, error)
+	CreateChat(ctx context.Context, ownerID, title string) (chatmodels.Chat, error)
+	Chat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, error)
+	Chats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error)
+	RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error)
 	// DeleteChat runs without a transaction: re-deleting an already-deleted chat succeeds,
 	// another owner's chat is models.ErrNotFound.
 	DeleteChat(ctx context.Context, ownerID, chatID string) error
 	// SaveUserMessage is insert-only: a duplicate id replays the existing message, never overwrites it.
-	SaveUserMessage(ctx context.Context, ownerID string, msg models.Message) (models.Message, error)
+	SaveUserMessage(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error)
 	// SaveAnalysisMessage upserts the analysis state machine keyed on id: created_at
 	// is set once, a foreign chat id is models.ErrNotFound, and a non-replay write
 	// into a terminal state is models.ErrConflict.
-	SaveAnalysisMessage(ctx context.Context, ownerID string, msg models.Message) (models.Message, error)
+	SaveAnalysisMessage(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error)
 	// ChatHistory pages newest-first on the (created_at, _id) keyset; an empty cursor
 	// is the first page and the next-cursor return is empty at the end.
-	ChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]models.Message, string, error)
+	ChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error)
 }
 
 type Mongo struct {

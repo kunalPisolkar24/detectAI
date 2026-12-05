@@ -1,4 +1,4 @@
-package services
+package chat
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
 )
 
@@ -16,13 +17,13 @@ import (
 // coalesced, then a distributed lock serializes cold fills across replicas;
 // the locked closure re-reads the cache before touching Mongo. A cached chat
 // carries its owner, so the ownership rule holds on a hit as well as on a miss.
-func (s *ChatService) cachedChat(ctx context.Context, ownerID, chatID string) (models.Chat, error) {
+func (s *ChatService) cachedChat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 	resource := keys.ChatResource(chatID)
-	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("chat", resource), func(ctx context.Context) (models.Chat, error) {
+	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("chat", resource), func(ctx context.Context) (chatmodels.Chat, error) {
 		if cached, found, err := s.readChatCache(ctx, ownerID, chatID); found || err != nil {
 			return cached, err
 		}
-		return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) (models.Chat, error) {
+		return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) (chatmodels.Chat, error) {
 			if cached, found, err := s.readChatCache(ctx, ownerID, chatID); found || err != nil {
 				return cached, err
 			}
@@ -31,7 +32,7 @@ func (s *ChatService) cachedChat(ctx context.Context, ownerID, chatID string) (m
 				if errors.Is(err, models.ErrNotFound) {
 					s.markMissing(ctx, ownerID, chatID)
 				}
-				return models.Chat{}, err
+				return chatmodels.Chat{}, err
 			}
 			s.putChat(ctx, chat)
 			return chat, nil
@@ -39,17 +40,17 @@ func (s *ChatService) cachedChat(ctx context.Context, ownerID, chatID string) (m
 	})
 }
 
-func (s *ChatService) cachedList(ctx context.Context, ownerID string, limit int) ([]models.ChatSummary, error) {
+func (s *ChatService) cachedList(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
 	resource := keys.OwnerChatsResource(ownerID)
-	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("chats", resource), func(ctx context.Context) ([]models.ChatSummary, error) {
+	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("chats", resource), func(ctx context.Context) ([]chatmodels.ChatSummary, error) {
 		if cached, found := s.readListCache(ctx, ownerID, limit); found {
 			return cached, nil
 		}
-		return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) ([]models.ChatSummary, error) {
+		return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) ([]chatmodels.ChatSummary, error) {
 			if cached, found := s.readListCache(ctx, ownerID, limit); found {
 				return cached, nil
 			}
-			chats, err := s.repo.Chats(ctx, ownerID, models.DefaultChatsLimit)
+			chats, err := s.repo.Chats(ctx, ownerID, chatmodels.DefaultChatsLimit)
 			if err != nil {
 				return nil, err
 			}
@@ -62,38 +63,38 @@ func (s *ChatService) cachedList(ctx context.Context, ownerID string, limit int)
 // headPage returns a chat's head page, cache first, trimmed to the requested
 // limit. The cache always holds a full page, so a smaller request trims it
 // and the larger one reads the source.
-func (s *ChatService) headPage(ctx context.Context, ownerID, chatID string, limit int) (models.Page, error) {
+func (s *ChatService) headPage(ctx context.Context, ownerID, chatID string, limit int) (chatmodels.Page, error) {
 	resource := keys.ChatHeadResource(chatID)
-	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("head", resource), func(ctx context.Context) (models.Page, error) {
+	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("head", resource), func(ctx context.Context) (chatmodels.Page, error) {
 		if page, found, err := s.readHeadCache(ctx, chatID, limit); found || err != nil {
 			return page, err
 		}
-		return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) (models.Page, error) {
+		return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) (chatmodels.Page, error) {
 			if page, found, err := s.readHeadCache(ctx, chatID, limit); found || err != nil {
 				return page, err
 			}
-			messages, next, err := s.repo.ChatHistory(ctx, ownerID, chatID, "", models.DefaultHistoryLimit)
+			messages, next, err := s.repo.ChatHistory(ctx, ownerID, chatID, "", chatmodels.DefaultHistoryLimit)
 			if err != nil {
-				return models.Page{}, err
+				return chatmodels.Page{}, err
 			}
-			page := models.Page{Messages: messages, NextCursor: next}
+			page := chatmodels.Page{Messages: messages, NextCursor: next}
 			s.putHead(ctx, chatID, page)
 			return trimPage(chatID, page, limit)
 		})
 	})
 }
 
-func (s *ChatService) readChatCache(ctx context.Context, ownerID, chatID string) (models.Chat, bool, error) {
+func (s *ChatService) readChatCache(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, bool, error) {
 	start := time.Now()
 	cached, found, err := s.cache.Chat(ctx, chatID)
 	s.recordCacheRead(observability.CacheOperationChat, found, err, start)
 	if err != nil {
 		s.absorb(ctx, "chat read", err)
-		return models.Chat{}, false, nil
+		return chatmodels.Chat{}, false, nil
 	}
 	if found {
 		if cached.UserID != ownerID {
-			return models.Chat{}, false, models.ErrNotFound
+			return chatmodels.Chat{}, false, models.ErrNotFound
 		}
 		return cached, true, nil
 	}
@@ -103,12 +104,12 @@ func (s *ChatService) readChatCache(ctx context.Context, ownerID, chatID string)
 	s.recordCacheRead(observability.CacheOperationNegative, missing, err, start)
 	if err != nil {
 		s.absorb(ctx, "negative read", err)
-		return models.Chat{}, false, nil
+		return chatmodels.Chat{}, false, nil
 	}
 	if missing {
-		return models.Chat{}, false, models.ErrNotFound
+		return chatmodels.Chat{}, false, models.ErrNotFound
 	}
-	return models.Chat{}, false, nil
+	return chatmodels.Chat{}, false, nil
 }
 
 func (s *ChatService) markMissing(ctx context.Context, ownerID, chatID string) {
@@ -129,7 +130,7 @@ func (s *ChatService) clearMissing(ctx context.Context, ownerID, chatID string) 
 	}
 }
 
-func (s *ChatService) readListCache(ctx context.Context, ownerID string, limit int) ([]models.ChatSummary, bool) {
+func (s *ChatService) readListCache(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, bool) {
 	start := time.Now()
 	cached, found, err := s.cache.ChatList(ctx, ownerID)
 	s.recordCacheRead(observability.CacheOperationChatList, found, err, start)
@@ -143,16 +144,16 @@ func (s *ChatService) readListCache(ctx context.Context, ownerID string, limit i
 	return trimSummaries(cached, limit), true
 }
 
-func (s *ChatService) readHeadCache(ctx context.Context, chatID string, limit int) (models.Page, bool, error) {
+func (s *ChatService) readHeadCache(ctx context.Context, chatID string, limit int) (chatmodels.Page, bool, error) {
 	start := time.Now()
 	cached, found, err := s.cache.Head(ctx, chatID)
 	s.recordCacheRead(observability.CacheOperationHead, found, err, start)
 	if err != nil {
 		s.absorb(ctx, "head read", err)
-		return models.Page{}, false, nil
+		return chatmodels.Page{}, false, nil
 	}
 	if !found {
-		return models.Page{}, false, nil
+		return chatmodels.Page{}, false, nil
 	}
 	page, err := trimPage(chatID, cached, limit)
 	return page, true, err
@@ -189,7 +190,7 @@ func (s *ChatService) invalidateOwner(ctx context.Context, ownerID string) {
 	}
 }
 
-func (s *ChatService) putChat(ctx context.Context, chat models.Chat) {
+func (s *ChatService) putChat(ctx context.Context, chat chatmodels.Chat) {
 	start := time.Now()
 	err := s.cache.PutChat(ctx, chat)
 	s.recordCacheWrite(observability.CacheOperationPutChat, err, start)
@@ -198,7 +199,7 @@ func (s *ChatService) putChat(ctx context.Context, chat models.Chat) {
 	}
 }
 
-func (s *ChatService) putChatList(ctx context.Context, ownerID string, chats []models.ChatSummary) {
+func (s *ChatService) putChatList(ctx context.Context, ownerID string, chats []chatmodels.ChatSummary) {
 	start := time.Now()
 	err := s.cache.PutChatList(ctx, ownerID, chats)
 	s.recordCacheWrite(observability.CacheOperationPutChatList, err, start)
@@ -207,7 +208,7 @@ func (s *ChatService) putChatList(ctx context.Context, ownerID string, chats []m
 	}
 }
 
-func (s *ChatService) putHead(ctx context.Context, chatID string, page models.Page) {
+func (s *ChatService) putHead(ctx context.Context, chatID string, page chatmodels.Page) {
 	start := time.Now()
 	err := s.cache.PutHead(ctx, chatID, page)
 	s.recordCacheWrite(observability.CacheOperationPutHead, err, start)
@@ -239,20 +240,20 @@ func (s *ChatService) absorb(ctx context.Context, op string, err error) {
 	s.logger.WarnContext(ctx, "cache fault absorbed", "op", op, "error", err)
 }
 
-func trimPage(chatID string, page models.Page, limit int) (models.Page, error) {
+func trimPage(chatID string, page chatmodels.Page, limit int) (chatmodels.Page, error) {
 	if limit <= 0 || limit >= len(page.Messages) {
 		return page, nil
 	}
 	messages := page.Messages[:limit]
 	last := messages[len(messages)-1]
-	cursor, err := models.EncodeCursor(chatID, last.CreatedAt, last.ID)
+	cursor, err := chatmodels.EncodeCursor(chatID, last.CreatedAt, last.ID)
 	if err != nil {
-		return models.Page{}, err
+		return chatmodels.Page{}, err
 	}
-	return models.Page{Messages: messages, NextCursor: cursor}, nil
+	return chatmodels.Page{Messages: messages, NextCursor: cursor}, nil
 }
 
-func trimSummaries(chats []models.ChatSummary, limit int) []models.ChatSummary {
+func trimSummaries(chats []chatmodels.ChatSummary, limit int) []chatmodels.ChatSummary {
 	if limit <= 0 || limit >= len(chats) {
 		return chats
 	}

@@ -15,8 +15,8 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/repository"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
+	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
 
@@ -40,9 +40,9 @@ func TestMongoOutageKeepsCachedReadsAndFailsWrites(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = dbClient.Disconnect(context.Background()) })
 
-	repo, err := repository.New(ctx, dbClient.Database(), observability.NullTelemetry{})
+	repo, err := chatrepo.New(ctx, dbClient.Database(), observability.NullTelemetry{})
 	if err != nil {
-		t.Fatalf("repository.New: %v", err)
+		t.Fatalf("chatrepo.New: %v", err)
 	}
 	cacheClient, err := client.Connect(ctx, support.Redis(t).Endpoint)
 	if err != nil {
@@ -50,7 +50,7 @@ func TestMongoOutageKeepsCachedReadsAndFailsWrites(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cacheClient.Disconnect(context.Background()) })
 
-	svc := services.NewChatService(repo, entries.New(store.NewRedis(cacheClient)), lock.NewRedis(cacheClient), coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.New(slog.DiscardHandler), observability.NullTelemetry{})
+	svc := chatservice.NewChatService(repo, entries.New(store.NewRedis(cacheClient)), lock.NewRedis(cacheClient), coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.New(slog.DiscardHandler), observability.NullTelemetry{})
 	ownerID := owner()
 	chat, err := svc.CreateChat(ctx, ownerID, "a question")
 	if err != nil {

@@ -10,8 +10,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	chatshandlers "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chathandler "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/chat"
+	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
+	telemetry "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/telemetry"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
 	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
@@ -63,13 +65,13 @@ func (r *recordingTelemetry) snapshot() ([]string, []observability.RPCStatus, []
 	return r.tracked, r.statuses, r.codes, r.procedures
 }
 
-func telemetryServer(t *testing.T, service *chatshandlers.Handler, recorder *recordingTelemetry) (*httptest.Server, chatv1connect.ChatServiceClient) {
+func telemetryServer(t *testing.T, service *chathandler.Handler, recorder *recordingTelemetry) (*httptest.Server, chatv1connect.ChatServiceClient) {
 	t.Helper()
 	path, handler := chatv1connect.NewChatServiceHandler(
 		service,
 		connect.WithInterceptors(
-			chatshandlers.NewTelemetryInterceptor(recorder),
-			chatshandlers.NewAuthInterceptor(testAPIKey),
+			telemetry.NewTelemetryInterceptor(recorder),
+			auth.NewAuthInterceptor(testAPIKey),
 		),
 	)
 	mux := httptest.NewServer(handler)
@@ -89,9 +91,9 @@ func getChatRequest() *connect.Request[chatv1.GetChatRequest] {
 
 func TestTheInterceptorRecordsTheProcedureAndTheAnswer(t *testing.T) {
 	recorder := &recordingTelemetry{}
-	_, client := telemetryServer(t, chatshandlers.New(stubService{
-		chat: func(_ context.Context, ownerID, chatID string) (models.Chat, []models.Message, string, error) {
-			return models.Chat{ID: chatID, UserID: ownerID}, nil, "", nil
+	_, client := telemetryServer(t, chathandler.New(stubService{
+		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+			return chatmodels.Chat{ID: chatID, UserID: ownerID}, nil, "", nil
 		},
 	}), recorder)
 
@@ -116,9 +118,9 @@ func TestTheInterceptorRecordsTheProcedureAndTheAnswer(t *testing.T) {
 
 func TestTheInterceptorRecordsTheFailingCode(t *testing.T) {
 	recorder := &recordingTelemetry{}
-	_, client := telemetryServer(t, chatshandlers.New(stubService{
-		chat: func(context.Context, string, string) (models.Chat, []models.Message, string, error) {
-			return models.Chat{}, nil, "", errors.New("boom")
+	_, client := telemetryServer(t, chathandler.New(stubService{
+		chat: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+			return chatmodels.Chat{}, nil, "", errors.New("boom")
 		},
 	}), recorder)
 
@@ -142,8 +144,8 @@ func TestTheInterceptorRecordsTheFailingCode(t *testing.T) {
 // invisible to the telemetry.
 func TestTheInterceptorRecordsAPanicAsAnInternalFailure(t *testing.T) {
 	recorder := &recordingTelemetry{}
-	server, client := telemetryServer(t, chatshandlers.New(stubService{
-		chat: func(context.Context, string, string) (models.Chat, []models.Message, string, error) {
+	server, client := telemetryServer(t, chathandler.New(stubService{
+		chat: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			panic("boom")
 		},
 	}), recorder)

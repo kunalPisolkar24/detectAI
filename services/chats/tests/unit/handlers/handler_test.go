@@ -9,8 +9,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	chatshandlers "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers"
+	chathandler "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/chat"
+	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
 )
@@ -18,40 +20,40 @@ import (
 const testAPIKey = "key-0123456789abcdef79"
 
 type stubService struct {
-	createChat          func(ctx context.Context, ownerID, initialMessage string) (models.Chat, error)
-	chat                func(ctx context.Context, ownerID, chatID string) (models.Chat, []models.Message, string, error)
-	chats               func(ctx context.Context, ownerID string, limit int) ([]models.ChatSummary, error)
-	renameChat          func(ctx context.Context, ownerID, chatID, title string) (models.ChatSummary, error)
+	createChat          func(ctx context.Context, ownerID, initialMessage string) (chatmodels.Chat, error)
+	chat                func(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error)
+	chats               func(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error)
+	renameChat          func(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error)
 	deleteChat          func(ctx context.Context, ownerID, chatID string) error
-	saveUserMessage     func(ctx context.Context, ownerID, chatID, messageID, content string, createdAt time.Time) (models.Message, error)
-	saveAnalysisMessage func(ctx context.Context, ownerID, chatID, messageID string, createdAt time.Time, analysis *models.Analysis) (models.Message, error)
-	chatHistory         func(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]models.Message, string, error)
+	saveUserMessage     func(ctx context.Context, ownerID, chatID, messageID, content string, createdAt time.Time) (chatmodels.Message, error)
+	saveAnalysisMessage func(ctx context.Context, ownerID, chatID, messageID string, createdAt time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error)
+	chatHistory         func(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error)
 }
 
-func (s stubService) CreateChat(ctx context.Context, ownerID, initialMessage string) (models.Chat, error) {
+func (s stubService) CreateChat(ctx context.Context, ownerID, initialMessage string) (chatmodels.Chat, error) {
 	if s.createChat == nil {
-		return models.Chat{}, nil
+		return chatmodels.Chat{}, nil
 	}
 	return s.createChat(ctx, ownerID, initialMessage)
 }
 
-func (s stubService) GetChat(ctx context.Context, ownerID, chatID string) (models.Chat, []models.Message, string, error) {
+func (s stubService) GetChat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 	if s.chat == nil {
-		return models.Chat{}, nil, "", nil
+		return chatmodels.Chat{}, nil, "", nil
 	}
 	return s.chat(ctx, ownerID, chatID)
 }
 
-func (s stubService) ListChats(ctx context.Context, ownerID string, limit int) ([]models.ChatSummary, error) {
+func (s stubService) ListChats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
 	if s.chats == nil {
 		return nil, nil
 	}
 	return s.chats(ctx, ownerID, limit)
 }
 
-func (s stubService) RenameChat(ctx context.Context, ownerID, chatID, title string) (models.ChatSummary, error) {
+func (s stubService) RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {
 	if s.renameChat == nil {
-		return models.ChatSummary{}, nil
+		return chatmodels.ChatSummary{}, nil
 	}
 	return s.renameChat(ctx, ownerID, chatID, title)
 }
@@ -63,21 +65,21 @@ func (s stubService) DeleteChat(ctx context.Context, ownerID, chatID string) err
 	return s.deleteChat(ctx, ownerID, chatID)
 }
 
-func (s stubService) SaveUserMessage(ctx context.Context, ownerID, chatID, messageID, content string, createdAt time.Time) (models.Message, error) {
+func (s stubService) SaveUserMessage(ctx context.Context, ownerID, chatID, messageID, content string, createdAt time.Time) (chatmodels.Message, error) {
 	if s.saveUserMessage == nil {
-		return models.Message{}, nil
+		return chatmodels.Message{}, nil
 	}
 	return s.saveUserMessage(ctx, ownerID, chatID, messageID, content, createdAt)
 }
 
-func (s stubService) SaveAnalysisMessage(ctx context.Context, ownerID, chatID, messageID string, createdAt time.Time, analysis *models.Analysis) (models.Message, error) {
+func (s stubService) SaveAnalysisMessage(ctx context.Context, ownerID, chatID, messageID string, createdAt time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
 	if s.saveAnalysisMessage == nil {
-		return models.Message{}, nil
+		return chatmodels.Message{}, nil
 	}
 	return s.saveAnalysisMessage(ctx, ownerID, chatID, messageID, createdAt, analysis)
 }
 
-func (s stubService) GetChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]models.Message, string, error) {
+func (s stubService) GetChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error) {
 	if s.chatHistory == nil {
 		return nil, "", nil
 	}
@@ -91,7 +93,7 @@ func ownerContext(t *testing.T, apiKey, ownerID string) context.Context {
 	req.Header().Set("x-user-id", ownerID)
 
 	var resolved context.Context
-	interceptor := chatshandlers.NewAuthInterceptor(apiKey)
+	interceptor := auth.NewAuthInterceptor(apiKey)
 	if _, err := interceptor(func(ctx context.Context, _ connect.AnyRequest) (connect.AnyResponse, error) {
 		resolved = ctx
 		return nil, nil
@@ -103,14 +105,14 @@ func ownerContext(t *testing.T, apiKey, ownerID string) context.Context {
 
 func TestGetChatReturnsTheMetaAndTheHeadPage(t *testing.T) {
 	service := stubService{
-		chat: func(_ context.Context, ownerID, chatID string) (models.Chat, []models.Message, string, error) {
-			return models.Chat{ID: chatID, UserID: ownerID, Title: "a title"},
-				[]models.Message{{ID: "m1", ChatID: chatID, Role: models.RoleUser, Content: "hello"}},
+		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+			return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "a title"},
+				[]chatmodels.Message{{ID: "m1", ChatID: chatID, Role: chatmodels.RoleUser, Content: "hello"}},
 				"cursor-1",
 				nil
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	resp, err := handler.GetChat(ownerContext(t, testAPIKey, "owner-1"), connect.NewRequest(&chatv1.GetChatRequest{ChatId: "chat-1"}))
 	if err != nil {
@@ -131,14 +133,14 @@ func TestGetChatReturnsTheMetaAndTheHeadPage(t *testing.T) {
 }
 
 func TestSaveAnalysisMessageMapsTheAnalysisPayload(t *testing.T) {
-	var captured *models.Analysis
+	var captured *chatmodels.Analysis
 	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *models.Analysis) (models.Message, error) {
+		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
 			captured = analysis
-			return models.Message{ID: messageID, ChatID: chatID, Role: models.RoleAssistant, Analysis: analysis}, nil
+			return chatmodels.Message{ID: messageID, ChatID: chatID, Role: chatmodels.RoleAssistant, Analysis: analysis}, nil
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	req := connect.NewRequest(&chatv1.SaveAnalysisMessageRequest{
 		ChatId:          "chat-1",
@@ -160,13 +162,13 @@ func TestSaveAnalysisMessageMapsTheAnalysisPayload(t *testing.T) {
 	if captured == nil {
 		t.Fatal("the service got no analysis payload")
 	}
-	if captured.State != models.StateCompleted || captured.Model != models.ModelSpark {
+	if captured.State != chatmodels.StateCompleted || captured.Model != chatmodels.ModelSpark {
 		t.Errorf("analysis = %+v, want the completed spark state", captured)
 	}
 	if captured.SourceMessageID != "m1" {
 		t.Errorf("source message id = %q, want %q", captured.SourceMessageID, "m1")
 	}
-	if captured.Result == nil || captured.Result.Label != models.LabelAI {
+	if captured.Result == nil || captured.Result.Label != chatmodels.LabelAI {
 		t.Errorf("result = %+v, want the ai verdict", captured.Result)
 	}
 	if captured.Result.Confidence != 0.9 {
@@ -180,12 +182,12 @@ func TestSaveAnalysisMessageMapsTheAnalysisPayload(t *testing.T) {
 func TestSaveUserMessagePassesTheRequestThrough(t *testing.T) {
 	var ownerID, chatID, messageID, content string
 	service := stubService{
-		saveUserMessage: func(_ context.Context, owner, chat, message, body string, _ time.Time) (models.Message, error) {
+		saveUserMessage: func(_ context.Context, owner, chat, message, body string, _ time.Time) (chatmodels.Message, error) {
 			ownerID, chatID, messageID, content = owner, chat, message, body
-			return models.Message{ID: message, ChatID: chat, Role: models.RoleUser, Content: body}, nil
+			return chatmodels.Message{ID: message, ChatID: chat, Role: chatmodels.RoleUser, Content: body}, nil
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	req := connect.NewRequest(&chatv1.SaveUserMessageRequest{
 		ChatId:    "chat-1",
@@ -215,11 +217,11 @@ func TestTheServiceErrorsMapOntoConnectCodes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			service := stubService{
-				chat: func(_ context.Context, _, _ string) (models.Chat, []models.Message, string, error) {
-					return models.Chat{}, nil, "", tc.err
+				chat: func(_ context.Context, _, _ string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+					return chatmodels.Chat{}, nil, "", tc.err
 				},
 			}
-			handler := chatshandlers.New(service)
+			handler := chathandler.New(service)
 
 			_, err := handler.GetChat(ownerContext(t, testAPIKey, "owner-1"), connect.NewRequest(&chatv1.GetChatRequest{ChatId: "chat-1"}))
 			if connect.CodeOf(err) != tc.want {
@@ -231,11 +233,11 @@ func TestTheServiceErrorsMapOntoConnectCodes(t *testing.T) {
 
 func TestTheValidationFailureReachesTheClient(t *testing.T) {
 	service := stubService{
-		renameChat: func(_ context.Context, _, _, _ string) (models.ChatSummary, error) {
-			return models.ChatSummary{}, &services.ValidationError{Field: "title", Reason: "must not be empty"}
+		renameChat: func(_ context.Context, _, _, _ string) (chatmodels.ChatSummary, error) {
+			return chatmodels.ChatSummary{}, &services.ValidationError{Field: "title", Reason: "must not be empty"}
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	_, err := handler.RenameChat(ownerContext(t, testAPIKey, "owner-1"), connect.NewRequest(&chatv1.RenameChatRequest{ChatId: "chat-1", Title: "  "}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -249,12 +251,12 @@ func TestTheValidationFailureReachesTheClient(t *testing.T) {
 func TestTheHandlerRejectsACallWithoutAnOwner(t *testing.T) {
 	called := false
 	service := stubService{
-		chat: func(_ context.Context, _, _ string) (models.Chat, []models.Message, string, error) {
+		chat: func(_ context.Context, _, _ string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			called = true
-			return models.Chat{}, nil, "", nil
+			return chatmodels.Chat{}, nil, "", nil
 		},
 	}
-	handler := chatshandlers.New(service)
+	handler := chathandler.New(service)
 
 	_, err := handler.GetChat(context.Background(), connect.NewRequest(&chatv1.GetChatRequest{ChatId: "chat-1"}))
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -276,7 +278,7 @@ func TestTheAuthRejectsAMissingOrWrongAPIKey(t *testing.T) {
 			req.Header().Set("x-api-key", key)
 			req.Header().Set("x-user-id", "owner-1")
 
-			interceptor := chatshandlers.NewAuthInterceptor(testAPIKey)
+			interceptor := auth.NewAuthInterceptor(testAPIKey)
 			_, err := interceptor(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
 				return nil, nil
 			})(context.Background(), req)
@@ -295,7 +297,7 @@ func TestTheAuthRejectsAMissingUserID(t *testing.T) {
 	req := connect.NewRequest(&chatv1.GetChatRequest{ChatId: "chat-1"})
 	req.Header().Set("x-api-key", testAPIKey)
 
-	interceptor := chatshandlers.NewAuthInterceptor(testAPIKey)
+	interceptor := auth.NewAuthInterceptor(testAPIKey)
 	_, err := interceptor(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
 		return nil, nil
 	})(context.Background(), req)

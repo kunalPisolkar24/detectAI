@@ -9,9 +9,9 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/lock"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
+	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 )
 
 type recordingTelemetry struct {
@@ -49,19 +49,19 @@ type cacheOp struct {
 	result    observability.CacheResult
 }
 
-func newRecordingService(repo *fakeRepository, entries *fakeCache) (*services.ChatService, *recordingTelemetry) {
+func newRecordingService(repo *fakeRepository, entries *fakeCache) (*chatservice.ChatService, *recordingTelemetry) {
 	recorder := &recordingTelemetry{}
-	service := services.NewChatService(repo, entries, lock.Null{}, coalescer.NewFlightGroup(), testPolicy(), slog.New(slog.DiscardHandler), recorder)
+	service := chatservice.NewChatService(repo, entries, lock.Null{}, coalescer.NewFlightGroup(), testPolicy(), slog.New(slog.DiscardHandler), recorder)
 	return service, recorder
 }
 
 func readingRepo() *fakeRepository {
 	return &fakeRepository{
-		chat: func(_ context.Context, ownerID, chatID string) (models.Chat, error) {
-			return models.Chat{ID: chatID, UserID: ownerID, Title: "a title"}, nil
+		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
+			return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "a title"}, nil
 		},
-		chatHistory: func(_ context.Context, _ string, chatID string, _ string, _ int) ([]models.Message, string, error) {
-			return []models.Message{{ID: "m1", ChatID: chatID}}, "", nil
+		chatHistory: func(_ context.Context, _ string, chatID string, _ string, _ int) ([]chatmodels.Message, string, error) {
+			return []chatmodels.Message{{ID: "m1", ChatID: chatID}}, "", nil
 		},
 	}
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/entries"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/store"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
 
@@ -38,8 +38,8 @@ func testContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func sampleChat(id, ownerID string) models.Chat {
-	return models.Chat{
+func sampleChat(id, ownerID string) chatmodels.Chat {
+	return chatmodels.Chat{
 		ID:        id,
 		UserID:    ownerID,
 		Title:     "a question about the repo",
@@ -104,7 +104,7 @@ func TestChatTreatsAnUndecodableValueAsAMiss(t *testing.T) {
 func TestChatListRoundTrips(t *testing.T) {
 	entries := newEntries(t)
 	ownerID := uuid.NewString()
-	chats := []models.ChatSummary{
+	chats := []chatmodels.ChatSummary{
 		{ID: uuid.NewString(), Title: "first", UpdatedAt: time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)},
 		{ID: uuid.NewString(), Title: "second", UpdatedAt: time.Date(2026, 1, 2, 2, 0, 0, 0, time.UTC)},
 	}
@@ -134,7 +134,7 @@ func TestChatListRoundTripsAnEmptyList(t *testing.T) {
 	entries := newEntries(t)
 	ownerID := uuid.NewString()
 
-	if err := entries.PutChatList(testContext(t), ownerID, []models.ChatSummary{}); err != nil {
+	if err := entries.PutChatList(testContext(t), ownerID, []chatmodels.ChatSummary{}); err != nil {
 		t.Fatalf("PutChatList: %v", err)
 	}
 
@@ -153,34 +153,34 @@ func TestChatListRoundTripsAnEmptyList(t *testing.T) {
 func TestHeadRoundTripsTheAnalysisPayload(t *testing.T) {
 	entries := newEntries(t)
 	chatID := uuid.NewString()
-	messages := []models.Message{
+	messages := []chatmodels.Message{
 		{
 			ID:        uuid.NewString(),
 			ChatID:    chatID,
-			Role:      models.RoleUser,
+			Role:      chatmodels.RoleUser,
 			Content:   "who wrote this",
 			CreatedAt: time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC),
 		},
 		{
 			ID:        uuid.NewString(),
 			ChatID:    chatID,
-			Role:      models.RoleAssistant,
+			Role:      chatmodels.RoleAssistant,
 			CreatedAt: time.Date(2026, 1, 2, 3, 0, 1, 0, time.UTC),
-			Analysis: &models.Analysis{
-				State:           models.StateCompleted,
-				Model:           models.ModelSpark,
+			Analysis: &chatmodels.Analysis{
+				State:           chatmodels.StateCompleted,
+				Model:           chatmodels.ModelSpark,
 				SourceMessageID: "m1",
-				Result: &models.AnalysisResult{
-					Label:      models.LabelAI,
+				Result: &chatmodels.AnalysisResult{
+					Label:      chatmodels.LabelAI,
 					Confidence: 0.9,
-					Scores:     models.Scores{AI: 0.9, Human: 0.1},
+					Scores:     chatmodels.Scores{AI: 0.9, Human: 0.1},
 					Raw:        map[string]any{"nested": map[string]any{"score": 0.5}},
 				},
 			},
 		},
 	}
 
-	if err := entries.PutHead(testContext(t), chatID, models.Page{Messages: messages, NextCursor: "next-page"}); err != nil {
+	if err := entries.PutHead(testContext(t), chatID, chatmodels.Page{Messages: messages, NextCursor: "next-page"}); err != nil {
 		t.Fatalf("PutHead: %v", err)
 	}
 
@@ -201,10 +201,10 @@ func TestHeadRoundTripsTheAnalysisPayload(t *testing.T) {
 		t.Errorf("content = %q, want %q", cached.Messages[0].Content, "who wrote this")
 	}
 	analysis := cached.Messages[1].Analysis
-	if analysis == nil || analysis.State != models.StateCompleted {
+	if analysis == nil || analysis.State != chatmodels.StateCompleted {
 		t.Fatalf("analysis = %+v, want the completed state", analysis)
 	}
-	if analysis.Result == nil || analysis.Result.Label != models.LabelAI {
+	if analysis.Result == nil || analysis.Result.Label != chatmodels.LabelAI {
 		t.Errorf("result = %+v, want the ai verdict", analysis.Result)
 	}
 	if analysis.Result.Confidence != 0.9 {
@@ -228,7 +228,7 @@ func TestInvalidateMetaLeavesTheHead(t *testing.T) {
 	if err := entries.PutChat(ctx, sampleChat(chatID, ownerID)); err != nil {
 		t.Fatalf("PutChat: %v", err)
 	}
-	if err := entries.PutHead(ctx, chatID, models.Page{}); err != nil {
+	if err := entries.PutHead(ctx, chatID, chatmodels.Page{}); err != nil {
 		t.Fatalf("PutHead: %v", err)
 	}
 
@@ -252,7 +252,7 @@ func TestInvalidateChatClearsMetaAndHead(t *testing.T) {
 	if err := entries.PutChat(ctx, sampleChat(chatID, uuid.NewString())); err != nil {
 		t.Fatalf("PutChat: %v", err)
 	}
-	if err := entries.PutHead(ctx, chatID, models.Page{}); err != nil {
+	if err := entries.PutHead(ctx, chatID, chatmodels.Page{}); err != nil {
 		t.Fatalf("PutHead: %v", err)
 	}
 
@@ -273,7 +273,7 @@ func TestInvalidateOwnerClearsTheList(t *testing.T) {
 	ownerID := uuid.NewString()
 	ctx := testContext(t)
 
-	if err := entries.PutChatList(ctx, ownerID, []models.ChatSummary{{ID: uuid.NewString(), Title: "first"}}); err != nil {
+	if err := entries.PutChatList(ctx, ownerID, []chatmodels.ChatSummary{{ID: uuid.NewString(), Title: "first"}}); err != nil {
 		t.Fatalf("PutChatList: %v", err)
 	}
 
@@ -296,10 +296,10 @@ func TestKeysCarryThePrefixAndTTL(t *testing.T) {
 	if err := entries.PutChat(ctx, sampleChat(chatID, ownerID)); err != nil {
 		t.Fatalf("PutChat: %v", err)
 	}
-	if err := entries.PutHead(ctx, chatID, models.Page{}); err != nil {
+	if err := entries.PutHead(ctx, chatID, chatmodels.Page{}); err != nil {
 		t.Fatalf("PutHead: %v", err)
 	}
-	if err := entries.PutChatList(ctx, ownerID, []models.ChatSummary{}); err != nil {
+	if err := entries.PutChatList(ctx, ownerID, []chatmodels.ChatSummary{}); err != nil {
 		t.Fatalf("PutChatList: %v", err)
 	}
 

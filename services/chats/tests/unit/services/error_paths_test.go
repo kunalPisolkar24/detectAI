@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 )
 
 var errRepository = errors.New("repository is down")
@@ -16,42 +16,42 @@ func TestRepositoryFaultsPropagateThroughEveryMethod(t *testing.T) {
 	ctx := context.Background()
 	for name, call := range map[string]func(repository *fakeRepository) error{
 		"CreateChat / insert": func(r *fakeRepository) error {
-			r.createChat = func(context.Context, string, string) (models.Chat, error) {
-				return models.Chat{}, errRepository
+			r.createChat = func(context.Context, string, string) (chatmodels.Chat, error) {
+				return chatmodels.Chat{}, errRepository
 			}
 			_, err := newService(r, newFakeCache()).CreateChat(ctx, "owner-1", "a question")
 			return err
 		},
 		"CreateChat / first message": func(r *fakeRepository) error {
-			r.createChat = func(_ context.Context, ownerID, title string) (models.Chat, error) {
-				return models.Chat{ID: "chat-1", UserID: ownerID, Title: title}, nil
+			r.createChat = func(_ context.Context, ownerID, title string) (chatmodels.Chat, error) {
+				return chatmodels.Chat{ID: "chat-1", UserID: ownerID, Title: title}, nil
 			}
-			r.saveUserMessage = func(context.Context, string, models.Message) (models.Message, error) {
-				return models.Message{}, errRepository
+			r.saveUserMessage = func(context.Context, string, chatmodels.Message) (chatmodels.Message, error) {
+				return chatmodels.Message{}, errRepository
 			}
 			_, err := newService(r, newFakeCache()).CreateChat(ctx, "owner-1", "a question")
 			return err
 		},
 		"GetChat / meta": func(r *fakeRepository) error {
-			r.chat = func(context.Context, string, string) (models.Chat, error) {
-				return models.Chat{}, errRepository
+			r.chat = func(context.Context, string, string) (chatmodels.Chat, error) {
+				return chatmodels.Chat{}, errRepository
 			}
 			_, _, _, err := newService(r, newFakeCache()).GetChat(ctx, "owner-1", "chat-1")
 			return err
 		},
 		"GetChat / head page": func(r *fakeRepository) error {
-			r.chat = func(_ context.Context, ownerID, chatID string) (models.Chat, error) {
-				return models.Chat{ID: chatID, UserID: ownerID}, nil
+			r.chat = func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
+				return chatmodels.Chat{ID: chatID, UserID: ownerID}, nil
 			}
-			r.chatHistory = func(context.Context, string, string, string, int) ([]models.Message, string, error) {
+			r.chatHistory = func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
 				return nil, "", errRepository
 			}
 			_, _, _, err := newService(r, newFakeCache()).GetChat(ctx, "owner-1", "chat-1")
 			return err
 		},
 		"RenameChat": func(r *fakeRepository) error {
-			r.renameChat = func(context.Context, string, string, string) (models.ChatSummary, error) {
-				return models.ChatSummary{}, errRepository
+			r.renameChat = func(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
+				return chatmodels.ChatSummary{}, errRepository
 			}
 			_, err := newService(r, newFakeCache()).RenameChat(ctx, "owner-1", "chat-1", "a title")
 			return err
@@ -61,40 +61,40 @@ func TestRepositoryFaultsPropagateThroughEveryMethod(t *testing.T) {
 			return newService(r, newFakeCache()).DeleteChat(ctx, "owner-1", "chat-1")
 		},
 		"SaveUserMessage": func(r *fakeRepository) error {
-			r.saveUserMessage = func(context.Context, string, models.Message) (models.Message, error) {
-				return models.Message{}, errRepository
+			r.saveUserMessage = func(context.Context, string, chatmodels.Message) (chatmodels.Message, error) {
+				return chatmodels.Message{}, errRepository
 			}
 			_, err := newService(r, newFakeCache()).SaveUserMessage(ctx, "owner-1", "chat-1", "m1", "hello", time.Now())
 			return err
 		},
 		"SaveAnalysisMessage": func(r *fakeRepository) error {
-			r.saveAnalysisMessage = func(context.Context, string, models.Message) (models.Message, error) {
-				return models.Message{}, errRepository
+			r.saveAnalysisMessage = func(context.Context, string, chatmodels.Message) (chatmodels.Message, error) {
+				return chatmodels.Message{}, errRepository
 			}
-			_, err := newService(r, newFakeCache()).SaveAnalysisMessage(ctx, "owner-1", "chat-1", "m1", time.Now(), &models.Analysis{
-				State: models.StateRunning, Model: models.ModelSpark, SourceMessageID: "source-1",
+			_, err := newService(r, newFakeCache()).SaveAnalysisMessage(ctx, "owner-1", "chat-1", "m1", time.Now(), &chatmodels.Analysis{
+				State: chatmodels.StateRunning, Model: chatmodels.ModelSpark, SourceMessageID: "source-1",
 			})
 			return err
 		},
 		"GetChatHistory / cursor page": func(r *fakeRepository) error {
-			r.chatHistory = func(context.Context, string, string, string, int) ([]models.Message, string, error) {
+			r.chatHistory = func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
 				return nil, "", errRepository
 			}
 			_, _, err := newService(r, newFakeCache()).GetChatHistory(ctx, "owner-1", "chat-1", "cursor", 5)
 			return err
 		},
 		"GetChatHistory / meta": func(r *fakeRepository) error {
-			r.chat = func(context.Context, string, string) (models.Chat, error) {
-				return models.Chat{}, errRepository
+			r.chat = func(context.Context, string, string) (chatmodels.Chat, error) {
+				return chatmodels.Chat{}, errRepository
 			}
 			_, _, err := newService(r, newFakeCache()).GetChatHistory(ctx, "owner-1", "chat-1", "", 5)
 			return err
 		},
 		"GetChatHistory / head page": func(r *fakeRepository) error {
-			r.chat = func(_ context.Context, ownerID, chatID string) (models.Chat, error) {
-				return models.Chat{ID: chatID, UserID: ownerID}, nil
+			r.chat = func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
+				return chatmodels.Chat{ID: chatID, UserID: ownerID}, nil
 			}
-			r.chatHistory = func(context.Context, string, string, string, int) ([]models.Message, string, error) {
+			r.chatHistory = func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
 				return nil, "", errRepository
 			}
 			_, _, err := newService(r, newFakeCache()).GetChatHistory(ctx, "owner-1", "chat-1", "", 5)
@@ -145,7 +145,7 @@ func TestListCacheFaultsAndWriteFaultsAreAbsorbed(t *testing.T) {
 
 	t.Run("a list repository fault propagates", func(t *testing.T) {
 		repo := &fakeRepository{}
-		repo.chats = func(context.Context, string, int) ([]models.ChatSummary, error) {
+		repo.chats = func(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
 			return nil, errRepository
 		}
 		service := newService(repo, newFakeCache())
@@ -176,18 +176,18 @@ func TestListCacheFaultsAndWriteFaultsAreAbsorbed(t *testing.T) {
 func TestALongInitialMessageBecomesACappedTitle(t *testing.T) {
 	var savedTitle string
 	repo := &fakeRepository{
-		createChat: func(_ context.Context, ownerID, title string) (models.Chat, error) {
+		createChat: func(_ context.Context, ownerID, title string) (chatmodels.Chat, error) {
 			savedTitle = title
-			return models.Chat{ID: "chat-1", UserID: ownerID, Title: title}, nil
+			return chatmodels.Chat{ID: "chat-1", UserID: ownerID, Title: title}, nil
 		},
 	}
 
-	message := strings.Repeat("x", models.MaxTitleLen+20)
+	message := strings.Repeat("x", chatmodels.MaxTitleLen+20)
 	if _, err := newService(repo, newFakeCache()).CreateChat(context.Background(), "owner-1", message); err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	if len([]rune(savedTitle)) != models.MaxTitleLen {
-		t.Errorf("title length = %d, want the %d-run cap", len([]rune(savedTitle)), models.MaxTitleLen)
+	if len([]rune(savedTitle)) != chatmodels.MaxTitleLen {
+		t.Errorf("title length = %d, want the %d-run cap", len([]rune(savedTitle)), chatmodels.MaxTitleLen)
 	}
 }
 
@@ -195,8 +195,8 @@ func TestAnAnalysisMessageWithoutAChatIDIsRejected(t *testing.T) {
 	repo := &fakeRepository{}
 	service := newService(repo, newFakeCache())
 
-	_, err := service.SaveAnalysisMessage(context.Background(), "owner-1", "", "m1", time.Now(), &models.Analysis{
-		State: models.StateRunning, Model: models.ModelSpark, SourceMessageID: "source-1",
+	_, err := service.SaveAnalysisMessage(context.Background(), "owner-1", "", "m1", time.Now(), &chatmodels.Analysis{
+		State: chatmodels.StateRunning, Model: chatmodels.ModelSpark, SourceMessageID: "source-1",
 	})
 	if err == nil {
 		t.Fatal("SaveAnalysisMessage with an empty chat id must fail validation")
@@ -208,12 +208,12 @@ func TestAnAnalysisMessageWithoutAChatIDIsRejected(t *testing.T) {
 
 func TestTrimPageRejectsAnUnencodableTimestamp(t *testing.T) {
 	repo := &fakeRepository{
-		chat: func(_ context.Context, ownerID, chatID string) (models.Chat, error) {
-			return models.Chat{ID: chatID, UserID: ownerID}, nil
+		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
+			return chatmodels.Chat{ID: chatID, UserID: ownerID}, nil
 		},
 	}
 	entries := newFakeCache()
-	entries.heads["chat-1"] = models.Page{Messages: []models.Message{
+	entries.heads["chat-1"] = chatmodels.Page{Messages: []chatmodels.Message{
 		{ID: "m1", ChatID: "chat-1", CreatedAt: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)},
 		{ID: "m2", ChatID: "chat-1", CreatedAt: time.Now()},
 	}}

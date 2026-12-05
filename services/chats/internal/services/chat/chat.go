@@ -1,67 +1,68 @@
-package services
+package chat
 
 import (
 	"context"
 	"errors"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 )
 
-func (s *ChatService) CreateChat(ctx context.Context, ownerID, initialMessage string) (models.Chat, error) {
+func (s *ChatService) CreateChat(ctx context.Context, ownerID, initialMessage string) (chatmodels.Chat, error) {
 	if err := ValidateContent(initialMessage); err != nil {
-		return models.Chat{}, s.reject(err)
+		return chatmodels.Chat{}, s.reject(err)
 	}
 	title := DeriveChatTitle(initialMessage)
 	if err := ValidateChatTitle(title); err != nil {
-		return models.Chat{}, s.reject(err)
+		return chatmodels.Chat{}, s.reject(err)
 	}
 
 	chat, err := s.repo.CreateChat(ctx, ownerID, title)
 	if err != nil {
-		return models.Chat{}, err
+		return chatmodels.Chat{}, err
 	}
-	if _, err := s.repo.SaveUserMessage(ctx, ownerID, models.Message{
+	if _, err := s.repo.SaveUserMessage(ctx, ownerID, chatmodels.Message{
 		ChatID:  chat.ID,
-		Role:    models.RoleUser,
+		Role:    chatmodels.RoleUser,
 		Content: initialMessage,
 	}); err != nil {
-		return models.Chat{}, err
+		return chatmodels.Chat{}, err
 	}
 	s.clearMissing(ctx, ownerID, chat.ID)
 	s.invalidateOwner(ctx, ownerID)
 	return chat, nil
 }
 
-func (s *ChatService) GetChat(ctx context.Context, ownerID, chatID string) (models.Chat, []models.Message, string, error) {
+func (s *ChatService) GetChat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 	if err := ValidateChatID(chatID); err != nil {
-		return models.Chat{}, nil, "", s.reject(err)
+		return chatmodels.Chat{}, nil, "", s.reject(err)
 	}
 	chat, err := s.cachedChat(ctx, ownerID, chatID)
 	if err != nil {
-		return models.Chat{}, nil, "", err
+		return chatmodels.Chat{}, nil, "", err
 	}
-	page, err := s.headPage(ctx, ownerID, chatID, models.DefaultHistoryLimit)
+	page, err := s.headPage(ctx, ownerID, chatID, chatmodels.DefaultHistoryLimit)
 	if err != nil {
-		return models.Chat{}, nil, "", err
+		return chatmodels.Chat{}, nil, "", err
 	}
 	return chat, page.Messages, page.NextCursor, nil
 }
 
-func (s *ChatService) ListChats(ctx context.Context, ownerID string, limit int) ([]models.ChatSummary, error) {
-	return s.cachedList(ctx, ownerID, models.ClampChatsLimit(limit))
+func (s *ChatService) ListChats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
+	return s.cachedList(ctx, ownerID, chatmodels.ClampChatsLimit(limit))
 }
 
-func (s *ChatService) RenameChat(ctx context.Context, ownerID, chatID, title string) (models.ChatSummary, error) {
+func (s *ChatService) RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {
 	if err := ValidateChatID(chatID); err != nil {
-		return models.ChatSummary{}, s.reject(err)
+		return chatmodels.ChatSummary{}, s.reject(err)
 	}
 	if err := ValidateChatTitle(title); err != nil {
-		return models.ChatSummary{}, s.reject(err)
+		return chatmodels.ChatSummary{}, s.reject(err)
 	}
 	summary, err := s.repo.RenameChat(ctx, ownerID, chatID, title)
 	if err != nil {
-		return models.ChatSummary{}, err
+		return chatmodels.ChatSummary{}, err
 	}
 	s.invalidateMeta(ctx, chatID, ownerID)
 	return summary, nil
@@ -78,49 +79,49 @@ func (s *ChatService) DeleteChat(ctx context.Context, ownerID, chatID string) er
 	return nil
 }
 
-func (s *ChatService) SaveUserMessage(ctx context.Context, ownerID, chatID, messageID, content string, createdAt time.Time) (models.Message, error) {
-	message := models.Message{
+func (s *ChatService) SaveUserMessage(ctx context.Context, ownerID, chatID, messageID, content string, createdAt time.Time) (chatmodels.Message, error) {
+	message := chatmodels.Message{
 		ID:        messageID,
 		ChatID:    chatID,
-		Role:      models.RoleUser,
+		Role:      chatmodels.RoleUser,
 		Content:   content,
 		CreatedAt: createdAt,
 	}
 	if err := ValidateUserMessage(message); err != nil {
-		return models.Message{}, s.reject(err)
+		return chatmodels.Message{}, s.reject(err)
 	}
 	saved, err := s.repo.SaveUserMessage(ctx, ownerID, message)
 	if err != nil {
-		return models.Message{}, err
+		return chatmodels.Message{}, err
 	}
 	s.invalidateChat(ctx, chatID, ownerID)
 	return saved, nil
 }
 
-func (s *ChatService) SaveAnalysisMessage(ctx context.Context, ownerID, chatID, messageID string, createdAt time.Time, analysis *models.Analysis) (models.Message, error) {
-	message := models.Message{
+func (s *ChatService) SaveAnalysisMessage(ctx context.Context, ownerID, chatID, messageID string, createdAt time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
+	message := chatmodels.Message{
 		ID:        messageID,
 		ChatID:    chatID,
-		Role:      models.RoleAssistant,
+		Role:      chatmodels.RoleAssistant,
 		CreatedAt: createdAt,
 		Analysis:  analysis,
 	}
 	if err := ValidateAnalysisMessage(message); err != nil {
-		return models.Message{}, s.reject(err)
+		return chatmodels.Message{}, s.reject(err)
 	}
 	saved, err := s.repo.SaveAnalysisMessage(ctx, ownerID, message)
 	if err != nil {
-		return models.Message{}, err
+		return chatmodels.Message{}, err
 	}
 	s.invalidateChat(ctx, chatID, ownerID)
 	return saved, nil
 }
 
-func (s *ChatService) GetChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]models.Message, string, error) {
+func (s *ChatService) GetChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error) {
 	if err := ValidateChatID(chatID); err != nil {
 		return nil, "", s.reject(err)
 	}
-	limit = models.ClampHistoryLimit(limit)
+	limit = chatmodels.ClampHistoryLimit(limit)
 	if cursor != "" {
 		messages, next, err := s.repo.ChatHistory(ctx, ownerID, chatID, cursor, limit)
 		if err != nil {
@@ -139,7 +140,7 @@ func (s *ChatService) GetChatHistory(ctx context.Context, ownerID, chatID, curso
 }
 
 func (s *ChatService) reject(err error) error {
-	var validation *ValidationError
+	var validation *services.ValidationError
 	if errors.As(err, &validation) {
 		s.telemetry.RecordValidationRejection(validation.Field)
 	}

@@ -6,16 +6,16 @@ import (
 	"testing"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/cache/entries"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
+	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 )
 
 func TestNullCacheServesEveryReadFromTheRepository(t *testing.T) {
 	repo := &fakeRepository{
-		chat: func(_ context.Context, ownerID, chatID string) (models.Chat, error) {
-			return models.Chat{ID: chatID, UserID: ownerID, Title: "from the source"}, nil
+		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
+			return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "from the source"}, nil
 		},
-		chatHistory: func(_ context.Context, _ string, chatID, _ string, _ int) ([]models.Message, string, error) {
-			return []models.Message{{ID: "m1", ChatID: chatID}}, "", nil
+		chatHistory: func(_ context.Context, _ string, chatID, _ string, _ int) ([]chatmodels.Message, string, error) {
+			return []chatmodels.Message{{ID: "m1", ChatID: chatID}}, "", nil
 		},
 	}
 	service := newService(repo, entries.Null{})

@@ -1,10 +1,11 @@
-package handlers
+package ratelimit
 
 import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -100,7 +101,7 @@ func NewRateLimitInterceptor(limiter limiter.Limiter, limits Limits, logger *slo
 			if !limited {
 				return next(ctx, req)
 			}
-			ownerID, err := OwnerFrom(ctx)
+			ownerID, err := auth.OwnerFrom(ctx)
 			if err != nil {
 				return nil, err
 			}
