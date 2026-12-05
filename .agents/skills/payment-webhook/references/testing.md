@@ -20,11 +20,12 @@ One folder per component, black-box over the exported API:
 | Folder | Covers |
 |--------|--------|
 | `tests/unit/config/` | the dotenv grammar, env-over-file, the flick wiring, `Resolve`, the prod planes through fakes |
-| `tests/unit/validator/` | bounded-read vectors; signature classes — fresh, stale, future, tampered, malformed fragments |
+| `tests/unit/platform/validator/` | bounded-read vectors; signature classes — fresh, stale, future, tampered, malformed fragments |
 | `tests/unit/handlers/` | the face's status matrix — 200/400/401/413/422/503/500 over the real validator and a fake queue |
 | `tests/unit/router/` | the mounting, the signed publish-through, the 256 KiB ceiling clamp |
-| `tests/unit/queue/` | the ladder vectors, dedup fallback, budget mapping, FIFO message shape, fault mapping |
-| `tests/unit/observability/` | null vs wired boot, resource identity, the delta wire shape — against an in-process OTLP receiver |
+| `tests/unit/platform/queue/` | the ladder vectors, dedup fallback, budget mapping, FIFO message shape, fault mapping |
+| `tests/unit/platform/observability/` | null vs wired boot, resource identity, the delta wire shape — against an in-process OTLP receiver |
+| `tests/unit/app/boot/`, `app/server/` | composition root, wiring, lifecycle and graceful drain |
 
 Two orderings the handler matrix exists to prove: an oversize body with a
 garbage signature still answers **413** (the bound precedes auth), and an

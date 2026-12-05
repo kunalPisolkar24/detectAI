@@ -32,11 +32,12 @@ One folder per component, black-box over the exported API. The suite pins the se
 | Folder | Covers |
 |--------|--------|
 | `tests/unit/config/` | the dotenv grammar, env-over-file, the flick wiring, `Resolve`, the prod planes through fakes |
-| `tests/unit/validator/` | bounded-read vectors; signature classes — fresh, stale, future, tampered, malformed fragments |
+| `tests/unit/platform/validator/` | bounded-read vectors; signature classes — fresh, stale, future, tampered, malformed fragments |
 | `tests/unit/handlers/` | the face's status matrix — 200/400/401/413/422/503/500 over the real validator and a fake queue |
 | `tests/unit/router/` | the mounting, the signed publish-through, the 256 KiB ceiling clamp |
-| `tests/unit/queue/` | the ladder vectors, dedup fallback, budget mapping, FIFO message shape, fault mapping |
-| `tests/unit/observability/` | null vs wired boot, resource identity, the delta wire shape — against an in-process OTLP receiver |
+| `tests/unit/platform/queue/` | the ladder vectors, dedup fallback, budget mapping, FIFO message shape, fault mapping |
+| `tests/unit/platform/observability/` | null vs wired boot, resource identity, the delta wire shape — against an in-process OTLP receiver |
+| `tests/unit/app/boot/`, `app/server/` | composition root, wiring, lifecycle and graceful drain |
 
 Two orderings the handler matrix exists to prove: an oversize body with a garbage signature still answers **413** (the bound precedes auth), and an unsigned envelope violation answers **401**, never 422 (auth precedes the gate).
 
@@ -44,7 +45,7 @@ Two orderings the handler matrix exists to prove: an oversize body with a garbag
 
 `tests/integration/config` drives the prod read path through the seeded floci emulator (`:4566`) — the Secrets Manager blob and the SSM tree exactly as `make secrets-apply` ages them. It skips (not fails) when the emulator is down, so a green `make test` needs no running stack.
 
-`tests/integration/queue` boots the whole app face against a live ElasticMQ: testcontainers starts the emulator (same `1.7.1` image and queue/conf shape as the shared dev fabric), the harness assembles config → SQS adapter → router exactly as `cmd/api` does, and drives real signed posts through HTTP. The rows it owns are the delivery contract the fakes cannot see: the body arriving byte-for-byte with its ids on message attributes, the group ladder landing on `MessageGroupId`, dedup collapsing repeats, in-group FIFO order, the 250 KiB / 256 KiB sizing edges, the full rejection matrix leaving the queue sealed, and a stopped emulator earning the outage verdict — 503 + `Retry-After`, the verdict Paddle retries on. It skips when Docker is absent, same grammar as the floci skip.
+`tests/integration/platform/queue` boots the whole app face against a live ElasticMQ: testcontainers starts the emulator (same `1.7.1` image and queue/conf shape as the shared dev fabric), the harness assembles config → SQS adapter → router exactly as `cmd/api` does, and drives real signed posts through HTTP. The rows it owns are the delivery contract the fakes cannot see: the body arriving byte-for-byte with its ids on message attributes, the group ladder landing on `MessageGroupId`, dedup collapsing repeats, in-group FIFO order, the 250 KiB / 256 KiB sizing edges, the full rejection matrix leaving the queue sealed, and a stopped emulator earning the outage verdict — 503 + `Retry-After`, the verdict Paddle retries on. It skips when Docker is absent, same grammar as the floci skip.
 
 ## Coverage
 
