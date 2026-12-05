@@ -32,14 +32,16 @@ One folder per component, black-box over the exported API. The suite pins the se
 
 | Folder | Covers |
 |--------|--------|
-| `tests/unit/models/` | the cursor codec — strict decode, foreign chat id |
+| `tests/unit/models/chat/` | the cursor codec — strict decode, foreign chat id |
 | `tests/unit/config/` | dotenv grammar, env-over-file, both planes through fakes, fail-fast and fail-closed |
-| `tests/unit/db/` | connect + retry timing |
-| `tests/unit/cache/` | key builders, TTLs, limiter decision, null builds |
-| `tests/unit/handlers/` | the status matrix, auth, rate-limit scopes, refusal metadata, telemetry |
-| `tests/unit/router/` | mounting, interceptor order, probe behavior |
-| `tests/unit/services/` | use cases, validation, degraded cache |
-| `tests/unit/observability/` | null vs wired boot, resource identity, instruments |
+| `tests/unit/platform/db/` | connect + retry timing |
+| `tests/unit/platform/cache/` | key builders, TTLs, limiter decision, null builds |
+| `tests/unit/handlers/chat/` | the status matrix, auth, mapping, telemetry |
+| `tests/unit/handlers/interceptors/timeout/` | the RPC deadline and error pass-through |
+| `tests/unit/router/` | mounting, interceptor order, probe behavior, rate-limit scopes and refusal metadata |
+| `tests/unit/services/chat/` | use cases, validation, degraded cache |
+| `tests/unit/platform/observability/` | null vs wired boot, resource identity, instruments |
+| `tests/unit/app/boot/`, `app/server/` | composition root, wiring, lifecycle and graceful drain |
 
 ## Integration — real containers
 
@@ -48,9 +50,10 @@ One folder per component, black-box over the exported API. The suite pins the se
 | Folder | Covers |
 |--------|--------|
 | `tests/integration/config/` | the prod plane against floci; skips when the emulator is down |
-| `tests/integration/db/`, `cache/`, `repository/` | the real drivers, indexes, keyset paging, the analysis state machine |
-| `tests/integration/services/` | cache hit/miss, Mongo outage, degraded cache |
+| `tests/integration/platform/db/`, `platform/cache/`, `repository/chat/` | the real drivers, indexes, keyset paging, the analysis state machine |
+| `tests/integration/services/chat/` | cache hit/miss, Mongo outage, degraded cache |
 | `tests/integration/router/` | RPCs through the real chain against real stores |
+| `tests/integration/app/boot/` | the composed service booting over the real plane |
 
 A green `make test` needs no running stack: both the Docker probe and the floci probe skip rather than fail.
 
