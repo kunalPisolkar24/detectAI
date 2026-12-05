@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/boot"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/app/boot"
 )
 
 func main() {

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/server"
 )
 
 const (
