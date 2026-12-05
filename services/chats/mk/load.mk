@@ -1,9 +1,9 @@
-# Load rig: infra/.env.load is the single lever; its SCENARIO line picks the script.
+# Load rig: infra/environments/.env.load is the single lever; its SCENARIO line picks the script.
 
-LOAD_ENV_FILE := infra/.env.load
-LOAD_ENV_EXAMPLE := infra/.env.load.example
-COMPOSE_LOAD := docker compose -f infra/compose.load.yml
-COMPOSE_K6 := docker compose -f infra/compose.k6.yml
+LOAD_ENV_FILE := infra/environments/.env.load
+LOAD_ENV_EXAMPLE := infra/environments/.env.load.example
+COMPOSE_LOAD := docker compose -f infra/compose/compose.load.yml
+COMPOSE_K6 := docker compose -f infra/compose/compose.k6.yml
 LOAD_PROJECT := chats-load
 LOAD_E2E_PROJECT := e2e-chats
 
@@ -19,12 +19,12 @@ K6_SCRIPT := $(if $(filter $(SCENARIO),smoke load),scenarios/$(SCENARIO).js,)
 
 load-check:
 	@test -f $(LOAD_ENV_FILE) || { echo "no $(LOAD_ENV_FILE) - create it once: make load-env"; exit 1; }
-	@test -f infra/.env || { echo "no infra/.env - create it once: make env"; exit 1; }
+	@test -f infra/environments/.env || { echo "no infra/environments/.env - create it once: make env"; exit 1; }
 	@test -n "$(K6_SCRIPT)" || { echo "Invalid SCENARIO '$(SCENARIO)' in $(LOAD_ENV_FILE). Use: smoke|load"; exit 1; }
 
 help-load:
-	@echo "Load + e2e (mk/load.mk): everything is configured in infra/.env.load"
-	@echo "  load-env     create infra/.env.load from infra/.env.load.example if missing"
+	@echo "Load + e2e (mk/load.mk): everything is configured in infra/environments/.env.load"
+	@echo "  load-env     create infra/environments/.env.load from infra/environments/.env.load.example if missing"
 	@echo "  load-test    container rig: chats + k6 on an isolated network (mongo and redis are the running local stacks)"
 	@echo "  load-e2e     k6 only, against whatever the file's API_URL names"
 	@echo "  load-down    remove the rig and the e2e-run leftovers"

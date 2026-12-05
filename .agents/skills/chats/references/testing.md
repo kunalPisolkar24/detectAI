@@ -36,10 +36,10 @@ One folder per component, black-box over the exported API:
 
 ## Load + e2e — traffic, not tests
 
-k6 suites under `tests/load/`. One file — `infra/.env.load` (copy the template `.env.load.example`) — configures *everything*, `SCENARIO` included; there are no CLI overrides, so one edit re-arms the runner. `load-check` fires as a prerequisite of `load-test` and `load-e2e`: it rejects a missing env file or an unknown `SCENARIO` before compose runs.
+k6 suites under `tests/load/`. One file — `infra/environments/.env.load` (copy the template `.env.load.example`) — configures *everything*, `SCENARIO` included; there are no CLI overrides, so one edit re-arms the runner. `load-check` fires as a prerequisite of `load-test` and `load-e2e`: it rejects a missing env file or an unknown `SCENARIO` before compose runs.
 
 ```sh
-make load-env        # create infra/.env.load from the example
+make load-env        # create infra/environments/.env.load from the example
 make load-test       # container rig: chats + k6 on an isolated network
 make load-e2e        # k6 alone, against whatever API_URL names
 make load-down       # tear the rig down
@@ -56,6 +56,6 @@ The smoke matrix maps the guards one to one: missing/wrong key and missing user 
 
 ## The knobs
 
-`infra/.env.load` carries the defaults: `PROTOCOL`, `API_URL`, `API_KEY`, `SCENARIO`, `STAGES`, `MAX_VUS`, `CHATS_LOAD_OWNERS`, the `CHATS_LOAD_MIX_*` weights, `CHATS_LOAD_DELETE_RATE`, `CHATS_LOAD_CONTENT_BYTES`, and the `CHATS_LOAD_P95_MS` / `P99_MS` / `MIN_SUCCESS_RATE` trio.
+`infra/environments/.env.load` carries the defaults: `PROTOCOL`, `API_URL`, `API_KEY`, `SCENARIO`, `STAGES`, `MAX_VUS`, `CHATS_LOAD_OWNERS`, the `CHATS_LOAD_MIX_*` weights, `CHATS_LOAD_DELETE_RATE`, `CHATS_LOAD_CONTENT_BYTES`, and the `CHATS_LOAD_P95_MS` / `P99_MS` / `MIN_SUCCESS_RATE` trio.
 
 [Back to the briefing](../SKILL.md)

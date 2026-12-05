@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const dotenvFix = "create it with make env (copies infra/.env.example) or fix the file"
+const dotenvFix = "create it with make env (copies infra/environments/.env.example) or fix the file"
 
 // DotEnvAdapter is the dev plane's file reader; it never writes os.environ.
 type DotEnvAdapter struct {

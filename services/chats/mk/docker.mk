@@ -5,8 +5,8 @@ REDIS_ENV_FILE := $(if $(wildcard ../../infra/docker/redis/.env),../../infra/doc
 REDIS_COMPOSE := docker compose --env-file $(REDIS_ENV_FILE) -f ../../infra/docker/redis/compose.yml
 REDIS_PORT_FILE := $(shell sed -n 's/^REDIS_PORT=//p' $(REDIS_ENV_FILE) 2>/dev/null)
 
-ENV_FILE := $(if $(wildcard infra/.env),infra/.env,infra/.env.example)
-COMPOSE := docker compose --env-file $(ENV_FILE) -f infra/compose.yml
+ENV_FILE := $(if $(wildcard infra/environments/.env),infra/environments/.env,infra/environments/.env.example)
+COMPOSE := docker compose --env-file $(ENV_FILE) -f infra/compose/compose.yml
 PROJECT := detectai-chats
 
 .PHONY: build up down logs ps db-up db-down cache-up cache-down clean help-docker
@@ -14,7 +14,7 @@ PROJECT := detectai-chats
 help-docker:
 	@echo "Docker commands (mk/docker.mk):"
 	@echo "  build      build the Docker image ($(PROJECT))"
-	@echo "  up         db-up + cache-up, then compose up --build -d (the flick rides infra/.env; compose run -e for one-offs)"
+	@echo "  up         db-up + cache-up, then compose up --build -d (the flick rides infra/environments/.env; compose run -e for one-offs)"
 	@echo "  down       compose down; the datastores keep running under their own verbs"
 	@echo "  logs       compose logs -f (chats)"
 	@echo "  ps         compose ps"
@@ -49,7 +49,7 @@ db-up:
 	fi
 	@echo ""
 	@echo "  uri     mongodb://localhost:$(or $(MONGO_PORT),$(MONGO_PORT_FILE),27017)"
-	@echo "  next    MONGO_URI=mongodb://host.docker.internal:$(or $(MONGO_PORT),$(MONGO_PORT_FILE),27017) MONGO_DATABASE=chat_db in infra/.env, then make run"
+	@echo "  next    MONGO_URI=mongodb://host.docker.internal:$(or $(MONGO_PORT),$(MONGO_PORT_FILE),27017) MONGO_DATABASE=chat_db in infra/environments/.env, then make run"
 
 db-down:
 	$(MONGO_COMPOSE) down --remove-orphans
@@ -62,7 +62,7 @@ cache-up:
 	fi
 	@echo ""
 	@echo "  addr    localhost:$(or $(REDIS_PORT),$(REDIS_PORT_FILE),6379)"
-	@echo "  next    REDIS_ENDPOINT=redis://host.docker.internal:$(or $(REDIS_PORT),$(REDIS_PORT_FILE),6379) in infra/.env, then make run"
+	@echo "  next    REDIS_ENDPOINT=redis://host.docker.internal:$(or $(REDIS_PORT),$(REDIS_PORT_FILE),6379) in infra/environments/.env, then make run"
 
 cache-down:
 	$(REDIS_COMPOSE) down --remove-orphans

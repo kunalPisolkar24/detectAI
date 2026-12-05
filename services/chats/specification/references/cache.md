@@ -56,7 +56,7 @@ Rate-limit counters — `web:rate_limit` and `chats:rate_limit` — are correctn
 
 ## Config plane
 
-- **chats** — `REDIS_ENDPOINT` (prod: SSM under the service tree; dev: `infra/.env`), carrying the tokenless `rediss://` endpoint of the serverless cache.
+- **chats** — `REDIS_ENDPOINT` (prod: SSM under the service tree; dev: `infra/environments/.env`), carrying the tokenless `rediss://` endpoint of the serverless cache.
 - **web** — `REDIS_URL` / `REDIS_PASSWORD` repointed at the ElastiCache endpoint at cutover.
 - Infra provisioning (one serverless cache per environment) is an infra/terraform concern — a tfctl kind when needed.
 

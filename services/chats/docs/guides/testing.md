@@ -60,10 +60,10 @@ A green `make test` needs no running stack: both the Docker probe and the floci 
 
 ## Load — traffic, not tests
 
-k6 suites under `tests/load/`. One `infra/.env.load` configures everything, the file's `SCENARIO` line included (`smoke` or `load`) — there are no CLI overrides. The [full rig manual](../../tests/load/README.md) lives beside the scenarios; this page is the map.
+k6 suites under `tests/load/`. One `infra/environments/.env.load` configures everything, the file's `SCENARIO` line included (`smoke` or `load`) — there are no CLI overrides. The [full rig manual](../../tests/load/README.md) lives beside the scenarios; this page is the map.
 
 ```sh
-make load-env        # create infra/.env.load from the example
+make load-env        # create infra/environments/.env.load from the example
 make load-test       # container rig: chats + k6 on an isolated network
 make load-e2e        # k6 alone against API_URL
 make load-down

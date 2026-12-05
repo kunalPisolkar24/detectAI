@@ -20,7 +20,7 @@ A key seeded into **both** stores fails the boot — the two sources are disjoin
 ```mermaid
 graph TB
     START(["start: boot"]) --> FLICK{"ENV_TYPE?"}
-    FLICK -->|"dev"| FILE["infra/.env<br/>process env wins over the file"]
+    FLICK -->|"dev"| FILE["infra/environments/.env<br/>process env wins over the file"]
     FLICK -->|"prod"| AWS["fetch once:<br/>Secrets Manager blob + SSM tree"]
     FLICK -->|"unknown"| DIE["boot fails"] --> END(["end"])
     FILE --> CHECK{"credentials ≥ 16 chars<br/>and gate consistent?"}
@@ -33,7 +33,7 @@ graph TB
 
 ## Local development
 
-`infra/.env` ships placeholders for all four credentials. Replace them before anything real listens; `make env` never overwrites an existing file. `MONGO_URI` and `REDIS_ENDPOINT` are written container-shaped (`host.docker.internal`) and repainted to `localhost` by `make run` for host runs. The AWS endpoint overrides point at floci (`:4566`) so the prod plane can be exercised locally.
+`infra/environments/.env` ships placeholders for all four credentials. Replace them before anything real listens; `make env` never overwrites an existing file. `MONGO_URI` and `REDIS_ENDPOINT` are written container-shaped (`host.docker.internal`) and repainted to `localhost` by `make run` for host runs. The AWS endpoint overrides point at floci (`:4566`) so the prod plane can be exercised locally.
 
 ## Provisioning
 
@@ -41,7 +41,7 @@ Every secret target delegates to `poetry -C ../../tools/tfctl run tfctl --servic
 
 | Target | What it does |
 |--------|--------------|
-| `make secrets-check` | validate `infra/.env`, preview the plane and vars — no terraform |
+| `make secrets-check` | validate `infra/environments/.env`, preview the plane and vars — no terraform |
 | `make secrets-plan` | terraform plan against the selected plane |
 | `make secrets-apply` | apply — auto on floci, interactive confirm on real AWS |
 | `make secrets-auto-apply` | check → plan → apply → verify, stopping at the first failure |

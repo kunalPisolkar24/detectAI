@@ -14,9 +14,9 @@ One env var decides which plane the boot reads — a two-position flick:
 
 ## Developer plane
 
-`DevSource` merges two sources, process environment winning over `infra/.env`:
+`DevSource` merges two sources, process environment winning over `infra/environments/.env`:
 
-- `infra/.env` — created by `make env` from the committed template; the compose stack feeds it to containers the same way (`env_file`)
+- `infra/environments/.env` — created by `make env` from the committed template; the compose stack feeds it to containers the same way (`env_file`)
 - the process environment — so a container or a test run needs no file at all
 
 A missing file at the default location is an empty plane (values then come from the environment); a malformed line fails the boot. Blank `KEY=` entries are dropped — an empty value can never win over a default. The `OTEL_EXPORTER_OTLP_ENDPOINT` line ships commented out, so telemetry is off by default in dev.
@@ -62,7 +62,7 @@ The split that matters: **identity fields, the port, the OTel gate, the three ra
 ```mermaid
 graph TB
     START(["start: boot"]) --> FLICK{"ENV_TYPE?"}
-    FLICK -->|"dev (default)"| DEV["dev plane:<br/>process env wins over infra/.env"]
+    FLICK -->|"dev (default)"| DEV["dev plane:<br/>process env wins over infra/environments/.env"]
     FLICK -->|"prod"| PROD["prod plane:<br/>secrets blob + SSM tree, fetched once"]
     FLICK -->|"anything else"| DIE["boot fails: unknown flick"]
     DEV --> RESOLVE{"Resolve field by field"}

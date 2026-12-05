@@ -3,6 +3,6 @@
 /coverage-unit.out
 /coverage.html
 
-infra/.env
-!infra/.env.example
-infra/.env.load
+infra/environments/.env
+!infra/environments/.env.example
+infra/environments/.env.load

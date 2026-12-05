@@ -7,7 +7,7 @@ Go/ConnectRPC service that stores chats and messages in MongoDB, serves hot read
 Run `make help` for the full command index.
 
 ```sh
-make env                # creates infra/.env from infra/.env.example
+make env                # creates infra/environments/.env from infra/environments/.env.example
 make db-up cache-up     # local MongoDB + Redis
 make run                # API on :8090 (H2C + HTTP/1.1)
 ```
@@ -45,5 +45,5 @@ make down
 
 ```sh
 make test                        # full go suite
-make load-env && make load-test  # k6 rig; SCENARIO lives in infra/.env.load
+make load-env && make load-test  # k6 rig; SCENARIO lives in infra/environments/.env.load
 ```

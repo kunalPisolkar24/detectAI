@@ -6,7 +6,7 @@ Every verb of this service is a make target run from `services/chats`; `make hel
 
 ```mermaid
 graph LR
-    START(["start: fresh clone"]) --> ENV["make env<br/>edit the key in infra/.env"]
+    START(["start: fresh clone"]) --> ENV["make env<br/>edit the key in infra/environments/.env"]
     ENV --> DB["make db-up cache-up<br/>Mongo + Redis"]
     DB --> RUN["make run<br/>or make build + make up"]
     RUN --> TEST["make test"]
@@ -21,8 +21,8 @@ The [Quick Start](../getting-started/quickstart.md) walks the main line step by 
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
-| `make run` | sources `infra/.env`, repaints `host.docker.internal` to `localhost` for Mongo/Redis/AWS, runs the API | everyday development |
-| `make env` | copies `infra/.env.example` → `infra/.env` **if missing** | first run; never overwrites an existing file |
+| `make run` | sources `infra/environments/.env`, repaints `host.docker.internal` to `localhost` for Mongo/Redis/AWS, runs the API | everyday development |
+| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` **if missing** | first run; never overwrites an existing file |
 | `make tidy` | resolves and updates `go.mod`/`go.sum` | after pulling dependency changes |
 | `make vet` | `go vet ./...` | before pushing anything |
 
@@ -57,11 +57,11 @@ Every target delegates to the tfctl driver (`poetry -C ../../tools/tfctl run tfc
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
-| `make secrets-check` | validate `infra/.env`, preview the plane and vars — no terraform | before anything else, always |
+| `make secrets-check` | validate `infra/environments/.env`, preview the plane and vars — no terraform | before anything else, always |
 | `make secrets-plan` | terraform plan against the selected plane | reading what would change |
 | `make secrets-apply` | terraform apply — auto on floci, interactive confirm on real AWS | making it real |
 | `make secrets-auto-apply` | check → plan → apply → verify, stopping at the first failure | one-shot seeding |
-| `make secrets-verify` | read the live plane and match it against `infra/.env` (fingerprints only) | after apply, or when "is the seed right?" nags |
+| `make secrets-verify` | read the live plane and match it against `infra/environments/.env` (fingerprints only) | after apply, or when "is the seed right?" nags |
 | `make secrets-drop-seeder` | detach the seeder policy and delete the role | leaving an account clean |
 | `make secrets-clean` | destroy the secrets blob, keep the state bucket and ledger | wiping resources, keeping your place |
 | `make secrets-destroy` | destroy, purge the state bucket, drop the seeder role | leaving no trace |
@@ -73,18 +73,18 @@ Where the values go and how they rotate is the [Secrets guide](../guides/secrets
 
 ## Load — `mk/load.mk`
 
-One `infra/.env.load` configures everything, the file's `SCENARIO` line included (`smoke` or `load`) — there are no CLI overrides, so: edit the file, rerun.
+One `infra/environments/.env.load` configures everything, the file's `SCENARIO` line included (`smoke` or `load`) — there are no CLI overrides, so: edit the file, rerun.
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
-| `make load-env` | creates `infra/.env.load` from the example if missing | first run; the file is then the single lever for every knob |
+| `make load-env` | creates `infra/environments/.env.load` from the example if missing | first run; the file is then the single lever for every knob |
 | `make load-test` | container rig: chats + k6 on an isolated network; Mongo and Redis are the running local stacks; k6's exit code survives teardown | throughput, on your own private rig |
 | `make load-e2e` | k6 alone, against whatever the file's `API_URL` names | a specific target — `make run`, a docker stack, prod |
 | `make load-down` | removes the rig and any e2e-run leftovers | cleaning up after either run |
 
 ## Targets make calls for you
 
-`load-check` rejects a missing `infra/.env.load`, a missing `infra/.env`, or an unknown `SCENARIO` before compose runs. `db-up` and `cache-up` are order-only prerequisites of `load-test`, and `load-down` delegates to `load-down-remote` first. None of these need to be invoked by hand — they are listed so the index matches `mk/` completely.
+`load-check` rejects a missing `infra/environments/.env.load`, a missing `infra/environments/.env`, or an unknown `SCENARIO` before compose runs. `db-up` and `cache-up` are order-only prerequisites of `load-test`, and `load-down` delegates to `load-down-remote` first. None of these need to be invoked by hand — they are listed so the index matches `mk/` completely.
 
 ## Next Steps
 

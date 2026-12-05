@@ -6,14 +6,14 @@ The service keeps four credentials and ten plain settings. This page covers wher
 
 | Value | Dev plane | Prod plane | Load/e2e rig |
 |-------|-----------|------------|--------------|
-| `API_KEY` | process env, or `infra/.env` (env wins) | Secrets Manager blob (`detectai/chats/secrets`) | `infra/.env.load` (must match the service's value) |
-| `MONGO_URI` | process env, or `infra/.env` | Secrets Manager blob — same JSON object | `infra/.env.load` |
-| `REDIS_AUTH_TOKEN` | process env, or `infra/.env` | Secrets Manager blob — same JSON object | `infra/.env.load` |
-| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/.env` | Secrets Manager blob — same JSON object | not needed unless telemetry is wired |
+| `API_KEY` | process env, or `infra/environments/.env` (env wins) | Secrets Manager blob (`detectai/chats/secrets`) | `infra/environments/.env.load` (must match the service's value) |
+| `MONGO_URI` | process env, or `infra/environments/.env` | Secrets Manager blob — same JSON object | `infra/environments/.env.load` |
+| `REDIS_AUTH_TOKEN` | process env, or `infra/environments/.env` | Secrets Manager blob — same JSON object | `infra/environments/.env.load` |
+| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/environments/.env` | Secrets Manager blob — same JSON object | not needed unless telemetry is wired |
 
-Plain settings — `PORT`, `DRAIN_TIMEOUT`, `MONGO_DATABASE`, `REDIS_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`, `OTEL_TRACE_SAMPLE_RATIO`, `RATE_LIMIT_CREATE_MAX`, `RATE_LIMIT_WRITE_MAX` — come from process env over `infra/.env` in dev, and from the SSM tree in prod.
+Plain settings — `PORT`, `DRAIN_TIMEOUT`, `MONGO_DATABASE`, `REDIS_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`, `OTEL_TRACE_SAMPLE_RATIO`, `RATE_LIMIT_CREATE_MAX`, `RATE_LIMIT_WRITE_MAX` — come from process env over `infra/environments/.env` in dev, and from the SSM tree in prod.
 
-Files that hold real values (`infra/.env`, `infra/.env.load`) are gitignored; only their committed templates ever enter the repository. The plane's *shape* — which keys are secret, which are plain config, the length floors — is the committed `secrets.toml` at the service root. Setting `OTEL_EXPORTER_OTLP_ENDPOINT` additionally requires `NEW_RELIC_LICENSE_KEY` (≥ 16 chars); that dependency is declared under `[requires]`.
+Files that hold real values (`infra/environments/.env`, `infra/environments/.env.load`) are gitignored; only their committed templates ever enter the repository. The plane's *shape* — which keys are secret, which are plain config, the length floors — is the committed `secrets.toml` at the service root. Setting `OTEL_EXPORTER_OTLP_ENDPOINT` additionally requires `NEW_RELIC_LICENSE_KEY` (≥ 16 chars); that dependency is declared under `[requires]`.
 
 ## Two AWS sources, disjoint by contract
 
@@ -37,10 +37,10 @@ Changing any value means a restart — config is resolved once per boot.
 Run from `services/chats`; every verb takes `PLANE=floci|aws` (default floci; auto-approved on the emulator plane, interactive confirm on real AWS) and `DRY_RUN=1` previews any verb:
 
 ```sh
-make secrets-check        # validate infra/.env, preview the plane — no terraform, no AWS
+make secrets-check        # validate infra/environments/.env, preview the plane — no terraform, no AWS
 make secrets-plan         # terraform plan against the selected plane
 make secrets-apply        # apply — auto on floci, interactive on real AWS
-make secrets-verify       # read the live plane and match it against infra/.env
+make secrets-verify       # read the live plane and match it against infra/environments/.env
 ```
 
 The one-shot verb is `make secrets-auto-apply` — validate, plan, apply, verify in a single run, stopping at the first failure. Onboarding a plane or seeding a values change end-to-end is exactly that. `make secrets-test` runs the tfctl engine suite.

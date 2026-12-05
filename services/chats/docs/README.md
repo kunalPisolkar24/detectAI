@@ -73,18 +73,18 @@ services/chats/
 │   ├── api/main.go          boot: flick → config → observability → Mongo → repo → cache → service → serve
 │   └── healthcheck/main.go  container readiness probe against /api/v1/ready
 ├── internal/
-│   ├── server/              serve until SIGTERM, drain in-flight requests
+│   ├── app/                 boot (composition root + lifecycle) and serve/drain
 │   ├── router/              gin engine: probes, grpchealth, reflection, Connect handler
-│   ├── handlers/            the Connect face: interceptors, the 8 RPCs, mapping, errors
-│   ├── services/            the use cases + validation + cache-aside orchestration
+│   ├── handlers/            Connect face: chat surface, mapper, apierrors, interceptors/
+│   ├── services/            contracts + chat use cases, validation, cache-aside
 │   ├── repository/          MongoDB data access + the keyset cursor
-│   ├── cache/               client · keys · store · entries · limiter · lock · coalescer · setup
-│   ├── db/                  MongoDB connection + retry
+│   ├── platform/            db · cache · observability
 │   ├── config/              typed Config, dev/prod planes, fail-fast
-│   ├── models/              the shared vocabulary: shapes, enums, errors, limits, cursor
-│   └── observability/       the OTel facade: the null build or push to New Relic
+│   └── models/              shared errors at root, chat shapes/enums/limits/cursor
 ├── proto/                   chat_service.proto + generated Go stubs
-├── infra/                   .env planes, compose files
+├── infra/
+│   ├── environments/        .env planes (templates committed, values gitignored)
+│   └── compose/             service, CI, k6 and load rig stacks
 ├── tests/                   unit + integration + load (k6)
 ├── specification/           design history for maintainers
 └── docs/                    this documentation

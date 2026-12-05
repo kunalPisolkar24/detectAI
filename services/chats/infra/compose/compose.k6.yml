@@ -3,9 +3,9 @@ services:
     image: grafana/k6
     command: run /load/${K6_SCRIPT:-scenarios/smoke.js}
     env_file:
-      - .env.load
+      - ../environments/.env.load
     volumes:
-      - ../tests/load:/load:ro
+      - ../../tests/load:/load:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:

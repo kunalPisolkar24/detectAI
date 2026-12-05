@@ -402,7 +402,7 @@ func TestLoadEndToEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 		if cfg.Port != 9137 || cfg.DrainTimeout != 12*time.Second {
-			t.Errorf("cfg = %+v, want Port 9137 and the 12s drain from infra/.env", cfg)
+			t.Errorf("cfg = %+v, want Port 9137 and the 12s drain from infra/environments/.env", cfg)
 		}
 		if cfg.OTelSampleRatio != 0.5 || cfg.OTelEndpoint != "" {
 			t.Errorf("cfg = %+v, want the plane's half sampling with the endpoint gate still unset", cfg)

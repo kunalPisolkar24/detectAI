@@ -161,7 +161,7 @@ func resolveRateLimitMax(source Source, key string, fallback int) (int, error) {
 func resolveAPIKey(source Source, cfg *Config) error {
 	raw, ok := source.Get("API_KEY")
 	if !ok {
-		return fmt.Errorf("config: API_KEY is required; set it in infra/.env (dev) or the secrets plane (prod)")
+		return fmt.Errorf("config: API_KEY is required; set it in infra/environments/.env (dev) or the secrets plane (prod)")
 	}
 	key := strings.TrimSpace(raw)
 	if len(key) < minCredentialChars {
@@ -176,7 +176,7 @@ func resolveAPIKey(source Source, cfg *Config) error {
 func resolveRedis(source Source, cfg *Config) error {
 	raw, ok := source.Get("REDIS_ENDPOINT")
 	if !ok {
-		return fmt.Errorf("config: REDIS_ENDPOINT is required; set it in infra/.env (dev) or the SSM plane (prod)")
+		return fmt.Errorf("config: REDIS_ENDPOINT is required; set it in infra/environments/.env (dev) or the SSM plane (prod)")
 	}
 	endpoint := strings.TrimSpace(raw)
 	if !redisEndpointShaped(endpoint) {
@@ -193,7 +193,7 @@ func redisEndpointShaped(endpoint string) bool {
 func resolveMongo(source Source, cfg *Config) error {
 	raw, ok := source.Get("MONGO_URI")
 	if !ok {
-		return fmt.Errorf("config: MONGO_URI is required; set it in infra/.env (dev) or the secrets plane (prod)")
+		return fmt.Errorf("config: MONGO_URI is required; set it in infra/environments/.env (dev) or the secrets plane (prod)")
 	}
 	uri := strings.TrimSpace(raw)
 	if !mongoURIShaped(uri) {

@@ -5,7 +5,7 @@ help-local:
 	@echo "  tidy      resolve and update go.mod/go.sum"
 	@echo "  vet       go vet ./..."
 	@echo "  env       create .env from .env.example if missing"
-	@echo "  run       run the API locally on the dev plane (infra/.env seeds the shell; the datastore and AWS endpoints are repainted to localhost for the host)"
+	@echo "  run       run the API locally on the dev plane (infra/environments/.env seeds the shell; the datastore and AWS endpoints are repainted to localhost for the host)"
 	@echo ""
 
 tidy:
@@ -15,11 +15,11 @@ vet:
 	go vet ./...
 
 env:
-	@test -f infra/.env || cp infra/.env.example infra/.env
-	@echo "infra/.env ready (edit infra/.env to override)"
+	@test -f infra/environments/.env || cp infra/environments/.env.example infra/environments/.env
+	@echo "infra/environments/.env ready (edit infra/environments/.env to override)"
 
 run:
-	@set -a; if [ -f infra/.env ]; then . infra/.env; fi; set +a; \
+	@set -a; if [ -f infra/environments/.env ]; then . infra/environments/.env; fi; set +a; \
 	MONGO_URI=`echo "$$MONGO_URI" | sed 's/host\.docker\.internal/localhost/'`; \
 	REDIS_ENDPOINT=`echo "$$REDIS_ENDPOINT" | sed 's/host\.docker\.internal/localhost/'`; \
 	AWS_ENDPOINT_URL_SECRETS_MANAGER=`echo "$$AWS_ENDPOINT_URL_SECRETS_MANAGER" | sed 's/host\.docker\.internal/localhost/'`; \

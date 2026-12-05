@@ -5,12 +5,12 @@ Everything here runs from `services/chats`; `make help` prints the raw index and
 ## The local loop
 
 ```sh
-make env             # infra/.env from the template — only if missing, never overwrites
+make env             # infra/environments/.env from the template — only if missing, never overwrites
 make db-up cache-up  # MongoDB + Redis; a running instance is left untouched
-make run             # sources infra/.env, repaints host.docker.internal → localhost, gin on :8090
+make run             # sources infra/environments/.env, repaints host.docker.internal → localhost, gin on :8090
 ```
 
-Then edit `infra/.env` and set a real `API_KEY` (≥ 16 chars). `MONGO_URI` and `REDIS_ENDPOINT` in the template are container-shaped; `make run` repaints the host for you, so the same file drives host runs and containers.
+Then edit `infra/environments/.env` and set a real `API_KEY` (≥ 16 chars). `MONGO_URI` and `REDIS_ENDPOINT` in the template are container-shaped; `make run` repaints the host for you, so the same file drives host runs and containers.
 
 Verify with the open probes:
 
@@ -55,7 +55,7 @@ curl http://localhost:8090/api/v1/health
 make down
 ```
 
-The compose stack reads `infra/.env` wholesale, so the same config drives both ways of running. The container's built-in healthcheck runs a separate `/app/healthcheck` binary against `/api/v1/ready` every 30 s.
+The compose stack reads `infra/environments/.env` wholesale, so the same config drives both ways of running. The container's built-in healthcheck runs a separate `/app/healthcheck` binary against `/api/v1/ready` every 30 s.
 
 ## The datastores
 
@@ -68,8 +68,8 @@ The compose stack reads `infra/.env` wholesale, so the same config drives both w
 
 | Target | What it does |
 |--------|--------------|
-| `make run` | sources `infra/.env`, repaints `host.docker.internal` → `localhost` for Mongo/Redis/AWS, runs the API |
-| `make env` | copies `infra/.env.example` → `infra/.env` **if missing** |
+| `make run` | sources `infra/environments/.env`, repaints `host.docker.internal` → `localhost` for Mongo/Redis/AWS, runs the API |
+| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` **if missing** |
 | `make tidy` / `make vet` | `go mod tidy` / `go vet ./...` |
 | `make build` / `up` / `down` | the docker lifecycle (image `detectai-chats`) |
 | `make db-up` / `db-down` | local MongoDB |

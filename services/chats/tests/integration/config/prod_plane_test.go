@@ -25,7 +25,7 @@ func envValues(t *testing.T) map[string]string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", ".env"))
 	if err != nil {
-		t.Skipf("config: the integration test reads infra/.env: %v", err)
+		t.Skipf("config: the integration test reads infra/environments/.env: %v", err)
 	}
 	values := map[string]string{}
 	for _, line := range strings.Split(string(raw), "\n") {

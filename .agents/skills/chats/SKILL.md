@@ -40,13 +40,13 @@ The layering is inward-facing: `handlers` owns statuses, `services` owns the use
 
 ```sh
 cd services/chats
-make env                 # infra/.env from the template — only if missing, never overwrites
+make env                 # infra/environments/.env from the template — only if missing, never overwrites
 make db-up cache-up      # local MongoDB + Redis; a running instance is left untouched
 make run                 # gin on :8090, H2C + HTTP/1.1
 curl http://localhost:8090/api/v1/health
 ```
 
-Edit `infra/.env` and set a real `API_KEY` (≥ 16 chars). `make run` repaints `host.docker.internal` to `localhost` for the host. Docker: `make build && make up`. Probes, the first RPC, and the make-target tour: [references/running.md](references/running.md)
+Edit `infra/environments/.env` and set a real `API_KEY` (≥ 16 chars). `make run` repaints `host.docker.internal` to `localhost` for the host. Docker: `make build && make up`. Probes, the first RPC, and the make-target tour: [references/running.md](references/running.md)
 
 ## Change the store without breaking it
 
@@ -65,7 +65,7 @@ Edit `infra/.env` and set a real `API_KEY` (≥ 16 chars). `make run` repaints `
 - Config is resolved **once at boot** and frozen; changing a knob means a restart, never a mid-flight edit.
 - The split that matters: numeric bounds fail closed (an unreadable value falls back to the safe default), while credentials, store URIs, the port, and the OTel gate fail the boot — a half-configured instance never serves.
 - Four credentials: `API_KEY`, `MONGO_URI`, `REDIS_AUTH_TOKEN`, `NEW_RELIC_LICENSE_KEY`. The first three are required; the license key is demanded only when the OTel endpoint is set. `rediss://` requires an AUTH token of ≥ 16 chars. Rejections never echo the attempted key.
-- Dev plane = process env over `infra/.env`. Prod plane = one Secrets Manager blob (`detectai/chats/secrets`) + one SSM prefix read (`/detectai/chats/`). Secrets and SSM config are disjoint planes — a key seeded into both is an operator error the boot refuses to paper over.
+- Dev plane = process env over `infra/environments/.env`. Prod plane = one Secrets Manager blob (`detectai/chats/secrets`) + one SSM prefix read (`/detectai/chats/`). Secrets and SSM config are disjoint planes — a key seeded into both is an operator error the boot refuses to paper over.
 - Reflection is unauthenticated and always mounted — it serves schema only, never data. The RPCs keep their own guard. Probes stay open.
 
 ## Infra and testing — the short tours
@@ -82,7 +82,7 @@ Boards, alerts, and the push pipeline they rely on belong to the `observability`
 
 ## Guardrails
 
-- Never commit real `infra/.env` or `infra/.env.load` values — only the committed templates (`.env.example`, `.env.load.example`) enter git.
+- Never commit real `infra/environments/.env` or `infra/environments/.env.load` values — only the committed templates (`.env.example`, `.env.load.example`) enter git.
 - No worker pool, no executor, no queue, no streaming RPC — the request path is strictly synchronous; concurrency lives outside the process (container replicas). The BFF streams inference directly.
 - No second credential carrier (`Authorization: Bearer` twins) — one secret, one header, plus the asserted user header it authenticates.
 - Redis never fails an RPC: reads degrade, invalidations are absorbed, the limiter fails open. Do not change a cache fault into a 5xx.

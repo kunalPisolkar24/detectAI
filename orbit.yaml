@@ -266,7 +266,7 @@ layers:
         seeder_role: detectai-chats-seeder
         driver: terraform
         seeder_policy: [service_secrets]
-        values: services/chats/infra/.env
+        values: services/chats/infra/environments/.env
         terraform: secrets/terraform
         tags: [service]
 
@@ -455,7 +455,7 @@ layers:
       - id: chats
         label: Chats
         stack: chats
-        compose: services/chats/infra/compose.yml
+        compose: services/chats/infra/compose/compose.yml
         consumes:
           - {key: MONGO_URI, stack: infra, output: atlas_connection_uris, item: detectai-dev-mongo}
           - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: detectai-dev-cache}

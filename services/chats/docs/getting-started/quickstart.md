@@ -4,13 +4,13 @@ Get the service running locally, then make your first RPC. The whole loop is `ma
 
 ## Steps
 
-1. **Create the env file** — copies `infra/.env.example` to `infra/.env` if missing:
+1. **Create the env file** — copies `infra/environments/.env.example` to `infra/environments/.env` if missing:
 
    ```sh
    make env
    ```
 
-2. **Set a real API key** by editing `infra/.env` — the boot enforces one rule: the value must be at least 16 characters (the example placeholder passes that floor, so replace it before anything real listens):
+2. **Set a real API key** by editing `infra/environments/.env` — the boot enforces one rule: the value must be at least 16 characters (the example placeholder passes that floor, so replace it before anything real listens):
 
    ```ini
    API_KEY=my-secret-key-16-chars-min
@@ -24,7 +24,7 @@ Get the service running locally, then make your first RPC. The whole loop is `ma
    make db-up cache-up
    ```
 
-   Both targets leave an already-running instance untouched. `make run` repaints the `host.docker.internal` hosts in `infra/.env` to `localhost` for the host process, so the same env file drives host runs and containers.
+   Both targets leave an already-running instance untouched. `make run` repaints the `host.docker.internal` hosts in `infra/environments/.env` to `localhost` for the host process, so the same env file drives host runs and containers.
 
 4. **Run the service:**
 
@@ -72,7 +72,7 @@ Get the service running locally, then make your first RPC. The whole loop is `ma
 
 ```mermaid
 graph LR
-    START(["start"]) --> ENV["make env<br/>creates infra/.env"]
+    START(["start"]) --> ENV["make env<br/>creates infra/environments/.env"]
     ENV --> KEY["edit API_KEY<br/>minimum 16 characters"]
     KEY --> DB["make db-up cache-up<br/>MongoDB + Redis"]
     DB --> RUN["make run<br/>gin on :8090, H2C + HTTP/1.1"]
@@ -90,7 +90,7 @@ curl http://localhost:8090/api/v1/health
 make down
 ```
 
-The compose stack reads `infra/.env` wholesale, so the same config drives both ways of running.
+The compose stack reads `infra/environments/.env` wholesale, so the same config drives both ways of running.
 
 ## Next Steps
 

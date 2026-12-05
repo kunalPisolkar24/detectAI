@@ -1,7 +1,7 @@
 # Load + e2e testing
 
-k6 suites for the chats service. One `infra/.env.load` (copy the template
-`infra/.env.load.example`) drives both commands; the tests only send traffic
+k6 suites for the chats service. One `infra/environments/.env.load` (copy the template
+`infra/environments/.env.load.example`) drives both commands; the tests only send traffic
 and assert responses — the service under test is responsible for its own
 observability.
 
@@ -9,21 +9,21 @@ observability.
 
 | Command | What it does |
 |---|---|
-| `make load-test` | Provisions the container rig (`infra/compose.load.yml`: chats + k6 on an isolated network, no service host ports) and runs the scenario against it; `db-up` and `cache-up` bring the local mongo and redis into shape first |
-| `make load-e2e` | Runs the k6 container only (`run --rm --no-deps`) against whatever `infra/.env.load`'s `API_URL` names — `make run`, a docker stack, prod |
+| `make load-test` | Provisions the container rig (`infra/compose/compose.load.yml`: chats + k6 on an isolated network, no service host ports) and runs the scenario against it; `db-up` and `cache-up` bring the local mongo and redis into shape first |
+| `make load-e2e` | Runs the k6 container only (`run --rm --no-deps`) against whatever `infra/environments/.env.load`'s `API_URL` names — `make run`, a docker stack, prod |
 | `make load-down` | Removes the rig and any e2e-run leftovers |
 
-Everything is configured in `infra/.env.load` — `SCENARIO` included: edit the
+Everything is configured in `infra/environments/.env.load` — `SCENARIO` included: edit the
 file's `SCENARIO` line to pick the script, edit its other lines to change any
 knob, then rerun. There are no CLI or shell overrides; compose injects the
 file wholesale into the k6 container, so one edit re-arms the runner, while
-the service plane keeps booting from `infra/.env` exactly as `make up` boots
+the service plane keeps booting from `infra/environments/.env` exactly as `make up` boots
 it. The file defines only what k6 needs — mongo and redis are never part of
 the rig: the local stacks stay external on `db-up` and `cache-up`'s terms, and
-the service reaches them over the host gateway on whatever `infra/.env` says.
+the service reaches them over the host gateway on whatever `infra/environments/.env` says.
 
 `API_KEY` spans both files by nature: the service authenticates with
-`infra/.env`'s value and k6 presents `.env.load`'s — they must match. The
+`infra/environments/.env`'s value and k6 presents `.env.load`'s — they must match. The
 defaults agree; an edited target needs its mirrored half in `.env.load`.
 
 The rig boots the dev plane (`ENV_TYPE=dev`) and talks to the local redis
@@ -32,7 +32,7 @@ without a token, so the rig never reaches for the secrets plane.
 ## The wire
 
 `PROTOCOL` selects the transport; the helpers, checks, and thresholds are the
-same in both modes. Edit it in `infra/.env.load` — compose injects that file
+same in both modes. Edit it in `infra/environments/.env.load` — compose injects that file
 into k6, so shell overrides have no effect.
 
 - `http` (default): the Connect protocol over HTTP. A unary call is
@@ -120,7 +120,7 @@ sizes the owner spread, the `CHATS_LOAD_MIX_*` trio and
 the written payload, `CHATS_LOAD_CREATE_LIMIT` mirrors the target's
 `RATE_LIMIT_CREATE_MAX` for the smoke's budget row, `API_URL`/`API_KEY` aim
 and arm the runner, and the `CHATS_LOAD_P95_MS`/`P99_MS`/`MIN_SUCCESS_RATE`
-trio carries the budget. See `infra/.env.load.example` for the full list.
+trio carries the budget. See `infra/environments/.env.load.example` for the full list.
 
 Threshold breaches make k6 exit non-zero, and both commands propagate that
 to the shell (`docker compose run` returns the k6 container's exit code) — a
