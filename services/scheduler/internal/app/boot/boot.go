@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/router"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/server"
 )
 
 const bootBudget = 10 * time.Second

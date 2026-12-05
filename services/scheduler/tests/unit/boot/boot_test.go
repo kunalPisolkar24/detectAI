@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/boot"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/app/boot"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/observability"

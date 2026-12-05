@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/server"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/app/server"
 )
 
 func TestRunReturnsListenFailure(t *testing.T) {
