@@ -8,10 +8,11 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-func (r *PaymentStore) UpsertPaymentTransaction(ctx context.Context, transaction models.PaymentTransaction) error {
+func (r *PaymentStore) UpsertPaymentTransaction(ctx context.Context, transaction paymentmodels.PaymentTransaction) error {
 	err := r.queries.UpsertPaymentTransaction(ctx, sqlc.UpsertPaymentTransactionParams{
 		Environment:    transaction.Environment,
 		TransactionID:  transaction.TransactionID,
@@ -37,13 +38,13 @@ func (r *PaymentStore) UpsertPaymentTransaction(ctx context.Context, transaction
 	return pgutil.Wrap("upsert payment transaction", err, models.ErrNotFound, nil)
 }
 
-func (r *PaymentStore) GetPaymentTransaction(ctx context.Context, environment, transactionID string) (models.PaymentTransaction, error) {
+func (r *PaymentStore) GetPaymentTransaction(ctx context.Context, environment, transactionID string) (paymentmodels.PaymentTransaction, error) {
 	row, err := r.queries.GetPaymentTransaction(ctx, sqlc.GetPaymentTransactionParams{
 		Environment:   environment,
 		TransactionID: transactionID,
 	})
 	if err != nil {
-		return models.PaymentTransaction{}, pgutil.Wrap("get payment transaction", err, models.ErrNotFound, nil)
+		return paymentmodels.PaymentTransaction{}, pgutil.Wrap("get payment transaction", err, models.ErrNotFound, nil)
 	}
 	return paymentTransactionFrom(
 		row.Environment, row.TransactionID, row.UserID,
@@ -55,7 +56,7 @@ func (r *PaymentStore) GetPaymentTransaction(ctx context.Context, environment, t
 	), nil
 }
 
-func (r *PaymentStore) ListPaymentTransactionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]models.PaymentTransaction, error) {
+func (r *PaymentStore) ListPaymentTransactionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]paymentmodels.PaymentTransaction, error) {
 	rows, err := r.queries.ListPaymentTransactionsForUser(ctx, sqlc.ListPaymentTransactionsForUserParams{
 		UserID:     userID,
 		BatchLimit: int32(limit),
@@ -63,7 +64,7 @@ func (r *PaymentStore) ListPaymentTransactionsForUser(ctx context.Context, userI
 	if err != nil {
 		return nil, pgutil.Wrap("list payment transactions for user", err, nil, nil)
 	}
-	transactions := make([]models.PaymentTransaction, 0, len(rows))
+	transactions := make([]paymentmodels.PaymentTransaction, 0, len(rows))
 	for _, row := range rows {
 		transactions = append(transactions, paymentTransactionFrom(
 			row.Environment, row.TransactionID, row.UserID,
@@ -85,8 +86,8 @@ func paymentTransactionFrom(
 	billedAt pgtype.Timestamptz,
 	lastEventID string,
 	lastOccurredAt, createdAt, updatedAt pgtype.Timestamptz,
-) models.PaymentTransaction {
-	return models.PaymentTransaction{
+) paymentmodels.PaymentTransaction {
+	return paymentmodels.PaymentTransaction{
 		Environment:    environment,
 		TransactionID:  transactionID,
 		UserID:         pgutil.NullableUUID(userID),

@@ -1,8 +1,10 @@
-package handlers
+package auth
 
 import (
 	"context"
 	"errors"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
+	authintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -25,63 +27,63 @@ func NewUser(users *authsvc.UserService) *User {
 
 func (u *User) GetMe(ctx context.Context, req *connect.Request[usersv1.GetMeRequest]) (*connect.Response[usersv1.User], error) {
 	if u.users == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
-	userID, ok := UserIDFrom(ctx)
+	userID, ok := authintercept.UserIDFrom(ctx)
 	if !ok {
-		return nil, unauthenticated()
+		return nil, apierrors.Unauthenticated()
 	}
 	user, err := u.users.GetMe(ctx, userID)
 	if err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(userProto(user)), nil
 }
 
 func (u *User) Logout(ctx context.Context, req *connect.Request[usersv1.LogoutRequest]) (*connect.Response[emptypb.Empty], error) {
 	if u.users == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
-	userID, ok := UserIDFrom(ctx)
+	userID, ok := authintercept.UserIDFrom(ctx)
 	if !ok {
-		return nil, unauthenticated()
+		return nil, apierrors.Unauthenticated()
 	}
-	id, err := sessionID(req.Header())
+	id, err := authintercept.SessionID(req.Header())
 	if err != nil {
 		return nil, err
 	}
 	if err := u.users.Logout(ctx, userID, id); err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&emptypb.Empty{}), nil
 }
 
 func (u *User) LogoutAll(ctx context.Context, req *connect.Request[usersv1.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error) {
 	if u.users == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
-	userID, ok := UserIDFrom(ctx)
+	userID, ok := authintercept.UserIDFrom(ctx)
 	if !ok {
-		return nil, unauthenticated()
+		return nil, apierrors.Unauthenticated()
 	}
 	if err := u.users.LogoutAll(ctx, userID); err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&emptypb.Empty{}), nil
 }
 
 func (u *User) ListSessions(ctx context.Context, req *connect.Request[usersv1.ListSessionsRequest]) (*connect.Response[usersv1.ListSessionsResponse], error) {
 	if u.users == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
-	userID, ok := UserIDFrom(ctx)
+	userID, ok := authintercept.UserIDFrom(ctx)
 	if !ok {
-		return nil, unauthenticated()
+		return nil, apierrors.Unauthenticated()
 	}
-	currentID, _ := sessionID(req.Header())
+	currentID, _ := authintercept.SessionID(req.Header())
 	sessions, err := u.users.ListSessions(ctx, userID)
 	if err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	items := make([]*usersv1.Session, 0, len(sessions))
 	for _, session := range sessions {
@@ -92,29 +94,29 @@ func (u *User) ListSessions(ctx context.Context, req *connect.Request[usersv1.Li
 
 func (u *User) RevokeSession(ctx context.Context, req *connect.Request[usersv1.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
 	if u.users == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
-	userID, ok := UserIDFrom(ctx)
+	userID, ok := authintercept.UserIDFrom(ctx)
 	if !ok {
-		return nil, unauthenticated()
+		return nil, apierrors.Unauthenticated()
 	}
 	id, err := uuid.Parse(req.Msg.GetSessionId())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid session id"))
 	}
 	if err := u.users.RevokeSession(ctx, userID, id); err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&emptypb.Empty{}), nil
 }
 
 func (u *User) Cleanup(ctx context.Context, req *connect.Request[usersv1.CleanupRequest]) (*connect.Response[usersv1.CleanupResponse], error) {
 	if u.users == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
 	deleted, err := u.users.Cleanup(ctx, int(req.Msg.GetBatchLimit()))
 	if err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&usersv1.CleanupResponse{Deleted: int32(deleted)}), nil
 }

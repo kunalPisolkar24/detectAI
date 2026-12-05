@@ -1,15 +1,15 @@
-package handlers
+package auth
 
 import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto"
 )
 
-func userProto(user models.User) *usersv1.User {
+func userProto(user authmodels.User) *usersv1.User {
 	return &usersv1.User{
 		Id:            user.ID.String(),
 		Email:         user.Email,
@@ -22,7 +22,7 @@ func userProto(user models.User) *usersv1.User {
 	}
 }
 
-func sessionProto(session models.SessionSummary, currentID uuid.UUID) *usersv1.Session {
+func sessionProto(session authmodels.SessionSummary, currentID uuid.UUID) *usersv1.Session {
 	ip := ""
 	if session.IPAddress.IsValid() {
 		ip = session.IPAddress.String()

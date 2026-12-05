@@ -9,11 +9,12 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/ratelimit"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
 )
 
-func New(database db.Database, auth usersv1connect.AuthServiceHandler, user usersv1connect.UserServiceHandler, payment usersv1connect.PaymentServiceHandler, apiKey string, sessions handlers.SessionLookup, rateLimiter limiter.Limiter, limits handlers.Limits, clientInfo connectrpc.UnaryInterceptorFunc, activity connectrpc.UnaryInterceptorFunc) *gin.Engine {
+func New(database db.Database, authHandler usersv1connect.AuthServiceHandler, user usersv1connect.UserServiceHandler, payment usersv1connect.PaymentServiceHandler, apiKey string, sessions auth.SessionLookup, rateLimiter limiter.Limiter, limits ratelimit.Limits, clientInfo connectrpc.UnaryInterceptorFunc, activity connectrpc.UnaryInterceptorFunc) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
@@ -23,15 +24,15 @@ func New(database db.Database, auth usersv1connect.AuthServiceHandler, user user
 	v1.GET("/ready", Ready(database))
 
 	interceptors := connectrpc.WithInterceptors(
-		handlers.NewAPIKeyInterceptor(apiKey),
+		auth.NewAPIKeyInterceptor(apiKey),
 		clientInfo,
-		handlers.NewUserAuthInterceptor(sessions),
+		auth.NewUserAuthInterceptor(sessions),
 		activity,
-		handlers.NewRateLimitInterceptor(rateLimiter, limits, slog.Default()),
+		ratelimit.NewRateLimitInterceptor(rateLimiter, limits, slog.Default()),
 	)
 
-	authPath, authHandler := usersv1connect.NewAuthServiceHandler(auth, interceptors)
-	r.Any(authPath+"*any", gin.WrapH(authHandler))
+	authPath, authServe := usersv1connect.NewAuthServiceHandler(authHandler, interceptors)
+	r.Any(authPath+"*any", gin.WrapH(authServe))
 
 	userPath, userHandler := usersv1connect.NewUserServiceHandler(user, interceptors)
 	r.Any(userPath+"*any", gin.WrapH(userHandler))

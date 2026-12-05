@@ -1,14 +1,15 @@
-package handlers
+package payments
 
 import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
@@ -26,7 +27,7 @@ func NewPayment(payments *paymentsvc.PaymentService) *Payment {
 
 func (p *Payment) IngestEvent(ctx context.Context, req *connect.Request[usersv1.IngestEventRequest]) (*connect.Response[usersv1.IngestEventResponse], error) {
 	if p.payments == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
 	event, err := paymentEventFrom(req.Msg)
 	if err != nil {
@@ -34,21 +35,21 @@ func (p *Payment) IngestEvent(ctx context.Context, req *connect.Request[usersv1.
 	}
 	inserted, err := p.payments.IngestEvent(ctx, event)
 	if err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&usersv1.IngestEventResponse{Inserted: inserted}), nil
 }
 
 func (p *Payment) ProcessBatch(ctx context.Context, req *connect.Request[usersv1.ProcessBatchRequest]) (*connect.Response[usersv1.ProcessBatchResponse], error) {
 	if p.payments == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
 	result, err := p.payments.ProcessBatch(ctx,
 		int(req.Msg.GetBatchLimit()),
 		req.Msg.GetLease().AsDuration(),
 	)
 	if err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&usersv1.ProcessBatchResponse{
 		Applied:  int32(result.Applied),
@@ -61,7 +62,7 @@ func (p *Payment) ProcessBatch(ctx context.Context, req *connect.Request[usersv1
 
 func (p *Payment) Sweep(ctx context.Context, req *connect.Request[usersv1.PaymentSweepRequest]) (*connect.Response[usersv1.PaymentSweepResponse], error) {
 	if p.payments == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
 	environment := req.Msg.GetEnvironment()
 	if !validEnvironment(environment) || req.Msg.GetSweepTime() == nil {
@@ -72,27 +73,27 @@ func (p *Payment) Sweep(ctx context.Context, req *connect.Request[usersv1.Paymen
 		req.Msg.GetSweepTime().AsTime(),
 	)
 	if err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&usersv1.PaymentSweepResponse{Canceled: int32(canceled)}), nil
 }
 
 func (p *Payment) Cleanup(ctx context.Context, req *connect.Request[usersv1.PaymentCleanupRequest]) (*connect.Response[usersv1.PaymentCleanupResponse], error) {
 	if p.payments == nil {
-		return nil, unimplemented()
+		return nil, apierrors.Unimplemented()
 	}
 	deleted, err := p.payments.Cleanup(ctx,
 		req.Msg.GetOlderThan().AsDuration(),
 		int(req.Msg.GetBatchLimit()),
 	)
 	if err != nil {
-		return nil, connectError(err)
+		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&usersv1.PaymentCleanupResponse{Deleted: int32(deleted)}), nil
 }
 
-func paymentEventFrom(msg *usersv1.IngestEventRequest) (models.PaymentEvent, error) {
-	var event models.PaymentEvent
+func paymentEventFrom(msg *usersv1.IngestEventRequest) (paymentmodels.PaymentEvent, error) {
+	var event paymentmodels.PaymentEvent
 	if msg.GetEventId() == "" || msg.GetEventType() == "" || !validEnvironment(msg.GetEnvironment()) ||
 		msg.GetOccurredAt() == nil || len(msg.GetPayload()) == 0 {
 		return event, invalidPaymentArgument()
@@ -105,7 +106,7 @@ func paymentEventFrom(msg *usersv1.IngestEventRequest) (models.PaymentEvent, err
 		}
 		userID = &parsed
 	}
-	return models.PaymentEvent{
+	return paymentmodels.PaymentEvent{
 		EventID:        msg.GetEventId(),
 		Environment:    msg.GetEnvironment(),
 		EventType:      msg.GetEventType(),

@@ -10,13 +10,14 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-func (r *AuthStore) GetUserByID(ctx context.Context, id uuid.UUID) (models.User, error) {
+func (r *AuthStore) GetUserByID(ctx context.Context, id uuid.UUID) (authmodels.User, error) {
 	row, err := r.queries.GetUserByID(ctx, id)
 	if err != nil {
-		return models.User{}, pgutil.Wrap("get user by id", err, models.ErrNotFound, nil)
+		return authmodels.User{}, pgutil.Wrap("get user by id", err, models.ErrNotFound, nil)
 	}
 	return userFrom(
 		row.ID, row.Email, row.Name, row.FirstName, row.LastName, row.Image,
@@ -24,10 +25,10 @@ func (r *AuthStore) GetUserByID(ctx context.Context, id uuid.UUID) (models.User,
 	), nil
 }
 
-func (r *AuthStore) GetUserByEmail(ctx context.Context, email string) (models.User, error) {
+func (r *AuthStore) GetUserByEmail(ctx context.Context, email string) (authmodels.User, error) {
 	row, err := r.queries.GetUserByEmail(ctx, email)
 	if err != nil {
-		return models.User{}, pgutil.Wrap("get user by email", err, models.ErrNotFound, nil)
+		return authmodels.User{}, pgutil.Wrap("get user by email", err, models.ErrNotFound, nil)
 	}
 	return userFrom(
 		row.ID, row.Email, row.Name, row.FirstName, row.LastName, row.Image,
@@ -35,12 +36,12 @@ func (r *AuthStore) GetUserByEmail(ctx context.Context, email string) (models.Us
 	), nil
 }
 
-func (r *AuthStore) GetCredentialsByEmail(ctx context.Context, email string) (models.Credentials, error) {
+func (r *AuthStore) GetCredentialsByEmail(ctx context.Context, email string) (authmodels.Credentials, error) {
 	row, err := r.queries.GetCredentialsByEmail(ctx, email)
 	if err != nil {
-		return models.Credentials{}, pgutil.Wrap("get credentials by email", err, models.ErrNotFound, nil)
+		return authmodels.Credentials{}, pgutil.Wrap("get credentials by email", err, models.ErrNotFound, nil)
 	}
-	return models.Credentials{
+	return authmodels.Credentials{
 		UserID:       row.ID,
 		PasswordHash: row.PasswordHash,
 		TokenVersion: int(row.TokenVersion),
@@ -76,8 +77,8 @@ func userFrom(
 	verifiedAt pgtype.Timestamptz,
 	tokenVersion int32,
 	createdAt, updatedAt pgtype.Timestamptz,
-) models.User {
-	return models.User{
+) authmodels.User {
+	return authmodels.User{
 		ID:              id,
 		Email:           email,
 		Name:            pgutil.NullString(name),

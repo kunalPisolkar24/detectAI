@@ -8,10 +8,11 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-func (r *PaymentStore) UpsertPaymentCustomer(ctx context.Context, customer models.PaymentCustomer) error {
+func (r *PaymentStore) UpsertPaymentCustomer(ctx context.Context, customer paymentmodels.PaymentCustomer) error {
 	err := r.queries.UpsertPaymentCustomer(ctx, sqlc.UpsertPaymentCustomerParams{
 		Environment:    customer.Environment,
 		CustomerID:     customer.CustomerID,
@@ -24,13 +25,13 @@ func (r *PaymentStore) UpsertPaymentCustomer(ctx context.Context, customer model
 	return pgutil.Wrap("upsert payment customer", err, models.ErrNotFound, models.ErrConflict)
 }
 
-func (r *PaymentStore) GetPaymentCustomer(ctx context.Context, environment, customerID string) (models.PaymentCustomer, error) {
+func (r *PaymentStore) GetPaymentCustomer(ctx context.Context, environment, customerID string) (paymentmodels.PaymentCustomer, error) {
 	row, err := r.queries.GetPaymentCustomer(ctx, sqlc.GetPaymentCustomerParams{
 		Environment: environment,
 		CustomerID:  customerID,
 	})
 	if err != nil {
-		return models.PaymentCustomer{}, pgutil.Wrap("get payment customer", err, models.ErrNotFound, nil)
+		return paymentmodels.PaymentCustomer{}, pgutil.Wrap("get payment customer", err, models.ErrNotFound, nil)
 	}
 	return paymentCustomerFrom(
 		row.Environment, row.CustomerID, row.UserID, row.Email, row.Status,
@@ -38,12 +39,12 @@ func (r *PaymentStore) GetPaymentCustomer(ctx context.Context, environment, cust
 	), nil
 }
 
-func (r *PaymentStore) ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]models.PaymentCustomer, error) {
+func (r *PaymentStore) ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentCustomer, error) {
 	rows, err := r.queries.ListPaymentCustomersForUser(ctx, userID)
 	if err != nil {
 		return nil, pgutil.Wrap("list payment customers for user", err, nil, nil)
 	}
-	customers := make([]models.PaymentCustomer, 0, len(rows))
+	customers := make([]paymentmodels.PaymentCustomer, 0, len(rows))
 	for _, row := range rows {
 		customers = append(customers, paymentCustomerFrom(
 			row.Environment, row.CustomerID, row.UserID, row.Email, row.Status,
@@ -58,8 +59,8 @@ func paymentCustomerFrom(
 	userID uuid.UUID,
 	email, status, lastEventID string,
 	lastOccurredAt, createdAt, updatedAt pgtype.Timestamptz,
-) models.PaymentCustomer {
-	return models.PaymentCustomer{
+) paymentmodels.PaymentCustomer {
+	return paymentmodels.PaymentCustomer{
 		Environment:    environment,
 		CustomerID:     customerID,
 		UserID:         userID,

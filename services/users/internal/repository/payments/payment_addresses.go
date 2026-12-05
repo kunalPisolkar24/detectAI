@@ -7,10 +7,11 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-func (r *PaymentStore) UpsertPaymentAddress(ctx context.Context, address models.PaymentAddress) error {
+func (r *PaymentStore) UpsertPaymentAddress(ctx context.Context, address paymentmodels.PaymentAddress) error {
 	err := r.queries.UpsertPaymentAddress(ctx, sqlc.UpsertPaymentAddressParams{
 		Environment:    address.Environment,
 		AddressID:      address.AddressID,
@@ -27,13 +28,13 @@ func (r *PaymentStore) UpsertPaymentAddress(ctx context.Context, address models.
 	return pgutil.Wrap("upsert payment address", err, models.ErrNotFound, nil)
 }
 
-func (r *PaymentStore) GetPaymentAddress(ctx context.Context, environment, addressID string) (models.PaymentAddress, error) {
+func (r *PaymentStore) GetPaymentAddress(ctx context.Context, environment, addressID string) (paymentmodels.PaymentAddress, error) {
 	row, err := r.queries.GetPaymentAddress(ctx, sqlc.GetPaymentAddressParams{
 		Environment: environment,
 		AddressID:   addressID,
 	})
 	if err != nil {
-		return models.PaymentAddress{}, pgutil.Wrap("get payment address", err, models.ErrNotFound, nil)
+		return paymentmodels.PaymentAddress{}, pgutil.Wrap("get payment address", err, models.ErrNotFound, nil)
 	}
 	return paymentAddressFrom(
 		row.Environment, row.AddressID, row.CustomerID, row.CountryCode,
@@ -46,8 +47,8 @@ func paymentAddressFrom(
 	environment, addressID, customerID, countryCode string,
 	region, city, postalCode, description, status, lastEventID string,
 	lastOccurredAt, createdAt, updatedAt pgtype.Timestamptz,
-) models.PaymentAddress {
-	return models.PaymentAddress{
+) paymentmodels.PaymentAddress {
+	return paymentmodels.PaymentAddress{
 		Environment:    environment,
 		AddressID:      addressID,
 		CustomerID:     customerID,

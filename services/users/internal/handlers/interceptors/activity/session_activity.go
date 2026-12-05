@@ -1,7 +1,8 @@
-package handlers
+package activity
 
 import (
 	"context"
+	auth "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	"log/slog"
 	"time"
 
@@ -19,10 +20,10 @@ type SessionToucher interface {
 func NewSessionActivityInterceptor(touch SessionToucher, cache store.Store, logger *slog.Logger) connectrpc.UnaryInterceptorFunc {
 	return func(next connectrpc.UnaryFunc) connectrpc.UnaryFunc {
 		return func(ctx context.Context, req connectrpc.AnyRequest) (connectrpc.AnyResponse, error) {
-			if _, ok := UserIDFrom(ctx); !ok || touch == nil {
+			if _, ok := auth.UserIDFrom(ctx); !ok || touch == nil {
 				return next(ctx, req)
 			}
-			id, err := sessionID(req.Header())
+			id, err := auth.SessionID(req.Header())
 			if err != nil {
 				return next(ctx, req)
 			}

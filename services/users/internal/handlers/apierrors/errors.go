@@ -1,4 +1,4 @@
-package handlers
+package apierrors
 
 import (
 	"errors"
@@ -12,11 +12,11 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
-func unauthenticated() error {
+func Unauthenticated() error {
 	return connect.NewError(connect.CodeUnauthenticated, errors.New("authentication failed"))
 }
 
-func connectError(err error) error {
+func ConnectError(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -51,4 +51,8 @@ func connectError(err error) error {
 		result.Meta().Set("oauth-error", oauthCode)
 	}
 	return result
+}
+
+func Unimplemented() error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("not implemented"))
 }

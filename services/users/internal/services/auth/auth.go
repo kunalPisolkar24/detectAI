@@ -17,6 +17,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
@@ -33,7 +34,7 @@ type AuthService struct {
 	locator       geo.Locator
 }
 
-func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstName, lastName string, client models.ClientInfo) (services.AuthSession, error) {
+func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstName, lastName string, client authmodels.ClientInfo) (services.AuthSession, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || rawPassword == "" || len(rawPassword) > password.MaxPasswordBytes {
 		return services.AuthSession{}, services.ErrInvalidInput
@@ -44,7 +45,7 @@ func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstNam
 		return services.AuthSession{}, fmt.Errorf("services: hash password: %w", err)
 	}
 
-	user := models.User{
+	user := authmodels.User{
 		ID:           uuid.New(),
 		Email:        email,
 		FirstName:    sql.NullString{String: firstName, Valid: firstName != ""},
@@ -63,7 +64,7 @@ func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstNam
 	return services.AuthSession{SessionID: session.ID, User: user}, nil
 }
 
-func (s *AuthService) Login(ctx context.Context, email, rawPassword string, client models.ClientInfo) (services.AuthSession, error) {
+func (s *AuthService) Login(ctx context.Context, email, rawPassword string, client authmodels.ClientInfo) (services.AuthSession, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || rawPassword == "" || len(rawPassword) > password.MaxPasswordBytes {
 		return services.AuthSession{}, services.ErrInvalidCredentials
@@ -134,10 +135,10 @@ func (s *AuthService) Refresh(ctx context.Context, sessionID uuid.UUID) (service
 	})
 }
 
-func newSession(ctx context.Context, refreshTokens *token.RefreshTokens, userID uuid.UUID, client models.ClientInfo, locator geo.Locator) (models.Session, error) {
+func newSession(ctx context.Context, refreshTokens *token.RefreshTokens, userID uuid.UUID, client authmodels.ClientInfo, locator geo.Locator) (authmodels.Session, error) {
 	refresh, err := refreshTokens.New()
 	if err != nil {
-		return models.Session{}, fmt.Errorf("services: issue refresh token: %w", err)
+		return authmodels.Session{}, fmt.Errorf("services: issue refresh token: %w", err)
 	}
 
 	location, err := locator.Locate(ctx, client.IPAddress)
@@ -145,7 +146,7 @@ func newSession(ctx context.Context, refreshTokens *token.RefreshTokens, userID 
 		slog.WarnContext(ctx, "services: geo lookup failed", "error", err)
 	}
 
-	return models.Session{
+	return authmodels.Session{
 		ID:             uuid.New(),
 		UserID:         userID,
 		TokenHash:      refresh.Hash,

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
@@ -52,7 +53,7 @@ type PaymentService struct {
 	cache         services.UserCacheInvalidator
 }
 
-func (s *PaymentService) IngestEvent(ctx context.Context, event models.PaymentEvent) (bool, error) {
+func (s *PaymentService) IngestEvent(ctx context.Context, event paymentmodels.PaymentEvent) (bool, error) {
 	if event.UserID == nil {
 		event.Status = statusOrphan
 	} else {
@@ -166,7 +167,7 @@ func (s *PaymentService) invalidate(ctx context.Context, id uuid.UUID) {
 	}
 }
 
-func (s *PaymentService) processEvent(ctx context.Context, tx repository.Repositories, event models.PaymentEvent) (string, *uuid.UUID, error) {
+func (s *PaymentService) processEvent(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent) (string, *uuid.UUID, error) {
 	if event.Attempts >= maxPaymentEvents {
 		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
 			return "", nil, err
@@ -223,7 +224,7 @@ func isDomainError(err error) bool {
 	return errors.Is(err, models.ErrNotFound) || errors.Is(err, models.ErrConflict)
 }
 
-func (s *PaymentService) resolveUser(ctx context.Context, tx repository.Repositories, event models.PaymentEvent, parsed paddleEvent) (*uuid.UUID, error) {
+func (s *PaymentService) resolveUser(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, parsed paddleEvent) (*uuid.UUID, error) {
 	if event.UserID != nil {
 		return event.UserID, nil
 	}
@@ -245,7 +246,7 @@ func (s *PaymentService) resolveUser(ctx context.Context, tx repository.Reposito
 	return nil, nil
 }
 
-func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Repositories, event models.PaymentEvent, parsed paddleEvent, userID *uuid.UUID) (string, error) {
+func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, parsed paddleEvent, userID *uuid.UUID) (string, error) {
 	subscriptionID := firstNonEmpty(parsed.SubscriptionID, event.SubscriptionID.String)
 	if subscriptionID == "" {
 		outcome, _, err := s.retry(ctx, tx, event, "missing subscription id", outcomeRetried)
@@ -267,7 +268,7 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 			outcome, _, err := s.retry(ctx, tx, event, "subscription not present yet", outcomeOrphaned)
 			return outcome, err
 		}
-		current = models.PaymentSubscription{
+		current = paymentmodels.PaymentSubscription{
 			Environment:    event.Environment,
 			SubscriptionID: subscriptionID,
 			UserID:         *userID,
@@ -323,13 +324,13 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 	return outcomeApplied, nil
 }
 
-func (s *PaymentService) applyTransaction(ctx context.Context, tx repository.Repositories, event models.PaymentEvent, parsed paddleEvent, userID *uuid.UUID) (string, error) {
+func (s *PaymentService) applyTransaction(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, parsed paddleEvent, userID *uuid.UUID) (string, error) {
 	transactionID := firstNonEmpty(parsed.TransactionID, event.TransactionID.String)
 	if transactionID == "" || parsed.Status == "" || parsed.CurrencyCode == "" {
 		outcome, _, err := s.retry(ctx, tx, event, "incomplete transaction event", outcomeRetried)
 		return outcome, err
 	}
-	transaction := models.PaymentTransaction{
+	transaction := paymentmodels.PaymentTransaction{
 		Environment:    event.Environment,
 		TransactionID:  transactionID,
 		UserID:         userID,
@@ -354,13 +355,13 @@ func (s *PaymentService) applyTransaction(ctx context.Context, tx repository.Rep
 	return outcomeApplied, nil
 }
 
-func (s *PaymentService) applyCustomer(ctx context.Context, tx repository.Repositories, event models.PaymentEvent, parsed paddleEvent, userID *uuid.UUID) (string, error) {
+func (s *PaymentService) applyCustomer(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, parsed paddleEvent, userID *uuid.UUID) (string, error) {
 	customerID := firstNonEmpty(parsed.CustomerID, event.CustomerID.String)
 	if customerID == "" {
 		outcome, _, err := s.retry(ctx, tx, event, "missing customer id", outcomeRetried)
 		return outcome, err
 	}
-	customer := models.PaymentCustomer{
+	customer := paymentmodels.PaymentCustomer{
 		Environment:    event.Environment,
 		CustomerID:     customerID,
 		UserID:         *userID,
@@ -375,7 +376,7 @@ func (s *PaymentService) applyCustomer(ctx context.Context, tx repository.Reposi
 	return outcomeApplied, nil
 }
 
-func (s *PaymentService) retry(ctx context.Context, tx repository.Repositories, event models.PaymentEvent, reason, outcome string) (string, *uuid.UUID, error) {
+func (s *PaymentService) retry(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, reason, outcome string) (string, *uuid.UUID, error) {
 	next := time.Now().UTC().Add(retryDelay(event.Attempts))
 	if err := tx.Events.MarkPaymentEventFailed(ctx, event.EventID, reason, next); err != nil {
 		return "", nil, err

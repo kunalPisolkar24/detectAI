@@ -10,10 +10,11 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-func (r *AuthStore) RegisterUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID) error {
+func (r *AuthStore) RegisterUser(ctx context.Context, user authmodels.User, session authmodels.Session, identityID uuid.UUID) error {
 	err := r.queries.RegisterUser(ctx, sqlc.RegisterUserParams{
 		ID:             user.ID,
 		IdentityID:     identityID,
@@ -38,7 +39,7 @@ func (r *AuthStore) RegisterUser(ctx context.Context, user models.User, session 
 	return pgutil.Wrap("register user", err, nil, models.ErrEmailTaken)
 }
 
-func (r *AuthStore) RegisterOAuthUser(ctx context.Context, user models.User, session models.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider models.Provider, providerAccountID string) error {
+func (r *AuthStore) RegisterOAuthUser(ctx context.Context, user authmodels.User, session authmodels.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider authmodels.Provider, providerAccountID string) error {
 	err := r.queries.RegisterOAuthUser(ctx, sqlc.RegisterOAuthUserParams{
 		ID:                user.ID,
 		IdentityID:        identityID,
@@ -65,7 +66,7 @@ func (r *AuthStore) RegisterOAuthUser(ctx context.Context, user models.User, ses
 	return pgutil.Wrap("register oauth user", err, nil, models.ErrConflict)
 }
 
-func (r *AuthStore) CreateSession(ctx context.Context, session models.Session) error {
+func (r *AuthStore) CreateSession(ctx context.Context, session authmodels.Session) error {
 	err := r.queries.CreateSession(ctx, sqlc.CreateSessionParams{
 		ID:             session.ID,
 		UserID:         session.UserID,
@@ -83,13 +84,13 @@ func (r *AuthStore) CreateSession(ctx context.Context, session models.Session) e
 	return pgutil.Wrap("create session", err, nil, nil)
 }
 
-func (r *AuthStore) GetSessionByID(ctx context.Context, id uuid.UUID) (models.SessionLookup, error) {
+func (r *AuthStore) GetSessionByID(ctx context.Context, id uuid.UUID) (authmodels.SessionLookup, error) {
 	row, err := r.queries.GetSessionByID(ctx, id)
 	if err != nil {
-		return models.SessionLookup{}, pgutil.Wrap("get session by id", err, models.ErrInvalidToken, nil)
+		return authmodels.SessionLookup{}, pgutil.Wrap("get session by id", err, models.ErrInvalidToken, nil)
 	}
-	return models.SessionLookup{
-		Session: models.Session{
+	return authmodels.SessionLookup{
+		Session: authmodels.Session{
 			ID:             row.ID,
 			UserID:         row.UserID,
 			TokenHash:      row.TokenHash,
@@ -138,14 +139,14 @@ func (r *AuthStore) TouchSession(ctx context.Context, id uuid.UUID, seenAt time.
 	return touched, nil
 }
 
-func (r *AuthStore) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]models.SessionSummary, error) {
+func (r *AuthStore) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
 	rows, err := r.queries.ListSessionsForUser(ctx, userID)
 	if err != nil {
 		return nil, pgutil.Wrap("list sessions for user", err, nil, nil)
 	}
-	sessions := make([]models.SessionSummary, 0, len(rows))
+	sessions := make([]authmodels.SessionSummary, 0, len(rows))
 	for _, row := range rows {
-		sessions = append(sessions, models.SessionSummary{
+		sessions = append(sessions, authmodels.SessionSummary{
 			ID:             row.ID,
 			CreatedAt:      row.CreatedAt.Time,
 			LastSeenAt:     row.LastSeenAt.Time,

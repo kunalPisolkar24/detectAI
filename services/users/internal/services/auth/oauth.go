@@ -14,12 +14,13 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
 type OAuthVerifier interface {
-	Verify(ctx context.Context, provider models.Provider, credential string) (models.OAuthProfile, error)
+	Verify(ctx context.Context, provider authmodels.Provider, credential string) (authmodels.OAuthProfile, error)
 }
 
 type OAuthService struct {
@@ -52,7 +53,7 @@ func NewOAuthService(
 	}
 }
 
-func (s *OAuthService) SignIn(ctx context.Context, provider models.Provider, credential string, client models.ClientInfo) (services.AuthSession, error) {
+func (s *OAuthService) SignIn(ctx context.Context, provider authmodels.Provider, credential string, client authmodels.ClientInfo) (services.AuthSession, error) {
 	if !provider.IsOAuth() || strings.TrimSpace(credential) == "" {
 		return services.AuthSession{}, services.ErrInvalidInput
 	}
@@ -93,8 +94,8 @@ func (s *OAuthService) SignIn(ctx context.Context, provider models.Provider, cre
 	return s.registerAndSignIn(ctx, provider, profile, email, client)
 }
 
-func (s *OAuthService) linkAndSignIn(ctx context.Context, user models.User, provider models.Provider, profile models.OAuthProfile, email string, client models.ClientInfo) (services.AuthSession, error) {
-	err := s.identities.CreateAuthIdentity(ctx, models.Identity{
+func (s *OAuthService) linkAndSignIn(ctx context.Context, user authmodels.User, provider authmodels.Provider, profile authmodels.OAuthProfile, email string, client authmodels.ClientInfo) (services.AuthSession, error) {
+	err := s.identities.CreateAuthIdentity(ctx, authmodels.Identity{
 		ID:                uuid.New(),
 		UserID:            user.ID,
 		Provider:          provider,
@@ -120,7 +121,7 @@ func (s *OAuthService) linkAndSignIn(ctx context.Context, user models.User, prov
 	return s.newSessionFor(ctx, user, client)
 }
 
-func (s *OAuthService) registerAndSignIn(ctx context.Context, provider models.Provider, profile models.OAuthProfile, email string, client models.ClientInfo) (services.AuthSession, error) {
+func (s *OAuthService) registerAndSignIn(ctx context.Context, provider authmodels.Provider, profile authmodels.OAuthProfile, email string, client authmodels.ClientInfo) (services.AuthSession, error) {
 	userID := uuid.New()
 	session, err := newSession(ctx, s.refreshTokens, userID, client, s.locator)
 	if err != nil {
@@ -128,7 +129,7 @@ func (s *OAuthService) registerAndSignIn(ctx context.Context, provider models.Pr
 	}
 
 	verifiedAt := time.Now()
-	user := models.User{
+	user := authmodels.User{
 		ID:              userID,
 		Email:           email,
 		FirstName:       nullableString(profile.FirstName),
@@ -147,7 +148,7 @@ func (s *OAuthService) registerAndSignIn(ctx context.Context, provider models.Pr
 	return services.AuthSession{SessionID: session.ID, User: user}, nil
 }
 
-func (s *OAuthService) existingIdentitySession(ctx context.Context, provider models.Provider, profile models.OAuthProfile, client models.ClientInfo) (services.AuthSession, error) {
+func (s *OAuthService) existingIdentitySession(ctx context.Context, provider authmodels.Provider, profile authmodels.OAuthProfile, client authmodels.ClientInfo) (services.AuthSession, error) {
 	identity, err := s.identities.GetAuthIdentity(ctx, provider, profile.ProviderAccountID)
 	if err != nil {
 		return services.AuthSession{}, err
@@ -159,7 +160,7 @@ func (s *OAuthService) existingIdentitySession(ctx context.Context, provider mod
 	return s.newSessionFor(ctx, user, client)
 }
 
-func (s *OAuthService) newSessionFor(ctx context.Context, user models.User, client models.ClientInfo) (services.AuthSession, error) {
+func (s *OAuthService) newSessionFor(ctx context.Context, user authmodels.User, client authmodels.ClientInfo) (services.AuthSession, error) {
 	session, err := newSession(ctx, s.refreshTokens, user.ID, client, s.locator)
 	if err != nil {
 		return services.AuthSession{}, err

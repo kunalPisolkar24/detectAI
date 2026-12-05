@@ -1,18 +1,18 @@
-package handlers
+package client
 
 import (
 	"context"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 
 	connectrpc "connectrpc.com/connect"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/client/device"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 )
 
 type clientInfoContextKey struct{}
 
-func ClientInfoFrom(ctx context.Context) models.ClientInfo {
-	info, _ := ctx.Value(clientInfoContextKey{}).(models.ClientInfo)
+func ClientInfoFrom(ctx context.Context) authmodels.ClientInfo {
+	info, _ := ctx.Value(clientInfoContextKey{}).(authmodels.ClientInfo)
 	return info
 }
 
@@ -24,7 +24,7 @@ func NewClientInfoInterceptor() connectrpc.UnaryInterceptorFunc {
 				raw = req.Header().Get("User-Agent")
 			}
 			parsed := device.Describe(raw)
-			info := models.ClientInfo{
+			info := authmodels.ClientInfo{
 				IPAddress:      parseClientIP(req),
 				UserAgent:      raw,
 				Browser:        parsed.Browser,

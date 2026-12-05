@@ -9,10 +9,11 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-func (r *PaymentStore) UpsertPaymentSubscription(ctx context.Context, subscription models.PaymentSubscription) error {
+func (r *PaymentStore) UpsertPaymentSubscription(ctx context.Context, subscription paymentmodels.PaymentSubscription) error {
 	err := r.queries.UpsertPaymentSubscription(ctx, sqlc.UpsertPaymentSubscriptionParams{
 		Environment:          subscription.Environment,
 		SubscriptionID:       subscription.SubscriptionID,
@@ -35,13 +36,13 @@ func (r *PaymentStore) UpsertPaymentSubscription(ctx context.Context, subscripti
 	return pgutil.Wrap("upsert payment subscription", err, models.ErrNotFound, nil)
 }
 
-func (r *PaymentStore) GetPaymentSubscription(ctx context.Context, environment, subscriptionID string) (models.PaymentSubscription, error) {
+func (r *PaymentStore) GetPaymentSubscription(ctx context.Context, environment, subscriptionID string) (paymentmodels.PaymentSubscription, error) {
 	row, err := r.queries.GetPaymentSubscription(ctx, sqlc.GetPaymentSubscriptionParams{
 		Environment:    environment,
 		SubscriptionID: subscriptionID,
 	})
 	if err != nil {
-		return models.PaymentSubscription{}, pgutil.Wrap("get payment subscription", err, models.ErrNotFound, nil)
+		return paymentmodels.PaymentSubscription{}, pgutil.Wrap("get payment subscription", err, models.ErrNotFound, nil)
 	}
 	return paymentSubscriptionFrom(
 		row.Environment, row.SubscriptionID, row.UserID,
@@ -53,12 +54,12 @@ func (r *PaymentStore) GetPaymentSubscription(ctx context.Context, environment, 
 	), nil
 }
 
-func (r *PaymentStore) ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]models.PaymentSubscription, error) {
+func (r *PaymentStore) ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentSubscription, error) {
 	rows, err := r.queries.ListPaymentSubscriptionsForUser(ctx, userID)
 	if err != nil {
 		return nil, pgutil.Wrap("list payment subscriptions for user", err, nil, nil)
 	}
-	subscriptions := make([]models.PaymentSubscription, 0, len(rows))
+	subscriptions := make([]paymentmodels.PaymentSubscription, 0, len(rows))
 	for _, row := range rows {
 		subscriptions = append(subscriptions, paymentSubscriptionFrom(
 			row.Environment, row.SubscriptionID, row.UserID,
@@ -72,7 +73,7 @@ func (r *PaymentStore) ListPaymentSubscriptionsForUser(ctx context.Context, user
 	return subscriptions, nil
 }
 
-func (r *PaymentStore) ListDuePaymentSubscriptions(ctx context.Context, environment string, sweepTime time.Time, limit int) ([]models.PaymentSubscription, error) {
+func (r *PaymentStore) ListDuePaymentSubscriptions(ctx context.Context, environment string, sweepTime time.Time, limit int) ([]paymentmodels.PaymentSubscription, error) {
 	rows, err := r.queries.ListDuePaymentSubscriptions(ctx, sqlc.ListDuePaymentSubscriptionsParams{
 		Environment: environment,
 		SweepTime:   pgutil.Timestamp(sweepTime),
@@ -81,7 +82,7 @@ func (r *PaymentStore) ListDuePaymentSubscriptions(ctx context.Context, environm
 	if err != nil {
 		return nil, pgutil.Wrap("list due payment subscriptions", err, nil, nil)
 	}
-	subscriptions := make([]models.PaymentSubscription, 0, len(rows))
+	subscriptions := make([]paymentmodels.PaymentSubscription, 0, len(rows))
 	for _, row := range rows {
 		subscriptions = append(subscriptions, paymentSubscriptionFrom(
 			row.Environment, row.SubscriptionID, row.UserID,
@@ -103,8 +104,8 @@ func paymentSubscriptionFrom(
 	nextBilledAt, canceledAt pgtype.Timestamptz,
 	lastEventID string,
 	lastOccurredAt, createdAt, updatedAt pgtype.Timestamptz,
-) models.PaymentSubscription {
-	return models.PaymentSubscription{
+) paymentmodels.PaymentSubscription {
+	return paymentmodels.PaymentSubscription{
 		Environment:          environment,
 		SubscriptionID:       subscriptionID,
 		UserID:               userID,

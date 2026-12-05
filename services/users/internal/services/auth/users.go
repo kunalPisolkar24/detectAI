@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
@@ -19,7 +19,7 @@ type UserService struct {
 	cache    services.UserCacheInvalidator
 }
 
-func (s *UserService) GetMe(ctx context.Context, id uuid.UUID) (models.User, error) {
+func (s *UserService) GetMe(ctx context.Context, id uuid.UUID) (authmodels.User, error) {
 	return s.users.GetUserByID(ctx, id)
 }
 
@@ -30,7 +30,7 @@ func (s *UserService) Logout(ctx context.Context, userID, sessionID uuid.UUID) e
 	return s.invalidateCache(ctx, userID)
 }
 
-func (s *UserService) ListSessions(ctx context.Context, userID uuid.UUID) ([]models.SessionSummary, error) {
+func (s *UserService) ListSessions(ctx context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
 	return s.sessions.ListSessionsForUser(ctx, userID)
 }
 

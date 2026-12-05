@@ -14,6 +14,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/cache/store"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 
@@ -23,8 +24,8 @@ const (
 )
 
 type envelope struct {
-	Version int         `json:"v"`
-	User    models.User `json:"user"`
+	Version int             `json:"v"`
+	User    authmodels.User `json:"user"`
 }
 
 type CachedUsers struct {
@@ -38,14 +39,14 @@ type CachedUsers struct {
 
 var _ repository.UserRepository = (*CachedUsers)(nil)
 
-func (s *CachedUsers) GetCredentialsByEmail(ctx context.Context, email string) (models.Credentials, error) {
+func (s *CachedUsers) GetCredentialsByEmail(ctx context.Context, email string) (authmodels.Credentials, error) {
 	resource := keys.EmailResource(email)
-	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("credentials", resource), func(ctx context.Context) (models.Credentials, error) {
+	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("credentials", resource), func(ctx context.Context) (authmodels.Credentials, error) {
 		if s.missing(ctx, keys.MissKey(resource)) {
-			return models.Credentials{}, models.ErrNotFound
+			return authmodels.Credentials{}, models.ErrNotFound
 		}
 
-		credentials, err := within(ctx, s.queryTimeout, func(ctx context.Context) (models.Credentials, error) {
+		credentials, err := within(ctx, s.queryTimeout, func(ctx context.Context) (authmodels.Credentials, error) {
 			return s.repo.GetCredentialsByEmail(ctx, email)
 		})
 		if err != nil && errors.Is(err, models.ErrNotFound) {
@@ -55,23 +56,23 @@ func (s *CachedUsers) GetCredentialsByEmail(ctx context.Context, email string) (
 	})
 }
 
-func (s *CachedUsers) GetUserByID(ctx context.Context, id uuid.UUID) (models.User, error) {
+func (s *CachedUsers) GetUserByID(ctx context.Context, id uuid.UUID) (authmodels.User, error) {
 	resource := keys.UserResource(id.String())
-	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("user", resource), func(ctx context.Context) (models.User, error) {
-		return s.read(ctx, keys.DataKey(resource), resource, func(ctx context.Context) (models.User, error) {
+	return coalescer.Coalesce(s.flights, ctx, keys.FlightKey("user", resource), func(ctx context.Context) (authmodels.User, error) {
+		return s.read(ctx, keys.DataKey(resource), resource, func(ctx context.Context) (authmodels.User, error) {
 			return s.repo.GetUserByID(ctx, id)
 		})
 	})
 }
 
-func (s *CachedUsers) GetUserByEmail(ctx context.Context, email string) (models.User, error) {
+func (s *CachedUsers) GetUserByEmail(ctx context.Context, email string) (authmodels.User, error) {
 	id, err := s.resolveIDByEmail(ctx, email)
 	if err != nil {
-		return models.User{}, err
+		return authmodels.User{}, err
 	}
 	userID, err := uuid.Parse(id)
 	if err != nil {
-		return models.User{}, fmt.Errorf("services: email pointer: %w", err)
+		return authmodels.User{}, fmt.Errorf("services: email pointer: %w", err)
 	}
 	return s.GetUserByID(ctx, userID)
 }
@@ -135,19 +136,19 @@ func (s *CachedUsers) Invalidate(ctx context.Context, id uuid.UUID) error {
 func (s *CachedUsers) read(
 	ctx context.Context,
 	key, resource string,
-	fetch func(context.Context) (models.User, error),
-) (models.User, error) {
+	fetch func(context.Context) (authmodels.User, error),
+) (authmodels.User, error) {
 	missKey := keys.MissKey(resource)
 	if s.missing(ctx, missKey) {
-		return models.User{}, models.ErrNotFound
+		return authmodels.User{}, models.ErrNotFound
 	}
 	if user, ok := s.cached(ctx, key); ok {
 		return user, nil
 	}
 
-	return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) (models.User, error) {
+	return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) (authmodels.User, error) {
 		if s.missing(ctx, missKey) {
-			return models.User{}, models.ErrNotFound
+			return authmodels.User{}, models.ErrNotFound
 		}
 		if user, ok := s.cached(ctx, key); ok {
 			return user, nil
@@ -158,7 +159,7 @@ func (s *CachedUsers) read(
 			if errors.Is(err, models.ErrNotFound) {
 				s.markMissing(ctx, resource)
 			}
-			return models.User{}, err
+			return authmodels.User{}, err
 		}
 		s.put(ctx, key, newEnvelope(user), keys.UserTTL)
 		return user, nil
@@ -186,7 +187,7 @@ func (s *CachedUsers) resolveIDByEmail(ctx context.Context, email string) (strin
 				return id, nil
 			}
 
-			user, err := within(ctx, s.queryTimeout, func(ctx context.Context) (models.User, error) {
+			user, err := within(ctx, s.queryTimeout, func(ctx context.Context) (authmodels.User, error) {
 				return s.repo.GetUserByEmail(ctx, email)
 			})
 			if err != nil {
@@ -208,15 +209,15 @@ func (s *CachedUsers) write(ctx context.Context, resource string, fn func(contex
 	return err
 }
 
-func (s *CachedUsers) cached(ctx context.Context, key string) (models.User, bool) {
+func (s *CachedUsers) cached(ctx context.Context, key string) (authmodels.User, bool) {
 	var entry envelope
 	found, err := s.store.Get(ctx, key, &entry)
 	if err != nil {
 		slog.Warn("cache: read failed", "key", key, "error", err)
-		return models.User{}, false
+		return authmodels.User{}, false
 	}
 	if !found || entry.Version != envelopeVersion {
-		return models.User{}, false
+		return authmodels.User{}, false
 	}
 	return entry.User, true
 }
@@ -245,7 +246,7 @@ func (s *CachedUsers) emailFor(ctx context.Context, id uuid.UUID) string {
 	if user, ok := s.cachedByID(ctx, id.String()); ok {
 		return user.Email
 	}
-	user, err := within(ctx, s.queryTimeout, func(ctx context.Context) (models.User, error) {
+	user, err := within(ctx, s.queryTimeout, func(ctx context.Context) (authmodels.User, error) {
 		return s.repo.GetUserByID(ctx, id)
 	})
 	if err != nil {
@@ -254,7 +255,7 @@ func (s *CachedUsers) emailFor(ctx context.Context, id uuid.UUID) string {
 	return user.Email
 }
 
-func (s *CachedUsers) cachedByID(ctx context.Context, id string) (models.User, bool) {
+func (s *CachedUsers) cachedByID(ctx context.Context, id string) (authmodels.User, bool) {
 	return s.cached(ctx, keys.DataKey(keys.UserResource(id)))
 }
 
@@ -274,7 +275,7 @@ func (s *CachedUsers) invalidate(ctx context.Context, keys ...string) {
 	}
 }
 
-func newEnvelope(user models.User) envelope {
+func newEnvelope(user authmodels.User) envelope {
 	return envelope{Version: envelopeVersion, User: user}
 }
 

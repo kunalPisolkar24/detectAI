@@ -1,4 +1,4 @@
-package models
+package auth
 
 type OAuthProfile struct {
 	Provider          Provider

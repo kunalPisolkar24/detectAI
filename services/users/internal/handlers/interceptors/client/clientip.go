@@ -1,4 +1,4 @@
-package handlers
+package client
 
 import (
 	"net"
@@ -10,7 +10,7 @@ import (
 
 const clientIPHeader = "X-Client-IP"
 
-func clientIP(req connectrpc.AnyRequest) string {
+func ClientIP(req connectrpc.AnyRequest) string {
 	if custom := req.Header().Get(clientIPHeader); custom != "" {
 		if ip := strings.TrimSpace(custom); ip != "" {
 			return ip
@@ -33,7 +33,7 @@ func clientIP(req connectrpc.AnyRequest) string {
 }
 
 func parseClientIP(req connectrpc.AnyRequest) netip.Addr {
-	ip, err := netip.ParseAddr(clientIP(req))
+	ip, err := netip.ParseAddr(ClientIP(req))
 	if err != nil {
 		return netip.Addr{}
 	}

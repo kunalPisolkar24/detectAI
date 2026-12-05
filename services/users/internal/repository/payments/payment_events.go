@@ -9,10 +9,11 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository/pgutil"
 )
 
-func (r *PaymentStore) CreatePaymentEvent(ctx context.Context, event models.PaymentEvent) (bool, error) {
+func (r *PaymentStore) CreatePaymentEvent(ctx context.Context, event paymentmodels.PaymentEvent) (bool, error) {
 	inserted, err := r.queries.CreatePaymentEvent(ctx, sqlc.CreatePaymentEventParams{
 		EventID:        event.EventID,
 		Environment:    event.Environment,
@@ -33,10 +34,10 @@ func (r *PaymentStore) CreatePaymentEvent(ctx context.Context, event models.Paym
 	return inserted, nil
 }
 
-func (r *PaymentStore) GetPaymentEvent(ctx context.Context, eventID string) (models.PaymentEvent, error) {
+func (r *PaymentStore) GetPaymentEvent(ctx context.Context, eventID string) (paymentmodels.PaymentEvent, error) {
 	row, err := r.queries.GetPaymentEvent(ctx, eventID)
 	if err != nil {
-		return models.PaymentEvent{}, pgutil.Wrap("get payment event", err, models.ErrNotFound, nil)
+		return paymentmodels.PaymentEvent{}, pgutil.Wrap("get payment event", err, models.ErrNotFound, nil)
 	}
 	return paymentEventFrom(
 		row.EventID, row.Environment, row.EventType, row.OccurredAt,
@@ -47,7 +48,7 @@ func (r *PaymentStore) GetPaymentEvent(ctx context.Context, eventID string) (mod
 	), nil
 }
 
-func (r *PaymentStore) ClaimPaymentEvents(ctx context.Context, limit int, lease time.Duration) ([]models.PaymentEvent, error) {
+func (r *PaymentStore) ClaimPaymentEvents(ctx context.Context, limit int, lease time.Duration) ([]paymentmodels.PaymentEvent, error) {
 	rows, err := r.queries.ClaimPaymentEvents(ctx, sqlc.ClaimPaymentEventsParams{
 		BatchLimit: int32(limit),
 		Lease:      pgutil.Interval(lease),
@@ -55,7 +56,7 @@ func (r *PaymentStore) ClaimPaymentEvents(ctx context.Context, limit int, lease 
 	if err != nil {
 		return nil, pgutil.Wrap("claim payment events", err, nil, nil)
 	}
-	events := make([]models.PaymentEvent, 0, len(rows))
+	events := make([]paymentmodels.PaymentEvent, 0, len(rows))
 	for _, row := range rows {
 		events = append(events, paymentEventFrom(
 			row.EventID, row.Environment, row.EventType, row.OccurredAt,
@@ -117,8 +118,8 @@ func paymentEventFrom(
 	nextAttemptAt, claimedAt pgtype.Timestamptz,
 	lastError string,
 	appliedAt, createdAt, updatedAt pgtype.Timestamptz,
-) models.PaymentEvent {
-	return models.PaymentEvent{
+) paymentmodels.PaymentEvent {
+	return paymentmodels.PaymentEvent{
 		EventID:        eventID,
 		Environment:    environment,
 		EventType:      eventType,

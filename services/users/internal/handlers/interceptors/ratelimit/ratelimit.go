@@ -1,10 +1,12 @@
-package handlers
+package ratelimit
 
 import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	auth "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
+	client "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/client"
 	"log/slog"
 	"strconv"
 	"sync"
@@ -116,10 +118,10 @@ func NewRateLimitInterceptor(limiter limiter.Limiter, limits Limits, logger *slo
 // Authenticated calls carry a verified user id from the auth interceptor;
 // everything else falls back to the client IP.
 func rateLimitIdentity(ctx context.Context, req connectrpc.AnyRequest) string {
-	if userID, ok := UserIDFrom(ctx); ok {
+	if userID, ok := auth.UserIDFrom(ctx); ok {
 		return "u:" + shortDigest(userID.String())
 	}
-	return "ip:" + shortDigest(clientIP(req))
+	return "ip:" + shortDigest(client.ClientIP(req))
 }
 
 func shortDigest(value string) string {

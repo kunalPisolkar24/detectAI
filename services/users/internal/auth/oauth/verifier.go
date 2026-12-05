@@ -16,7 +16,7 @@ import (
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 )
 
 const (
@@ -57,14 +57,14 @@ func New(googleClientID string) (*Verifier, error) {
 	}, nil
 }
 
-func (v *Verifier) Verify(ctx context.Context, provider models.Provider, credential string) (models.OAuthProfile, error) {
+func (v *Verifier) Verify(ctx context.Context, provider authmodels.Provider, credential string) (authmodels.OAuthProfile, error) {
 	switch provider {
-	case models.ProviderGoogle:
+	case authmodels.ProviderGoogle:
 		return v.verifyGoogle(ctx, credential)
-	case models.ProviderGitHub:
+	case authmodels.ProviderGitHub:
 		return v.verifyGitHub(ctx, credential)
 	default:
-		return models.OAuthProfile{}, fmt.Errorf("oauth: unsupported provider %q", provider)
+		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: unsupported provider %q", provider)
 	}
 }
 
@@ -78,25 +78,25 @@ type googleClaims struct {
 	Picture       string `json:"picture"`
 }
 
-func (v *Verifier) verifyGoogle(ctx context.Context, idToken string) (models.OAuthProfile, error) {
+func (v *Verifier) verifyGoogle(ctx context.Context, idToken string) (authmodels.OAuthProfile, error) {
 	claims := new(googleClaims)
 	_, err := jwt.ParseWithClaims(idToken, claims, v.googleKeys.KeyfuncCtx(ctx), jwt.WithValidMethods([]string{"RS256"}))
 	if err != nil {
-		return models.OAuthProfile{}, fmt.Errorf("oauth: parse google id token: %w", err)
+		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: parse google id token: %w", err)
 	}
 
 	if !slices.Contains([]string{"https://accounts.google.com", "accounts.google.com"}, claims.Issuer) {
-		return models.OAuthProfile{}, fmt.Errorf("oauth: google id token has unexpected issuer")
+		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: google id token has unexpected issuer")
 	}
 	if !slices.Contains(claims.Audience, v.googleClientID) {
-		return models.OAuthProfile{}, fmt.Errorf("oauth: google id token has unexpected audience")
+		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: google id token has unexpected audience")
 	}
 	if claims.Subject == "" || claims.Email == "" {
-		return models.OAuthProfile{}, fmt.Errorf("oauth: google id token is missing subject or email")
+		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: google id token is missing subject or email")
 	}
 
-	return models.OAuthProfile{
-		Provider:          models.ProviderGoogle,
+	return authmodels.OAuthProfile{
+		Provider:          authmodels.ProviderGoogle,
 		ProviderAccountID: claims.Subject,
 		Email:             claims.Email,
 		EmailVerified:     claims.EmailVerified,
@@ -120,18 +120,18 @@ type githubEmail struct {
 	Verified bool   `json:"verified"`
 }
 
-func (v *Verifier) verifyGitHub(ctx context.Context, accessToken string) (models.OAuthProfile, error) {
+func (v *Verifier) verifyGitHub(ctx context.Context, accessToken string) (authmodels.OAuthProfile, error) {
 	var user githubUser
 	if err := v.fetch(ctx, githubUserURL, accessToken, &user); err != nil {
-		return models.OAuthProfile{}, fmt.Errorf("oauth: github user: %w", err)
+		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: github user: %w", err)
 	}
 	if user.ID == 0 {
-		return models.OAuthProfile{}, fmt.Errorf("oauth: github user has no id")
+		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: github user has no id")
 	}
 
 	var emails []githubEmail
 	if err := v.fetch(ctx, githubEmailURL, accessToken, &emails); err != nil {
-		return models.OAuthProfile{}, fmt.Errorf("oauth: github emails: %w", err)
+		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: github emails: %w", err)
 	}
 	email := ""
 	for _, candidate := range emails {
@@ -141,7 +141,7 @@ func (v *Verifier) verifyGitHub(ctx context.Context, accessToken string) (models
 		}
 	}
 	if email == "" {
-		return models.OAuthProfile{}, fmt.Errorf("oauth: github has no primary verified email")
+		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: github has no primary verified email")
 	}
 
 	firstName, lastName, _ := strings.Cut(user.Name, " ")
@@ -149,8 +149,8 @@ func (v *Verifier) verifyGitHub(ctx context.Context, accessToken string) (models
 		firstName = user.Login
 	}
 
-	return models.OAuthProfile{
-		Provider:          models.ProviderGitHub,
+	return authmodels.OAuthProfile{
+		Provider:          authmodels.ProviderGitHub,
 		ProviderAccountID: strconv.FormatInt(user.ID, 10),
 		Email:             email,
 		EmailVerified:     true,
