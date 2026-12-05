@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/queue"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
 )
 
 func TestProbesServeOnTheRealBoot(t *testing.T) {

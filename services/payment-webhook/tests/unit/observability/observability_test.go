@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/observability"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
 )
 
 // otlpReceiver swallows OTLP POSTs inside the test process so the units stay network-free.

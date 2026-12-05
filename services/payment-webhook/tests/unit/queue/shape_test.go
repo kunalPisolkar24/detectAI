@@ -5,8 +5,8 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/events"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/queue"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/events"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
 )
 
 func TestShapeWalksTheGroupKeyLadder(t *testing.T) {

@@ -54,7 +54,7 @@ The service knows exactly one queue parameter: `QUEUE_URL`, mandatory, boot-vali
 | `subscription_id` · `transaction_id` · `customer_id` | the explicit field, or `data.id` when it carries the `sub_`/`txn_`/`ctm_` prefix |
 | `user_id` | `data.custom_data.user_id` |
 
-One flat rule for the attribute set: extract when the id resolves, omit when blank — no empty string ever reaches SQS. There is no per-type relevance matrix: event-type-specific interpretation stays the worker's (FR-7), and the body passthrough stays byte-for-byte. The metadata parse touches the payload for attribute extraction only; envelope gate and shaping share one parse (`internal/events`), so they can never disagree about an id.
+One flat rule for the attribute set: extract when the id resolves, omit when blank — no empty string ever reaches SQS. There is no per-type relevance matrix: event-type-specific interpretation stays the worker's (FR-7), and the body passthrough stays byte-for-byte. The metadata parse touches the payload for attribute extraction only; envelope gate and shaping share one parse (`internal/platform/events`), so they can never disagree about an id.
 
 ### Group-key ladder
 

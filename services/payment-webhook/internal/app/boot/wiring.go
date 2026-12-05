@@ -10,8 +10,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/queue"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
 )
 
 // NewPublisher binds the SQS transport at boot; SDK bootstrap vars stay ambient.

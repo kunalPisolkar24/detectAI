@@ -7,8 +7,8 @@ import (
 	"net"
 	"testing"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/events"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/queue"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/events"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
 )
 
 const testQueueURL = "https://sqs.eu-central-1.amazonaws.com/123456789012/payment_events.fifo"

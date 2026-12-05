@@ -75,7 +75,7 @@ There is **no executor, no worker pool, no connection machinery — anywhere**. 
 
 ## Error taxonomy
 
-The typed error set, mapped to HTTP exactly once on the face — the read/signature errors live beside their checks, the queue's retryable pair sits in `internal/queue/queue.go`:
+The typed error set, mapped to HTTP exactly once on the face — the read/signature errors live beside their checks, the queue's retryable pair sits in `internal/platform/queue/queue.go`:
 
 | Typed error | HTTP | Retryable? |
 |-------------|------|------------|

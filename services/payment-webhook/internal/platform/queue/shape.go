@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/events"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/events"
 )
 
 const (

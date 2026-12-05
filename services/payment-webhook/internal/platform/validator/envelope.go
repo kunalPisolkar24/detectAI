@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/events"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/events"
 )
 
 // EnvelopeIssues is the one-pass verdict; Missing rejects and Advisory only counts.

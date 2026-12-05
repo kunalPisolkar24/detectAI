@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/validator"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/validator"
 )
 
 const secret = "paddle-change-me-16-chars"

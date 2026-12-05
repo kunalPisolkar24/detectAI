@@ -28,8 +28,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/queue"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/router"
 )
 

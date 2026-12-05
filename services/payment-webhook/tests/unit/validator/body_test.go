@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/validator"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/validator"
 )
 
 // errReader yields err immediately — the unreadable transport case behind 400.

@@ -9,10 +9,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/events"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/queue"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/validator"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/events"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/validator"
 )
 
 // NewPaddleWebhook is the ingress face: bounded read, signature verify, envelope gate, one enqueue (NFR-8).

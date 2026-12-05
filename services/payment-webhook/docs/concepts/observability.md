@@ -98,7 +98,7 @@ DLQ depth, oldest-message age, and retention are queue-level quantities on resou
 
 ## The shapes, small to large
 
-`internal/observability` is the one facade both runtimes mount. Five files sit behind the seam: `interfaces.go` carries the seam and the three vocabularies (diagrammed below), `null.go` is the disabled boot's realization, `service.go` holds the frozen instrument names and every recording method, `boot.go` builds the gate — three gzip'd exporters, the adapters, the slog tee (`Wire` joins otelgin on the gin engine and no-ops on the null boot) — and `otlp.go`/`resource.go` carry the signal paths and identity labels.
+`internal/platform/observability` is the one facade both runtimes mount. Five files sit behind the seam: `interfaces.go` carries the seam and the three vocabularies (diagrammed below), `null.go` is the disabled boot's realization, `service.go` holds the frozen instrument names and every recording method, `boot.go` builds the gate — three gzip'd exporters, the adapters, the slog tee (`Wire` joins otelgin on the gin engine and no-ops on the null boot) — and `otlp.go`/`resource.go` carry the signal paths and identity labels.
 
 ### The seam, both realizations
 

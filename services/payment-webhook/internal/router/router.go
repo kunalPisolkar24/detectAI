@@ -6,9 +6,9 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/handlers"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/observability"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/queue"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/validator"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/validator"
 )
 
 // New builds the engine; the webhook read bound clamps to the SQS message ceiling.

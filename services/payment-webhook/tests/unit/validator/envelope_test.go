@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/validator"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/validator"
 )
 
 // fullEnvelope is the real Paddle shape: the hard fields plus sub_-prefixed data.id.
