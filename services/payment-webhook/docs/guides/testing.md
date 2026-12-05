@@ -53,10 +53,10 @@ Two orderings the handler matrix exists to prove: an oversize body with a garbag
 
 ## Load + e2e — traffic, not tests
 
-k6 suites under `tests/load/`. One file — `infra/.env.load` (copy the template `.env.load.example`) — configures *everything*, `SCENARIO` included; there are no CLI overrides, so one edit re-arms the runner. The [full rig manual](../../tests/load/README.md) lives beside the scenarios; this page is the map.
+k6 suites under `tests/load/`. One file — `infra/environments/.env.load` (copy the template `.env.load.example`) — configures *everything*, `SCENARIO` included; there are no CLI overrides, so one edit re-arms the runner. The [full rig manual](../../tests/load/README.md) lives beside the scenarios; this page is the map.
 
 ```sh
-make load-env        # create infra/.env.load from the example
+make load-env        # create infra/environments/.env.load from the example
 make load-test       # container rig: service + k6 on an isolated network
 make load-e2e        # k6 alone, against whatever API_URL names
 make load-down       # tear the rig down
@@ -82,7 +82,7 @@ graph LR
 
 The smoke matrix maps the guards one to one: missing, stale, wrong-secret, and malformed signatures (401); an oversized raw body (413); then the gate's 422s — missing `event_id`, null `data`, non-RFC3339 `occurred_at`, and a body that never parses. A readiness `503` during load is recorded as backpressure, not a failure.
 
-Subtlety: the service verifies with `infra/.env`'s secret while k6 signs with `.env.load`'s — the two files must carry the same value, and the defaults agree.
+Subtlety: the service verifies with `infra/environments/.env`'s secret while k6 signs with `.env.load`'s — the two files must carry the same value, and the defaults agree.
 
 ### The profiles
 
@@ -96,7 +96,7 @@ Every body is built at run time — deterministic Paddle-shaped envelopes padded
 
 ### The knobs
 
-Knobs live in `infra/.env.load` with built-in defaults: `SCENARIO` and `STAGES`/`MAX_VUS` shape the run, `WEBHOOK_LOAD_PROFILES` picks the mix, `WEBHOOK_LOAD_EVENT_TYPES` rotates the payload types, `WEBHOOK_LOAD_POOL` sizes the fan-out, `API_URL`/`PADDLE_WEBHOOK_SECRET` aim and arm the runner, and the `WEBHOOK_LOAD_P95_MS`/`P99_MS`/`MIN_SUCCESS_RATE` trio carries the budget.
+Knobs live in `infra/environments/.env.load` with built-in defaults: `SCENARIO` and `STAGES`/`MAX_VUS` shape the run, `WEBHOOK_LOAD_PROFILES` picks the mix, `WEBHOOK_LOAD_EVENT_TYPES` rotates the payload types, `WEBHOOK_LOAD_POOL` sizes the fan-out, `API_URL`/`PADDLE_WEBHOOK_SECRET` aim and arm the runner, and the `WEBHOOK_LOAD_P95_MS`/`P99_MS`/`MIN_SUCCESS_RATE` trio carries the budget.
 
 ## Next Steps
 

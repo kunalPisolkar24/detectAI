@@ -6,7 +6,7 @@ Every verb of this service is a make target run from `services/payment-webhook`;
 
 ```mermaid
 graph LR
-    START(["start: fresh clone"]) --> ENV["make env<br/>edit the secret in infra/.env"]
+    START(["start: fresh clone"]) --> ENV["make env<br/>edit the secret in infra/environments/.env"]
     ENV --> QUEUE["make queue-up<br/>the SQS emulator"]
     QUEUE --> RUN["make run<br/>or make build + make up"]
     RUN --> TEST["make test"]
@@ -21,8 +21,8 @@ Details: the [Quick Start](../getting-started/quickstart.md) walks the main line
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
-| `make run` | sources `infra/.env` into the shell, repaints `QUEUE_URL` and `AWS_ENDPOINT_URL_SQS` from `host.docker.internal` to `localhost`, runs the API | everyday development |
-| `make env` | copies `infra/.env.example` → `infra/.env` **if missing** | first run; it never overwrites an existing file |
+| `make run` | sources `infra/environments/.env` into the shell, repaints `QUEUE_URL` and `AWS_ENDPOINT_URL_SQS` from `host.docker.internal` to `localhost`, runs the API | everyday development |
+| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` **if missing** | first run; it never overwrites an existing file |
 | `make tidy` | resolves and updates `go.mod`/`go.sum` | after pulling dependency changes |
 | `make vet` | `go vet ./...` | before pushing anything |
 
@@ -53,11 +53,11 @@ Details: the [Quick Start](../getting-started/quickstart.md) walks the main line
 
 ## Load and e2e — `mk/load.mk`
 
-One `infra/.env.load` configures everything, the file's `SCENARIO` line included (`smoke` or `load`) — there are no CLI overrides, so: edit the file, rerun.
+One `infra/environments/.env.load` configures everything, the file's `SCENARIO` line included (`smoke` or `load`) — there are no CLI overrides, so: edit the file, rerun.
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
-| `make load-env` | creates `infra/.env.load` from the template if missing | first run; the file is then the single lever for every knob |
+| `make load-env` | creates `infra/environments/.env.load` from the template if missing | first run; the file is then the single lever for every knob |
 | `make load-test` | container rig: service + k6 on an isolated network (the queue is the running emulator); k6's exit code survives the teardown | throughput, on your own private rig |
 | `make load-e2e` | k6 alone, against whatever the file's `API_URL` names | a specific target — `make run`, a docker stack, a Lambda URL, prod |
 | `make load-down` | removes the rig and any e2e-run leftovers | cleaning up after either run |
@@ -66,11 +66,11 @@ One `infra/.env.load` configures everything, the file's `SCENARIO` line included
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
-| `make secrets-check` | validates `infra/.env` and previews the plane/vars — no terraform | before anything else, always |
+| `make secrets-check` | validates `infra/environments/.env` and previews the plane/vars — no terraform | before anything else, always |
 | `make secrets-plan` | terraform plan against the selected plane | reading what would change |
 | `make secrets-apply` | terraform apply — auto on the emulator, interactive confirm on real AWS | making it real |
 | `make secrets-auto-apply` | validate + plan, apply, verify — stops at the first failure | one-shot seeding |
-| `make secrets-verify` | reads the live plane and matches it against `infra/.env`; values as lengths and fingerprints only | after apply, or whenever "is the seed actually right?" nags |
+| `make secrets-verify` | reads the live plane and matches it against `infra/environments/.env`; values as lengths and fingerprints only | after apply, or whenever "is the seed actually right?" nags |
 | `make secrets-drop-seeder` | detaches the seeder policy and deletes the role | leaving an account clean |
 | `make secrets-clean` | terraform destroy — keeps the state bucket and ledger | wiping resources, keeping your place |
 | `make secrets-destroy` | destroy, purge the state bucket, drop the seeder role | leaving no trace |
@@ -82,7 +82,7 @@ Every target takes `PLANE=floci|aws` (default floci), plus `DRY_RUN=1` to previe
 
 ## Targets make calls for you
 
-`load-check` (rejects a missing `infra/.env.load`, a missing `infra/.env`, or an unknown `SCENARIO` before compose runs) fires as an order-only prerequisite of `load-test` and `load-e2e`; `load-down-remote` is the child cleanup verb `load-down` delegates to first. Neither needs to be invoked by hand — they are listed so the index matches `mk/` completely.
+`load-check` (rejects a missing `infra/environments/.env.load`, a missing `infra/environments/.env`, or an unknown `SCENARIO` before compose runs) fires as an order-only prerequisite of `load-test` and `load-e2e`; `load-down-remote` is the child cleanup verb `load-down` delegates to first. Neither needs to be invoked by hand — they are listed so the index matches `mk/` completely.
 
 ## Next Steps
 

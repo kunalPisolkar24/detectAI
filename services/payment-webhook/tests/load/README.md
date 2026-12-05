@@ -1,7 +1,7 @@
 # Load + e2e testing
 
-k6 suites for the payment webhook. One `infra/.env.load` (copy the template
-`infra/.env.load.example`) drives both commands; the tests only send traffic
+k6 suites for the payment webhook. One `infra/environments/.env.load` (copy the template
+`infra/environments/.env.load.example`) drives both commands; the tests only send traffic
 and assert responses — the service under test is responsible for its own
 observability.
 
@@ -9,21 +9,21 @@ observability.
 
 | Command | What it does |
 |---|---|
-| `make load-test` | Provisions the container rig (`infra/compose.load.yml`: service + k6 on an isolated network, no service host ports) and runs the scenario against it; `queue-up` brings the emulator into shape first |
-| `make load-e2e` | Runs the k6 container only (`run --rm --no-deps`) against whatever `infra/.env.load`'s `API_URL` names — `make run`, a docker stack, prod |
+| `make load-test` | Provisions the container rig (`infra/compose/compose.load.yml`: service + k6 on an isolated network, no service host ports) and runs the scenario against it; `queue-up` brings the emulator into shape first |
+| `make load-e2e` | Runs the k6 container only (`run --rm --no-deps`) against whatever `infra/environments/.env.load`'s `API_URL` names — `make run`, a docker stack, prod |
 | `make load-down` | Removes the rig and any e2e-run leftovers |
 
-Everything is configured in `infra/.env.load` — `SCENARIO` included: edit the
+Everything is configured in `infra/environments/.env.load` — `SCENARIO` included: edit the
 file's `SCENARIO` line to pick the script, edit its other lines to change any
 knob, then rerun. There are no CLI or shell overrides; compose injects the
 file wholesale into the k6 container, so one edit re-arms the runner, while
-the service plane keeps booting from `infra/.env` exactly as `make up` boots
+the service plane keeps booting from `infra/environments/.env` exactly as `make up` boots
 it. The file defines only what k6 needs; ElasticMQ is never part of the rig —
 the emulator stays external on `queue-up`'s terms, and the service reaches it
-over the host gateway on whatever `infra/.env` says.
+over the host gateway on whatever `infra/environments/.env` says.
 
 `PADDLE_WEBHOOK_SECRET` spans both files by nature: the service verifies with
-`infra/.env`'s value and k6 signs with `.env.load`'s — they must match. The
+`infra/environments/.env`'s value and k6 signs with `.env.load`'s — they must match. The
 defaults agree; an edited target needs its mirrored half in `.env.load`.
 
 ## Scenarios
@@ -75,7 +75,7 @@ picks the mix, `WEBHOOK_LOAD_EVENT_TYPES` rotates the payloads' type,
 `WEBHOOK_LOAD_POOL` sizes the group fan-out, `API_URL`/`PADDLE_WEBHOOK_SECRET`
 aim and arm the runner, and the `WEBHOOK_LOAD_P95_MS`/`P99_MS`/
 `MIN_SUCCESS_RATE` trio carries the budget. See
-`infra/.env.load.example` for the full list.
+`infra/environments/.env.load.example` for the full list.
 
 Threshold breaches make k6 exit non-zero, and both commands propagate that
 to the shell (`docker compose run` returns the k6 container's exit code) — a

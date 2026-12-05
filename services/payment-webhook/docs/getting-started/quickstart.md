@@ -4,13 +4,13 @@ Get the service running locally, then publish your first signed webhook. The who
 
 ## Steps
 
-1. **Create the env file** — copies `infra/.env.example` to `infra/.env` if missing:
+1. **Create the env file** — copies `infra/environments/.env.example` to `infra/environments/.env` if missing:
 
    ```sh
    make env
    ```
 
-2. **Set a real webhook secret** by editing `infra/.env` — the boot enforces one rule: the value must be at least 16 characters (yes, the example placeholder legalistically passes that floor, which is exactly why it pays to replace it before anything real listens):
+2. **Set a real webhook secret** by editing `infra/environments/.env` — the boot enforces one rule: the value must be at least 16 characters (yes, the example placeholder legalistically passes that floor, which is exactly why it pays to replace it before anything real listens):
 
    ```ini
    PADDLE_WEBHOOK_SECRET=my-secret-16-chars-min
@@ -24,7 +24,7 @@ Get the service running locally, then publish your first signed webhook. The who
    make queue-up
    ```
 
-   `QUEUE_URL` and `AWS_ENDPOINT_URL_SQS` in `infra/.env` are written container-shaped (`host.docker.internal:9324`); host runs get both repainted to `localhost` automatically by `make run`.
+   `QUEUE_URL` and `AWS_ENDPOINT_URL_SQS` in `infra/environments/.env` are written container-shaped (`host.docker.internal:9324`); host runs get both repainted to `localhost` automatically by `make run`.
 
 4. **Run the service:**
 
@@ -62,7 +62,7 @@ Get the service running locally, then publish your first signed webhook. The who
 
 ```mermaid
 graph LR
-    START(["start"]) --> ENV["make env<br/>creates infra/.env"]
+    START(["start"]) --> ENV["make env<br/>creates infra/environments/.env"]
     ENV --> KEY["edit PADDLE_WEBHOOK_SECRET<br/>minimum 16 characters"]
     KEY --> QUEUE["make queue-up<br/>SQS emulator on :9324"]
     QUEUE --> RUN["make run<br/>gin on :8080"]
@@ -80,7 +80,7 @@ curl http://localhost:8080/api/v1/health
 make down
 ```
 
-The compose stack reads `infra/.env` wholesale, so the same config drives both ways of running — and the container reaches the emulator over `host.docker.internal` without any repainting.
+The compose stack reads `infra/environments/.env` wholesale, so the same config drives both ways of running — and the container reaches the emulator over `host.docker.internal` without any repainting.
 
 ## Next Steps
 

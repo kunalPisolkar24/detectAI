@@ -293,7 +293,7 @@ layers:
         seeder_role: detectai-payment-webhook-seeder
         driver: terraform
         seeder_policy: [service_secrets]
-        values: services/payment-webhook/infra/.env
+        values: services/payment-webhook/infra/environments/.env
         terraform: secrets/terraform
         tags: [service]
 
@@ -473,7 +473,7 @@ layers:
       - id: payment-webhook
         label: Payment webhook
         stack: payment-webhook
-        compose: services/payment-webhook/infra/compose.yml
+        compose: services/payment-webhook/infra/compose/compose.yml
         consumes:
           - {key: QUEUE_URL, stack: infra, output: queue_urls, item: payment_events.fifo}
 

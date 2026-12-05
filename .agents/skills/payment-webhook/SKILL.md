@@ -52,7 +52,7 @@ make env && make queue-up && make run   # env file, SQS emulator (ElasticMQ), gi
 curl http://localhost:8080/api/v1/health
 ```
 
-`make env` never overwrites an existing `infra/.env` — set a real
+`make env` never overwrites an existing `infra/environments/.env` — set a real
 `PADDLE_WEBHOOK_SECRET` (≥ 16 chars) in it before anything real listens.
 Docker: `make build && make up`. Probes, the signed-webhook curl recipe, and
 the make-target tour: [references/running.md](references/running.md)
@@ -93,7 +93,7 @@ the make-target tour: [references/running.md](references/running.md)
 - `PADDLE_WEBHOOK_SECRET` is the only credential; the boot validates the value
   itself (non-empty, ≥ 16 chars). Rejections log at warning level and never
   echo the attempted header or signature.
-- Dev plane = process env over `infra/.env`. Prod plane = one Secrets Manager
+- Dev plane = process env over `infra/environments/.env`. Prod plane = one Secrets Manager
   blob (`detectai/payment-webhook/secrets`) + one SSM prefix read
   (`/detectai/payment-webhook/`). Secrets and SSM config are disjoint planes —
   a key seeded into both is an operator error the boot refuses to paper over.
@@ -142,7 +142,7 @@ they rely on belong to the `observability` skill — not this one.
 
 ## Guardrails
 
-- Never commit real `infra/.env` or `infra/.env.load` values — only the
+- Never commit real `infra/environments/.env` or `infra/environments/.env.load` values — only the
   committed templates (`.env.example`, `.env.load.example`) enter git.
 - No worker pool, no executor, no connection machinery anywhere — the request
   path is strictly sequential; concurrency lives outside the process (Lambda

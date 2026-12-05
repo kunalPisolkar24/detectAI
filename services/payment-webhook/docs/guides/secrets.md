@@ -6,17 +6,17 @@ This service keeps secrets deliberately small: **one credential guards every web
 
 | Value | Dev plane | Prod plane | Load/e2e rig |
 |-------|-----------|------------|--------------|
-| `PADDLE_WEBHOOK_SECRET` | process env, or `infra/.env` (env wins) | Secrets Manager blob (`detectai/payment-webhook/secrets`) | `infra/.env.load` (must match the service's value) |
-| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/.env` | Secrets Manager blob — same JSON object | not needed |
+| `PADDLE_WEBHOOK_SECRET` | process env, or `infra/environments/.env` (env wins) | Secrets Manager blob (`detectai/payment-webhook/secrets`) | `infra/environments/.env.load` (must match the service's value) |
+| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/environments/.env` | Secrets Manager blob — same JSON object | not needed |
 
-Files that hold real values (`infra/.env`, `infra/.env.load`) are gitignored; only their committed templates (`.env.example`, `.env.load.example`) ever enter the repository.
+Files that hold real values (`infra/environments/.env`, `infra/environments/.env.load`) are gitignored; only their committed templates (`.env.example`, `.env.load.example`) ever enter the repository.
 
 ## How the secret resolves at boot
 
 ```mermaid
 graph LR
     START(["start: boot"]) --> FLICK{"ENV_TYPE?"}
-    FLICK -->|"dev"| DEV["process environment<br/>wins over infra/.env"]
+    FLICK -->|"dev"| DEV["process environment<br/>wins over infra/environments/.env"]
     FLICK -->|"prod"| PROD["one Secrets Manager fetch:<br/>the JSON blob of env-named keys"]
     DEV --> CHECK{"secret present<br/>and ≥ 16 chars?"}
     PROD --> CHECK
@@ -44,13 +44,13 @@ Every delivery carries Paddle's signature header; the verifier recomputes the HM
 
 ## Provisioning the prod secret
 
-The seed lives in `infra/.env` (copied from `.env.example`) and the pipeline is driven through make targets — the `tfctl` stack seeds the Secrets Manager blob and refreshes the SSM tree from it:
+The seed lives in `infra/environments/.env` (copied from `.env.example`) and the pipeline is driven through make targets — the `tfctl` stack seeds the Secrets Manager blob and refreshes the SSM tree from it:
 
 ```sh
-make secrets-check        # validate infra/.env, preview the plane — no terraform, no AWS
+make secrets-check        # validate infra/environments/.env, preview the plane — no terraform, no AWS
 make secrets-plan         # terraform plan against the selected plane
 make secrets-apply        # apply (auto on the emulator plane, confirm on real AWS)
-make secrets-verify       # read the live plane and match it against infra/.env (fingerprints only)
+make secrets-verify       # read the live plane and match it against infra/environments/.env (fingerprints only)
 ```
 
 Every verb takes `PLANE=floci|aws` (default floci; `DRY_RUN=1` previews any verb). The payload seeded by that flow is a JSON object whose keys are the env names — `PADDLE_WEBHOOK_SECRET` and `NEW_RELIC_LICENSE_KEY` are simply entries in it. The prod plane resolves the *whole* blob at once at boot and treats secrets and SSM parameters as disjoint planes: a key seeded into both is an operator error the boot refuses to paper over. The full annotation is the [config spec](../../specification/references/config.md).

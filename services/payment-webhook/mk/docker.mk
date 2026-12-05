@@ -1,7 +1,7 @@
 # Never recreate a running elasticmq here — it's in-memory, so a recreate drops the queue state it holds.
 
-ENV_FILE := $(if $(wildcard infra/.env),infra/.env,infra/.env.example)
-COMPOSE := docker compose --env-file $(ENV_FILE) -f infra/compose.yml
+ENV_FILE := $(if $(wildcard infra/environments/.env),infra/environments/.env,infra/environments/.env.example)
+COMPOSE := docker compose --env-file $(ENV_FILE) -f infra/compose/compose.yml
 MQ_COMPOSE := docker compose -f ../../infra/docker/elasticmq/compose.yml
 PROJECT := detectai-payment-webhook
 
@@ -10,7 +10,7 @@ PROJECT := detectai-payment-webhook
 help-docker:
 	@echo "Docker commands (mk/docker.mk):"
 	@echo "  build       build the Docker image ($(PROJECT))"
-	@echo "  up          queue-up, then compose up --build -d (the flick rides infra/.env; compose run -e for one-offs)"
+	@echo "  up          queue-up, then compose up --build -d (the flick rides infra/environments/.env; compose run -e for one-offs)"
 	@echo "  down        compose down; the emulator keeps running under its own verbs"
 	@echo "  queue-up    start the emulator (a running elasticmq is left untouched)"
 	@echo "  queue-down  emulator compose down (its in-memory state goes with it)"
@@ -38,7 +38,7 @@ queue-up:
 	@echo ""
 	@echo "  sqs     http://localhost:$(or $(ELASTICMQ_PORT),9324)"
 	@echo "  ui      http://localhost:$(or $(ELASTICMQ_UI_PORT),3001)"
-	@echo "  next    QUEUE_URL=http://localhost:$(or $(ELASTICMQ_PORT),9324)/000000000000/payment_events.fifo in infra/.env, then make run"
+	@echo "  next    QUEUE_URL=http://localhost:$(or $(ELASTICMQ_PORT),9324)/000000000000/payment_events.fifo in infra/environments/.env, then make run"
 
 queue-down:
 	$(MQ_COMPOSE) down --remove-orphans

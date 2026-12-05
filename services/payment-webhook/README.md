@@ -7,7 +7,7 @@ Go/Gin service that receives Paddle webhooks, verifies their signatures, and for
 Run `make help` for the full command index.
 
 ```sh
-make env         # creates infra/.env from infra/.env.example
+make env         # creates infra/environments/.env from infra/environments/.env.example
 make queue-up    # SQS emulator the queue URL points at
 make run
 ```
@@ -47,11 +47,11 @@ make down
 
 ## Load + e2e
 
-One `infra/.env.load` (copy the template `infra/.env.load.example`) drives both commands; the tests only send traffic and assert responses. See [tests/load/README.md](tests/load/README.md) for the scenario set.
+One `infra/environments/.env.load` (copy the template `infra/environments/.env.load.example`) drives both commands; the tests only send traffic and assert responses. See [tests/load/README.md](tests/load/README.md) for the scenario set.
 
 ```sh
 make load-env
 make load-test            # container rig: service + k6 on an isolated network
-make load-e2e             # k6 only, against whatever infra/.env.load's API_URL names
+make load-e2e             # k6 only, against whatever infra/environments/.env.load's API_URL names
 make load-down
 ```

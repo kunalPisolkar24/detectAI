@@ -42,19 +42,19 @@ running stack.
 
 ## Load + e2e — traffic, not tests
 
-k6 suites under `tests/load/`. One file — `infra/.env.load` (copy the
+k6 suites under `tests/load/`. One file — `infra/environments/.env.load` (copy the
 template `.env.load.example`) — configures *everything*, `SCENARIO` included;
 there are no CLI overrides, so one edit re-arms the runner.
 
 ```sh
-make load-env        # create infra/.env.load from the example
+make load-env        # create infra/environments/.env.load from the example
 make load-test       # container rig: service + k6 on an isolated network
 make load-e2e        # k6 alone, against whatever API_URL names
 make load-down       # tear the rig down
 ```
 
 `load-check` fires as a prerequisite of `load-test` and `load-e2e`: it rejects
-a missing `infra/.env.load`, a missing `infra/.env`, or an unknown `SCENARIO`
+a missing `infra/environments/.env.load`, a missing `infra/environments/.env`, or an unknown `SCENARIO`
 before compose runs.
 
 ### The two scenarios
@@ -85,13 +85,13 @@ fanning the group keys out.
 
 ### The knobs
 
-Knobs live in `infra/.env.load` with built-in defaults: `SCENARIO` and
+Knobs live in `infra/environments/.env.load` with built-in defaults: `SCENARIO` and
 `STAGES`/`MAX_VUS` shape the run, `WEBHOOK_LOAD_PROFILES` picks the mix,
 `WEBHOOK_LOAD_EVENT_TYPES` rotates the payload types, `WEBHOOK_LOAD_POOL`
 sizes the fan-out, `API_URL`/`PADDLE_WEBHOOK_SECRET` aim and arm the runner,
 and the `WEBHOOK_LOAD_P95_MS`/`P99_MS`/`MIN_SUCCESS_RATE` trio carries the
 budget.
 
-One subtlety: the service verifies with `infra/.env`'s secret while k6 signs
+One subtlety: the service verifies with `infra/environments/.env`'s secret while k6 signs
 with `.env.load`'s — the two files must carry the same value; the defaults
 agree.

@@ -12,10 +12,10 @@ operator actually touches.
 
 | Value | Dev plane | Prod plane | Load/e2e rig |
 |-------|-----------|------------|--------------|
-| `PADDLE_WEBHOOK_SECRET` | process env, or `infra/.env` (env wins) | Secrets Manager blob (`detectai/payment-webhook/secrets`) | `infra/.env.load` (must match the service's value) |
-| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/.env` | Secrets Manager blob — same JSON object | not needed |
+| `PADDLE_WEBHOOK_SECRET` | process env, or `infra/environments/.env` (env wins) | Secrets Manager blob (`detectai/payment-webhook/secrets`) | `infra/environments/.env.load` (must match the service's value) |
+| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/environments/.env` | Secrets Manager blob — same JSON object | not needed |
 
-Files that hold real values (`infra/.env`, `infra/.env.load`) are gitignored;
+Files that hold real values (`infra/environments/.env`, `infra/environments/.env.load`) are gitignored;
 only their committed templates (`.env.example`, `.env.load.example`) ever
 enter the repository. The plane's *shape* — which keys are secret, which are
 plain config, the length floors — is the committed `secrets.toml` at the
@@ -41,10 +41,10 @@ Run from `services/payment-webhook`; every verb takes `PLANE=floci|aws`
 real AWS) and `DRY_RUN=1` previews any verb:
 
 ```sh
-make secrets-check        # validate infra/.env, preview the plane — no terraform, no AWS
+make secrets-check        # validate infra/environments/.env, preview the plane — no terraform, no AWS
 make secrets-plan         # terraform plan against the selected plane
 make secrets-apply        # apply — auto on floci, interactive on real AWS
-make secrets-verify       # read the live plane and match it against infra/.env
+make secrets-verify       # read the live plane and match it against infra/environments/.env
 ```
 
 The one-shot verb is `make secrets-auto-apply` — validate, plan, apply,

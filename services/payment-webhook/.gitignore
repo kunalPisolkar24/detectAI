@@ -18,7 +18,7 @@ payment-webhook
 /coverage.html
 
 # Local env
-infra/.env
-!infra/.env.example
-infra/.env.load
-!infra/.env.load.example
+infra/environments/.env
+!infra/environments/.env.example
+infra/environments/.env.load
+!infra/environments/.env.load.example

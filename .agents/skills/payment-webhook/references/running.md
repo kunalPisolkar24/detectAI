@@ -6,12 +6,12 @@ raw index and `docs/reference/make.md` annotates every row.
 ## The local loop
 
 ```sh
-make env         # infra/.env from the template — only if missing, never overwrites
+make env         # infra/environments/.env from the template — only if missing, never overwrites
 make queue-up    # ElasticMQ: SQS on :9324, UI on :3001
-make run         # sources infra/.env, repaints QUEUE_URL to localhost, runs the API
+make run         # sources infra/environments/.env, repaints QUEUE_URL to localhost, runs the API
 ```
 
-Then edit `infra/.env` and set a real `PADDLE_WEBHOOK_SECRET` — the boot
+Then edit `infra/environments/.env` and set a real `PADDLE_WEBHOOK_SECRET` — the boot
 enforces a 16-character floor (the example placeholder legally passes it,
 which is exactly why it pays to replace it). In Paddle's dashboard this is
 the value the webhook destination pairs with.
@@ -53,7 +53,7 @@ curl http://localhost:8080/api/v1/health
 make down
 ```
 
-The compose stack reads `infra/.env` wholesale, so the same config drives
+The compose stack reads `infra/environments/.env` wholesale, so the same config drives
 both ways of running — and the container reaches the emulator over
 `host.docker.internal` without any repainting.
 
@@ -70,8 +70,8 @@ both ways of running — and the container reaches the emulator over
 
 | Target | What it does |
 |--------|--------------|
-| `make run` | sources `infra/.env`, repaints `QUEUE_URL` from `host.docker.internal` to `localhost`, runs the API |
-| `make env` | copies `infra/.env.example` → `infra/.env` **if missing** |
+| `make run` | sources `infra/environments/.env`, repaints `QUEUE_URL` from `host.docker.internal` to `localhost`, runs the API |
+| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` **if missing** |
 | `make tidy` | resolves and updates `go.mod`/`go.sum` |
 | `make vet` | `go vet ./...` — before pushing anything |
 | `make build` / `make up` / `make down` | the docker lifecycle (image `detectai-payment-webhook`) |

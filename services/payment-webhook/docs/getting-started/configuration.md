@@ -14,9 +14,9 @@ One env var decides which plane the boot reads — a two-position flick:
 
 ## Developer plane
 
-`DevSource` merges two sources, process environment winning over `infra/.env`:
+`DevSource` merges two sources, process environment winning over `infra/environments/.env`:
 
-- `infra/.env` — created by `make env` from the committed template; the compose stack feeds it to containers the same way (`env_file`)
+- `infra/environments/.env` — created by `make env` from the committed template; the compose stack feeds it to containers the same way (`env_file`)
 - the process environment — so a container or a test run needs no file at all
 
 A missing file at the default location is an empty plane (values then come from the environment); a malformed file fails the boot. Blank `KEY=` entries are dropped — an empty value can never win over a default.
@@ -60,7 +60,7 @@ The split that matters: **numeric bounds and identity fields fail closed** (an u
 ```mermaid
 graph TB
     START(["start: boot"]) --> FLICK{"ENV_TYPE?"}
-    FLICK -->|"dev (default)"| DEV["dev plane:<br/>process env wins over infra/.env"]
+    FLICK -->|"dev (default)"| DEV["dev plane:<br/>process env wins over infra/environments/.env"]
     FLICK -->|"prod"| PROD["prod plane:<br/>secrets blob + SSM tree, fetched once"]
     FLICK -->|"anything else"| DIE["boot fails: unknown flick"]
     DEV --> RESOLVE{"Resolve field by field"}
@@ -210,7 +210,7 @@ classDiagram
 | `AWS_ENDPOINT_URL_SECRETS_MANAGER` / `_SSM` | SDK-native endpoint overrides — deployment territory, unset resolves the region default |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` | the credential trio, riding the SDK default chain |
 
-`infra/.env.example` ships the region, the SQS endpoint override, and the credential trio so `set -a` sourcing and compose `env_file` carry them along. The Secrets Manager and SSM overrides never ship: unset they resolve the region default, and pointing a boot elsewhere is deployment territory — an export on the shell, or the two names carried in `infra/.env` (the file rides `env_file` into containers). Compose forwards `QUEUE_URL` and the SQS endpoint override as whole values — dev defaults are container-shaped, a prod flick carries real endpoints, and an empty override is ignored outright (the SDK resolves the region default). The `environment:` block binds the credential trio, which is the one channel that lets a shell override a run's credentials without touching the file.
+`infra/environments/.env.example` ships the region, the SQS endpoint override, and the credential trio so `set -a` sourcing and compose `env_file` carry them along. The Secrets Manager and SSM overrides never ship: unset they resolve the region default, and pointing a boot elsewhere is deployment territory — an export on the shell, or the two names carried in `infra/environments/.env` (the file rides `env_file` into containers). Compose forwards `QUEUE_URL` and the SQS endpoint override as whole values — dev defaults are container-shaped, a prod flick carries real endpoints, and an empty override is ignored outright (the SDK resolves the region default). The `environment:` block binds the credential trio, which is the one channel that lets a shell override a run's credentials without touching the file.
 
 ## Next Steps
 

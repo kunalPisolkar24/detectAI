@@ -93,7 +93,7 @@ All mapping paths use `errors.Is` — the pre-rebuild `err.Error() == "…"` str
 
 Same double-plane shape document-parser landed; the [config LLD](references/config.md) is this service's own:
 
-- **Dev (`ENV_TYPE=dev`)** — env-over-file: process env first, `infra/.env` second. Bare keys, no comments — repository convention.
+- **Dev (`ENV_TYPE=dev`)** — env-over-file: process env first, `infra/environments/.env` second. Bare keys, no comments — repository convention.
 - **Prod (`ENV_TYPE=prod`)** — AWS-exact: the Secrets Manager blob (`detectai/payment-webhook/secrets`) and the SSM prefix tree (`/detectai/payment-webhook/`); env-file fallbacks cannot leak a value in. The ~100 ms cold-start cost is accepted in [requirements.md](requirements.md).
 - **Validation** — unset `ENV_TYPE` resolves to dev; an unknown flick fails the boot; the webhook secret is mandatory at the 16-char floor; `QUEUE_URL` must parse as a queue URL; bounds fail closed to their safe defaults. Boot fails fast on violation — a mis-provisioned instance never serves.
 
@@ -106,7 +106,7 @@ Same double-plane shape document-parser landed; the [config LLD](references/conf
 
 - **Unit** — one black-box package per component: validator vectors (bound legality at exactly `max`, oversize answering before the excess is consumed; signature classes fresh/stale/future/tampered/malformed; the envelope's four hard fields absent/blank/null/mistyped plus the two advisories), the group-key ladder and `ParseEvent` vectors, the budget mapping and SQS fault-code mapping over fakes, the handler status matrix over the real validator and a fake queue (order initials: an oversize body with a garbage signature still answers 413, an unsigned envelope violation answers 401), and the observability boot against an in-process OTLP receiver.
 - **Integration** — the prod config planes through the seeded floci emulator (`tests/integration/config`), skipped when the emulator is down. The pre-rebuild RabbitMQ testcontainers rig does not port; an SQS fault-injection rig, if wanted, joins the queue IaC build.
-- **Load/e2e** — the k6 rig (`tests/load`): the smoke scenario walks the full rejection matrix, the load scenario shapes `ramping-arrival-rate` profiles from `infra/.env.load` ([tests/load/README.md](../tests/load/README.md)).
+- **Load/e2e** — the k6 rig (`tests/load`): the smoke scenario walks the full rejection matrix, the load scenario shapes `ramping-arrival-rate` profiles from `infra/environments/.env.load` ([tests/load/README.md](../tests/load/README.md)).
 
 ## Cutover and removal
 
