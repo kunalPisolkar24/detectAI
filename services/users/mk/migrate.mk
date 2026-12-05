@@ -21,15 +21,15 @@ migrate-check:
 	@test -x $(MIGRATE_BIN) || (echo "migrate CLI not installed; run make migrate-install" && exit 1)
 
 migrate-up: migrate-check
-	@set -a; . infra/.env; set +a; \
+	@set -a; . infra/environments/.env; set +a; \
 	$(MIGRATE_BIN) $(MIGRATE_ARGS) up
 
 migrate-down: migrate-check
-	@set -a; . infra/.env; set +a; \
+	@set -a; . infra/environments/.env; set +a; \
 	$(MIGRATE_BIN) $(MIGRATE_ARGS) down 1
 
 migrate-version: migrate-check
-	@set -a; . infra/.env; set +a; \
+	@set -a; . infra/environments/.env; set +a; \
 	$(MIGRATE_BIN) $(MIGRATE_ARGS) version
 
 migrate-create: migrate-check

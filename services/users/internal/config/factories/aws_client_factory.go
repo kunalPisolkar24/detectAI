@@ -25,7 +25,7 @@ func NewAWSClientFactory(ctx context.Context) (AWSClientFactory, error) {
 	}
 	if loaded.Region == "" {
 		return AWSClientFactory{}, fmt.Errorf(
-			"config: the prod plane needs AWS_REGION in the environment; set it in infra/.env")
+			"config: the prod plane needs AWS_REGION in the environment; set it in infra/environments/.env")
 	}
 	return AWSClientFactory{base: loaded}, nil
 }

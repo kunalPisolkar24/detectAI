@@ -28,7 +28,7 @@ db-up:
 	@echo "  addr    localhost:$(or $(POSTGRES_PORT),$(POSTGRES_PORT_FILE),5432)"
 	@echo "  db      $(or $(POSTGRES_DB),$(POSTGRES_DB_FILE),users_db)"
 	@echo "  user    $(or $(POSTGRES_USER),$(POSTGRES_USER_FILE),users)"
-	@echo "  next    DATABASE_URL=$(POSTGRES_DSN) in infra/.env"
+	@echo "  next    DATABASE_URL=$(POSTGRES_DSN) in infra/environments/.env"
 
 db-down:
 	$(POSTGRES_COMPOSE) down --remove-orphans
@@ -41,7 +41,7 @@ cache-up:
 	fi
 	@echo ""
 	@echo "  addr    localhost:$(or $(REDIS_PORT),$(REDIS_PORT_FILE),6379)"
-	@echo "  next    REDIS_ENDPOINT=redis://localhost:$(or $(REDIS_PORT),$(REDIS_PORT_FILE),6379) in infra/.env"
+	@echo "  next    REDIS_ENDPOINT=redis://localhost:$(or $(REDIS_PORT),$(REDIS_PORT_FILE),6379) in infra/environments/.env"
 
 cache-down:
 	$(REDIS_COMPOSE) down --remove-orphans

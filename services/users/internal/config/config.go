@@ -160,7 +160,7 @@ func resolveRateLimitMax(source Source, key string, fallback int) (int, error) {
 func resolveDatabaseURL(source Source, cfg *Config) error {
 	raw, ok := source.Get("DATABASE_URL")
 	if !ok {
-		return fmt.Errorf("config: DATABASE_URL is required; set it in infra/.env (dev) or the secrets plane (prod)")
+		return fmt.Errorf("config: DATABASE_URL is required; set it in infra/environments/.env (dev) or the secrets plane (prod)")
 	}
 	dsn := strings.TrimSpace(raw)
 	if !databaseURLShaped(dsn) {
@@ -179,7 +179,7 @@ func databaseURLShaped(dsn string) bool {
 func resolveRedis(source Source, cfg *Config) error {
 	raw, ok := source.Get("REDIS_ENDPOINT")
 	if !ok {
-		return fmt.Errorf("config: REDIS_ENDPOINT is required; set it in infra/.env (dev) or the SSM plane (prod)")
+		return fmt.Errorf("config: REDIS_ENDPOINT is required; set it in infra/environments/.env (dev) or the SSM plane (prod)")
 	}
 	endpoint := strings.TrimSpace(raw)
 	if !redisEndpointShaped(endpoint) {
@@ -198,7 +198,7 @@ func redisEndpointShaped(endpoint string) bool {
 func resolveAPIKey(source Source, cfg *Config) error {
 	raw, ok := source.Get("API_KEY")
 	if !ok {
-		return fmt.Errorf("config: API_KEY is required; set it in infra/.env (dev) or the secrets plane (prod)")
+		return fmt.Errorf("config: API_KEY is required; set it in infra/environments/.env (dev) or the secrets plane (prod)")
 	}
 	key := strings.TrimSpace(raw)
 	if len(key) < minCredentialChars {
@@ -213,7 +213,7 @@ func resolveAPIKey(source Source, cfg *Config) error {
 func resolveGoogleClientID(source Source, cfg *Config) error {
 	raw, ok := source.Get("GOOGLE_CLIENT_ID")
 	if !ok || strings.TrimSpace(raw) == "" {
-		return fmt.Errorf("config: GOOGLE_CLIENT_ID is required; set it in infra/.env (dev) or the SSM plane (prod)")
+		return fmt.Errorf("config: GOOGLE_CLIENT_ID is required; set it in infra/environments/.env (dev) or the SSM plane (prod)")
 	}
 	cfg.GoogleClientID = strings.TrimSpace(raw)
 	return nil
@@ -224,7 +224,7 @@ func resolveGoogleClientID(source Source, cfg *Config) error {
 func resolveTokenSigningKey(source Source, cfg *Config) error {
 	raw, ok := source.Get("TOKEN_SIGNING_KEY")
 	if !ok {
-		return fmt.Errorf("config: TOKEN_SIGNING_KEY is required; set it in infra/.env (dev) or the secrets plane (prod)")
+		return fmt.Errorf("config: TOKEN_SIGNING_KEY is required; set it in infra/environments/.env (dev) or the secrets plane (prod)")
 	}
 	seed, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
 	if err != nil || len(seed) != ed25519.SeedSize {
