@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/boot"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/boot"
 )
 
 func TestLifecycleDrainInRegistrationOrder(t *testing.T) {

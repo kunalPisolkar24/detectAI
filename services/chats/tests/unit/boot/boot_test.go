@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/boot"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/boot"
 )
 
 func TestRunRejectsInvalidDeploymentFlick(t *testing.T) {

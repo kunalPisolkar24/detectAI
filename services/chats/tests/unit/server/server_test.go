@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/server"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/server"
 )
 
 func TestRunReturnsListenerError(t *testing.T) {

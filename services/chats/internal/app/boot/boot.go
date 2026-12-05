@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/server"
 )
 
 const (
