@@ -17,17 +17,17 @@ Inference reads secrets from the seeded config planes, not from files in the ima
 
 | Plane | Source | Selection |
 | --- | --- | --- |
-| dev | `infra/.env` plus the process env | any `ENV_TYPE` other than `prod` |
+| dev | `infra/environments/.env` plus the process env | any `ENV_TYPE` other than `prod` |
 | prod | Secrets Manager + SSM under `/detectai/inference/` | `ENV_TYPE=prod`, requires `AWS_REGION` |
 
-A key seeded on both planes is rejected at boot; the same name must not carry two values. Dev values live in `infra/.env` (gitignored); `infra/.env.example` is the template.
+A key seeded on both planes is rejected at boot; the same name must not carry two values. Dev values live in `infra/environments/.env` (gitignored); `infra/environments/.env.example` is the template.
 
 ## Provisioning with tfctl
 
 All verbs go through `poetry run tfctl` via the Makefile shims in `mk/secrets.mk`.
 
 ```sh
-make secrets-check        # validate infra/.env and preview the plane (no terraform)
+make secrets-check        # validate infra/environments/.env and preview the plane (no terraform)
 make secrets-plan         # terraform plan
 make secrets-apply        # apply; interactive confirmation on AWS
 make secrets-verify       # read the live plane and compare fingerprints

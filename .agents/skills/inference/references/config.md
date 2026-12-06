@@ -10,7 +10,7 @@ AWS or a file.
 
 | Plane | Source | Notes |
 |-------|--------|-------|
-| dev | process env over `infra/.env` | `DOTENV_PATH` overrides the file path; a missing file is an empty plane |
+| dev | process env over `infra/environments/.env` | `DOTENV_PATH` overrides the file path; a missing file is an empty plane |
 | prod | Secrets Manager `detectai/inference/secrets` + SSM `/detectai/inference/` | requires `AWS_REGION`; a key seeded into both planes fails the boot |
 
 `ConfigFactory.create(plane)` builds the provider; `Settings.from_provider`
@@ -54,14 +54,14 @@ admission permit; the text bound rejects rather than truncates.
 
 `secrets.toml` is the committed declaration: `API_KEY`, `HF_TOKEN`, and
 `NEW_RELIC_LICENSE_KEY` in Secrets Manager; the remaining knobs as SSM
-parameters. Only `infra/.env.example` and `.env.load.example` enter git —
+parameters. Only `infra/environments/.env.example` and `.env.load.example` enter git —
 never the filled-in `.env` files.
 
 ```sh
-make secrets-check        # validate infra/.env, preview the plane (no terraform)
+make secrets-check        # validate infra/environments/.env, preview the plane (no terraform)
 make secrets-plan         # terraform plan
 make secrets-apply        # apply; interactive confirmation on AWS
-make secrets-verify       # compare the live plane against infra/.env by fingerprint
+make secrets-verify       # compare the live plane against infra/environments/.env by fingerprint
 make secrets-auto-apply   # validate → plan → apply → verify, stopping at the first failure
 ```
 

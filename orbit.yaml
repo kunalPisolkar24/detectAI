@@ -284,7 +284,7 @@ layers:
         seeder_role: detectai-inference-seeder
         driver: terraform
         seeder_policy: [service_secrets]
-        values: services/inference/infra/.env
+        values: services/inference/infra/environments/.env
         terraform: secrets/terraform
         tags: [service]
 
@@ -468,7 +468,7 @@ layers:
       - id: inference
         label: Inference
         stack: inference
-        compose: services/inference/infra/compose.yml
+        compose: services/inference/infra/compose/compose.yml
 
       - id: payment-webhook
         label: Payment webhook

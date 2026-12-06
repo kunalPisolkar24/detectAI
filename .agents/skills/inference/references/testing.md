@@ -50,11 +50,11 @@ k6 smoke — run both locally before opening a PR.
 
 ## Load + e2e — traffic, not tests
 
-The k6 rig lives in `tests/load/`. One file — `infra/.env.load` (copy the
+The k6 rig lives in `tests/load/`. One file — `infra/environments/.env.load` (copy the
 template) — configures everything, `SCENARIO` included.
 
 ```sh
-make load-env        # create infra/.env.load from the example
+make load-env        # create infra/environments/.env.load from the example
 make load-fixtures   # generate the corpus once (gitignored)
 make load-test       # inference + k6 on an isolated network (IMAGE=cpu|gpu)
 make load-e2e        # k6 alone, against GRPC_ADDR
@@ -81,8 +81,8 @@ one corpus row.
 
 ## The knobs
 
-`infra/.env.load` carries `SCENARIO`, `GRPC_ADDR`, the profile stages, and the
-thresholds. Service config stays in `infra/.env`, which the load-rig service
+`infra/environments/.env.load` carries `SCENARIO`, `GRPC_ADDR`, the profile stages, and the
+thresholds. Service config stays in `infra/environments/.env`, which the load-rig service
 reads like any other run; Compose passes `API_KEY` to k6 without duplicating
 it. The full rig manual is `services/inference/tests/load/README.md`.
 

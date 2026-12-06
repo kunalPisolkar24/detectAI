@@ -1,4 +1,4 @@
-// Everything is configured by infra/.env.load, injected into both containers.
+// Everything is configured by infra/environments/.env.load, injected into both containers.
 // Each reader names its key and a built-in default so a script also runs bare.
 
 const DURATION_UNITS_MS = {

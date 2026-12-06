@@ -1,7 +1,7 @@
 """Production-boot fixtures for the integration suite.
 
 The pins go in before any boot spins up: ENV_TYPE=dev pins the flick and
-the pinned API_KEY wins the dev merge over whatever infra/.env carries —
+the pinned API_KEY wins the dev merge over whatever infra/environments/.env carries —
 the config boot is deterministic regardless of the host plane.
 """
 

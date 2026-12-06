@@ -8,7 +8,7 @@
 | --- | --- |
 | `install` | `poetry install` |
 | `lock` | resolve and update `poetry.lock` |
-| `env` | create `infra/.env` from the template if missing |
+| `env` | create `infra/environments/.env` from the template if missing |
 | `clean` | remove caches and bytecode under `app/` |
 | `run` | `poetry run python -m app.main` |
 
@@ -41,11 +41,11 @@
 
 | Target | Action |
 | --- | --- |
-| `secrets-check` | validate `infra/.env`, preview the plane without terraform |
+| `secrets-check` | validate `infra/environments/.env`, preview the plane without terraform |
 | `secrets-plan` | terraform plan |
 | `secrets-apply` | apply; interactive confirmation on AWS |
 | `secrets-auto-apply` | validate → plan → apply → verify, stopping at the first failure |
-| `secrets-verify` | compare the live plane against `infra/.env` by fingerprint |
+| `secrets-verify` | compare the live plane against `infra/environments/.env` by fingerprint |
 | `secrets-clean` | destroy the secrets blob, keep state |
 | `secrets-destroy` | full teardown, including state and seeder role |
 | `secrets-drop-seeder` | detach and delete the seeder role |
@@ -58,13 +58,13 @@
 
 | Target | Action |
 | --- | --- |
-| `load-env` | create `infra/.env.load` from the template if missing |
+| `load-env` | create `infra/environments/.env.load` from the template if missing |
 | `load-fixtures` | regenerate the dataset corpus under `tests/load/assets/` |
 | `load-test` | inference + k6 on an isolated network (`IMAGE=cpu\|gpu`) |
 | `load-e2e` | k6 alone, against the file's `GRPC_ADDR` |
 | `load-down` | remove the rig and e2e leftovers |
 
-The `SCENARIO` line in `infra/.env.load` picks `smoke` or `load`. See the [load rig manual](../../tests/load/README.md).
+The `SCENARIO` line in `infra/environments/.env.load` picks `smoke` or `load`. See the [load rig manual](../../tests/load/README.md).
 
 ## Next
 

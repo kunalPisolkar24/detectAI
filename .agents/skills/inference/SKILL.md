@@ -48,7 +48,7 @@ case depends on ports; only adapters import ONNX Runtime, Hugging Face, or AWS.
 
 ```sh
 cd services/inference
-make install && make env    # poetry deps; create infra/.env — set a real API_KEY (≥ 16 chars)
+make install && make env    # poetry deps; create infra/environments/.env — set a real API_KEY (≥ 16 chars)
 make run                    # python -m app.main, gRPC on :50051
 grpcurl -plaintext localhost:50051 grpc.health.v1.Health/Check
 ```
@@ -90,7 +90,7 @@ Probes, the first `Detect`/`AnalyzeDocument` calls, and fail-fast answers:
   unreadable, while credentials, model pins, provider names, `ENABLED_MODELS`,
   and revisions fail the boot. No half-configured instance serves.
 - `ENV_TYPE=prod` is the only prod spelling; everything else is dev. Dev =
-  process env over `infra/.env`. Prod = Secrets Manager
+  process env over `infra/environments/.env`. Prod = Secrets Manager
   (`detectai/inference/secrets`) + SSM (`/detectai/inference/`), requiring
   `AWS_REGION`. A key seeded into both planes is refused.
 - `x-api-key` is constant-time compared; health and dev reflection are the
@@ -131,7 +131,7 @@ Boards, alerts, and the push pipeline they rely on belong to the
 
 ## Guardrails
 
-- Never commit real `infra/.env` or `infra/.env.load` values — only the
+- Never commit real `infra/environments/.env` or `infra/environments/.env.load` values — only the
   committed templates (`.env.example`, `.env.load.example`) enter git.
 - No batching proxy or cross-request queue: batching is per-document slices,
   and the engine pool is the real capacity.

@@ -2,7 +2,7 @@
 
 The pins come from the integration conftest; the assertions prove the
 composition's own behavior — the pinned process env wins the merge over the
-host's infra/.env, and a file claiming prod never flips the fail-closed flick.
+host's infra/environments/.env, and a file claiming prod never flips the fail-closed flick.
 """
 
 from pathlib import Path
@@ -18,7 +18,7 @@ def test_the_dev_composition_resolves_the_pinned_boot_over_the_host_plane() -> N
     settings = Settings.from_provider(ConfigFactory.create(deployment_flick()))
 
     assert deployment_flick() == "dev"
-    assert settings.api_key == KEY  # the pin beats the host infra/.env
+    assert settings.api_key == KEY  # the pin beats the host infra/environments/.env
 
 
 def test_a_file_claiming_prod_never_flips_the_flick(

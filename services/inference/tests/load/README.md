@@ -1,14 +1,14 @@
 # Inference load rig
 
 k6 gRPC load tests for the live `inference.v1` service. Load knobs live in
-`infra/.env.load`; service config stays in `infra/.env`, which the load-rig
+`infra/environments/.env.load`; service config stays in `infra/environments/.env`, which the load-rig
 service reads like any other run. The file's `SCENARIO` line selects the
 script, and Compose passes `API_KEY` from `.env` to k6 without duplicating it.
 
 ## Run
 
 ```sh
-make load-env        # create infra/.env.load from the template if missing
+make load-env        # create infra/environments/.env.load from the template if missing
 make load-fixtures   # build the corpus once (gitignored)
 make load-test       # inference + k6 on an isolated network
 make load-e2e        # k6 alone, against the file's GRPC_ADDR

@@ -71,7 +71,7 @@ Because the permit and the engine pool share a width, an admitted document never
 
 ## Config planes
 
-`ENV_TYPE=prod` selects prod; dev otherwise. Dev reads `infra/.env` with env vars winning. Prod reads Secrets Manager and SSM, requires `AWS_REGION`, and rejects a key seeded on both planes. All values validate into one `Settings` at boot. See [references/config.md](references/config.md).
+`ENV_TYPE=prod` selects prod; dev otherwise. Dev reads `infra/environments/.env` with env vars winning. Prod reads Secrets Manager and SSM, requires `AWS_REGION`, and rejects a key seeded on both planes. All values validate into one `Settings` at boot. See [references/config.md](references/config.md).
 
 ## Measurements
 

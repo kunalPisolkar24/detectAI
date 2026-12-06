@@ -1,15 +1,15 @@
-# Load rig: infra/.env.load is the single lever; its SCENARIO line picks the script.
+# Load rig: infra/environments/.env.load is the single lever; its SCENARIO line picks the script.
 
-LOAD_ENV_FILE := infra/.env.load
-LOAD_ENV_EXAMPLE := infra/.env.load.example
+LOAD_ENV_FILE := infra/environments/.env.load
+LOAD_ENV_EXAMPLE := infra/environments/.env.load.example
 CORPUS_PROBE := tests/load/assets/corpus.jsonl
-COMPOSE_K6 := docker compose -f infra/compose.k6.yml
+COMPOSE_K6 := docker compose -f infra/compose/compose.k6.yml
 LOAD_PROJECT := inference-load
 LOAD_E2E_PROJECT := e2e-inference
 
-LOAD_COMPOSE := docker compose -f infra/compose.load.yml
+LOAD_COMPOSE := docker compose -f infra/compose/compose.load.yml
 ifeq ($(IMAGE),gpu)
-LOAD_COMPOSE += -f infra/compose.gpu.yml
+LOAD_COMPOSE += -f infra/compose/compose.gpu.yml
 endif
 
 LOAD_FILE_SCENARIO := $(shell test -f $(LOAD_ENV_FILE) && sed -n 's/^SCENARIO=[[:space:]]*//p' $(LOAD_ENV_FILE) | head -n1 | tr -d ' \r')
@@ -23,8 +23,8 @@ load-check:
 	@test -f $(CORPUS_PROBE) || { echo "no generated load corpus - generate it once: make load-fixtures"; exit 1; }
 
 help-load:
-	@echo "Load + e2e (mk/load.mk): load knobs in infra/.env.load, service config in infra/.env"
-	@echo "  load-env       create infra/.env.load from infra/.env.load.example if missing"
+	@echo "Load + e2e (mk/load.mk): load knobs in infra/environments/.env.load, service config in infra/environments/.env"
+	@echo "  load-env       create infra/environments/.env.load from infra/environments/.env.load.example if missing"
 	@echo "  load-fixtures  regenerate the corpus under tests/load/assets (gitignored)"
 	@echo "  load-test      container rig: inference + k6 on an isolated network (IMAGE=cpu|gpu)"
 	@echo "  load-e2e       k6 only, against whatever the file's GRPC_ADDR names"

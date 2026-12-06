@@ -8,9 +8,9 @@ else
 $(error IMAGE must be cpu or gpu)
 endif
 
-COMPOSE_FILES := -f infra/compose.yml
+COMPOSE_FILES := -f infra/compose/compose.yml
 ifeq ($(IMAGE),gpu)
-COMPOSE_FILES += -f infra/compose.gpu.yml
+COMPOSE_FILES += -f infra/compose/compose.gpu.yml
 endif
 COMPOSE := docker compose $(COMPOSE_FILES)
 

@@ -13,7 +13,7 @@ Four ways to verify a change, from pure logic to a containerised load run.
 | `make test-cov-unit` | unit tests with a report, no gate |
 | `make test-cov-html` | full suite with a browsable report in `htmlcov/` |
 | `make load-test` | containerised inference + k6 smoke or load scenario |
-| `make load-e2e` | k6 only, against `GRPC_ADDR` in `infra/.env.load` |
+| `make load-e2e` | k6 only, against `GRPC_ADDR` in `infra/environments/.env.load` |
 
 `make help` prints the full target list.
 
@@ -40,12 +40,12 @@ The k6 rig lives in `tests/load/`. Its corpus is generated once from a pinned da
 Start here:
 
 ```sh
-make load-env        # create infra/.env.load from the template
+make load-env        # create infra/environments/.env.load from the template
 make load-fixtures   # build the corpus once
 make load-test       # inference + k6 on an isolated network
 ```
 
-`SCENARIO` in `infra/.env.load` selects `smoke` (full rejection matrix and one stream per length bucket) or `load` (ramping arrival rate over streaming). `RESOURCE_EXHAUSTED` is counted as designed backpressure, not a failure. See the [full rig manual](../../tests/load/README.md).
+`SCENARIO` in `infra/environments/.env.load` selects `smoke` (full rejection matrix and one stream per length bucket) or `load` (ramping arrival rate over streaming). `RESOURCE_EXHAUSTED` is counted as designed backpressure, not a failure. See the [full rig manual](../../tests/load/README.md).
 
 ## Before you open a PR
 

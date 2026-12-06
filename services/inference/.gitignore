@@ -1,7 +1,7 @@
 .env
-!infra/.env.example
+!infra/environments/.env.example
 .env.load
-!infra/.env.load.example
+!infra/environments/.env.load.example
 tests/load/assets/
 venv/
 .venv/

@@ -8,10 +8,10 @@ Every setting is resolved once at boot into a typed `Settings` object. A malform
 
 | Plane | Source | Notes |
 | --- | --- | --- |
-| dev | `infra/.env` (dotenv), env vars win | reflection on, local artifact cache, no AWS calls |
+| dev | `infra/environments/.env` (dotenv), env vars win | reflection on, local artifact cache, no AWS calls |
 | prod | Secrets Manager `detectai/inference/secrets` + SSM `/detectai/inference/` | requires `AWS_REGION`; a key seeded on both planes fails the boot |
 
-`infra/.env.example` is the dev template. Secrets stay in the seeded plane; see [Secrets](../guides/secrets.md). The full resolution rules are in [specification/references/config.md](../../specification/references/config.md).
+`infra/environments/.env.example` is the dev template. Secrets stay in the seeded plane; see [Secrets](../guides/secrets.md). The full resolution rules are in [specification/references/config.md](../../specification/references/config.md).
 
 ## Knobs by group
 

@@ -6,7 +6,7 @@ Get the service up, prove it is healthy, and make one call of each kind.
 
 ```sh
 make install   # poetry install
-make env       # create infra/.env from the template if missing
+make env       # create infra/environments/.env from the template if missing
 make run       # poetry run python -m app.main
 ```
 
@@ -24,10 +24,10 @@ Both `''` and `inference.v1.AIService` report `SERVING`. Health is open — no k
 
 ## 3. Load the key
 
-`API_KEY` lives in `infra/.env` in dev. Export it for the calls below:
+`API_KEY` lives in `infra/environments/.env` in dev. Export it for the calls below:
 
 ```sh
-set -a; . infra/.env; set +a
+set -a; . infra/environments/.env; set +a
 ```
 
 ## 4. One unary verdict

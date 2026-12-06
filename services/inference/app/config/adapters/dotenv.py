@@ -15,7 +15,7 @@ DOTENV_PATH_VAR = "DOTENV_PATH"
 # Anchored to the package, never the CWD, so pytest and the runtime find the same plane.
 _DEFAULT_DOTENV_PATH = Path(__file__).resolve().parents[3] / "infra" / ".env"
 
-_FETCH_FIX = "create it with make env (copies infra/.env.example) or point the path at the right plane"
+_FETCH_FIX = "create it with make env (copies infra/environments/.env.example) or point the path at the right plane"
 
 
 class DotEnvError(ConfigError):

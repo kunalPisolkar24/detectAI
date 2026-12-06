@@ -10,14 +10,14 @@ Only an exact `prod` in `ENV_TYPE` selects prod. Anything else — unset, empty,
 graph LR
     START(["start: resolve plane"]) --> E{"ENV_TYPE == prod?"}
     E -->|"yes"| P["prod: AWS_REGION + Secrets Manager + SSM"] --> END(["end: prod provider"])
-    E -->|"no"| D["dev: infra/.env, env vars win"] --> END
+    E -->|"no"| D["dev: infra/environments/.env, env vars win"] --> END
 ```
 
 ## Source precedence
 
 | Plane | Order | Notes |
 | --- | --- | --- |
-| dev | process env → `infra/.env` → defaults | `DOTENV_PATH` overrides the file path; a missing file is an empty plane |
+| dev | process env → `infra/environments/.env` → defaults | `DOTENV_PATH` overrides the file path; a missing file is an empty plane |
 | prod | Secrets Manager → SSM → defaults | secret keys and parameters must not overlap |
 
 `ConfigFactory.create(plane)` builds the provider. `Settings.from_provider(provider)` reads and validates every field once; no module reads the environment afterwards.

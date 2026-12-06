@@ -18,7 +18,7 @@ class AWSClientFactory:
         if not region:
             raise ConfigFetchError(
                 "the prod plane needs AWS_REGION in the environment; "
-                "the deployment environment injects it from infra/.env"
+                "the deployment environment injects it from infra/environments/.env"
             )
         return cls(region)
 

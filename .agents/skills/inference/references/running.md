@@ -6,14 +6,14 @@ From `services/inference` always; every verb is a make target.
 
 ```sh
 make install    # poetry dependencies (Python 3.14)
-make env        # copies infra/.env.example → infra/.env if missing (never overwrites)
+make env        # copies infra/environments/.env.example → infra/environments/.env if missing (never overwrites)
 make run        # python -m app.main — gRPC on :50051
 ```
 
-Edit `infra/.env` after `make env`: replace the `API_KEY` placeholder with a
+Edit `infra/environments/.env` after `make env`: replace the `API_KEY` placeholder with a
 real value (≥ 16 characters — the boot enforces the floor). The dev plane puts
 the process environment over the file, so an exported `API_KEY` wins over
-`infra/.env`. Config is resolved once per boot; restart after any edit.
+`infra/environments/.env`. Config is resolved once per boot; restart after any edit.
 
 The first boot on a cold cache pulls and loads model artifacts, so allow time.
 `make proto` regenerates the gitignored stubs in `app/serving/generated/` when
@@ -38,7 +38,7 @@ grpcurl -plaintext localhost:50051 list
 Both RPCs need the key. Load it from the dev plane first:
 
 ```sh
-set -a; . infra/.env; set +a
+set -a; . infra/environments/.env; set +a
 grpcurl -plaintext -H "x-api-key: $API_KEY" \
   -d '{"text":"A short document.","model_id":"spark"}' \
   localhost:50051 inference.v1.AIService/Detect
@@ -55,7 +55,7 @@ Confidences are 0–100 percentages; an empty `model_id` selects `spark`.
 
 ```sh
 make build            # cpu image by default
-make up               # compose up detached; reads infra/.env
+make up               # compose up detached; reads infra/environments/.env
 make down
 make build IMAGE=gpu && make up IMAGE=gpu   # GPU image + device reservation
 ```
@@ -68,7 +68,7 @@ there is no quiet fallback to CPU.
 
 | Boot refuses | Because | Fix |
 |--------------|---------|-----|
-| short or missing `API_KEY` | the credential is validated at boot | set a real ≥ 16-char value in `infra/.env` |
+| short or missing `API_KEY` | the credential is validated at boot | set a real ≥ 16-char value in `infra/environments/.env` |
 | unknown `ENABLED_MODELS` name | a process only serves models it can pull and load | use `spark`, `flare`, or both |
 | model revision is not a 40-char SHA | the pin is the artifact's identity | restore the pinned value from the template |
 | unknown `INFERENCE_PROVIDERS` name | the loader would silently ignore it | use a valid ORT provider name |
@@ -84,8 +84,8 @@ capacity and the service is shedding by design. See
 
 | Target | Config file |
 |--------|-------------|
-| the service (`run`, `up`) | `infra/.env` — from `.env.example` |
-| the load/e2e rig | `infra/.env.load` — from `.env.load.example` |
-| the AWS secrets slice | `infra/.env` again (tfctl reads it) |
+| the service (`run`, `up`) | `infra/environments/.env` — from `.env.example` |
+| the load/e2e rig | `infra/environments/.env.load` — from `.env.load.example` |
+| the AWS secrets slice | `infra/environments/.env` again (tfctl reads it) |
 
 [Back to the briefing](../SKILL.md)
