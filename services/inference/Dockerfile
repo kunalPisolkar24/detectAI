@@ -8,18 +8,16 @@ ENV PIP_NO_CACHE_DIR=1 \
 RUN pip install --no-cache-dir "grpcio-tools==1.80.0"
 
 WORKDIR /src
-COPY api/proto/ai_service.proto api/proto/ai_service.proto
+COPY proto/ proto/
 COPY app app
 
-RUN mkdir -p app/serving/generated && \
-    touch app/serving/generated/__init__.py && \
-    python -m grpc_tools.protoc \
-        -Iapi/proto \
-        --python_out=app/serving/generated \
-        --grpc_python_out=app/serving/generated \
-        api/proto/ai_service.proto && \
+RUN python -m grpc_tools.protoc \
+        -Iproto \
+        --python_out=proto \
+        --grpc_python_out=proto \
+        proto/ai_service.proto && \
     sed -i 's/^import ai_service_pb2/from . import ai_service_pb2/' \
-        app/serving/generated/ai_service_pb2_grpc.py
+        proto/ai_service_pb2_grpc.py
 
 # CPU-only image: the lean build for dev and testing.
 FROM python:3.14-slim AS cpu-builder
@@ -75,9 +73,10 @@ RUN useradd -m -u 1000 appuser && mkdir -p /models && chown -R appuser:appuser /
 
 COPY --from=cpu-builder --chown=appuser:appuser /app/.venv .venv
 COPY --from=source --chown=appuser:appuser /src/app app
+COPY --from=source --chown=appuser:appuser /src/proto proto
 
 USER appuser
-RUN python -m compileall -q /app/app /app/.venv
+RUN python -m compileall -q /app/app /app/proto /app/.venv
 
 EXPOSE 50051
 
@@ -101,9 +100,10 @@ RUN useradd -m -u 1000 appuser && mkdir -p /models && chown -R appuser:appuser /
 
 COPY --from=gpu-builder --chown=appuser:appuser /app/.venv .venv
 COPY --from=source --chown=appuser:appuser /src/app app
+COPY --from=source --chown=appuser:appuser /src/proto proto
 
 USER appuser
-RUN python -m compileall -q /app/app /app/.venv
+RUN python -m compileall -q /app/app /app/proto /app/.venv
 
 EXPOSE 50051
 

@@ -1,7 +1,7 @@
 # Test suites. The two trees are a hard boundary: tests/unit holds pure logic
 # with fakes and no boot, tests/integration drives the production boot — the
 # dev plane, the gRPC server, and the prod plane through the floci emulator.
-# The serving tests import the generated stubs, so the test targets stub first.
+# The wire tests import the generated stubs, so the test targets stub first.
 
 .PHONY: test test-unit test-integration test-cov test-cov-unit test-cov-html help-tests
 

@@ -13,10 +13,11 @@ from grpc import aio
 from grpc_health.v1 import health_pb2, health_pb2_grpc
 from grpc_reflection.v1alpha import reflection, reflection_pb2
 
+from app.api.router import build_server
+from app.boot.server import serve
 from app.inference.analysis import DocumentAnalysis
-from app.serving.generated import ai_service_pb2 as pb
-from app.serving.generated import ai_service_pb2_grpc
-from app.serving.server import _build, _serve_until_stopped
+from proto import ai_service_pb2 as pb
+from proto import ai_service_pb2_grpc
 
 from .conftest import BlockingEngine, StubEngine, build_analysis
 
@@ -32,19 +33,19 @@ async def _booted(
 ) -> AsyncIterator[tuple[int, asyncio.Task, object]]:
     """The server on an ephemeral port, stopped whatever the probe does."""
     stop = asyncio.Event()
-    server, health_servicer, port = _build(
+    bundle = build_server(
         0,
         api_key=_BOOT_KEY,
         analysis=analysis,
         max_inflight_requests=max_inflight_requests,
         enable_reflection=enable_reflection,
     )
-    serve = asyncio.create_task(_serve_until_stopped(server, health_servicer, stop, analysis))
+    serving = asyncio.create_task(serve(bundle.server, bundle.health, stop, analysis))
     try:
-        yield port, serve, health_servicer
+        yield bundle.port, serving, bundle.health
     finally:
         stop.set()
-        await serve
+        await serving
 
 
 def test_the_production_boot_serves_health_on_an_ephemeral_port(

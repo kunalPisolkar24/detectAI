@@ -7,13 +7,13 @@ from typing import NoReturn
 import grpc
 import pytest
 
+from app.handlers.ai_service import AIServiceServicer
 from app.inference.analysis import AnalysisStarted, DocumentAnalysis
 from app.inference.preprocessing import DocumentPreprocessor, Encoding
 from app.inference.runtime import build_runtime
 from app.observability import NullObservability
 from app.observability.contract import Observability
-from app.serving.generated import ai_service_pb2 as pb
-from app.serving.servicer import AIServiceServicer
+from proto import ai_service_pb2 as pb
 from tests.support.observability import RecordingObservability
 
 

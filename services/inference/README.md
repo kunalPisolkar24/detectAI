@@ -33,7 +33,7 @@ The prod plane registers nothing extra — the contract stays closed behind the 
 
 ## Contract
 
-`api/proto/ai_service.proto` defines the standing contract: `Detect` (unary) and `AnalyzeDocument` (server-streaming) under `inference.v1`. `make proto` generates the Python stubs into `app/serving/generated/`. The pinned semantics live in [specification/api-contract.md](specification/api-contract.md); the client-facing reference is [docs/reference/rpc-api.md](docs/reference/rpc-api.md).
+`proto/ai_service.proto` defines the standing contract: `Detect` (unary) and `AnalyzeDocument` (server-streaming) under `inference.v1`. `make proto` generates the Python stubs beside it in `proto/`. The pinned semantics live in [specification/api-contract.md](specification/api-contract.md); the client-facing reference is [docs/reference/rpc-api.md](docs/reference/rpc-api.md).
 
 Every RPC except the health check demands `x-api-key` metadata matching `API_KEY`, answered `UNAUTHENTICATED` otherwise. The `MAX_TEXT_CHARS` submission bound (default 1,000,000) is enforced on both RPCs; a bad input answers `INVALID_ARGUMENT`, a saturated model answers `RESOURCE_EXHAUSTED`, and an unexpected failure answers `INTERNAL`.
 

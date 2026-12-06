@@ -2,9 +2,7 @@
 
 import pytest
 
-from app.inference.analysis import AnalysisFinished, AnalysisProgress, AnalysisStarted
-from app.inference.postprocessing import DocumentVerdict, HighlightSpan
-from app.serving.mapper import (
+from app.handlers.mapper import (
     DEFAULT_MODEL_ID,
     normalize_model_id,
     should_send_progress,
@@ -13,6 +11,8 @@ from app.serving.mapper import (
     to_result_event,
     to_started_event,
 )
+from app.inference.analysis import AnalysisFinished, AnalysisProgress, AnalysisStarted
+from app.inference.postprocessing import DocumentVerdict, HighlightSpan
 
 
 def _verdict(ai: float, is_ai: bool = True) -> DocumentVerdict:

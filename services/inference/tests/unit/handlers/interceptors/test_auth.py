@@ -7,7 +7,7 @@ import asyncio
 import grpc
 import pytest
 
-from app.serving.auth import HEALTH_METHODS, ApiKeyAuthInterceptor
+from app.handlers.interceptors.auth import HEALTH_METHODS, ApiKeyAuthInterceptor
 
 _API_KEY = "unit-test-key-16chars"
 _HEALTH_CHECK = "/grpc.health.v1.Health/Check"

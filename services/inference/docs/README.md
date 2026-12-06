@@ -56,13 +56,14 @@ Two components never serve a request directly: config is resolved once at boot, 
 services/inference/
   app/                  live code
     main.py             process entry point
-    boot.py             plane, artifacts, models, runtimes
+    boot/               assembly, serving lifecycle, shutdown
+    api/                gRPC server assembly and registrations
+    handlers/           RPC handlers, wire mapper, interceptors
     config/             typed Settings and the dev/prod planes
-    serving/            gRPC server, auth, servicer, wire mapper
     inference/          the analysis use case, preprocessing, engine, aggregation
     models/             pull and load planes
     observability/      OTel seam, exporters, instruments
-  api/proto/            inference.v1 contract
+  proto/                inference.v1 contract and generated stubs
   infra/                compose stacks and env templates
   mk/                   Makefile fragments
   tests/                unit, integration, and k6 load suites
@@ -75,7 +76,7 @@ services/inference/
 | Fact | Value |
 | --- | --- |
 | Port | `50051` (`GRPC_PORT`) |
-| Contract | `inference.v1.AIService`, `api/proto/ai_service.proto` |
+| Contract | `inference.v1.AIService`, `proto/ai_service.proto` |
 | Methods | `Detect` (unary), `AnalyzeDocument` (server-streaming) |
 | Auth | `x-api-key` metadata; health and dev reflection are open |
 | Models | `spark` (default), `flare`; `ENABLED_MODELS` chooses per process |

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from transformers import AutoTokenizer
 
-from app.boot import ensure_model_artifacts, resolve_settings
+from app.boot.wiring import ensure_model_artifacts, resolve_plane, resolve_settings
 from app.inference.preprocessing import DocumentPreprocessor, FastTokenizer
 
 DATASET = "kpisolkar24/detectai-dataset"
@@ -94,7 +94,7 @@ def _bucket(char_count: int) -> str:
 
 
 def _build_preprocessor() -> tuple[DocumentPreprocessor, dict]:
-    settings = resolve_settings()
+    settings = resolve_settings(resolve_plane())
     artifacts = ensure_model_artifacts(settings)
     model_key = next(iter(sorted(settings.enabled_models)))
     tokenizer = AutoTokenizer.from_pretrained(

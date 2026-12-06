@@ -117,7 +117,7 @@ export function getRuntimeConfig() {
     }
     cachedRuntimeConfig = {
       grpcAddr: (__ENV.GRPC_ADDR || "inference:50051").trim(),
-      protoDir: (__ENV.INFERENCE_LOAD_PROTO_DIR || "../../api/proto").trim(),
+      protoDir: (__ENV.INFERENCE_LOAD_PROTO_DIR || "../../proto").trim(),
       apiKey,
       models: readList("ENABLED_MODELS", ["spark"]),
       profiles: readList("INFERENCE_LOAD_PROFILES", DEFAULT_PROFILES),

@@ -1,8 +1,9 @@
 """The wire boundary: the contract's messages from the plane's own results."""
 
+from proto import ai_service_pb2 as pb
+
 from ..inference.analysis import AnalysisFinished, AnalysisProgress, AnalysisStarted
 from ..inference.postprocessing import DocumentVerdict
-from .generated import ai_service_pb2 as pb
 
 # The model the contract serves when a request names none.
 DEFAULT_MODEL_ID = "spark"

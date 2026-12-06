@@ -1,7 +1,7 @@
 """The generated contract: package, RPC surface, and message shapes pinned against drift."""
 
-from app.serving.generated import ai_service_pb2 as pb
-from app.serving.generated import ai_service_pb2_grpc as pb_grpc
+from proto import ai_service_pb2 as pb
+from proto import ai_service_pb2_grpc as pb_grpc
 
 
 def _service():

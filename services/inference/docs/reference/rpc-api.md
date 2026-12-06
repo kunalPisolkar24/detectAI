@@ -1,6 +1,6 @@
 # RPC API
 
-The contract is `api/proto/ai_service.proto`: package `inference.v1`, service `AIService`, two methods. This page is the client-facing view; the pinned semantics are in [specification/api-contract.md](../../specification/api-contract.md).
+The contract is `proto/ai_service.proto`: package `inference.v1`, service `AIService`, two methods. This page is the client-facing view; the pinned semantics are in [specification/api-contract.md](../../specification/api-contract.md).
 
 ## Methods
 
@@ -53,7 +53,7 @@ A missing or wrong key answers `UNAUTHENTICATED`. `Check` reports `SERVING` for 
 
 ## Codegen
 
-`make proto` generates the Python stubs into `app/serving/generated/`. They are gitignored and regenerated in the Docker build, so a fresh checkout needs codegen before running outside a container.
+`make proto` generates the Python stubs into `proto/`. They are gitignored and regenerated in the Docker build, so a fresh checkout needs codegen before running outside a container.
 
 ## Try it
 

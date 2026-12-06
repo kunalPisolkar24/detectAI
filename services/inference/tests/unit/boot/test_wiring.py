@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import boot
+from app.boot import wiring
 from app.config import Settings
 from app.config.provider import ConfigProvider
 from app.inference.engine import EngineError, OnnxEngine
@@ -72,7 +72,7 @@ def _runtime(engine: object, chunk_token_limit: int = 512) -> ModelRuntime:
 def test_each_model_is_warmed_at_the_production_window() -> None:
     engine = RecordingEngine()
 
-    boot.warm_runtimes({"spark": _runtime(engine)})
+    wiring.warm_runtimes({"spark": _runtime(engine)})
 
     assert engine.lengths == [512]
 
@@ -80,20 +80,20 @@ def test_each_model_is_warmed_at_the_production_window() -> None:
 def test_the_window_is_the_smaller_of_the_knob_and_the_model_ceiling() -> None:
     engine = RecordingEngine()
 
-    boot.warm_runtimes({"spark": _runtime(engine, chunk_token_limit=4096)})
+    wiring.warm_runtimes({"spark": _runtime(engine, chunk_token_limit=4096)})
 
     assert engine.lengths == [4096]
 
 
 def test_a_model_that_cannot_score_kills_the_boot() -> None:
     with pytest.raises(EngineError, match="the session run failed"):
-        boot.warm_runtimes({"spark": _runtime(FailingEngine())})
+        wiring.warm_runtimes({"spark": _runtime(FailingEngine())})
 
 
 def test_the_settings_come_from_the_config_plane(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ENV_TYPE", "dev")
     monkeypatch.setattr(
-        boot,
+        wiring,
         "ConfigFactory",
         SimpleNamespace(
             create=lambda flick: StubProvider({"API_KEY": "0123456789abcdef", "GRPC_PORT": "50051"})
@@ -102,7 +102,7 @@ def test_the_settings_come_from_the_config_plane(monkeypatch: pytest.MonkeyPatch
     root = logging.getLogger()
     original = root.level
     try:
-        settings = boot.resolve_settings()
+        settings = wiring.resolve_settings("dev")
     finally:
         root.setLevel(original)
 
@@ -112,13 +112,13 @@ def test_the_settings_come_from_the_config_plane(monkeypatch: pytest.MonkeyPatch
 
 def test_the_plane_is_prod_only_for_an_exact_prod(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ENV_TYPE", "prod")
-    assert boot.resolve_plane() == "prod"
+    assert wiring.resolve_plane() == "prod"
 
     monkeypatch.setenv("ENV_TYPE", "dev")
-    assert boot.resolve_plane() == "dev"
+    assert wiring.resolve_plane() == "dev"
 
     monkeypatch.delenv("ENV_TYPE", raising=False)
-    assert boot.resolve_plane() == "dev"
+    assert wiring.resolve_plane() == "dev"
 
 
 def _settings() -> Settings:
@@ -172,11 +172,11 @@ def test_artifacts_are_pulled_from_the_settings_cache_root(
         def from_settings(cls, received: Settings) -> "Specs":
             return cls(received)
 
-    monkeypatch.setattr(boot, "HuggingFaceStore", Store)
-    monkeypatch.setattr(boot, "ModelArtifactManager", Manager)
-    monkeypatch.setattr(boot, "ModelSpecs", Specs)
+    monkeypatch.setattr(wiring, "HuggingFaceStore", Store)
+    monkeypatch.setattr(wiring, "ModelArtifactManager", Manager)
+    monkeypatch.setattr(wiring, "ModelSpecs", Specs)
 
-    artifacts = boot.ensure_model_artifacts(settings)
+    artifacts = wiring.ensure_model_artifacts(settings)
 
     assert artifacts == {"spark": Path("/cache/spark")}
     assert calls[0] == ("store", (Path(settings.model_cache_dir), settings.hf_token))
@@ -199,9 +199,9 @@ def test_models_are_loaded_with_the_settings_plane(monkeypatch: pytest.MonkeyPat
             calls.append(("load_all", received))
             return {"spark": _loaded("spark")}
 
-    monkeypatch.setattr(boot, "OnnxModelLoader", Loader)
+    monkeypatch.setattr(wiring, "OnnxModelLoader", Loader)
 
-    loaded = boot.load_models(settings, artifacts)
+    loaded = wiring.load_models(settings, artifacts)
 
     assert list(loaded) == ["spark"]
     assert calls[0] == (
@@ -219,7 +219,7 @@ def test_runtimes_are_built_in_a_stable_order_with_the_settings_knobs() -> None:
     settings = _settings()
     loaded = {"spark": _loaded("spark"), "flare": _loaded("flare")}
 
-    runtimes = boot.build_runtimes(settings, loaded)
+    runtimes = wiring.build_runtimes(settings, loaded)
 
     assert list(runtimes) == ["flare", "spark"]
     for key, runtime in runtimes.items():
@@ -239,7 +239,7 @@ def test_close_walks_the_runtimes_in_a_stable_order() -> None:
         for key in ("spark", "flare")
     }
 
-    boot.close_runtimes(runtimes)
+    wiring.close_runtimes(runtimes)
 
     assert calls == ["flare", "spark"]
 
@@ -249,7 +249,7 @@ def test_the_plane_is_announced_after_the_log_level_lands(
 ) -> None:
     monkeypatch.setenv("ENV_TYPE", "dev")
     monkeypatch.setattr(
-        boot,
+        wiring,
         "ConfigFactory",
         SimpleNamespace(create=lambda flick: StubProvider({"API_KEY": "0123456789abcdef"})),
     )
@@ -257,7 +257,7 @@ def test_the_plane_is_announced_after_the_log_level_lands(
     original = root.level
     try:
         with caplog.at_level(logging.INFO):
-            boot.resolve_settings()
+            wiring.resolve_settings("dev")
     finally:
         root.setLevel(original)
 

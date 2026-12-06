@@ -9,7 +9,7 @@ services:
       ENABLED_MODELS: ${ENABLED_MODELS:-spark}
     volumes:
       - ../../tests/load:/load:ro
-      - ../../api/proto:/proto:ro
+      - ../../proto:/proto:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:

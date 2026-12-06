@@ -41,7 +41,6 @@ testpaths = ["tests"]
 
 [tool.coverage.run]
 source = ["app"]
-omit = ["app/serving/generated/*"]
 
 [tool.coverage.report]
 fail_under = 95

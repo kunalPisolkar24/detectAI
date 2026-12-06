@@ -1,0 +1,95 @@
+"""The server assembly: interceptor order, registrations, and the bind that
+gates the boot.
+"""
+
+from typing import Any
+
+import pytest
+
+from app.api import router
+from app.handlers.interceptors.auth import ApiKeyAuthInterceptor
+
+
+class _FakeServer:
+    def __init__(self, bound: int) -> None:
+        self.bound = bound
+        self.address = ""
+        self.interceptors: list[Any] = []
+        self.max_concurrent_rpcs = 0
+
+    def add_insecure_port(self, address: str) -> int:
+        self.address = address
+        return self.bound
+
+
+def _spy(monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple]) -> _FakeServer:
+    fake = _FakeServer(bound)
+
+    def server(**kwargs: Any) -> _FakeServer:
+        fake.interceptors = kwargs["interceptors"]
+        fake.max_concurrent_rpcs = kwargs["maximum_concurrent_rpcs"]
+        calls.append(("server", None))
+        return fake
+
+    def register(name: str):
+        def record(*args: Any) -> None:
+            calls.append((name, args[0]))
+
+        return record
+
+    monkeypatch.setattr(router.aio, "server", server)
+    monkeypatch.setattr(router.health_pb2_grpc, "add_HealthServicer_to_server", register("health"))
+    monkeypatch.setattr(router.pb_grpc, "add_AIServiceServicer_to_server", register("ai"))
+    monkeypatch.setattr(router.reflection, "enable_server_reflection", lambda *a: calls.append(("reflection", a[0])))
+    return fake
+
+
+def test_build_server_registers_the_contract_and_binds(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple] = []
+    fake = _spy(monkeypatch, 50051, calls)
+    analysis = object()
+    interceptor = object()
+    observability = object()
+
+    bundle = router.build_server(
+        50051,
+        "a" * 20,
+        analysis,  # type: ignore[arg-type]
+        4,
+        enable_reflection=True,
+        server_interceptor=interceptor,  # type: ignore[arg-type]
+        observability=observability,  # type: ignore[arg-type]
+    )
+
+    assert bundle.server is fake
+    assert bundle.health is calls[1][1]
+    assert bundle.port == 50051
+    assert fake.address == "[::]:50051"
+    assert fake.max_concurrent_rpcs == 4
+    assert fake.interceptors[0] is interceptor
+    assert isinstance(fake.interceptors[1], ApiKeyAuthInterceptor)
+    assert calls[2][1].__class__.__name__ == "AIServiceServicer"
+    assert calls[3] == ("reflection", [router.SERVICE_NAME])
+
+
+def test_reflection_stays_closed_unless_the_plane_opens_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple] = []
+    _spy(monkeypatch, 50052, calls)
+
+    router.build_server(
+        0,
+        "a" * 20,
+        object(),  # type: ignore[arg-type]
+        4,
+    )
+
+    assert [name for name, _ in calls] == ["server", "health", "ai"]
+
+
+def test_a_port_that_cannot_bind_kills_the_boot(monkeypatch: pytest.MonkeyPatch) -> None:
+    _spy(monkeypatch, 0, [])
+
+    with pytest.raises(RuntimeError, match="failed to bind port 50051"):
+        router.build_server(50051, "a" * 20, object(), 4)  # type: ignore[arg-type]

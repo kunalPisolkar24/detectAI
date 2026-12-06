@@ -7,7 +7,8 @@ venv/
 .venv/
 /models/
 .cache/
-app/serving/generated/
+proto/*_pb2.py
+proto/*_pb2_grpc.py
 
 __pycache__/
 *.py[cod]

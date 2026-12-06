@@ -24,11 +24,12 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
 )
 
+from app.api.router import build_server
+from app.boot.server import serve
 from app.config import Settings
 from app.observability import build_observability_service
-from app.serving.generated import ai_service_pb2 as pb
-from app.serving.generated import ai_service_pb2_grpc
-from app.serving.server import _build, _serve_until_stopped
+from proto import ai_service_pb2 as pb
+from proto import ai_service_pb2_grpc
 
 from .conftest import BlockingEngine, StubEngine, build_analysis
 
@@ -125,7 +126,7 @@ def _status_code(span) -> int:
 async def _serve(wiring, analysis):
     """The production server on an ephemeral port, carrying the interceptor."""
     stop = asyncio.Event()
-    server, health_servicer, port = _build(
+    bundle = build_server(
         0,
         api_key=_BOOT_KEY,
         analysis=analysis,
@@ -133,14 +134,12 @@ async def _serve(wiring, analysis):
         server_interceptor=wiring.server_interceptor,
         observability=wiring.observability,
     )
-    serve = asyncio.create_task(
-        _serve_until_stopped(server, health_servicer, stop, analysis)
-    )
+    serving = asyncio.create_task(serve(bundle.server, bundle.health, stop, analysis))
     try:
-        yield port
+        yield bundle.port
     finally:
         stop.set()
-        await serve
+        await serving
 
 
 async def _probe(port: int) -> None:

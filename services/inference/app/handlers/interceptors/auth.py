@@ -7,8 +7,8 @@ import hmac
 import grpc
 from grpc import aio
 
-from ..observability import NullObservability
-from ..observability.contract import Observability
+from ...observability import NullObservability
+from ...observability.contract import Observability
 
 HEALTH_METHODS = frozenset({
     "/grpc.health.v1.Health/Check",

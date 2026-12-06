@@ -7,6 +7,9 @@ from typing import NoReturn
 import grpc
 from grpc import aio
 
+from proto import ai_service_pb2 as pb
+from proto import ai_service_pb2_grpc as pb_grpc
+
 from ..inference.analysis import (
     AnalysisFinished,
     AnalysisProgress,
@@ -16,8 +19,6 @@ from ..inference.analysis import (
 from ..inference.errors import InferenceError, OverloadedError, UnknownModelError
 from ..inference.preprocessing import InvalidDocument
 from ..observability.contract import Observability
-from .generated import ai_service_pb2 as pb
-from .generated import ai_service_pb2_grpc as pb_grpc
 from .mapper import (
     normalize_model_id,
     should_send_progress,
