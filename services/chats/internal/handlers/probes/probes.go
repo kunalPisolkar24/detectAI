@@ -1,4 +1,4 @@
-package router
+package probes
 
 import (
 	"context"
@@ -7,10 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
 )
-
-const readyPingBudget = 2 * time.Second
 
 func Health(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -27,3 +25,5 @@ func Ready(database db.Database) gin.HandlerFunc {
 		c.JSON(http.StatusOK, gin.H{"status": "ready"})
 	}
 }
+
+const readyPingBudget = 2 * time.Second

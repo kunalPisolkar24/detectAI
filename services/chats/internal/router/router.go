@@ -14,6 +14,7 @@ import (
 	ratelimit "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/ratelimit"
 	telemetry "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/telemetry"
 	timeout "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/timeout"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/probes"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
@@ -35,8 +36,8 @@ func New(database db.Database, service services.Service, apiKey string, rateLimi
 	r.Use(gin.Logger(), gin.Recovery())
 
 	v1 := r.Group("/api/v1")
-	v1.GET("/health", Health)
-	v1.GET("/ready", Ready(database))
+	v1.GET("/health", probes.Health)
+	v1.GET("/ready", probes.Ready(database))
 
 	healthPath, healthHandler := grpchealth.NewHandler(grpchealth.NewStaticChecker("chats.v1.ChatService"))
 	r.Any(healthPath+"*any", gin.WrapH(healthHandler))

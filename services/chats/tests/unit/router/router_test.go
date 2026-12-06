@@ -2,7 +2,6 @@ package router_test
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -227,32 +226,4 @@ func fileNames(files []*descriptorpb.FileDescriptorProto) []string {
 		names = append(names, file.GetName())
 	}
 	return names
-}
-
-func TestProbesServe(t *testing.T) {
-	srv := newServer(t, fakeDatabase{}, stubService{})
-
-	for _, path := range []string{"/api/v1/health", "/api/v1/ready"} {
-		resp, err := srv.Client().Get(srv.URL + path)
-		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("GET %s status = %d, want %d", path, resp.StatusCode, http.StatusOK)
-		}
-	}
-}
-
-func TestReadyReflectsDatabaseHealth(t *testing.T) {
-	srv := newServer(t, fakeDatabase{pingErr: errors.New("down")}, stubService{})
-
-	resp, err := srv.Client().Get(srv.URL + "/api/v1/ready")
-	if err != nil {
-		t.Fatalf("GET ready: %v", err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("GET ready status = %d, want 503", resp.StatusCode)
-	}
 }

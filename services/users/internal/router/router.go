@@ -9,6 +9,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/ratelimit"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/probes"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
@@ -20,8 +21,8 @@ func New(database db.Database, authHandler usersv1connect.AuthServiceHandler, us
 	r.Use(gin.Logger(), gin.Recovery())
 
 	v1 := r.Group("/api/v1")
-	v1.GET("/health", Health)
-	v1.GET("/ready", Ready(database))
+	v1.GET("/health", probes.Health)
+	v1.GET("/ready", probes.Ready(database))
 
 	interceptors := connectrpc.WithInterceptors(
 		auth.NewAPIKeyInterceptor(apiKey),

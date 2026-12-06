@@ -74,8 +74,8 @@ services/chats/
 │   └── healthcheck/main.go  container readiness probe against /api/v1/ready
 ├── internal/
 │   ├── app/                 boot (composition root + lifecycle) and serve/drain
-│   ├── router/              gin engine: probes, grpchealth, reflection, Connect handler
-│   ├── handlers/            Connect face: chat surface, mapper, apierrors, interceptors/
+│   ├── router/              gin engine: grpchealth, reflection, Connect handler
+│   ├── handlers/            Connect face: probes/, chat surface, mapper, apierrors, interceptors/
 │   ├── services/            contracts + chat use cases, validation, cache-aside
 │   ├── repository/          MongoDB data access + the keyset cursor
 │   ├── platform/            db · cache · observability

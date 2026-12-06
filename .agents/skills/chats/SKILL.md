@@ -16,8 +16,8 @@ services/chats/
 │   └── healthcheck/main.go   container probe against /api/v1/ready
 ├── internal/
 │   ├── server/               serve until SIGTERM, drain in-flight requests
-│   ├── router/               gin engine: probes, grpchealth, reflection, the Connect handler
-│   ├── handlers/             the Connect face: four interceptors, 8 RPCs, mapping, error codes
+│   ├── router/               gin engine: grpchealth, reflection, the Connect handler
+│   ├── handlers/             the Connect face: probes, four interceptors, 8 RPCs, mapping, error codes
 │   ├── services/             use cases, validation, cache-aside orchestration
 │   ├── repository/           MongoDB access, keyset cursor, index creation
 │   ├── cache/                Redis client, entries, key inventory, limiter, null builds

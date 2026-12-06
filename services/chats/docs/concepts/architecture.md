@@ -16,8 +16,8 @@ cmd/
 └── healthcheck/main.go    container probe against /api/v1/ready
 internal/
 ├── server/                serve until SIGINT/SIGTERM, drain in-flight requests
-├── router/                gin engine: probes, grpchealth, reflection, the Connect handler
-├── handlers/              the Connect face: interceptors, 8 RPCs, proto↔domain mapping, error codes
+├── router/                gin engine: grpchealth, reflection, the Connect handler
+├── handlers/              the Connect face: probes, interceptors, 8 RPCs, proto↔domain mapping, error codes
 ├── services/              use cases, validation, cache-aside orchestration
 ├── repository/            MongoDB data access, the keyset cursor, index creation
 ├── cache/                 client · keys · store · entries · limiter · lock · coalescer · setup

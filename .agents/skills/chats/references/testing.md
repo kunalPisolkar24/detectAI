@@ -23,7 +23,8 @@ One folder per component, black-box over the exported API:
 | `tests/unit/platform/cache/` | key builders, TTLs, limiter decision, null builds |
 | `tests/unit/handlers/chat/` | the status matrix, auth, mapping, telemetry |
 | `tests/unit/handlers/interceptors/timeout/` | the RPC deadline and error pass-through |
-| `tests/unit/router/` | mounting, interceptor order, probe behavior, rate-limit scopes and refusal metadata |
+| `tests/unit/handlers/probes/` | liveness and readiness, including database failure |
+| `tests/unit/router/` | mounting, interceptor order, rate-limit scopes and refusal metadata |
 | `tests/unit/services/chat/` | use cases, validation, degraded cache |
 | `tests/unit/platform/observability/` | null vs wired boot, resource identity, instruments |
 | `tests/unit/app/boot/`, `app/server/` | composition root, wiring, lifecycle and graceful drain |
