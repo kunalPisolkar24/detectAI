@@ -10,7 +10,8 @@ A stateless text extractor: PDF, DOCX, or TXT goes in as a multipart upload, tex
 
 ```
 app/
-├── main.py            lifespan: resolve config, wire the pipeline, start observability
+├── main.py            the FastAPI app: probes, extract route, boot lifespan
+├── boot.py            lifespan: resolve config, wire the pipeline, flush on shutdown
 ├── api/               the extract route: key guard, bounded read, multipart parse
 ├── processing/        the pipeline behind one service (DocumentProcessingService)
 │   ├── validation/    admission: is this a document type we accept, within bounds?
