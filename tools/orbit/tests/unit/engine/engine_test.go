@@ -203,6 +203,7 @@ func runner(m *manifest.Manifest, source values.ValueSource, d driver.Driver) *e
 		Driver:      d,
 		Compose:     &fakeCompose{},
 		Credentials: carrier.Basic{},
+		Ensurer:     &fakeEnsurer{},
 	}
 }
 
@@ -369,6 +370,7 @@ func TestDevUsesComposeForComponents(t *testing.T) {
 		Driver:      &fakeDriver{},
 		Compose:     compose,
 		Credentials: carrier.Basic{},
+		Ensurer:     &fakeEnsurer{},
 	}
 	results, err := r.Run(context.Background(), m.Components, "dev", "apply", "000000000000")
 	if err != nil {
@@ -392,6 +394,7 @@ func devRunner(m *manifest.Manifest, compose *fakeCompose) *engine.Runner {
 		Driver:      &fakeDriver{},
 		Compose:     compose,
 		Credentials: carrier.Basic{},
+		Ensurer:     &fakeEnsurer{},
 	}
 }
 
@@ -504,6 +507,7 @@ func TestCredentialFailureSkipsRun(t *testing.T) {
 		Driver:      d,
 		Compose:     &fakeCompose{},
 		Credentials: &fakeCredentials{err: want},
+		Ensurer:     &fakeEnsurer{},
 	}
 	results, err := r.Run(context.Background(), m.Components, "aws", "plan", "123")
 	if err != nil {
@@ -614,5 +618,56 @@ func TestDriverFailureStops(t *testing.T) {
 	}
 	if len(d.calls) != 1 {
 		t.Errorf("driver calls = %d, want 1", len(d.calls))
+	}
+}
+
+func TestEnsureRunsBeforeDriver(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{}
+	ensurer := &fakeEnsurer{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Ensurer = ensurer
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "applied" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(ensurer.calls) != 1 || len(d.calls) != 1 {
+		t.Fatalf("ensure calls = %d, driver calls = %d", len(ensurer.calls), len(d.calls))
+	}
+	call := ensurer.calls[0]
+	if call.plane != "floci" || call.backend.Bucket != "detectai-infra-tfstate-000000000000" ||
+		call.backend.Key != "infra/floci/terraform.tfstate" || call.backend.Endpoint != "http://localhost:4566" {
+		t.Errorf("ensure call = %+v", call)
+	}
+	if call.env["AWS_ACCESS_KEY_ID"] != "test" || call.env["AWS_SECRET_ACCESS_KEY"] != "test" {
+		t.Errorf("credentials overlay missing from ensure env: %+v", call.env)
+	}
+}
+
+func TestEnsureFailureStops(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{}
+	want := errors.New("emulator down")
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Ensurer = &fakeEnsurer{err: want}
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "plan", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("results = %+v", results)
+	}
+	if !errors.Is(results[0].Err, want) {
+		t.Errorf("err = %v, want %v", results[0].Err, want)
+	}
+	if len(d.calls) != 0 {
+		t.Errorf("driver should not run when ensure fails: %v", d.calls)
 	}
 }

@@ -93,7 +93,7 @@ func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, a
 
 func (a *Assumer) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {
 	if plane != "aws" || stack.SeederRole == "" {
-		return nil, nil
+		return FlociCredentials(plane), nil
 	}
 	arn := roleARN(a.account, stack.SeederRole)
 	session, ok := a.Cache.Load(arn)

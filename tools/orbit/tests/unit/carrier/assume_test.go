@@ -279,18 +279,26 @@ func TestForReturnsCachedCredentials(t *testing.T) {
 	}
 }
 
-func TestForFallsBackToAmbient(t *testing.T) {
+func TestForUsesFlociCredentialsAndAmbientElsewhere(t *testing.T) {
 	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
-	for _, plane := range []string{"floci", "dev"} {
-		creds, err := assumer.For(context.Background(), plane, manifest.Stack{Name: "chats", SeederRole: "detectai-chats-seeder"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if creds != nil {
-			t.Errorf("%s credentials = %v, want ambient", plane, creds)
-		}
+	stack := manifest.Stack{Name: "chats", SeederRole: "detectai-chats-seeder"}
+
+	creds, err := assumer.For(context.Background(), "floci", stack)
+	if err != nil {
+		t.Fatal(err)
 	}
-	creds, err := assumer.For(context.Background(), "aws", manifest.Stack{Name: "web"})
+	if creds["AWS_ACCESS_KEY_ID"] != "test" || creds["AWS_SECRET_ACCESS_KEY"] != "test" {
+		t.Errorf("floci credentials = %v", creds)
+	}
+
+	creds, err = assumer.For(context.Background(), "dev", stack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if creds != nil {
+		t.Errorf("dev credentials = %v, want ambient", creds)
+	}
+	creds, err = assumer.For(context.Background(), "aws", manifest.Stack{Name: "web"})
 	if err != nil {
 		t.Fatal(err)
 	}

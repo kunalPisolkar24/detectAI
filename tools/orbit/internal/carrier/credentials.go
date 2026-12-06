@@ -13,12 +13,16 @@ type Credentials interface {
 type Basic struct{}
 
 func (Basic) For(_ context.Context, plane string, _ manifest.Stack) (map[string]string, error) {
+	return FlociCredentials(plane), nil
+}
+
+func FlociCredentials(plane string) map[string]string {
 	if plane != "floci" {
-		return nil, nil
+		return nil
 	}
 	return map[string]string{
 		"AWS_ACCESS_KEY_ID":     "test",
 		"AWS_SECRET_ACCESS_KEY": "test",
 		"AWS_SESSION_TOKEN":     "",
-	}, nil
+	}
 }

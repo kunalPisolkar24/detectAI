@@ -16,6 +16,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/outputs"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/tui"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
@@ -74,6 +75,7 @@ func main() {
 		Driver:      driver.NewTerraform(driver.ExecRunner{}),
 		Compose:     driver.ComposeDriver{Dir: m.Dir, Runner: driver.ExecRunner{}},
 		Credentials: assumer,
+		Ensurer:     state.NewS3(),
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)

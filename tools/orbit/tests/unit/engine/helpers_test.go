@@ -121,6 +121,22 @@ func (f *fakeCredentials) For(_ context.Context, plane string, stack manifest.St
 	return map[string]string{"CREDENTIAL": plane}, nil
 }
 
+type ensureCall struct {
+	plane   string
+	backend driver.Backend
+	env     map[string]string
+}
+
+type fakeEnsurer struct {
+	calls []ensureCall
+	err   error
+}
+
+func (f *fakeEnsurer) Ensure(_ context.Context, plane string, backend driver.Backend, env map[string]string) error {
+	f.calls = append(f.calls, ensureCall{plane: plane, backend: backend, env: env})
+	return f.err
+}
+
 func calledStacks(f *fakeDriver) []string {
 	names := make([]string, 0, len(f.calls))
 	for _, call := range f.calls {

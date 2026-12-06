@@ -15,12 +15,17 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
 
+type StateEnsurer interface {
+	Ensure(ctx context.Context, plane string, backend driver.Backend, env map[string]string) error
+}
+
 type Runner struct {
 	Manifest    *manifest.Manifest
 	Resolver    *values.Resolver
 	Driver      driver.Driver
 	Compose     driver.ComponentDriver
 	Credentials carrier.Credentials
+	Ensurer     StateEnsurer
 	Graph       *component.Graph
 	Progress    Progress
 }
@@ -222,6 +227,11 @@ func (r *Runner) runWork(
 
 	if plane == "dev" && item.Compose != "" {
 		return r.runComposeWork(ctx, item, verb, built.Env, result)
+	}
+	if err := r.Ensurer.Ensure(ctx, plane, built.Backend, built.Env); err != nil {
+		result.Status = "failed"
+		result.Err = err
+		return result
 	}
 	opts := driver.Options{Backend: built.Backend, Env: built.Env, Targets: targets}
 	var executed driver.Result
