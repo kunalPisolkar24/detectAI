@@ -10,13 +10,13 @@ Get the service running locally, then make your first extraction request. The wh
    make install
    ```
 
-2. **Create the env file** — copies `infra/.env.example` to `infra/.env` if missing:
+2. **Create the env file** — copies `infra/environments/.env.example` to `infra/environments/.env` if missing:
 
    ```sh
    make env
    ```
 
-3. **Set a real API key** by editing `infra/.env` — the boot enforces one rule: the value must be at least 16 characters (yes, the example placeholder legalistically passes that floor, which is exactly why it pays to replace it before anything real listens):
+3. **Set a real API key** by editing `infra/environments/.env` — the boot enforces one rule: the value must be at least 16 characters (yes, the example placeholder legalistically passes that floor, which is exactly why it pays to replace it before anything real listens):
 
    ```ini
    API_KEY=my-secret-key-16-chars-min
@@ -54,7 +54,7 @@ Get the service running locally, then make your first extraction request. The wh
 ```mermaid
 graph LR
     START(["start"]) --> INST["make install<br/>poetry dependencies"]
-    INST --> ENV["make env<br/>creates infra/.env"]
+    INST --> ENV["make env<br/>creates infra/environments/.env"]
     ENV --> KEY["edit API_KEY<br/>minimum 16 characters"]
     KEY --> RUN["make run<br/>uvicorn on :8000"]
     RUN --> PROBE["curl health + ready"]
@@ -71,7 +71,7 @@ curl http://localhost:8000/api/v1/health
 make down
 ```
 
-The compose stack reads `infra/.env` wholesale, so the same config drives both ways of running.
+The compose stack reads `infra/environments/.env` wholesale, so the same config drives both ways of running.
 
 ## Next Steps
 

@@ -14,9 +14,9 @@ One env var decides which plane the boot reads — a two-position flick. The fli
 
 ## Developer plane
 
-`DevConfig` merges two sources, process environment winning over `infra/.env`:
+`DevConfig` merges two sources, process environment winning over `infra/environments/.env`:
 
-- `infra/.env` — created by `make env` from the committed template; the docker compose stack feeds it to containers the same way
+- `infra/environments/.env` — created by `make env` from the committed template; the docker compose stack feeds it to containers the same way
 - the process environment — so a container or a test run needs no file at all
 
 A missing file at the default location is fine (values then come from the environment); an explicitly requested-but-missing path (`DOTENV_PATH`) fails the boot loudly. Set `DOTENV_PATH` to point the reader at a different file.
@@ -28,7 +28,7 @@ A missing file at the default location is fine (values then come from the enviro
 - **Secrets Manager** — one JSON blob of env-named keys (secrets: the API key, license key)
 - **SSM parameters** — plain settings under a reserved prefix
 
-The clients build against the process environment's `AWS_REGION` and ride boto3's default credential chain — for containers, compose injects the region and the credential trio from `infra/.env` (`env_file`), and the compose `environment:` block carries just the trio so one run's credentials can be overridden by the shell. Pointing a prod fetch elsewhere is deployment territory through the SDK's native `AWS_ENDPOINT_URL_*` variables; the app defines no endpoint knob.
+The clients build against the process environment's `AWS_REGION` and ride boto3's default credential chain — for containers, compose injects the region and the credential trio from `infra/environments/.env` (`env_file`), and the compose `environment:` block carries just the trio so one run's credentials can be overridden by the shell. Pointing a prod fetch elsewhere is deployment territory through the SDK's native `AWS_ENDPOINT_URL_*` variables; the app defines no endpoint knob.
 
 The two planes are disjoint by contract; a key found on both fails the boot with an operator-facing error. A key seeded after boot stays invisible until restart. Seeding and rotation are the [secrets guide's](../guides/secrets.md) `make secrets-*` flow.
 
@@ -57,7 +57,7 @@ Field names are the env keys, uppercased. Unknown keys are ignored (consume-firs
 | `OTEL_SERVICE_VERSION` | resource version | unset | — |
 | `OTEL_TRACE_SAMPLE_RATIO` | fraction of traces sampled, `(0, 1]` | 1.0 | **boot fails** |
 | `PORT` | host port for docker compose | 8000 | compose-only helper |
-| `DOTENV_PATH` | location of the dev `.env` file | `infra/.env` | adapter-only |
+| `DOTENV_PATH` | location of the dev `.env` file | `infra/environments/.env` | adapter-only |
 | `SECRET_RECOVERY_WINDOW` | real-AWS seeding only: days the secret survives a destroy, `0` skips the window | 30 | seeding stops with a named error before terraform (the emulator plane ignores this key) |
 
 The split that matters: **numeric bounds fail closed** (an unreadable value falls back to the safe default, boot continues) — **credentials and cleaning knobs fail the boot** (a deletion-rule threshold must never silently loosen).
@@ -67,7 +67,7 @@ The split that matters: **numeric bounds fail closed** (an unreadable value fall
 ```mermaid
 graph TB
     START(["start: boot"]) --> FLICK{"ENV_TYPE?"}
-    FLICK -->|"dev (default)"| DEV["dev plane:<br/>process env wins over infra/.env"]
+    FLICK -->|"dev (default)"| DEV["dev plane:<br/>process env wins over infra/environments/.env"]
     FLICK -->|"prod"| PROD["prod plane:<br/>Secrets Manager blob + SSM parameters"]
     FLICK -->|"anything else"| WARN["warns, then the dev plane"]
     WARN --> DEV
@@ -105,7 +105,7 @@ classDiagram
     ConfigFactory ..> DevConfig : ENV_TYPE = dev
     ConfigFactory ..> ProdConfig : ENV_TYPE = prod
     Settings ..> ConfigProvider : consumes once
-    note for DevConfig "process env wins over infra/.env"
+    note for DevConfig "process env wins over infra/environments/.env"
     note for ProdConfig "one Secrets Manager fetch + one SSM fetch, disjoint by contract"
 ```
 
@@ -158,7 +158,7 @@ classDiagram
     ProdConfig ..> SecretsManagerAdapter : fetches once
     ProdConfig ..> ParameterStoreAdapter : fetches once
     ConfigFactory ..> AWSClientFactory : prod boot, client plumbing
-    note for DevConfig "process environment wins over infra/.env"
+    note for DevConfig "process environment wins over infra/environments/.env"
     note for ProdConfig "refuses the boot when a key is seeded on both planes"
     note for DotEnvAdapter "missing default file is an empty plane; a missing explicit DOTENV_PATH is loud"
     note for SecretsManagerAdapter "one JSON blob fetch; env-named keys"

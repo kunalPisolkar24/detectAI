@@ -1,7 +1,7 @@
 # Load + e2e testing
 
-k6 suites for the document parser. One `infra/.env.load` (copy the template
-`infra/.env.load.example`) drives both commands; the tests only send traffic
+k6 suites for the document parser. One `infra/environments/.env.load` (copy the template
+`infra/environments/.env.load.example`) drives both commands; the tests only send traffic
 and assert responses — the service under test is responsible for its own
 observability.
 
@@ -15,12 +15,12 @@ in the error text.
 
 | Command | What it does |
 |---|---|
-| `make load-test` | Provisions the container rig (`infra/compose.load.yml`: parser + k6 on an isolated network, no host ports) and runs the scenario against it |
-| `make load-e2e` | Runs the k6 container only (`run --rm --no-deps`) against whatever `infra/.env.load`'s `API_URL` names — `make run`, a docker stack, a Lambda function URL, prod |
+| `make load-test` | Provisions the container rig (`infra/compose/compose.load.yml`: parser + k6 on an isolated network, no host ports) and runs the scenario against it |
+| `make load-e2e` | Runs the k6 container only (`run --rm --no-deps`) against whatever `infra/environments/.env.load`'s `API_URL` names — `make run`, a docker stack, a Lambda function URL, prod |
 | `make load-down` | Removes the rig and any e2e-run leftovers |
 | `make load-fixtures` | Builds the corpus under `assets/` once per tree (`mk/load.mk`) |
 
-Everything is configured in `infra/.env.load` — `SCENARIO` included: edit the
+Everything is configured in `infra/environments/.env.load` — `SCENARIO` included: edit the
 file's `SCENARIO` line to pick the script, edit its other lines to change any
 knob, then rerun. There are no CLI or shell overrides; compose injects the
 file wholesale into both containers, so one edit re-arms the parser and k6
@@ -55,7 +55,7 @@ Each knob is one env key read by its consumer with a built-in default
 (`lib/config.js`): `STAGES` and `MAX_VUS` shape the load run, the
 `DOCPARSER_LOAD_*` keys cover the HTTP budget, the corpus mix, and the smoke
 matrix's oversized body, `API_URL`/`API_KEY` aim and arm both containers.
-See `infra/.env.load.example` for the full list.
+See `infra/environments/.env.load.example` for the full list.
 
 Threshold breaches make k6 exit non-zero, and both commands propagate that to
 the shell (`docker compose run` returns the k6 container's exit code) — a
@@ -142,7 +142,7 @@ rides the gitignored corpus).
 
 ## Different-limit boots
 
-The knobs live in `infra/.env` (`UPLOAD_LIMIT_BYTES`,
+The knobs live in `infra/environments/.env` (`UPLOAD_LIMIT_BYTES`,
 `PROCESSING_BUDGET_SECONDS`, `OUTPUT_CHAR_LIMIT`). Each asset's tier label
 tells you what it should do at the defaults; re-booting with different
 limits re-maps them, e.g.:

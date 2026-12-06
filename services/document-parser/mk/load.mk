@@ -1,10 +1,10 @@
-# Load rig: infra/.env.load is the single lever; its SCENARIO line picks the script.
+# Load rig: infra/environments/.env.load is the single lever; its SCENARIO line picks the script.
 
-LOAD_ENV_FILE := infra/.env.load
-LOAD_ENV_EXAMPLE := infra/.env.load.example
+LOAD_ENV_FILE := infra/environments/.env.load
+LOAD_ENV_EXAMPLE := infra/environments/.env.load.example
 CORPUS_PROBE := tests/load/assets/short.txt
-COMPOSE_LOAD := docker compose -f infra/compose.load.yml
-COMPOSE_K6 := docker compose -f infra/compose.k6.yml
+COMPOSE_LOAD := docker compose -f infra/compose/compose.load.yml
+COMPOSE_K6 := docker compose -f infra/compose/compose.k6.yml
 LOAD_PROJECT := document-parser-load
 LOAD_E2E_PROJECT := e2e-document-parser
 
@@ -24,8 +24,8 @@ load-check:
 	@test -f $(CORPUS_PROBE) || { echo "no generated load corpus - generate it once: make load-fixtures"; exit 1; }
 
 help-load:
-	@echo "Load + e2e (mk/load.mk): everything is configured in infra/.env.load"
-	@echo "  load-env       create infra/.env.load from infra/.env.load.example if missing"
+	@echo "Load + e2e (mk/load.mk): everything is configured in infra/environments/.env.load"
+	@echo "  load-env       create infra/environments/.env.load from infra/environments/.env.load.example if missing"
 	@echo "  load-fixtures  regenerate the load corpus under tests/load/assets (gitignored)"
 	@echo "  load-test      container rig: parser + k6 on an isolated network"
 	@echo "  load-e2e       k6 only, against whatever the file's API_URL names"

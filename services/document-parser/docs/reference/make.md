@@ -7,7 +7,7 @@ Every verb of this service is a make target run from `services/document-parser`;
 ```mermaid
 graph LR
     START(["start: fresh clone"]) --> INST["make install"]
-    INST --> ENV["make env<br/>edit the key in infra/.env"]
+    INST --> ENV["make env<br/>edit the key in infra/environments/.env"]
     ENV --> RUN["make run<br/>or make build + make up"]
     RUN --> TEST["make test"]
     TEST --> END(["end: verified locally"])
@@ -24,7 +24,7 @@ Details: [Quick Start](../getting-started/quickstart.md) walks the main line ste
 | `make run` | uvicorn with `--reload` on port 8000 | everyday development; code changes hot-reload |
 | `make install` | `poetry install` | fresh clone, or after pulling dependency changes |
 | `make lock` | regenerates `poetry.lock` | after editing `pyproject.toml` |
-| `make env` | copies `.env.example` → `infra/.env` **if missing** | first run; it never overwrites an existing file |
+| `make env` | copies `.env.example` → `infra/environments/.env` **if missing** | first run; it never overwrites an existing file |
 | `make clean` | drops pytest/ruff caches and app bytecode | odd failures with nothing obviously changed |
 
 ## Docker — `mk/docker.mk`
@@ -37,7 +37,7 @@ Details: [Quick Start](../getting-started/quickstart.md) walks the main line ste
 | `make logs` | compose logs `-f` | a running stack misbehaves |
 | `make ps` | compose `ps` | is it even up? |
 
-The compose stack reads `infra/.env` wholesale, so both ways of running answer the same config.
+The compose stack reads `infra/environments/.env` wholesale, so both ways of running answer the same config.
 
 ## Tests — `mk/tests.mk`
 
@@ -49,7 +49,7 @@ The compose stack reads `infra/.env` wholesale, so both ways of running answer t
 
 ## Load and e2e — `mk/load.mk`
 
-One `infra/.env.load` configures everything, `SCENARIO` included (`smoke` or `load`) — there are no CLI overrides, so: edit the file, rerun.
+One `infra/environments/.env.load` configures everything, `SCENARIO` included (`smoke` or `load`) — there are no CLI overrides, so: edit the file, rerun.
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
@@ -65,10 +65,10 @@ The rig pins the parser's restart policy to `no`: a crashed parser stays down mi
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
-| `make secrets-check` | validates `infra/.env` and previews the plane and vars — no terraform, no AWS | before anything else, always |
+| `make secrets-check` | validates `infra/environments/.env` and previews the plane and vars — no terraform, no AWS | before anything else, always |
 | `make secrets-plan` | terraform plan against the selected plane | reading what would change |
 | `make secrets-apply` | terraform apply — auto-approved on the emulator, interactive confirm on real AWS | making it real |
-| `make secrets-verify` | reads the live plane (SSM + secret) and matches it against `infra/.env`; values appear as lengths and fingerprints only | after apply, or whenever "is the seed actually right?" nags |
+| `make secrets-verify` | reads the live plane (SSM + secret) and matches it against `infra/environments/.env`; values appear as lengths and fingerprints only | after apply, or whenever "is the seed actually right?" nags |
 | `make secrets-drop-seeder` | detaches `seeder-policy` and deletes the role (personal credentials) | leaving an account clean |
 | `make secrets-session-clear` | removes the service's cached seeder session (`tools/tfctl/.session-cache/<service>.json`) | after a stale/failed MFA window; the next verb re-prompts |
 | `make secrets-session-refresh-all` | mints fresh seeder sessions for every ready service in one run — one shared MFA code on real AWS (`FORCE=1` re-mints still-valid triplets) | the 12-hour window lapsed across several services and re-typing the code per service |

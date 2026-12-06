@@ -15,13 +15,13 @@ matches.
 
 ## The k6 rig (`mk/load.mk`)
 
-One `infra/.env.load` (from `.env.load.example`) configures everything —
+One `infra/environments/.env.load` (from `.env.load.example`) configures everything —
 including its `SCENARIO` line (`smoke` or `load`). There are no CLI or shell
 overrides: **edit the file, rerun.** Compose injects the file wholesale, so
 one edit re-arms the parser and k6 together.
 
 ```sh
-make load-env        # create infra/.env.load from the template if missing
+make load-env        # create infra/environments/.env.load from the template if missing
 make load-fixtures   # corpus once per fresh tree (load-test/e2e fail loudly without it)
 make load-test       # container rig: parser + k6 on an isolated network, no host ports
 make load-e2e        # k6 alone, against whatever the file's API_URL names

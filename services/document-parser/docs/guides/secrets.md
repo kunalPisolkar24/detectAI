@@ -6,18 +6,18 @@ This service keeps secrets deliberately small: **one credential guards every ext
 
 | Value | Dev plane | Prod plane | Load/e2e rig |
 |-------|-----------|------------|--------------|
-| `API_KEY` | process env, or `infra/.env` (env wins) | Secrets Manager blob (`API_KEY` inside the JSON secret) | `infra/.env.load` |
-| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/.env` | Secrets Manager blob | not needed |
-| `API_URL` | — | — | `infra/.env.load` |
+| `API_KEY` | process env, or `infra/environments/.env` (env wins) | Secrets Manager blob (`API_KEY` inside the JSON secret) | `infra/environments/.env.load` |
+| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/environments/.env` | Secrets Manager blob | not needed |
+| `API_URL` | — | — | `infra/environments/.env.load` |
 
-Files that hold real values (`infra/.env`, `infra/.env.load`) are gitignored; only their committed templates (`.env.example`, `.env.load.example`) ever enter the repository.
+Files that hold real values (`infra/environments/.env`, `infra/environments/.env.load`) are gitignored; only their committed templates (`.env.example`, `.env.load.example`) ever enter the repository.
 
 ## How the key resolves at boot
 
 ```mermaid
 graph LR
     START(["start: boot"]) --> FLICK{"ENV_TYPE?"}
-    FLICK -->|"dev"| DEV["process environment<br/>wins over infra/.env"]
+    FLICK -->|"dev"| DEV["process environment<br/>wins over infra/environments/.env"]
     FLICK -->|"prod"| PROD["one Secrets Manager fetch,<br/>JSON blob of env-named keys"]
     DEV --> CHECK{"API_KEY present<br/>and ≥ 16 chars?"}
     PROD --> CHECK
@@ -54,10 +54,10 @@ The rules pinned by this one credential:
 
 ## Provisioning the prod secret
 
-The secret seed lives in `infra/.env` (copied from `.env.example`) and the pipeline is driven through make targets — the app never writes secrets anywhere:
+The secret seed lives in `infra/environments/.env` (copied from `.env.example`) and the pipeline is driven through make targets — the app never writes secrets anywhere:
 
 ```sh
-make secrets-check             # validate infra/.env, preview the plane — no AWS
+make secrets-check             # validate infra/environments/.env, preview the plane — no AWS
 make secrets-plan              # terraform plan of the secrets stack
 make secrets-apply             # apply (auto on the emulator plane, confirm on real AWS)
 ```

@@ -18,7 +18,7 @@ selected once at boot by the `ENV_TYPE` flick and composed through the
 factories:
 
 - **dev** (`ENV_TYPE` unset or anything but `prod`): `DevConfig` — the process
-  environment over the parsed `infra/.env` file. Env wins because a container
+  environment over the parsed `infra/environments/.env` file. Env wins because a container
   ships no dotenv file and receives its values injected as environment
   variables (compose `env_file`); locally the file is the baseline and an
   export still overrides it.
@@ -32,9 +32,9 @@ factories:
 
 `AWS_REGION` is a bootstrap variable, not config: `AWSClientFactory.from_env()`
 reads it from the process environment once (required — compose injects it from
-`infra/.env` via `env_file`, ECS injects it in real prod). Credentials ride
+`infra/environments/.env` via `env_file`, ECS injects it in real prod). Credentials ride
 boto3's default chain (the task role), never the config; compose carries the
-credential trio in from `infra/.env` the same way, and its `environment:` block
+credential trio in from `infra/environments/.env` the same way, and its `environment:` block
 exists only so the host shell can override one run's credentials without
 touching the file. The SDK's native `AWS_ENDPOINT_URL_*` variables remain the
 deployment-level endpoint choice — the app defines no knob of its own.
@@ -179,7 +179,7 @@ sequenceDiagram
 | Secret missing / access denied / bad blob shape | `ConfigFetchError` naming the stack and the fix (`make secrets-apply`) |
 | `ENV_TYPE=prod`, `AWS_REGION` unset | `ConfigFetchError` naming the var — fail fast |
 | Extra seeded keys the model does not declare | ignored (the consume-first rule keeps adding fields a zero-source change) |
-| dev flick | process env over `infra/.env`; values identical to the pre-plane behavior |
+| dev flick | process env over `infra/environments/.env`; values identical to the pre-plane behavior |
 
 ## File layout
 

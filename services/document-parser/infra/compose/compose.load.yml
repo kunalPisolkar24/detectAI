@@ -8,7 +8,7 @@ services:
   document-parser:
     restart: "no"
     env_file: !override
-      - .env.load
+      - ../environments/.env.load
     ports: !override []
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]

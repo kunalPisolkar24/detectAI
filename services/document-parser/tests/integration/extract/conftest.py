@@ -3,7 +3,7 @@
 The module-scoped client runs the real lifespan, so the env pin must be in
 place before it spins up: patching live here (not per test) is what makes
 the config boot deterministic — ENV_TYPE=dev pins the flick and the
-pinned API_KEY wins the dev merge over whatever infra/.env carries.
+pinned API_KEY wins the dev merge over whatever infra/environments/.env carries.
 """
 
 import os
@@ -21,7 +21,7 @@ def _boot_env() -> Iterator[None]:
     patch.setenv("ENV_TYPE", "dev")
     patch.setenv("API_KEY", KEY)
     # the extract matrix tests the disabled observability boot: the dev host's
-    # infra/.env carries an OTLP endpoint, and the pin keeps these boots on
+    # infra/environments/.env carries an OTLP endpoint, and the pin keeps these boots on
     # the null object exactly as a fileless container without the endpoint
     patch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
     yield

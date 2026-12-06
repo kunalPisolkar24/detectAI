@@ -55,7 +55,7 @@ green apply there proves structure only; enforcement bites on real AWS.
 ## The verb order
 
 ```sh
-make env                       # infra/.env — the single config input
+make env                       # infra/environments/.env — the single config input
 make secrets-check             # validate + preview plane/vars — no terraform, no AWS
 make secrets-plan              # bucket and seeder role ride on demand
 make secrets-apply             # auto on the emulator, confirm on real AWS
@@ -67,7 +67,7 @@ in one run, aborting at the first failure — onboarding a plane or seeding a
 values change end-to-end is exactly that.
 
 tfctl is the only bridge into terraform: it parses and validates
-`infra/.env` against the `secrets.toml` declaration, composes the backend
+`infra/environments/.env` against the `secrets.toml` declaration, composes the backend
 config into a temp file, and feeds `init -reconfigure` — terraform never
 reads `.env`, and **bare `terraform init` is never valid** in
 `tools/tfctl/app/kinds/secrets/stack`. Validation repeats at three layers by

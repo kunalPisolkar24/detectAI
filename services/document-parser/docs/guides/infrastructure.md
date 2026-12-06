@@ -59,11 +59,11 @@ The provider block adapts itself (`providers.tf`): the emulator plane gets `test
 
 ## The provisioning pipeline
 
-`infra/.env` → `tfctl` (parse → validate → `TF_VAR_*`) → terraform → the selected plane. Terraform never reads `.env`; the engine is the only bridge, and it prints secrets only as lengths and fingerprints, never values.
+`infra/environments/.env` → `tfctl` (parse → validate → `TF_VAR_*`) → terraform → the selected plane. Terraform never reads `.env`; the engine is the only bridge, and it prints secrets only as lengths and fingerprints, never values.
 
 ```mermaid
 graph LR
-    START(["start"]) --> ENV["infra/.env<br/>(make env from .env.example)"]
+    START(["start"]) --> ENV["infra/environments/.env<br/>(make env from .env.example)"]
     ENV --> VAL{"tfctl<br/>parse + validate"}
     VAL -->|"invalid"| FAIL["named config error<br/>terraform never touched"] --> END(["end"])
     VAL -->|"valid"| TF["backend config composed per plane<br/>init -reconfigure · plan · apply"]
@@ -78,7 +78,7 @@ Validation repeats at three layers on purpose (defense-in-depth, not duplication
 From the service root (`services/document-parser`):
 
 ```sh
-make env                        # create infra/.env from the example; set a real API_KEY
+make env                        # create infra/environments/.env from the example; set a real API_KEY
 make secrets-check              # validate .env, preview plane and vars (no terraform, no AWS)
 make secrets-plan               # plan against the selected plane
 make secrets-apply              # apply (auto on the emulator, confirm on real AWS)
@@ -93,7 +93,7 @@ on one ledger.
 
 ## Verifying after apply
 
-`make secrets-verify` reads the live plane directly — SSM parameters under the prefix (paginated), plus the secret's status and stored blob — and matches them against what `infra/.env` would seed: reality, not terraform's ledger. No value ever prints; rows carry lengths and short SHA-256 fingerprints only, and a fingerprint equal to the one computed from `.env` proves the stored value is the one you configured.
+`make secrets-verify` reads the live plane directly — SSM parameters under the prefix (paginated), plus the secret's status and stored blob — and matches them against what `infra/environments/.env` would seed: reality, not terraform's ledger. No value ever prints; rows carry lengths and short SHA-256 fingerprints only, and a fingerprint equal to the one computed from `.env` proves the stored value is the one you configured.
 
 ```text
 ssm:     /detectai/document-parser/
@@ -101,7 +101,7 @@ ssm:     /detectai/document-parser/
   ...
 secret:  detectai/document-parser/secrets
   API_KEY                             len 22  fp 9d8f3c1a2b4e
-ok:      the seeded plane matches infra/.env
+ok:      the seeded plane matches infra/environments/.env
 ```
 
 Anything on the plane that `.env` does not seed is flagged `extra` and listed as a note; anything expected but missing, fingerprint-different, or a secret scheduled for deletion is a `problem:` line and exits `1`. On real AWS it rides the same MFA-gated seeder session as the other carrier verbs.

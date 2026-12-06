@@ -17,7 +17,7 @@ class AWSClientFactory:
         region = os.environ.get("AWS_REGION", "").strip()
         if not region:
             raise ConfigFetchError(
-                "the prod plane needs AWS_REGION in the environment; compose injects it from infra/.env"
+                "the prod plane needs AWS_REGION in the environment; compose injects it from infra/environments/.env"
             )
         return cls(region)
 

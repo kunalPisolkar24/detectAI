@@ -1,4 +1,4 @@
-# tfctl runs this service's whole secrets plane: validate infra/.env, then
+# tfctl runs this service's whole secrets plane: validate infra/environments/.env, then
 # terraform plan/apply/verify. Nothing to set up first — the state bucket and
 # the seeder carrier role are created on demand; sessions cache ~12h per service
 # in the tfctl tree (.session-cache/<service>.json).
@@ -34,11 +34,11 @@ FLAGS := $(PLANE_FLAG) $(if $(filter 1,$(DRY_RUN)),--dry-run) $(if $(filter 1,$(
 
 help-secrets:
 	@echo "  Secrets pipeline (mk/secrets.mk):"
-	@echo "    secrets-check            validate infra/.env and preview the plane/vars (no terraform)"
+	@echo "    secrets-check            validate infra/environments/.env and preview the plane/vars (no terraform)"
 	@echo "    secrets-plan             terraform plan"
 	@echo "    secrets-apply            terraform apply (auto on floci, interactive confirm on aws)"
 	@echo "    secrets-auto-apply       one-shot seed: validate + terraform plan, apply, verify - stops at the first failure"
-	@echo "    secrets-verify           read the live plane and match it against infra/.env (fingerprints only)"
+	@echo "    secrets-verify           read the live plane and match it against infra/environments/.env (fingerprints only)"
 	@echo "    secrets-drop-seeder      detach the seeder policy and delete the role (creator permissions, no confirmation)"
 	@echo "    secrets-clean            terraform destroy the secrets blob; keeps the state bucket and ledger"
 	@echo "    secrets-destroy          full teardown: terraform destroy, purge the state bucket, drop the seeder role (no confirmations)"

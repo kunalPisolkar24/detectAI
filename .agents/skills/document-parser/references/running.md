@@ -6,15 +6,15 @@ From `services/document-parser` always; every verb is a make target.
 
 ```sh
 make install    # poetry dependencies (Python 3.14)
-make env        # copies infra/.env.example → infra/.env if missing (never overwrites)
+make env        # copies infra/environments/.env.example → infra/environments/.env if missing (never overwrites)
 make run        # uvicorn --reload on :8000 — code changes hot-reload
 ```
 
-Edit `infra/.env` after `make env`: replace the `API_KEY` placeholder with a
+Edit `infra/environments/.env` after `make env`: replace the `API_KEY` placeholder with a
 real value (≥ 16 characters — the boot enforces the floor). Every other key
 has a working default. Restart after any edit: config is resolved once per
 boot. The dev plane puts the process environment over the file, so an
-exported `API_KEY` wins over `infra/.env`.
+exported `API_KEY` wins over `infra/environments/.env`.
 
 ## Probes and first extraction
 
@@ -48,7 +48,7 @@ make ps               # is it even up?
 make down             # stop it
 ```
 
-The compose stack reads `infra/.env` wholesale, so local and docker answer
+The compose stack reads `infra/environments/.env` wholesale, so local and docker answer
 the same config. The difference is only hot reload — code changes that is
 what `make run` is for.
 
@@ -56,7 +56,7 @@ what `make run` is for.
 
 | Boot refuses | Because | Fix |
 |--------------|---------|-----|
-| missing or short `API_KEY` (< 16 chars) | the credential is validated at boot, not per request | set a real value in `infra/.env`, rerun |
+| missing or short `API_KEY` (< 16 chars) | the credential is validated at boot, not per request | set a real value in `infra/environments/.env`, rerun |
 | OTel endpoint set but `NEW_RELIC_LICENSE_KEY` missing/short | telemetry must never boot half-wired | provide the key or unset `OTEL_EXPORTER_OTLP_ENDPOINT` to go null-build |
 | anything silently defaulted that you expected differently | every knob is documented | `services/document-parser/docs/getting-started/configuration.md` |
 
@@ -67,8 +67,8 @@ failure — see the load rig in [running the tests](testing.md).
 
 | Target | Config file |
 |--------|-------------|
-| the service (`run`, `up`) | `infra/.env` — from `.env.example` |
-| the load/e2e rig | `infra/.env.load` — from `.env.load.example` |
-| the AWS slice | `infra/.env` again (the terraform pipeline reads it) |
+| the service (`run`, `up`) | `infra/environments/.env` — from `.env.example` |
+| the load/e2e rig | `infra/environments/.env.load` — from `.env.load.example` |
+| the AWS slice | `infra/environments/.env` again (the terraform pipeline reads it) |
 
 [Back to the briefing](../SKILL.md)

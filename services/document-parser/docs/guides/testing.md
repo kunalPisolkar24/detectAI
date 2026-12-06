@@ -51,10 +51,10 @@ The client runs the production app's **real lifespan boot** — same config reso
 
 ## Load + e2e — traffic, not tests
 
-k6 suites under `tests/load/`. One file — `infra/.env.load` (copy the template `.env.load.example`) — configures *everything*; there are no CLI overrides, so one edit re-arms both the parser and k6 together.
+k6 suites under `tests/load/`. One file — `infra/environments/.env.load` (copy the template `.env.load.example`) — configures *everything*; there are no CLI overrides, so one edit re-arms both the parser and k6 together.
 
 ```sh
-make load-env        # create infra/.env.load from the example
+make load-env        # create infra/environments/.env.load from the example
 make load-fixtures   # generate the corpus once (gitignored)
 make load-test       # container rig: parser + k6 on an isolated network
 make load-e2e        # k6 only, against whatever API_URL names
@@ -98,7 +98,7 @@ Regenerate whenever fixture design or service knobs change (`make load-fixtures`
 
 ### The knobs
 
-Each knob lives in `infra/.env.load` with a built-in default: `SCENARIO`, `STAGES`, `MAX_VUS`, `API_URL`/`API_KEY`, and the `DOCPARSER_LOAD_*` keys for HTTP budget, corpus mix, and the smoke matrix's oversized body. The parser's own knobs arrive through the same file, which is how the different-limit boots work — raise `UPLOAD_LIMIT_BYTES` and both the parser cap and the smoke matrix's 413 case move together. Threshold trio (`DOCPARSER_LOAD_P95_MS`, `P99_MS`, `MIN_SUCCESS_RATE`) is likewise data.
+Each knob lives in `infra/environments/.env.load` with a built-in default: `SCENARIO`, `STAGES`, `MAX_VUS`, `API_URL`/`API_KEY`, and the `DOCPARSER_LOAD_*` keys for HTTP budget, corpus mix, and the smoke matrix's oversized body. The parser's own knobs arrive through the same file, which is how the different-limit boots work — raise `UPLOAD_LIMIT_BYTES` and both the parser cap and the smoke matrix's 413 case move together. Threshold trio (`DOCPARSER_LOAD_P95_MS`, `P99_MS`, `MIN_SUCCESS_RATE`) is likewise data.
 
 ## Next Steps
 

@@ -43,7 +43,7 @@ them. Nothing in the inner layers knows about HTTP.
 
 ```sh
 cd services/document-parser
-make install && make env    # poetry deps; create infra/.env — set a real API_KEY (≥ 16 chars)
+make install && make env    # poetry deps; create infra/environments/.env — set a real API_KEY (≥ 16 chars)
 make run                    # uvicorn --reload on :8000
 curl http://localhost:8000/api/v1/health
 ```
@@ -79,7 +79,7 @@ fail-fast table: [references/running.md](references/running.md)
 - `x-api-key` is the only carrier; the compare is constant-time; missing and
   invalid are indistinguishable in the response; secret values are never
   logged anywhere.
-- Dev plane = process env over `infra/.env`. Prod plane = one Secrets
+- Dev plane = process env over `infra/environments/.env`. Prod plane = one Secrets
   Manager blob fetch + one SSM prefix read (`/detectai/document-parser/`).
   Secrets and SSM config are disjoint planes — a key seeded into both is an
   operator error the boot refuses to paper over.
@@ -92,7 +92,7 @@ fail-fast table: [references/running.md](references/running.md)
   on the Floci emulator plane, interactive on real AWS. `make secrets-auto-apply`
   is the one-shot (validate → plan → apply → verify). Then
   `make secrets-verify`: reads the live plane and
-  matches it against `infra/.env` — fingerprints only, exit 1 on drift.
+  matches it against `infra/environments/.env` — fingerprints only, exit 1 on drift.
   Teardown: `secrets-clean` keeps the bucket and ledger,
   `secrets-destroy` wipes everything including the role. Real-AWS verbs ride
   the MFA-gated seeder role with the 12-hour session cached in
@@ -123,7 +123,7 @@ Boards, alerts, and the push pipeline they rely on belong to the
 
 ## Guardrails
 
-- Never commit real `infra/.env` or `infra/.env.load` values — only the
+- Never commit real `infra/environments/.env` or `infra/environments/.env.load` values — only the
   committed templates (`.env.example`, `.env.load.example`) enter git.
 - No worker pool or executor anywhere — the answer to load is more
   instances; keep the runtime the simplest thing that works for one instance.

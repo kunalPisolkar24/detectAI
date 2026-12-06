@@ -5,7 +5,7 @@ services:
     image: detectai-document-parser:latest
     container_name: detectai-document-parser
     build:
-      context: ..
+      context: ../..
       dockerfile: Dockerfile
     restart: unless-stopped
     healthcheck:
@@ -16,7 +16,7 @@ services:
       retries: 3
     stop_grace_period: 15s
     env_file:
-      - .env
+      - ../environments/.env
     extra_hosts:
       - host.docker.internal:host-gateway
     environment:
