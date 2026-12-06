@@ -13,7 +13,8 @@ app/
 ├── main.py            the FastAPI app: mounts the versioned router, boot lifespan
 ├── boot.py            lifespan: resolve config, wire the pipeline, flush on shutdown
 ├── api/               pure routes: router.py → v1/router.py → v1/routes (probes, extract)
-├── handlers/          controllers: key guard, bounded read, verdict mapping
+├── middlewares/       edge guard and request telemetry bracket
+├── handlers/          controllers: bounded read, verdict mapping, probes
 ├── processing/        the pipeline behind one service (DocumentProcessingService)
 │   ├── validation/    admission: is this a document type we accept, within bounds?
 │   └── extraction/    strategies, deadline, cleaning, cap
@@ -21,7 +22,7 @@ app/
 └── observability/     the OTel facade: traces, metrics, logs
 ```
 
-The layering is strict and inward-facing: `api` declares routes, `handlers` orchestrates each one, `processing` runs the two halves of the work — `validation` and `extraction` — behind one service, and `config`/`observability` serve the first two. Nothing inside `processing` knows about HTTP.
+The layering is strict and inward-facing: `api` declares routes, `middlewares` guards and brackets each request, `handlers` orchestrates each one, `processing` runs the two halves of the work — `validation` and `extraction` — behind one service, and `config`/`observability` serve the first two. Nothing inside `processing` knows about HTTP.
 
 ## What happens on one request
 
@@ -53,7 +54,7 @@ sequenceDiagram
     note over P,X: every pipeline branch folds its recording here —<br/>rejections before extraction, outcomes with duration after<br/>the 401 lands before the bracket opens
 ```
 
-The controller never parses documents — it only bounds the input, hands bytes to the pipeline service, and maps the typed verdicts the service re-raises onto HTTP.
+The key guard and the in-flight bracket live in middleware; transport refusals are recorded at that edge. The controller never parses documents — it only bounds the input, hands bytes to the pipeline service, and maps the typed verdicts the service re-raises onto HTTP.
 
 Questions the map answers, page by page:
 

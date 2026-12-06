@@ -29,8 +29,8 @@ One folder per component, pure logic only. The suite pins the semantics integrat
 
 | Folder | Covers |
 |--------|--------|
-| `tests/unit/api/` | the versioned route surface: paths and the key guard dependency |
-| `tests/unit/handlers/` | the key guard: comparison semantics, the generic 401, no echo of attempts |
+| `tests/unit/api/` | the versioned route surface: paths, edge guard and open probes |
+| `tests/unit/middlewares/` | the key guard's comparison, the request bracket, transport refusal recording |
 | `tests/unit/processing/` | the pipeline facade: one call, every verdict folded, re-raises for the route |
 | `tests/unit/processing/validation/` | strategy claims and declines, the diagnosis sniffer, registry order |
 | `tests/unit/processing/extraction/` | cleaning rules, deadline + cap ownership, per-strategy behavior |

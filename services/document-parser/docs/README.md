@@ -52,7 +52,7 @@ graph LR
     START(["start"]) --> REQ["multipart upload<br/>+ x-api-key"]
 
     subgraph PIPE["one request through the pipeline"]
-        API["routes + handlers<br/>auth guard · bounded read · parts"] --> PROC["processing<br/>one service behind the route"]
+        API["routes + middlewares + handlers<br/>guard · bracket · bounded read · parts"] --> PROC["processing<br/>one service behind the route"]
         PROC --> VAL["validation<br/>magic sniff · bounds"]
         VAL --> EXT["extraction<br/>deadline · strategy · cleaning · cap"]
     end
@@ -64,7 +64,7 @@ graph LR
     OBS["observability<br/>signals out"] -.->|instruments| PIPE
 ```
 
-**Config** is resolved once at boot and **observability** only emits signals around the request path.
+**Config** is resolved once at boot; **observability** only emits signals around the request path; the key guard and request bracket sit in HTTP middleware.
 
 ## Project Structure
 
@@ -74,6 +74,7 @@ services/document-parser/
 │   ├── main.py             FastAPI app: mounts the versioned router
 │   ├── boot.py             lifespan: config, pipeline, shutdown flush
 │   ├── api/                pure versioned routes (v1/routes)
+│   ├── middlewares/        key guard and request telemetry
 │   ├── handlers/           controllers and their helpers
 │   ├── processing/         the pipeline behind one service: validation + extraction
 │   ├── config/             config planes, typed settings, factories

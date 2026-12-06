@@ -2,7 +2,7 @@
 
 from fastapi import HTTPException, status
 
-from ..processing import (
+from ...processing import (
     BudgetExhaustedError,
     CorruptDocumentError,
     DocumentProcessingService,
@@ -11,20 +11,7 @@ from ..processing import (
     UnreadableDocumentError,
     UnsupportedTypeError,
 )
-
-CORRUPT_DETAIL = "corrupt or unsupported upload"
-_BUDGET_DETAIL = "the processing budget was exceeded"
-
-
-def oversized_body(bound: int) -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-        detail=f"the request body exceeds the {bound}-byte upload limit",
-    )
-
-
-def malformed_upload() -> HTTPException:
-    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=CORRUPT_DETAIL)
+from ...transport import BUDGET_DETAIL, CORRUPT_DETAIL
 
 
 def process(service: DocumentProcessingService, document: bytes) -> ProcessedDocument:
@@ -41,6 +28,6 @@ def process(service: DocumentProcessingService, document: bytes) -> ProcessedDoc
     except CorruptDocumentError:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=CORRUPT_DETAIL)
     except BudgetExhaustedError:
-        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=_BUDGET_DETAIL)
+        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=BUDGET_DETAIL)
     except UnreadableDocumentError:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=CORRUPT_DETAIL)

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.api.v1.routes.extract import router as extract_router
 from app.config import Settings
+from app.middlewares import APIKeyMiddleware, RequestTelemetryMiddleware
 from app.observability import NullObservability
 from app.processing import (
     DocumentExtractionService,
@@ -32,6 +33,8 @@ def _client_with(service: DocumentExtractionService) -> TestClient:
     install, minus the lifespan — the boot's config boot is not what these
     rows vary."""
     throwaway = FastAPI()
+    throwaway.add_middleware(RequestTelemetryMiddleware)
+    throwaway.add_middleware(APIKeyMiddleware)
     throwaway.include_router(extract_router, prefix="/api/v1")
     throwaway.state.settings = Settings(api_key=KEY)
     throwaway.state.document_processing_service = DocumentProcessingService(

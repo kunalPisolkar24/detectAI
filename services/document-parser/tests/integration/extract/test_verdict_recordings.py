@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.api.v1.routes.extract import router as extract_router
 from app.config import Settings
+from app.middlewares import APIKeyMiddleware, RequestTelemetryMiddleware
 from app.processing import DocumentProcessingService
 from app.processing.extraction import (
     DocumentExtractionService,
@@ -55,6 +56,8 @@ def _client(
     """The state the lifespan would install, with the recorder standing in
     for the wired service — what these rows vary is what the pipeline records."""
     throwaway = FastAPI()
+    throwaway.add_middleware(RequestTelemetryMiddleware)
+    throwaway.add_middleware(APIKeyMiddleware)
     throwaway.include_router(extract_router, prefix="/api/v1")
     throwaway.state.settings = Settings(
         api_key=KEY, upload_limit_bytes=upload_limit_bytes

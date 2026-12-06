@@ -4,7 +4,7 @@ Everything wire-shaped (status codes, bodies, headers) lives in the
 integration suite; these cases pin the comparison semantics itself.
 """
 
-from app.handlers.auth import credential_matches
+from app.middlewares.auth import credential_matches
 
 _KEY = "unit-test-key-000001"
 
