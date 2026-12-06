@@ -171,6 +171,17 @@ func (f *fakeApprover) Approve(_ context.Context, plane string, stack manifest.S
 	return f.err
 }
 
+type fakeGuard struct {
+	notes []string
+	err   error
+	calls []string
+}
+
+func (f *fakeGuard) Check(_ context.Context, stack manifest.Stack, _ map[string]string, planOutput string) ([]string, error) {
+	f.calls = append(f.calls, stack.Name+"|"+planOutput)
+	return f.notes, f.err
+}
+
 func calledStacks(f *fakeDriver) []string {
 	names := make([]string, 0, len(f.calls))
 	for _, call := range f.calls {

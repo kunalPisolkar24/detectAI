@@ -28,6 +28,10 @@ type Approver interface {
 	Approve(ctx context.Context, plane string, stack manifest.Stack) error
 }
 
+type PlanGuard interface {
+	Check(ctx context.Context, stack manifest.Stack, env map[string]string, planOutput string) ([]string, error)
+}
+
 type Runner struct {
 	Manifest    *manifest.Manifest
 	Resolver    *values.Resolver
@@ -37,6 +41,7 @@ type Runner struct {
 	Ensurer     StateEnsurer
 	Store       StateStore
 	Approver    Approver
+	Guard       PlanGuard
 	Graph       *component.Graph
 	Progress    Progress
 }
@@ -265,6 +270,24 @@ func (r *Runner) runWork(
 	case "plan":
 		executed, err = r.Driver.Plan(ctx, stack, opts)
 	case "apply":
+		planned, planErr := r.Driver.Plan(ctx, stack, opts)
+		if planErr != nil {
+			result.Status = "failed"
+			result.Err = planErr
+			return result
+		}
+		if planned.ExitCode != 0 {
+			result.Status = "failed"
+			result.Err = fmt.Errorf("plan exited %d: %s", planned.ExitCode, planned.Stderr)
+			return result
+		}
+		notes, err = r.Guard.Check(ctx, stack, built.Env, planned.Stdout)
+		result.Notes = append(result.Notes, notes...)
+		if err != nil {
+			result.Status = "failed"
+			result.Err = err
+			return result
+		}
 		executed, err = r.Driver.Apply(ctx, stack, opts)
 	default:
 		executed, err = r.Driver.Destroy(ctx, stack, opts)

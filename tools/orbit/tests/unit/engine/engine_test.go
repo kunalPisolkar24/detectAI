@@ -207,6 +207,7 @@ func runner(m *manifest.Manifest, source values.ValueSource, d driver.Driver) *e
 		Ensurer:     &fakeEnsurer{},
 		Store:       &fakeStore{},
 		Approver:    &fakeApprover{},
+		Guard:       &fakeGuard{},
 	}
 }
 
@@ -228,7 +229,7 @@ func TestRunOrdersByLayerAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"infra", "api"}
+	want := []string{"infra", "infra", "api", "api"}
 	got := calledStacks(d)
 	for i := range want {
 		if got[i] != want[i] {
@@ -359,8 +360,8 @@ func TestDeploymentSharingStackReportsOwnSkippedStatus(t *testing.T) {
 	if statusOf(results, "chats") != "skipped" {
 		t.Errorf("chats status = %s, want skipped", statusOf(results, "chats"))
 	}
-	if len(d.calls) != 1 || d.calls[0].stack != "chats" {
-		t.Errorf("driver calls = %v, want one call on chats", calledStacks(d))
+	if len(d.calls) != 2 || d.calls[0].stack != "chats" || d.calls[1].stack != "chats" {
+		t.Errorf("driver calls = %v, want a plan and an apply on chats", calledStacks(d))
 	}
 }
 
@@ -376,6 +377,7 @@ func TestDevUsesComposeForComponents(t *testing.T) {
 		Ensurer:     &fakeEnsurer{},
 		Store:       &fakeStore{},
 		Approver:    &fakeApprover{},
+		Guard:       &fakeGuard{},
 	}
 	results, err := r.Run(context.Background(), m.Components, "dev", "apply", "000000000000")
 	if err != nil {
@@ -402,6 +404,7 @@ func devRunner(m *manifest.Manifest, compose *fakeCompose) *engine.Runner {
 		Ensurer:     &fakeEnsurer{},
 		Store:       &fakeStore{},
 		Approver:    &fakeApprover{},
+		Guard:       &fakeGuard{},
 	}
 }
 
@@ -517,6 +520,7 @@ func TestCredentialFailureSkipsRun(t *testing.T) {
 		Ensurer:     &fakeEnsurer{},
 		Store:       &fakeStore{},
 		Approver:    &fakeApprover{},
+		Guard:       &fakeGuard{},
 	}
 	results, err := r.Run(context.Background(), m.Components, "aws", "plan", "123")
 	if err != nil {
@@ -545,11 +549,11 @@ func TestPartialInfraSelectionTargetsOnlySelectedModules(t *testing.T) {
 	if len(results) != 1 || results[0].Status != "applied" {
 		t.Fatalf("results = %+v", results)
 	}
-	if len(d.calls) != 1 {
-		t.Fatalf("driver calls = %d, want 1", len(d.calls))
+	if len(d.calls) != 2 {
+		t.Fatalf("driver calls = %d, want 2", len(d.calls))
 	}
 	want := []string{"module.aurora[0]"}
-	if !reflect.DeepEqual(d.calls[0].targets, want) {
+	if !reflect.DeepEqual(d.calls[1].targets, want) {
 		t.Errorf("targets = %v, want %v", d.calls[0].targets, want)
 	}
 }
@@ -562,8 +566,8 @@ func TestFullInfraSelectionSuppressesTargets(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.calls) != 1 {
-		t.Fatalf("driver calls = %d, want 1", len(d.calls))
+	if len(d.calls) != 2 {
+		t.Fatalf("driver calls = %d, want 2", len(d.calls))
 	}
 	if len(d.calls[0].targets) != 0 {
 		t.Errorf("targets = %v, want none", d.calls[0].targets)
@@ -578,8 +582,8 @@ func TestSecretsOnlySelectionHasNoTargets(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.calls) != 1 {
-		t.Fatalf("driver calls = %d, want 1", len(d.calls))
+	if len(d.calls) != 2 {
+		t.Fatalf("driver calls = %d, want 2", len(d.calls))
 	}
 	if len(d.calls[0].targets) != 0 {
 		t.Errorf("targets = %v, want none", d.calls[0].targets)
@@ -645,7 +649,7 @@ func TestEnsureRunsBeforeDriver(t *testing.T) {
 	if len(results) != 1 || results[0].Status != "applied" {
 		t.Fatalf("results = %+v", results)
 	}
-	if len(ensurer.calls) != 1 || len(d.calls) != 1 {
+	if len(ensurer.calls) != 1 || len(d.calls) != 2 {
 		t.Fatalf("ensure calls = %d, driver calls = %d", len(ensurer.calls), len(d.calls))
 	}
 	call := ensurer.calls[0]
@@ -767,7 +771,7 @@ func TestApprovalRunsBeforeApply(t *testing.T) {
 	if len(approver.calls) != 1 || approver.calls[0] != "floci/infra" {
 		t.Errorf("approver calls = %v", approver.calls)
 	}
-	if len(d.calls) != 1 || d.calls[0].verb != "apply" {
+	if len(d.calls) != 2 || d.calls[0].verb != "plan" || d.calls[1].verb != "apply" {
 		t.Errorf("driver calls = %+v", d.calls)
 	}
 	if len(store.calls) != 2 || store.calls[1].verb != "snapshot" {
@@ -800,6 +804,82 @@ func TestApprovalFailureStopsApply(t *testing.T) {
 		if call.verb == "snapshot" {
 			t.Error("snapshot should not run without a successful apply")
 		}
+	}
+}
+
+func TestGuardRunsPlanBeforeApply(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{}
+	g := &fakeGuard{notes: []string{"note: guard cleared"}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Guard = g
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "applied" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(d.calls) != 2 || d.calls[0].verb != "plan" || d.calls[1].verb != "apply" {
+		t.Fatalf("driver calls = %+v", d.calls)
+	}
+	if len(g.calls) != 1 || g.calls[0] != "infra|ok" {
+		t.Errorf("guard calls = %v", g.calls)
+	}
+	if len(results[0].Notes) != 1 || results[0].Notes[0] != "note: guard cleared" {
+		t.Errorf("notes = %v", results[0].Notes)
+	}
+}
+
+func TestGuardFailureStopsApply(t *testing.T) {
+	m := loadManifest(t, catalog)
+	want := errors.New("board already live")
+	d := &fakeDriver{}
+	store := &fakeStore{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Guard = &fakeGuard{err: want}
+	r.Store = store
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" || !errors.Is(results[0].Err, want) {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(d.calls) != 1 || d.calls[0].verb != "plan" {
+		t.Errorf("only the guard plan should run: %+v", d.calls)
+	}
+	for _, call := range store.calls {
+		if call.verb == "snapshot" {
+			t.Error("snapshot should not run after a blocked apply")
+		}
+	}
+}
+
+func TestPlanFailureStopsApply(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{failOn: "infra"}
+	g := &fakeGuard{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Guard = g
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(d.calls) != 1 || d.calls[0].verb != "plan" {
+		t.Errorf("apply should not run after a failed plan: %+v", d.calls)
+	}
+	if len(g.calls) != 0 {
+		t.Errorf("guard should not run after a failed plan: %v", g.calls)
 	}
 }
 

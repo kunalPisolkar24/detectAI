@@ -14,7 +14,9 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/guard"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/newrelic"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/outputs"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/tui"
@@ -82,6 +84,7 @@ func main() {
 		Ensurer:     state.NewS3(),
 		Store:       store,
 		Approver:    engine.FlociAutoApprove{},
+		Guard:       &guard.PlanGuard{Boards: newrelic.New()},
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)
