@@ -1,6 +1,7 @@
 """The aggregation rule: the weighted mean, the threshold, and the spans."""
 
 from dataclasses import FrozenInstanceError
+from typing import cast
 
 import pytest
 
@@ -140,18 +141,21 @@ def test_a_threshold_outside_the_unit_interval_is_refused(threshold: float) -> N
 @pytest.mark.parametrize("threshold", ["0.5", None, True])
 def test_a_threshold_that_is_not_a_number_is_refused(threshold: object) -> None:
     with pytest.raises(TypeError, match="must be a number"):
-        VerdictAggregator(threshold)  # type: ignore[arg-type]
+        VerdictAggregator(cast(float, threshold))
 
 
 def test_the_results_are_frozen_pure_data() -> None:
     region = _region(10, 0.9)
 
     with pytest.raises(FrozenInstanceError):
-        region.ai_probability = 0.1  # type: ignore[misc]
+        attr = "ai_probability"
+        setattr(region, attr, 0.1)
+    verdict = DocumentVerdict(
+        is_ai_generated=True,
+        ai_probability=0.9,
+        human_probability=0.1,
+        spans=(),
+    )
     with pytest.raises(FrozenInstanceError):
-        DocumentVerdict(
-            is_ai_generated=True,
-            ai_probability=0.9,
-            human_probability=0.1,
-            spans=(),
-        ).is_ai_generated = False  # type: ignore[misc]
+        attr = "is_ai_generated"
+        setattr(verdict, attr, False)

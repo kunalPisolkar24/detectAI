@@ -72,7 +72,8 @@ def test_an_encoding_is_frozen_pure_data() -> None:
     assert encoding.ids == (10, 11)
     assert encoding.offsets == ((0, 3), (3, 7))
     with pytest.raises(FrozenInstanceError):
-        encoding.ids = (1,)  # type: ignore[misc]
+        attr = "ids"
+        setattr(encoding, attr, (1,))
 
 
 @requires_artifacts

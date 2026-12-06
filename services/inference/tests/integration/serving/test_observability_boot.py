@@ -8,7 +8,9 @@ import asyncio
 import gzip
 import logging
 import threading
+from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, cast
 
 import grpc
 import pytest
@@ -51,12 +53,12 @@ class _Collector(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def log_message(self, *args: object) -> None:
+    def log_message(self, format: str, *args: Any) -> None:
         """Silence the access line; quietness is the fixture's point."""
 
 
 @pytest.fixture(scope="module")
-def receiver() -> str:
+def receiver() -> Iterator[str]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Collector)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -78,7 +80,7 @@ def _settings(endpoint: str) -> Settings:
     )
 
 
-def _spans() -> list:
+def _spans() -> list[Any]:
     """The spans the receiver was sent, flattened out of the OTLP envelope."""
     spans = []
     for body in _RECEIVED.get("traces", []):
@@ -144,7 +146,7 @@ async def _serve(wiring, analysis):
 
 async def _probe(port: int) -> None:
     async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-        health = health_pb2_grpc.HealthStub(channel)
+        health = cast(Any, health_pb2_grpc.HealthStub(channel))
         await health.Check(health_pb2.HealthCheckRequest(service=""))
         detect = ai_service_pb2_grpc.AIServiceStub(channel).Detect
         await detect(

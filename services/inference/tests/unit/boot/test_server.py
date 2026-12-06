@@ -2,13 +2,16 @@
 
 import asyncio
 import signal
-from typing import Any
+from typing import Any, cast
 
+import grpc_health.v1._async as health_aio
 import pytest
+from grpc import aio
 from grpc_health.v1 import health_pb2
 
 from app.api.router import SERVICE_NAME
 from app.boot import server as serving
+from app.inference.analysis import DocumentAnalysis
 
 
 class _Server:
@@ -50,10 +53,13 @@ def test_serve_drains_in_order(grace: float | None, expected: float) -> None:
     stop = asyncio.Event()
     stop.set()
 
+    aio_server = cast(aio.Server, cast(object, server))
+    health_servicer = cast(health_aio.HealthServicer, cast(object, health))
+    use_case = cast(DocumentAnalysis, cast(object, analysis))
     if grace is None:
-        asyncio.run(serving.serve(server, health, stop, analysis))  # type: ignore[arg-type]
+        asyncio.run(serving.serve(aio_server, health_servicer, stop, use_case))
     else:
-        asyncio.run(serving.serve(server, health, stop, analysis, grace=grace))  # type: ignore[arg-type]
+        asyncio.run(serving.serve(aio_server, health_servicer, stop, use_case, grace=grace))
 
     assert server.started is True
     assert server.grace == expected

@@ -1,5 +1,7 @@
 """The engine port: one method wide, and the raiser that hangs off the plane root."""
 
+from typing import cast
+
 from app.inference.engine import Engine, EngineError, OnnxEngine
 from app.inference.errors import InferenceError
 
@@ -15,7 +17,8 @@ def _engine() -> OnnxEngine:
 
 def test_the_port_is_scoring_and_warmup_wide() -> None:
     # The runtime holds the port, so the warmup it owns has to be on it.
-    assert Engine.__protocol_attrs__ == {"score", "warmup"}
+    name = "__protocol_attrs__"
+    assert cast(frozenset[str], getattr(Engine, name)) == {"score", "warmup"}
 
 
 def test_the_adapter_satisfies_the_port_structurally() -> None:

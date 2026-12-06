@@ -4,8 +4,9 @@ import asyncio
 import logging
 import signal
 
+import grpc_health.v1._async as health_aio
 from grpc import aio
-from grpc_health.v1 import health, health_pb2
+from grpc_health.v1 import health_pb2
 
 from ..api.router import SERVICE_NAME
 from ..inference.analysis import DocumentAnalysis
@@ -18,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 async def serve(
     server: aio.Server,
-    health_servicer: health.aio.HealthServicer,
+    health_servicer: health_aio.HealthServicer,
     stop: asyncio.Event,
     analysis: DocumentAnalysis,
     grace: float = _SHUTDOWN_GRACE_SECONDS,

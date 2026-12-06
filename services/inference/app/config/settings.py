@@ -3,7 +3,7 @@
 import os
 import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import (
     BaseModel,
@@ -276,7 +276,7 @@ class Settings(BaseModel):
     def _fail_closed_enabled_models(cls, value: object) -> tuple[str, ...]:
         """The served set: known names only, at least one, in the canonical order."""
         if isinstance(value, str):
-            items: list[object] = value.split(",")
+            items: list[object] = list(value.split(","))
         elif isinstance(value, (list, tuple)):
             items = list(value)
         else:
@@ -301,9 +301,8 @@ class Settings(BaseModel):
     @field_validator("max_concurrent_batches", "max_inflight_requests", mode="before")
     @classmethod
     def _fail_closed_concurrency_knobs(cls, value: object, info: ValidationInfo) -> int:
-        return _positive_int_or_default(
-            value, default=cls.model_fields[info.field_name].default
-        )
+        field_name = cast(str, info.field_name)
+        return _positive_int_or_default(value, default=cls.model_fields[field_name].default)
 
     @field_validator("ai_detection_threshold", mode="before")
     @classmethod
@@ -331,7 +330,7 @@ class Settings(BaseModel):
     @classmethod
     def _fail_closed_providers(cls, value: object) -> tuple[str, ...]:
         if isinstance(value, str):
-            items: list[object] = value.split(",")
+            items: list[object] = list(value.split(","))
         elif isinstance(value, (list, tuple)):
             items = list(value)
         else:

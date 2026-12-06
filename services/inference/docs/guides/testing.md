@@ -6,6 +6,7 @@ Four ways to verify a change, from pure logic to a containerised load run.
 
 | Command | What it runs |
 | --- | --- |
+| `make typecheck` | basedpyright over `app/`, `tests/`, and the contract stubs |
 | `make test-unit` | pure unit tests, no boot, no models |
 | `make test-integration` | config planes plus a real in-process gRPC boot with stub models |
 | `make test` | both of the above |

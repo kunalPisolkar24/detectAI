@@ -4,6 +4,7 @@ import asyncio
 import logging
 import threading
 from collections.abc import Iterator
+from typing import cast
 
 import pytest
 
@@ -13,6 +14,7 @@ from app.inference.analysis import (
     AnalysisStarted,
     DocumentAnalysis,
 )
+from app.inference.engine import Engine
 from app.inference.errors import OverloadedError, UnknownModelError
 from app.inference.preprocessing import DocumentPreprocessor, Encoding, InvalidDocument
 from app.inference.runtime import ModelRuntime, build_runtime
@@ -85,7 +87,7 @@ def _runtime(engine: StubEngine, batch_size: int = 4, max_inflight: int = 2) -> 
     return build_runtime(
         key="spark",
         preprocessor=preprocessor,
-        engine=engine,
+        engine=cast(Engine, cast(object, engine)),
         batch_size=batch_size,
         max_inflight=max_inflight,
         revision=_REVISION,

@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 
+import grpc_health.v1._async as health_aio
 from grpc import aio
-from grpc_health.v1 import health, health_pb2_grpc
+from grpc_health.v1 import health_pb2_grpc
 from grpc_reflection.v1alpha import reflection
 
 from proto import ai_service_pb2 as pb
@@ -27,7 +28,7 @@ class ServerBundle:
     """The assembled server, its health servicer, and the port it bound."""
 
     server: aio.Server
-    health: health.aio.HealthServicer
+    health: health_aio.HealthServicer
     port: int
 
 
@@ -54,7 +55,7 @@ def build_server(
         interceptors=interceptors,
         maximum_concurrent_rpcs=max_inflight_requests,
     )
-    health_servicer = health.aio.HealthServicer()
+    health_servicer = health_aio.HealthServicer()
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
     pb_grpc.add_AIServiceServicer_to_server(
         AIServiceServicer(analysis, seam), server

@@ -25,7 +25,8 @@ def test_a_chunk_is_frozen_pure_data() -> None:
     assert chunk.char_start == 0
     assert chunk.char_end == 6
     with pytest.raises(FrozenInstanceError):
-        chunk.index = 1  # type: ignore[misc]
+        attr = "index"
+        setattr(chunk, attr, 1)
 
 
 def test_a_chunk_counts_the_sequence_the_model_sees() -> None:
@@ -70,4 +71,5 @@ def test_a_prepared_document_is_frozen_pure_data() -> None:
     assert document.total_tokens == 3
     assert document.chunks == (chunk,)
     with pytest.raises(FrozenInstanceError):
-        document.total_chars = 7  # type: ignore[misc]
+        attr = "total_chars"
+        setattr(document, attr, 7)

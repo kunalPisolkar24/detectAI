@@ -6,8 +6,10 @@ reflection answers the schema without a key.
 
 import asyncio
 from collections.abc import AsyncIterator
+from typing import Any, cast
 
 import grpc
+import grpc_health.v1._async as health_aio
 import pytest
 from grpc import aio
 from grpc_health.v1 import health_pb2, health_pb2_grpc
@@ -30,7 +32,7 @@ async def _booted(
     analysis: DocumentAnalysis,
     max_inflight_requests: int = _MAX_INFLIGHT_REQUESTS,
     enable_reflection: bool = False,
-) -> AsyncIterator[tuple[int, asyncio.Task, object]]:
+) -> AsyncIterator[tuple[int, asyncio.Task[None], health_aio.HealthServicer]]:
     """The server on an ephemeral port, stopped whatever the probe does."""
     stop = asyncio.Event()
     bundle = build_server(
@@ -58,7 +60,7 @@ async def _serve_and_probe(analysis: DocumentAnalysis) -> None:
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             await asyncio.wait_for(channel.channel_ready(), timeout=5.0)
-            stub = health_pb2_grpc.HealthStub(channel)
+            stub = cast(Any, health_pb2_grpc.HealthStub(channel))
             response = await stub.Check(health_pb2.HealthCheckRequest(service=""))
             assert response.status == health_pb2.HealthCheckResponse.SERVING
             named = await stub.Check(
@@ -74,7 +76,7 @@ def test_an_unknown_health_service_is_not_found(analysis: DocumentAnalysis) -> N
 async def _probe_unknown_service(analysis: DocumentAnalysis) -> None:
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            stub = health_pb2_grpc.HealthStub(channel)
+            stub = cast(Any, health_pb2_grpc.HealthStub(channel))
             with pytest.raises(aio.AioRpcError) as failure:
                 await stub.Check(health_pb2.HealthCheckRequest(service="not.a.service"))
 
@@ -89,7 +91,7 @@ async def _probe_the_text_limit() -> None:
     analysis = build_analysis(StubEngine(), max_text_chars=8)
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            detect = ai_service_pb2_grpc.AIServiceStub(channel).Detect
+            detect = cast(Any, ai_service_pb2_grpc.AIServiceStub(channel).Detect)
             overlong = await _detect_code(
                 detect,
                 pb.DetectRequest(text="more than eight characters"),
@@ -108,7 +110,7 @@ def test_the_gate_rejects_unkeyed_calls_and_admits_keyed_ones(
 async def _probe_the_gate(analysis: DocumentAnalysis) -> None:
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            detect = ai_service_pb2_grpc.AIServiceStub(channel).Detect
+            detect = cast(Any, ai_service_pb2_grpc.AIServiceStub(channel).Detect)
 
             unkeyed = await _detect_code(detect, pb.DetectRequest(text="x"))
             assert unkeyed == grpc.StatusCode.UNAUTHENTICATED
@@ -234,7 +236,7 @@ async def _probe_the_closed_schema(analysis: DocumentAnalysis) -> None:
             assert failure.value.code() == grpc.StatusCode.UNIMPLEMENTED
 
 
-async def _reflection_responses(channel: aio.Channel) -> list:
+async def _reflection_responses(channel: aio.Channel) -> list[reflection_pb2.ServerReflectionResponse]:
     call = channel.stream_stream(
         _REFLECTION_METHOD,
         request_serializer=reflection_pb2.ServerReflectionRequest.SerializeToString,
@@ -249,11 +251,11 @@ async def _probe_the_limit() -> None:
     analysis = build_analysis(engine)
     async for port, _serve, _health in _booted(analysis, max_inflight_requests=1):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            detect = ai_service_pb2_grpc.AIServiceStub(channel).Detect
+            detect = cast(Any, ai_service_pb2_grpc.AIServiceStub(channel).Detect)
             metadata = (("x-api-key", _BOOT_KEY),)
 
             async def first_call(
-                stub: ai_service_pb2_grpc.AIServiceStub = detect,
+                stub: Any = detect,
                 meta: tuple[tuple[str, str], ...] = metadata,
             ) -> None:
                 await stub(pb.DetectRequest(text="x"), metadata=meta)

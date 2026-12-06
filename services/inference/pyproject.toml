@@ -32,12 +32,16 @@ dev = [
     "pytest (>=9.0,<10.0)",
     "ruff (>=0.17.2,<0.18.0)",
     "grpcio-tools (==1.80.0)",
-    "pytest-cov (>=7,<8)"
+    "pytest-cov (>=7,<8)",
+    "basedpyright (>=1.40.2,<2.0.0)"
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.ruff]
+exclude = ["proto/ai_service_pb2.py", "proto/ai_service_pb2.pyi", "proto/ai_service_pb2_grpc.py"]
 
 [tool.coverage.run]
 source = ["app"]
@@ -45,3 +49,29 @@ source = ["app"]
 [tool.coverage.report]
 fail_under = 95
 show_missing = true
+
+[tool.basedpyright]
+exclude = ["proto/ai_service_pb2.py", "proto/ai_service_pb2.pyi", "proto/ai_service_pb2_grpc.py"]
+reportAny = false
+reportExplicitAny = false
+reportUnannotatedClassAttribute = false
+reportUnusedCallResult = false
+reportUnknownMemberType = false
+reportUnknownVariableType = false
+reportUnknownArgumentType = false
+reportUnusedParameter = false
+reportMissingParameterType = false
+reportUnknownParameterType = false
+reportImplicitOverride = false
+reportImplicitStringConcatenation = false
+reportPrivateUsage = false
+reportPrivateImportUsage = false
+reportPrivateLocalImportUsage = false
+reportMissingTypeStubs = false
+reportUnknownLambdaType = false
+reportDeprecated = false
+reportUnnecessaryIsInstance = false
+reportUnnecessaryCast = false
+reportUnreachable = false
+reportCallInDefaultInitializer = false
+reportUnusedImport = false

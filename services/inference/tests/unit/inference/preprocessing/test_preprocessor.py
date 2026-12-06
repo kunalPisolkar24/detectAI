@@ -1,6 +1,7 @@
 """The preparation facade: admission, the window clamp, the overlap, and the cut."""
 
 import itertools
+from typing import Any, cast
 
 import pytest
 
@@ -49,7 +50,7 @@ def _preprocessor(**overrides: object) -> DocumentPreprocessor:
         "max_text_chars": 1_000_000,
     }
     kwargs.update(overrides)
-    return DocumentPreprocessor(**kwargs)  # type: ignore[arg-type]
+    return DocumentPreprocessor(**cast(dict[str, Any], kwargs))
 
 
 class EmptyTokenizer(StubTokenizer):
@@ -208,7 +209,7 @@ def test_a_blank_submission_is_refused(text: str) -> None:
 
 def test_a_non_string_submission_is_refused() -> None:
     with pytest.raises(InvalidDocument):
-        _preprocessor().prepare(None)  # type: ignore[arg-type]
+        _preprocessor().prepare(cast(str, cast(object, None)))
 
 
 def test_a_submission_that_tokenizes_to_nothing_is_refused() -> None:

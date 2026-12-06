@@ -3,10 +3,12 @@ to end without a session or a downloaded artifact.
 """
 
 import threading
+from typing import cast
 
 import pytest
 
 from app.inference.analysis import DocumentAnalysis
+from app.inference.engine import Engine
 from app.inference.preprocessing import DocumentPreprocessor, Encoding
 from app.inference.runtime import build_runtime
 from app.observability import NullObservability
@@ -78,7 +80,7 @@ def build_analysis(
     runtime = build_runtime(
         key="spark",
         preprocessor=preprocessor,
-        engine=engine,
+        engine=cast(Engine, cast(object, engine)),
         batch_size=8,
         max_inflight=max_inflight,
         revision=_REVISION,

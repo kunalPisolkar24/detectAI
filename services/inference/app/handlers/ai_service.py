@@ -1,8 +1,10 @@
 """The RPC surface: Detect (unary) and AnalyzeDocument (server-streaming)."""
 
+from __future__ import annotations
+
 import asyncio
 import logging
-from typing import NoReturn
+from typing import Any, NoReturn
 
 import grpc
 from grpc import aio
@@ -45,7 +47,9 @@ class AIServiceServicer(pb_grpc.AIServiceServicer):
         self._observability = observability
 
     async def Detect(
-        self, request: pb.DetectRequest, context: aio.ServicerContext
+        self,
+        request: pb.DetectRequest,
+        context: aio.ServicerContext[pb.DetectRequest, pb.DetectionResult],
     ) -> pb.DetectionResult:
         """One document in, one verdict out."""
         model_id = normalize_model_id(request.model_id)
@@ -59,7 +63,9 @@ class AIServiceServicer(pb_grpc.AIServiceServicer):
         return to_detection_result(model_id, verdict)
 
     async def AnalyzeDocument(
-        self, request: pb.AnalyzeDocumentRequest, context: aio.ServicerContext
+        self,
+        request: pb.AnalyzeDocumentRequest,
+        context: aio.ServicerContext[pb.AnalyzeDocumentRequest, pb.AnalyzeDocumentEvent],
     ):
         """One document in, the progress of its chunks and then its verdict out."""
         model_id = normalize_model_id(request.model_id)
@@ -83,7 +89,7 @@ class AIServiceServicer(pb_grpc.AIServiceServicer):
         except Exception as error:  # noqa: BLE001 - every failure has a contract status
             await self._abort(context, error)
 
-    async def _abort(self, context: aio.ServicerContext, error: Exception) -> NoReturn:
+    async def _abort(self, context: aio.ServicerContext[Any, Any], error: Exception) -> NoReturn:
         """The error on the wire: the contract's code, and only what the caller owns."""
         code, detail = _status_for(error)
         if code is grpc.StatusCode.INTERNAL:

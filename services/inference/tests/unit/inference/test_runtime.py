@@ -1,10 +1,11 @@
 """The per-model runtime: the bundle a model_id resolves to, and its two pools."""
 
 from dataclasses import FrozenInstanceError
+from typing import cast
 
 import pytest
 
-from app.inference.engine import OnnxEngine
+from app.inference.engine import Engine, OnnxEngine
 from app.inference.preprocessing import DocumentPreprocessor, FastTokenizer
 from app.inference.runtime import ModelRuntime, build_runtime
 
@@ -66,7 +67,8 @@ def test_a_runtime_is_frozen_pure_data() -> None:
     runtime = _runtime()
 
     with pytest.raises(FrozenInstanceError):
-        runtime.key = "flare"  # type: ignore[misc]
+        attr = "key"
+        setattr(runtime, attr, "flare")
 
 
 def test_closing_a_runtime_shuts_both_pools() -> None:
@@ -90,8 +92,8 @@ def test_the_bundle_carries_the_identity_the_span_reports() -> None:
 def test_a_runtime_without_providers_reports_no_provider() -> None:
     runtime = build_runtime(
         key="spark",
-        preprocessor=object(),
-        engine=object(),
+        preprocessor=cast(DocumentPreprocessor, object()),
+        engine=cast(Engine, object()),
         batch_size=8,
     )
 

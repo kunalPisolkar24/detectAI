@@ -1,16 +1,18 @@
 """The boot: the plane resolves, and every model is warmed or the boot dies."""
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
 from app.boot import wiring
 from app.config import Settings
 from app.config.provider import ConfigProvider
-from app.inference.engine import EngineError, OnnxEngine
-from app.inference.preprocessing import DocumentPreprocessor
+from app.inference.engine import Engine, EngineError, OnnxEngine
+from app.inference.preprocessing import DocumentPreprocessor, Tokenizer
 from app.inference.runtime import ModelRuntime
 from app.models import LoadedModel
 
@@ -53,7 +55,7 @@ class StubProvider(ConfigProvider):
 
 def _runtime(engine: object, chunk_token_limit: int = 512) -> ModelRuntime:
     preprocessor = DocumentPreprocessor(
-        tokenizer=StubTokenizer(),
+        tokenizer=cast(Tokenizer, cast(object, StubTokenizer())),
         chunk_token_limit=chunk_token_limit,
         model_max_sequence_length=8192,
         max_text_chars=1_000_000,
@@ -61,10 +63,10 @@ def _runtime(engine: object, chunk_token_limit: int = 512) -> ModelRuntime:
     return ModelRuntime(
         key="spark",
         preprocessor=preprocessor,
-        engine=engine,  # type: ignore[arg-type]
+        engine=cast(Engine, cast(object, engine)),
         batch_size=8,
-        preparation_executor=object(),  # type: ignore[arg-type]
-        engine_executor=object(),  # type: ignore[arg-type]
+        preparation_executor=cast(ThreadPoolExecutor, object()),
+        engine_executor=cast(ThreadPoolExecutor, object()),
         max_inflight=2,
     )
 
@@ -150,7 +152,7 @@ def test_artifacts_are_pulled_from_the_settings_cache_root(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = _settings()
-    calls: list[tuple[str, object]] = []
+    calls: list[tuple[str, Any]] = []
 
     class Store:
         def __init__(self, root: Path, token: str | None) -> None:
@@ -188,7 +190,7 @@ def test_artifacts_are_pulled_from_the_settings_cache_root(
 
 def test_models_are_loaded_with_the_settings_plane(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = _settings()
-    calls: list[tuple[str, object]] = []
+    calls: list[tuple[str, Any]] = []
     artifacts = {"spark": Path("/cache/spark")}
 
     class Loader:
@@ -239,7 +241,7 @@ def test_close_walks_the_runtimes_in_a_stable_order() -> None:
         for key in ("spark", "flare")
     }
 
-    wiring.close_runtimes(runtimes)
+    wiring.close_runtimes(cast(dict[str, ModelRuntime], runtimes))
 
     assert calls == ["flare", "spark"]
 

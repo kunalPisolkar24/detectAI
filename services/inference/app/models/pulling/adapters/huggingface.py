@@ -4,6 +4,7 @@ import errno
 import logging
 import time
 from pathlib import Path
+from typing import Any
 
 from huggingface_hub import hf_hub_download
 from huggingface_hub.errors import (
@@ -102,14 +103,14 @@ class HuggingFaceStore:
                 return
 
     def _download(self, spec: ModelSpec, filename: str, local_files_only: bool) -> str:
-        kwargs: dict[str, str] = {"token": self._token} if self._token else {}
+        token_kwargs: dict[str, Any] = {"token": self._token} if self._token else {}
         return hf_hub_download(
             repo_id=spec.repo,
             filename=filename,
             revision=spec.revision,
             local_dir=self._root / spec.key,
             local_files_only=local_files_only,
-            **kwargs,
+            **token_kwargs,
         )
 
     def _artifact_dir(self, spec: ModelSpec) -> Path:

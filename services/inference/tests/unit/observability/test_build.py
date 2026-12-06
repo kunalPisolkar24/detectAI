@@ -4,7 +4,9 @@ tests post against a module-scoped local receiver so the real OTLP exporters
 they construct stay fast, quiet, and network-free."""
 
 import threading
+from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, cast
 
 import pytest
 from opentelemetry.sdk.metrics import Histogram
@@ -37,12 +39,12 @@ class _AcceptAnyPost(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def log_message(self, *args: object) -> None:
+    def log_message(self, format: str, *args: Any) -> None:
         """Silence the access line; quietness is the fixture's point."""
 
 
 @pytest.fixture(scope="module")
-def receiver() -> str:
+def receiver() -> Iterator[str]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _AcceptAnyPost)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -80,7 +82,7 @@ def test_the_wired_build_is_ready_and_carries_the_interceptor(receiver: str) -> 
         assert isinstance(wired.observability, ObservabilityService)
         assert wired.server_interceptor is not None
         # one resource feeds every provider; the flick names the environment
-        attributes = wired.observability._traces.provider().resource.attributes
+        attributes = cast(Any, wired.observability)._traces.provider().resource.attributes
         assert attributes["deployment.environment.name"] == "dev"
         assert attributes["service.name"] == "inference"
     finally:
@@ -92,7 +94,7 @@ def test_the_probe_services_are_kept_out_of_the_traffic(receiver: str) -> None:
         _settings(otel_exporter_otlp_endpoint=receiver), _FLICK
     )
     try:
-        filter_ = wired.server_interceptor._filter
+        filter_ = cast(Any, wired.server_interceptor)._filter
         assert filter_ is not None
         assert filter_(_Details("/grpc.health.v1.Health/Check")) is False
         assert filter_(_Details("/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo")) is False
@@ -110,7 +112,7 @@ def test_the_wired_exporter_declares_delta_temporality(receiver: str) -> None:
         _settings(otel_exporter_otlp_endpoint=receiver), _FLICK
     )
     try:
-        binding = wired.observability._metrics._metric_exporter._preferred_temporality
+        binding = cast(Any, wired.observability)._metrics._metric_exporter._preferred_temporality
         assert binding[Histogram] == AggregationTemporality.DELTA
     finally:
         wired.observability.shutdown()
@@ -121,7 +123,7 @@ def test_the_version_falls_back_to_dev_via_the_factory(receiver: str) -> None:
         _settings(otel_exporter_otlp_endpoint=receiver), _FLICK
     )
     try:
-        attributes = wired.observability._traces.provider().resource.attributes
+        attributes = cast(Any, wired.observability)._traces.provider().resource.attributes
         assert attributes["service.version"] == "dev"
     finally:
         wired.observability.shutdown()
@@ -133,7 +135,7 @@ def test_an_explicit_version_rides_the_resource(receiver: str) -> None:
         _FLICK,
     )
     try:
-        attributes = wired.observability._traces.provider().resource.attributes
+        attributes = cast(Any, wired.observability)._traces.provider().resource.attributes
         assert attributes["service.version"] == "1.2.3"
     finally:
         wired.observability.shutdown()

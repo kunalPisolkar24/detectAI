@@ -1,5 +1,7 @@
 """The ONNX Runtime adapter: the guards, the padding, the softmax, and the warmup."""
 
+from typing import Any, cast
+
 import numpy as np
 import pytest
 
@@ -45,7 +47,7 @@ def _engine(session: FakeSession | None = None, **overrides: object) -> OnnxEngi
         "batch_size": _BATCH_SIZE,
     }
     kwargs.update(overrides)
-    return OnnxEngine(**kwargs)  # type: ignore[arg-type]
+    return OnnxEngine(**cast(dict[str, Any], kwargs))
 
 
 def test_the_adapter_holds_its_explicit_contract() -> None:

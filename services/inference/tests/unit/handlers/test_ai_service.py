@@ -2,13 +2,15 @@
 
 import asyncio
 import threading
-from typing import NoReturn
+from typing import Any, NoReturn, cast
 
 import grpc
 import pytest
+from grpc import aio
 
 from app.handlers.ai_service import AIServiceServicer
 from app.inference.analysis import AnalysisStarted, DocumentAnalysis
+from app.inference.engine import Engine
 from app.inference.preprocessing import DocumentPreprocessor, Encoding
 from app.inference.runtime import build_runtime
 from app.observability import NullObservability
@@ -89,6 +91,10 @@ class FakeContext:
         raise Aborted
 
 
+def _ctx(context: FakeContext) -> aio.ServicerContext[Any, Any]:
+    return cast(aio.ServicerContext[Any, Any], cast(object, context))
+
+
 def _servicer(
     probability: float = 0.75,
     failing: bool = False,
@@ -109,7 +115,7 @@ def _servicer(
         key: build_runtime(
             key=key,
             preprocessor=preprocessor,
-            engine=engine,
+            engine=cast(Engine, cast(object, engine)),
             batch_size=8,
             max_inflight=max_inflight,
         )
@@ -137,7 +143,7 @@ def test_a_refused_call_is_marked_failed() -> None:
 
         with pytest.raises(Aborted):
             await servicer.Detect(
-                pb.DetectRequest(text=_text(10), model_id="nope"), context
+                pb.DetectRequest(text=_text(10), model_id="nope"), _ctx(context)
             )
 
         assert recorder.failures == ["INVALID_ARGUMENT"]
@@ -149,7 +155,7 @@ def test_detect_answers_the_verdict() -> None:
     async def scenario() -> None:
         servicer = _servicer(probability=0.75)
 
-        result = await servicer.Detect(pb.DetectRequest(text=_text(10)), FakeContext())
+        result = await servicer.Detect(pb.DetectRequest(text=_text(10)), _ctx(FakeContext()))
 
         assert result.model_id == "spark"
         assert result.is_ai_generated is True
@@ -165,7 +171,7 @@ def test_detect_echoes_the_model_it_used() -> None:
         servicer = _servicer(models=("spark", "flare"))
 
         result = await servicer.Detect(
-            pb.DetectRequest(text=_text(10), model_id="flare"), FakeContext()
+            pb.DetectRequest(text=_text(10), model_id="flare"), _ctx(FakeContext())
         )
 
         assert result.model_id == "flare"
@@ -180,7 +186,7 @@ def test_an_unknown_model_is_refused() -> None:
 
         with pytest.raises(Aborted):
             await servicer.Detect(
-                pb.DetectRequest(text=_text(10), model_id="nope"), context
+                pb.DetectRequest(text=_text(10), model_id="nope"), _ctx(context)
             )
 
         assert context.code == grpc.StatusCode.INVALID_ARGUMENT
@@ -196,7 +202,7 @@ def test_a_model_the_process_does_not_serve_says_so() -> None:
 
         with pytest.raises(Aborted):
             await servicer.Detect(
-                pb.DetectRequest(text=_text(10), model_id="flare"), context
+                pb.DetectRequest(text=_text(10), model_id="flare"), _ctx(context)
             )
 
         assert context.code == grpc.StatusCode.INVALID_ARGUMENT
@@ -211,7 +217,7 @@ def test_an_empty_submission_is_refused() -> None:
         context = FakeContext()
 
         with pytest.raises(Aborted):
-            await servicer.Detect(pb.DetectRequest(text="   "), context)
+            await servicer.Detect(pb.DetectRequest(text="   "), _ctx(context))
 
         assert context.code == grpc.StatusCode.INVALID_ARGUMENT
 
@@ -224,7 +230,7 @@ def test_a_broken_engine_answers_an_internal_fault_without_the_detail() -> None:
         context = FakeContext()
 
         with pytest.raises(Aborted):
-            await servicer.Detect(pb.DetectRequest(text=_text(10)), context)
+            await servicer.Detect(pb.DetectRequest(text=_text(10)), _ctx(context))
 
         assert context.code == grpc.StatusCode.INTERNAL
         assert context.detail == "Internal Inference Error"
@@ -238,7 +244,7 @@ def test_a_saturated_model_sheds_the_request() -> None:
         engine = BlockingEngine()
         servicer = _servicer(engine=engine, max_inflight=1)
         first = asyncio.create_task(
-            servicer.Detect(pb.DetectRequest(text=_text(10)), FakeContext())
+            servicer.Detect(pb.DetectRequest(text=_text(10)), _ctx(FakeContext()))
         )
         for _ in range(200):
             if engine.entered.is_set():
@@ -247,7 +253,7 @@ def test_a_saturated_model_sheds_the_request() -> None:
         context = FakeContext()
 
         with pytest.raises(Aborted):
-            await servicer.Detect(pb.DetectRequest(text=_text(10)), context)
+            await servicer.Detect(pb.DetectRequest(text=_text(10)), _ctx(context))
 
         assert context.code == grpc.StatusCode.RESOURCE_EXHAUSTED
         engine.release.set()
@@ -263,7 +269,7 @@ def test_analyze_document_streams_started_progress_and_the_result() -> None:
         events = [
             event
             async for event in servicer.AnalyzeDocument(
-                pb.AnalyzeDocumentRequest(text=_text(130)), FakeContext()
+                pb.AnalyzeDocumentRequest(text=_text(130)), _ctx(FakeContext())
             )
         ]
 
@@ -283,7 +289,7 @@ def test_the_progress_events_stay_under_the_contract_ceiling() -> None:
         events = [
             event
             async for event in servicer.AnalyzeDocument(
-                pb.AnalyzeDocumentRequest(text=_text(6200)), FakeContext()
+                pb.AnalyzeDocumentRequest(text=_text(6200)), _ctx(FakeContext())
             )
         ]
 
@@ -301,7 +307,7 @@ def test_analyze_document_refuses_an_unknown_model() -> None:
 
         with pytest.raises(Aborted):
             async for _ in servicer.AnalyzeDocument(
-                pb.AnalyzeDocumentRequest(text=_text(10), model_id="nope"), context
+                pb.AnalyzeDocumentRequest(text=_text(10), model_id="nope"), _ctx(context)
             ):
                 pass
 
@@ -323,11 +329,11 @@ class CancellingAnalysis:
 
 def test_a_disconnect_on_detect_is_marked_failed_and_propagates() -> None:
     seam = RecordingObservability()
-    servicer = AIServiceServicer(CancellingAnalysis(), seam)  # type: ignore[arg-type]
+    servicer = AIServiceServicer(cast(DocumentAnalysis, cast(object, CancellingAnalysis())), seam)
 
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(
-            servicer.Detect(pb.DetectRequest(text="x"), FakeContext())  # type: ignore[arg-type]
+            servicer.Detect(pb.DetectRequest(text="x"), _ctx(FakeContext()))
         )
 
     assert seam.failures == ["CANCELLED"]
@@ -335,11 +341,11 @@ def test_a_disconnect_on_detect_is_marked_failed_and_propagates() -> None:
 
 def test_a_disconnect_on_the_stream_is_marked_failed_and_propagates() -> None:
     seam = RecordingObservability()
-    servicer = AIServiceServicer(CancellingAnalysis(), seam)  # type: ignore[arg-type]
+    servicer = AIServiceServicer(cast(DocumentAnalysis, cast(object, CancellingAnalysis())), seam)
 
     async def scenario() -> None:
         events = servicer.AnalyzeDocument(
-            pb.AnalyzeDocumentRequest(text="x"), FakeContext()  # type: ignore[arg-type]
+            pb.AnalyzeDocumentRequest(text="x"), _ctx(FakeContext())
         )
         await events.__anext__()
         with pytest.raises(asyncio.CancelledError):

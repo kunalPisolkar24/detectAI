@@ -2,12 +2,15 @@
 gates the boot.
 """
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from grpc import aio
 
 from app.api import router
 from app.handlers.interceptors.auth import ApiKeyAuthInterceptor
+from app.inference.analysis import DocumentAnalysis
+from app.observability.contract import Observability
 
 
 class _FakeServer:
@@ -22,7 +25,7 @@ class _FakeServer:
         return self.bound
 
 
-def _spy(monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple]) -> _FakeServer:
+def _spy(monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple[str, object]]) -> _FakeServer:
     fake = _FakeServer(bound)
 
     def server(**kwargs: Any) -> _FakeServer:
@@ -45,20 +48,20 @@ def _spy(monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple]) -> _Fa
 
 
 def test_build_server_registers_the_contract_and_binds(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[tuple] = []
+    calls: list[tuple[str, object]] = []
     fake = _spy(monkeypatch, 50051, calls)
-    analysis = object()
-    interceptor = object()
-    observability = object()
+    analysis = cast(DocumentAnalysis, object())
+    interceptor = cast(aio.ServerInterceptor, object())
+    observability = cast(Observability, object())
 
     bundle = router.build_server(
         50051,
         "a" * 20,
-        analysis,  # type: ignore[arg-type]
+        analysis,
         4,
         enable_reflection=True,
-        server_interceptor=interceptor,  # type: ignore[arg-type]
-        observability=observability,  # type: ignore[arg-type]
+        server_interceptor=interceptor,
+        observability=observability,
     )
 
     assert bundle.server is fake
@@ -75,13 +78,13 @@ def test_build_server_registers_the_contract_and_binds(monkeypatch: pytest.Monke
 def test_reflection_stays_closed_unless_the_plane_opens_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls: list[tuple] = []
+    calls: list[tuple[str, object]] = []
     _spy(monkeypatch, 50052, calls)
 
     router.build_server(
         0,
         "a" * 20,
-        object(),  # type: ignore[arg-type]
+        cast(DocumentAnalysis, object()),
         4,
     )
 
@@ -92,4 +95,4 @@ def test_a_port_that_cannot_bind_kills_the_boot(monkeypatch: pytest.MonkeyPatch)
     _spy(monkeypatch, 0, [])
 
     with pytest.raises(RuntimeError, match="failed to bind port 50051"):
-        router.build_server(50051, "a" * 20, object(), 4)  # type: ignore[arg-type]
+        router.build_server(50051, "a" * 20, cast(DocumentAnalysis, object()), 4)

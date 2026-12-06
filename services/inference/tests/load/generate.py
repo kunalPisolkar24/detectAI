@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from pathlib import Path
+from typing import cast
 
 from transformers import AutoTokenizer
 
@@ -53,8 +54,8 @@ def _dataset_revision() -> str:
     return sha
 
 
-def _fetch_split(split: str, revision: str) -> list[dict]:
-    rows: list[dict] = []
+def _fetch_split(split: str, revision: str) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
     offset = 0
     while True:
         query = urllib.parse.urlencode(
@@ -93,7 +94,7 @@ def _bucket(char_count: int) -> str:
     raise RuntimeError(f"no bucket for char_count {char_count}")
 
 
-def _build_preprocessor() -> tuple[DocumentPreprocessor, dict]:
+def _build_preprocessor() -> tuple[DocumentPreprocessor, dict[str, object]]:
     settings = resolve_settings(resolve_plane())
     artifacts = ensure_model_artifacts(settings)
     model_key = next(iter(sorted(settings.enabled_models)))
@@ -109,7 +110,7 @@ def _build_preprocessor() -> tuple[DocumentPreprocessor, dict]:
         max_text_chars=settings.max_text_chars,
         chunk_token_overlap=settings.chunk_token_overlap,
     )
-    contract = {
+    contract: dict[str, object] = {
         "model": model_key,
         "model_revision": settings.model_settings(model_key).revision,
         "chunk_token_limit": settings.chunk_token_limit,
@@ -121,11 +122,11 @@ def _build_preprocessor() -> tuple[DocumentPreprocessor, dict]:
     return preprocessor, contract
 
 
-def build() -> tuple[list[dict], dict]:
+def build() -> tuple[list[dict[str, object]], dict[str, object]]:
     revision = _dataset_revision()
     preprocessor, contract = _build_preprocessor()
 
-    documents: list[dict] = []
+    documents: list[dict[str, object]] = []
     for split in SPLITS:
         for index, row in enumerate(_fetch_split(split, revision)):
             text = row.get("text")
@@ -154,13 +155,13 @@ def build() -> tuple[list[dict], dict]:
             )
 
     documents.sort(
-        key=lambda document: (BUCKET_ORDER[document["bucket"]], document["id"])
+        key=lambda document: (BUCKET_ORDER[cast(str, document["bucket"])], cast(str, document["id"]))
     )
 
-    bucket_stats: dict[str, dict] = {}
+    bucket_stats: dict[str, dict[str, object]] = {}
     for name, _, _ in BUCKET_LIMITS:
-        chunks = [
-            document["expected_total_chunks"]
+        chunks: list[int] = [
+            cast(int, document["expected_total_chunks"])
             for document in documents
             if document["bucket"] == name
         ]
@@ -202,15 +203,16 @@ def build() -> tuple[list[dict], dict]:
 
 def main() -> None:
     documents, output = build()
+    manifest = cast(dict[str, object], output["manifest"])
     ASSETS.mkdir(parents=True, exist_ok=True)
-    (ASSETS / "corpus.jsonl").write_bytes(output["corpus_bytes"])
+    (ASSETS / "corpus.jsonl").write_bytes(cast(bytes, output["corpus_bytes"]))
     (ASSETS / "manifest.json").write_text(
-        json.dumps(output["manifest"], indent=2, sort_keys=True) + "\n",
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     print(
         f"wrote {len(documents)} documents to {ASSETS} "
-        f"(sha256 {output['manifest']['corpus_sha256'][:12]})"
+        f"(sha256 {cast(str, manifest['corpus_sha256'])[:12]})"
     )
 
 

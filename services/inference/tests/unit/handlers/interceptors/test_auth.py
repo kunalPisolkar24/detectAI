@@ -2,7 +2,10 @@
 everything else lands on an UNAUTHENTICATED abort in the handler's own shape.
 """
 
+from __future__ import annotations
+
 import asyncio
+from typing import Any, cast
 
 import grpc
 import pytest
@@ -22,23 +25,23 @@ class _AbortRecorded(Exception):
 
 class _RecordingContext:
     def __init__(self) -> None:
-        self.code = None
-        self.details = None
+        self.code: grpc.StatusCode | None = None
+        self.details: str | None = None
 
-    async def abort(self, code, details=None):
+    async def abort(self, code: grpc.StatusCode, details: str | None = None) -> None:
         self.code = code
         self.details = details
         raise _AbortRecorded
 
 
-def _unary_handler() -> grpc.RpcMethodHandler:
+def _unary_handler() -> grpc.RpcMethodHandler[Any, Any]:
     async def behavior(request, context):
         return None
 
     return grpc.unary_unary_rpc_method_handler(behavior)
 
 
-def _streaming_handler() -> grpc.RpcMethodHandler:
+def _streaming_handler() -> grpc.RpcMethodHandler[Any, Any]:
     async def behavior(request, context):
         yield None
 
@@ -57,34 +60,43 @@ def _details(method: str, metadata=()) -> grpc.HandlerCallDetails:
     return details
 
 
-def _intercept(method: str, metadata=(), handler=None):
+def _intercept(
+    method: str,
+    metadata: tuple[tuple[str, str | bytes], ...] = (),
+    handler: grpc.RpcMethodHandler[Any, Any] | None = None,
+) -> grpc.RpcMethodHandler[Any, Any]:
     sentinel = _unary_handler() if handler is None else handler
-    return asyncio.run(
-        ApiKeyAuthInterceptor(_API_KEY).intercept_service(_continuation(sentinel), _details(method, metadata))
+    return cast(
+        "grpc.RpcMethodHandler[Any, Any]",
+        asyncio.run(
+            ApiKeyAuthInterceptor(_API_KEY).intercept_service(
+                _continuation(sentinel), _details(method, metadata)
+            )
+        ),
     )
 
 
-def _continuation(handler):
-    async def call(details):
+def _continuation(handler: grpc.RpcMethodHandler[Any, Any] | None):
+    async def call(details: grpc.HandlerCallDetails):
         return handler
 
     return call
 
 
-def _denied_code(handler) -> grpc.StatusCode:
+def _denied_code(handler: grpc.RpcMethodHandler[Any, Any]) -> grpc.StatusCode:
     """Drive the denied unary behavior through a real abort and read it back."""
     context = _RecordingContext()
     with pytest.raises(_AbortRecorded):
-        asyncio.run(handler.unary_unary(None, context))
-    return context.code
+        asyncio.run(cast(Any, handler.unary_unary)(None, context))
+    return cast(grpc.StatusCode, context.code)
 
 
-def _denied_stream_code(handler) -> grpc.StatusCode:
+def _denied_stream_code(handler: grpc.RpcMethodHandler[Any, Any]) -> grpc.StatusCode:
     context = _RecordingContext()
-    stream = handler.unary_stream(None, context)
+    stream = cast(Any, handler.unary_stream)(None, context)
     with pytest.raises(_AbortRecorded):
-        asyncio.run(stream.__anext__())
-    return context.code
+        asyncio.run(anext(stream))
+    return cast(grpc.StatusCode, context.code)
 
 
 def test_the_health_methods_pass_open_without_a_key() -> None:

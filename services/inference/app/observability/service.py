@@ -19,6 +19,7 @@ from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.grpc import aio_server_interceptor, filters
+from opentelemetry.metrics import Histogram as ApiHistogram
 from opentelemetry.metrics import Meter, Observation
 from opentelemetry.sdk.metrics import Histogram
 from opentelemetry.sdk.metrics.export import AggregationTemporality
@@ -93,7 +94,7 @@ class ObservabilityService:
         self._inflight_chunks = _Gauge()
         self._batch_size = _Gauge()
         meter: Meter = metrics.meter()
-        self._engine_duration: Histogram = meter.create_histogram(
+        self._engine_duration: ApiHistogram = meter.create_histogram(
             _INSTRUMENT_ENGINE_DURATION, unit="s"
         )
         meter.create_observable_gauge(

@@ -3,6 +3,7 @@ data they hand their injected exporter — all without a network."""
 
 import logging
 from collections.abc import Iterator
+from typing import Any, cast
 
 import pytest
 from opentelemetry.sdk.resources import Resource
@@ -35,7 +36,7 @@ class CountingMetricExporter(MemoryMetricExporter):
         super().__init__()
         self.shutdowns = 0
 
-    def shutdown(self, timeout: float = 30_000, **kwargs) -> None:
+    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
         self.shutdowns += 1
 
 
@@ -73,7 +74,9 @@ def test_traces_adapter_flushes_its_spans_on_shutdown(resource: Resource) -> Non
     adapter.shutdown()
 
     assert [span.name for span in exporter.finished_spans] == ["one"]
-    assert exporter.finished_spans[0].attributes["model.id"] == "spark"
+    attributes = exporter.finished_spans[0].attributes
+    assert attributes is not None
+    assert attributes["model.id"] == "spark"
 
 
 def test_traces_adapter_stops_its_batch_worker_on_shutdown(
@@ -122,7 +125,7 @@ def test_metrics_adapter_exports_a_final_batch_on_shutdown(
     counter.add(1, {"model": "spark"})
     adapter.shutdown()
 
-    assert [(metric.name, [dict(point.attributes) for point in metric.data.data_points])
+    assert [(metric.name, [dict(cast(Any, point.attributes)) for point in metric.data.data_points])
             for batch in exporter.batches
             for resource_batch in batch.resource_metrics
             for scope_batch in resource_batch.scope_metrics

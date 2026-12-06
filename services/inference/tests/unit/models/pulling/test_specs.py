@@ -8,7 +8,9 @@ from app.models import ModelSpec, ModelSpecs
 
 
 def _settings(**overrides: object) -> Settings:
-    return Settings(api_key="a" * 20, enabled_models=("flare", "spark"), **overrides)
+    return Settings.model_validate(
+        {"api_key": "a" * 20, "enabled_models": ("flare", "spark"), **overrides}
+    )
 
 
 def test_the_default_serves_spark_alone() -> None:

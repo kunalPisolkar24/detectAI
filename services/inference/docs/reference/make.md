@@ -22,6 +22,7 @@
 
 | Target | Action |
 | --- | --- |
+| `typecheck` | basedpyright over `app/`, `tests/`, and the contract stubs |
 | `test` | unit + integration |
 | `test-unit` | pure logic, no boot |
 | `test-integration` | config planes and a real gRPC boot with stub models |

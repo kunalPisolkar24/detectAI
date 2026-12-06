@@ -2,6 +2,7 @@
 model annotation, the brackets, and the drain — no network anywhere."""
 
 import time
+from typing import Any, cast
 
 import pytest
 from opentelemetry.sdk.metrics import MeterProvider
@@ -16,6 +17,11 @@ from tests.unit.observability.memory import (
     MemoryMetricExporter,
     MemorySpanExporter,
 )
+
+_Pipeline = tuple[
+    ObservabilityService,
+    tuple[MemorySpanExporter, MemoryMetricExporter, MemoryLogExporter],
+]
 
 _REVISION = "b0ab87257cc240d66622c2482270ec726e16c553"
 
@@ -48,14 +54,14 @@ class _StubAdapter:
 
 def _stub_pipeline(order: list[str], *, traces_fail: bool = False) -> ObservabilityService:
     return ObservabilityService(
-        traces=_StubAdapter("traces", order, fail=traces_fail),
-        metrics=_StubAdapter("metrics", order),
-        logs=_StubAdapter("logs", order),
+        traces=cast(TracesAdapter, cast(object, _StubAdapter("traces", order, fail=traces_fail))),
+        metrics=cast(MetricsAdapter, cast(object, _StubAdapter("metrics", order))),
+        logs=cast(LogsAdapter, cast(object, _StubAdapter("logs", order))),
     )
 
 
 @pytest.fixture(name="pipeline")
-def _pipeline() -> tuple[ObservabilityService, tuple]:
+def _pipeline() -> _Pipeline:
     """The wired facade over three memory exporters; nothing is exported
     until a shutdown drain, which is how the tests read it back."""
     span_exporter = MemorySpanExporter()
@@ -73,7 +79,7 @@ def _pipeline() -> tuple[ObservabilityService, tuple]:
 
 
 @pytest.fixture(name="live_pipeline")
-def _live_pipeline() -> tuple[ObservabilityService, tuple]:
+def _live_pipeline() -> _Pipeline:
     """The same facade over a reader that collects on its own, so the
     observable gauges can be read while their brackets are open."""
     span_exporter = MemorySpanExporter()
@@ -90,31 +96,31 @@ def _live_pipeline() -> tuple[ObservabilityService, tuple]:
     return service, (span_exporter, metric_exporter, log_exporter)
 
 
-def _metric_points(exporter: MemoryMetricExporter) -> dict[str, list[tuple[dict, object]]]:
-    points: dict[str, list[tuple[dict, object]]] = {}
+def _metric_points(exporter: MemoryMetricExporter) -> dict[str, list[tuple[dict[str, object], Any]]]:
+    points: dict[str, list[tuple[dict[str, object], Any]]] = {}
     for batch in exporter.batches:
         for resource_batch in batch.resource_metrics:
             for scope_batch in resource_batch.scope_metrics:
                 for metric in scope_batch.metrics:
                     for point in metric.data.data_points:
                         points.setdefault(metric.name, []).append(
-                            (dict(point.attributes), point)
+                            (dict(cast(Any, point.attributes)), point)
                         )
     return points
 
 
-def _latest_points(exporter: MemoryMetricExporter) -> dict[str, list[tuple[dict, object]]]:
+def _latest_points(exporter: MemoryMetricExporter) -> dict[str, list[tuple[dict[str, object], Any]]]:
     """The most recent collection: the gauges are read at collection time."""
     if not exporter.batches:
         return {}
     batch = exporter.batches[-1]
-    points: dict[str, list[tuple[dict, object]]] = {}
+    points: dict[str, list[tuple[dict[str, object], Any]]] = {}
     for resource_batch in batch.resource_metrics:
         for scope_batch in resource_batch.scope_metrics:
             for metric in scope_batch.metrics:
                 for point in metric.data.data_points:
                     points.setdefault(metric.name, []).append(
-                        (dict(point.attributes), point)
+                        (dict(cast(Any, point.attributes)), point)
                     )
     return points
 
@@ -125,7 +131,7 @@ def _await_collection(exporter: MemoryMetricExporter, timeout: float = 5.0) -> N
         time.sleep(0.01)
 
 
-def test_the_instrument_set_is_the_frozen_one(pipeline) -> None:
+def test_the_instrument_set_is_the_frozen_one(pipeline: _Pipeline) -> None:
     service, (_, metric_exporter, _) = pipeline
 
     # The histogram only reaches the wire with a measurement behind it.
@@ -140,7 +146,7 @@ def test_the_instrument_set_is_the_frozen_one(pipeline) -> None:
     }
 
 
-def test_the_gauges_report_the_live_shape(live_pipeline) -> None:
+def test_the_gauges_report_the_live_shape(live_pipeline: _Pipeline) -> None:
     service, (_, metric_exporter, _) = live_pipeline
 
     with service.track_document(), service.track_batch(4):
@@ -156,7 +162,7 @@ def test_the_gauges_report_the_live_shape(live_pipeline) -> None:
     assert points["inference_batch_size"][0][1].value == 4
 
 
-def test_the_gauges_return_to_zero_when_the_brackets_close(live_pipeline) -> None:
+def test_the_gauges_return_to_zero_when_the_brackets_close(live_pipeline: _Pipeline) -> None:
     service, (_, metric_exporter, _) = live_pipeline
 
     with service.track_document(), service.track_batch(4):
@@ -171,7 +177,7 @@ def test_the_gauges_return_to_zero_when_the_brackets_close(live_pipeline) -> Non
     assert points["inference_inflight_chunks"][0][1].value == 0
 
 
-def test_the_engine_duration_carries_the_model(pipeline) -> None:
+def test_the_engine_duration_carries_the_model(pipeline: _Pipeline) -> None:
     service, (_, metric_exporter, _) = pipeline
 
     service.record_engine_duration("spark", 0.25)
@@ -187,7 +193,7 @@ def test_the_engine_duration_carries_the_model(pipeline) -> None:
     assert point.sum == pytest.approx(1.0)
 
 
-def test_the_model_is_folded_onto_the_current_span(pipeline) -> None:
+def test_the_model_is_folded_onto_the_current_span(pipeline: _Pipeline) -> None:
     service, (span_exporter, _, _) = pipeline
     traces = service._traces
 
@@ -196,12 +202,14 @@ def test_the_model_is_folded_onto_the_current_span(pipeline) -> None:
     service.shutdown()
 
     span = span_exporter.finished_spans[0]
-    assert span.attributes["model.id"] == "spark"
-    assert span.attributes["model.revision"] == _REVISION
-    assert span.attributes["inference.provider"] == "CUDAExecutionProvider"
+    attributes = span.attributes
+    assert attributes is not None
+    assert attributes["model.id"] == "spark"
+    assert attributes["model.revision"] == _REVISION
+    assert attributes["inference.provider"] == "CUDAExecutionProvider"
 
 
-def test_annotating_outside_a_span_is_harmless(pipeline) -> None:
+def test_annotating_outside_a_span_is_harmless(pipeline: _Pipeline) -> None:
     service, (_, _, _) = pipeline
 
     service.annotate_model("spark", _REVISION, "CUDAExecutionProvider")
@@ -209,7 +217,7 @@ def test_annotating_outside_a_span_is_harmless(pipeline) -> None:
     service.shutdown()
 
 
-def test_a_failed_call_marks_the_span_failed(pipeline) -> None:
+def test_a_failed_call_marks_the_span_failed(pipeline: _Pipeline) -> None:
     service, (span_exporter, _, _) = pipeline
     traces = service._traces
 
@@ -222,7 +230,7 @@ def test_a_failed_call_marks_the_span_failed(pipeline) -> None:
     assert span.status.description == "RESOURCE_EXHAUSTED"
 
 
-def test_marking_outside_a_span_is_harmless(pipeline) -> None:
+def test_marking_outside_a_span_is_harmless(pipeline: _Pipeline) -> None:
     service, (_, _, _) = pipeline
 
     service.mark_failed("INTERNAL")
@@ -230,7 +238,7 @@ def test_marking_outside_a_span_is_harmless(pipeline) -> None:
     service.shutdown()
 
 
-def test_the_batch_bracket_closes_on_a_raise(pipeline) -> None:
+def test_the_batch_bracket_closes_on_a_raise(pipeline: _Pipeline) -> None:
     service, (_, metric_exporter, _) = pipeline
 
     with pytest.raises(RuntimeError), service.track_batch(2):
