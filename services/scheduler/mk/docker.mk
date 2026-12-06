@@ -8,10 +8,10 @@ help-docker:
 	@echo ""
 
 docker-build:
-	docker compose -f infra/compose.yml build
+	docker compose -f infra/compose/compose.yml build
 
 docker-up:
-	docker compose -f infra/compose.yml up -d --wait
+	docker compose -f infra/compose/compose.yml up -d --wait
 
 docker-down:
-	docker compose -f infra/compose.yml down --remove-orphans
+	docker compose -f infra/compose/compose.yml down --remove-orphans

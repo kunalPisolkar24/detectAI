@@ -4,11 +4,11 @@ services:
   scheduler:
     image: detectai-scheduler:latest
     build:
-      context: ..
+      context: ../..
       dockerfile: Dockerfile
     restart: unless-stopped
     stop_grace_period: 15s
-    env_file: .env
+    env_file: ../environments/.env
     extra_hosts:
       - host.docker.internal:host-gateway
     ports:

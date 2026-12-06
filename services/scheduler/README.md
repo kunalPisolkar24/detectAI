@@ -15,7 +15,7 @@ Every call carries `x-api-key` and the Connect JSON protocol header. The `schedu
 
 ## Planes
 
-`ENV_TYPE` selects the config plane: `dev` reads `infra/.env` with process-env overrides, `prod` reads the Secrets Manager blob `detectai/scheduler/secrets` and the SSM tree `/detectai/scheduler/`. `dev` maps to the `sandbox` sweep environment, `prod` to `production`.
+`ENV_TYPE` selects the config plane: `dev` reads `infra/environments/.env` with process-env overrides, `prod` reads the Secrets Manager blob `detectai/scheduler/secrets` and the SSM tree `/detectai/scheduler/`. `dev` maps to the `sandbox` sweep environment, `prod` to `production`.
 
 Register the plane with `make env`, then `make secrets-plan` / `make secrets-apply`. `make run` starts the dev process locally; `make docker-up` runs the distroless container.
 
