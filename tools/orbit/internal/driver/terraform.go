@@ -20,7 +20,7 @@ func (d *TerraformDriver) Plan(ctx context.Context, stack manifest.Stack, opts O
 }
 
 func (d *TerraformDriver) Apply(ctx context.Context, stack manifest.Stack, opts Options) (Result, error) {
-	return d.run(ctx, stack, opts, "apply", []string{"-input=false"})
+	return d.run(ctx, stack, opts, "apply", []string{"-input=false", "-auto-approve"})
 }
 
 func (d *TerraformDriver) Destroy(ctx context.Context, stack manifest.Stack, opts Options) (Result, error) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
@@ -205,6 +206,7 @@ func runner(m *manifest.Manifest, source values.ValueSource, d driver.Driver) *e
 		Credentials: carrier.Basic{},
 		Ensurer:     &fakeEnsurer{},
 		Store:       &fakeStore{},
+		Approver:    &fakeApprover{},
 	}
 }
 
@@ -373,6 +375,7 @@ func TestDevUsesComposeForComponents(t *testing.T) {
 		Credentials: carrier.Basic{},
 		Ensurer:     &fakeEnsurer{},
 		Store:       &fakeStore{},
+		Approver:    &fakeApprover{},
 	}
 	results, err := r.Run(context.Background(), m.Components, "dev", "apply", "000000000000")
 	if err != nil {
@@ -398,6 +401,7 @@ func devRunner(m *manifest.Manifest, compose *fakeCompose) *engine.Runner {
 		Credentials: carrier.Basic{},
 		Ensurer:     &fakeEnsurer{},
 		Store:       &fakeStore{},
+		Approver:    &fakeApprover{},
 	}
 }
 
@@ -512,6 +516,7 @@ func TestCredentialFailureSkipsRun(t *testing.T) {
 		Credentials: &fakeCredentials{err: want},
 		Ensurer:     &fakeEnsurer{},
 		Store:       &fakeStore{},
+		Approver:    &fakeApprover{},
 	}
 	results, err := r.Run(context.Background(), m.Components, "aws", "plan", "123")
 	if err != nil {
@@ -739,5 +744,72 @@ func TestSnapshotFailureFailsApply(t *testing.T) {
 	}
 	if len(results) != 1 || results[0].Status != "failed" || !errors.Is(results[0].Err, want) {
 		t.Fatalf("results = %+v", results)
+	}
+}
+
+func TestApprovalRunsBeforeApply(t *testing.T) {
+	m := loadManifest(t, catalog)
+	approver := &fakeApprover{}
+	d := &fakeDriver{}
+	store := &fakeStore{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Approver = approver
+	r.Store = store
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "applied" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(approver.calls) != 1 || approver.calls[0] != "floci/infra" {
+		t.Errorf("approver calls = %v", approver.calls)
+	}
+	if len(d.calls) != 1 || d.calls[0].verb != "apply" {
+		t.Errorf("driver calls = %+v", d.calls)
+	}
+	if len(store.calls) != 2 || store.calls[1].verb != "snapshot" {
+		t.Errorf("store calls = %+v", store.calls)
+	}
+}
+
+func TestApprovalFailureStopsApply(t *testing.T) {
+	m := loadManifest(t, catalog)
+	want := errors.New("not confirmed")
+	approver := &fakeApprover{err: want}
+	d := &fakeDriver{}
+	store := &fakeStore{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Approver = approver
+	r.Store = store
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" || !errors.Is(results[0].Err, want) {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(d.calls) != 0 {
+		t.Errorf("driver should not run without approval: %v", d.calls)
+	}
+	for _, call := range store.calls {
+		if call.verb == "snapshot" {
+			t.Error("snapshot should not run without a successful apply")
+		}
+	}
+}
+
+func TestFlociAutoApprove(t *testing.T) {
+	approver := engine.FlociAutoApprove{}
+	if err := approver.Approve(context.Background(), "floci", manifest.Stack{}); err != nil {
+		t.Errorf("floci approval = %v", err)
+	}
+	err := approver.Approve(context.Background(), "aws", manifest.Stack{})
+	if err == nil || !strings.Contains(err.Error(), "requires confirmation") {
+		t.Errorf("aws approval = %v, want confirmation error", err)
 	}
 }

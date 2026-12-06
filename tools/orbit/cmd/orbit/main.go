@@ -81,6 +81,7 @@ func main() {
 		Credentials: assumer,
 		Ensurer:     state.NewS3(),
 		Store:       store,
+		Approver:    engine.FlociAutoApprove{},
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)

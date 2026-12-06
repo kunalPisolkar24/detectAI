@@ -24,6 +24,10 @@ type StateStore interface {
 	Snapshot(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
 }
 
+type Approver interface {
+	Approve(ctx context.Context, plane string, stack manifest.Stack) error
+}
+
 type Runner struct {
 	Manifest    *manifest.Manifest
 	Resolver    *values.Resolver
@@ -32,6 +36,7 @@ type Runner struct {
 	Credentials carrier.Credentials
 	Ensurer     StateEnsurer
 	Store       StateStore
+	Approver    Approver
 	Graph       *component.Graph
 	Progress    Progress
 }
@@ -246,6 +251,13 @@ func (r *Runner) runWork(
 		result.Status = "failed"
 		result.Err = err
 		return result
+	}
+	if verb == "apply" {
+		if err := r.Approver.Approve(ctx, plane, stack); err != nil {
+			result.Status = "failed"
+			result.Err = err
+			return result
+		}
 	}
 	opts := driver.Options{Backend: built.Backend, Env: built.Env, Targets: targets}
 	var executed driver.Result

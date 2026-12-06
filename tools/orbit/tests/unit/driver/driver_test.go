@@ -54,7 +54,7 @@ func TestApplyAndDestroyArguments(t *testing.T) {
 	}{
 		{"apply", func(d driver.Driver) (driver.Result, error) {
 			return d.Apply(context.Background(), stack, testOptions())
-		}, []string{"-chdir=infra/terraform", "apply", "-input=false"}},
+		}, []string{"-chdir=infra/terraform", "apply", "-input=false", "-auto-approve"}},
 		{"destroy", func(d driver.Driver) (driver.Result, error) {
 			return d.Destroy(context.Background(), stack, testOptions())
 		}, []string{"-chdir=infra/terraform", "destroy", "-input=false", "-auto-approve"}},
@@ -177,7 +177,7 @@ func TestNoTargetsMeansNoFlags(t *testing.T) {
 	if _, err := driver.NewTerraform(runner).Apply(context.Background(), stack, testOptions()); err != nil {
 		t.Fatal(err)
 	}
-	assertArgs(t, runner.calls[1].args, []string{"-chdir=infra/terraform", "apply", "-input=false"})
+	assertArgs(t, runner.calls[1].args, []string{"-chdir=infra/terraform", "apply", "-input=false", "-auto-approve"})
 }
 
 func TestExecRunnerCapturesOutput(t *testing.T) {

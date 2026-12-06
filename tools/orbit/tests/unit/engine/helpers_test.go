@@ -161,6 +161,16 @@ func (f *fakeStore) Snapshot(_ context.Context, plane, slug string, _ driver.Bac
 	return f.snapshotNotes, f.snapshotErr
 }
 
+type fakeApprover struct {
+	err   error
+	calls []string
+}
+
+func (f *fakeApprover) Approve(_ context.Context, plane string, stack manifest.Stack) error {
+	f.calls = append(f.calls, plane+"/"+stack.Name)
+	return f.err
+}
+
 func calledStacks(f *fakeDriver) []string {
 	names := make([]string, 0, len(f.calls))
 	for _, call := range f.calls {
