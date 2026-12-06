@@ -52,7 +52,7 @@ graph LR
     START(["start"]) --> REQ["multipart upload<br/>+ x-api-key"]
 
     subgraph PIPE["one request through the pipeline"]
-        API["api<br/>auth guard · bounded read · parts"] --> PROC["processing<br/>one service behind the route"]
+        API["routes + handlers<br/>auth guard · bounded read · parts"] --> PROC["processing<br/>one service behind the route"]
         PROC --> VAL["validation<br/>magic sniff · bounds"]
         VAL --> EXT["extraction<br/>deadline · strategy · cleaning · cap"]
     end
@@ -64,15 +64,17 @@ graph LR
     OBS["observability<br/>signals out"] -.->|instruments| PIPE
 ```
 
-Two of the four components never serve a request directly: **config** is resolved once at boot and **observability** only emits signals around the other two.
+**Config** is resolved once at boot and **observability** only emits signals around the request path.
 
 ## Project Structure
 
 ```
 services/document-parser/
 ├── app/                    the service
-│   ├── main.py             lifespan: wires config, services, observability
-│   ├── api/                extract route, key guard, bounded read
+│   ├── main.py             FastAPI app: mounts the versioned router
+│   ├── boot.py             lifespan: config, pipeline, shutdown flush
+│   ├── api/                pure versioned routes (v1/routes)
+│   ├── handlers/           controllers and their helpers
 │   ├── processing/         the pipeline behind one service: validation + extraction
 │   ├── config/             config planes, typed settings, factories
 │   └── observability/      OTel facade: traces, metrics, logs

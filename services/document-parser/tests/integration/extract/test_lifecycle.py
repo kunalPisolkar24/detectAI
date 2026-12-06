@@ -11,7 +11,7 @@ lifecycle: 200 inside the budget, 504 over it, a cap hit flagging in the
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.extract import router as extract_router
+from app.api.v1.routes.extract import router as extract_router
 from app.config import Settings
 from app.observability import NullObservability
 from app.processing import (
@@ -32,7 +32,7 @@ def _client_with(service: DocumentExtractionService) -> TestClient:
     install, minus the lifespan — the boot's config boot is not what these
     rows vary."""
     throwaway = FastAPI()
-    throwaway.include_router(extract_router)
+    throwaway.include_router(extract_router, prefix="/api/v1")
     throwaway.state.settings = Settings(api_key=KEY)
     throwaway.state.document_processing_service = DocumentProcessingService(
         build_default_service(), service, NullObservability()
