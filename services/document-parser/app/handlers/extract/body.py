@@ -6,7 +6,7 @@ from fastapi import Request, status
 from starlette.datastructures import FormData, UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from ...transport import CORRUPT_DETAIL, TransportRejection
+from ..transport import CORRUPT_DETAIL, TransportRejection
 
 _FILE_FIELD = "file"
 

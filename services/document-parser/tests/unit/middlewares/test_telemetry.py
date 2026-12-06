@@ -7,8 +7,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.handlers import CORRUPT_DETAIL, TransportRejection
 from app.middlewares import RequestTelemetryMiddleware
-from app.transport import CORRUPT_DETAIL, TransportRejection
 
 
 class SpyObservability:

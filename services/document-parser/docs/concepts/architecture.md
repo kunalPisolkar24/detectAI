@@ -14,7 +14,7 @@ app/
 ├── boot.py            lifespan: resolve config, wire the pipeline, flush on shutdown
 ├── api/               pure routes: router.py → v1/router.py → v1/routes (probes, extract)
 ├── middlewares/       edge guard and request telemetry bracket
-├── handlers/          controllers: bounded read, verdict mapping, probes
+├── handlers/          controllers, transport refusals, probes
 ├── processing/        the pipeline behind one service (DocumentProcessingService)
 │   ├── validation/    admission: is this a document type we accept, within bounds?
 │   └── extraction/    strategies, deadline, cleaning, cap

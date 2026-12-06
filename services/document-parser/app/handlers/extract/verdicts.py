@@ -11,7 +11,7 @@ from ...processing import (
     UnreadableDocumentError,
     UnsupportedTypeError,
 )
-from ...transport import BUDGET_DETAIL, CORRUPT_DETAIL
+from ..transport import BUDGET_DETAIL, CORRUPT_DETAIL
 
 
 def process(service: DocumentProcessingService, document: bytes) -> ProcessedDocument:
