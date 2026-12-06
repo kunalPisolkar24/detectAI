@@ -65,6 +65,10 @@ func main() {
 	}
 
 	provider := &outputs.Terraform{Manifest: m, Runner: driver.ExecRunner{}}
+	store, err := state.NewLedgerStore()
+	if err != nil {
+		fail(err)
+	}
 	events := make(chan engine.Event, 128)
 	runner := &engine.Runner{
 		Manifest: m,
@@ -76,6 +80,7 @@ func main() {
 		Compose:     driver.ComposeDriver{Dir: m.Dir, Runner: driver.ExecRunner{}},
 		Credentials: assumer,
 		Ensurer:     state.NewS3(),
+		Store:       store,
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)

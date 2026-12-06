@@ -19,6 +19,11 @@ type StateEnsurer interface {
 	Ensure(ctx context.Context, plane string, backend driver.Backend, env map[string]string) error
 }
 
+type StateStore interface {
+	Restore(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
+	Snapshot(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
+}
+
 type Runner struct {
 	Manifest    *manifest.Manifest
 	Resolver    *values.Resolver
@@ -26,6 +31,7 @@ type Runner struct {
 	Compose     driver.ComponentDriver
 	Credentials carrier.Credentials
 	Ensurer     StateEnsurer
+	Store       StateStore
 	Graph       *component.Graph
 	Progress    Progress
 }
@@ -35,6 +41,7 @@ type Result struct {
 	Stack     string
 	Status    string
 	Detail    string
+	Notes     []string
 	Driver    driver.Result
 	Err       error
 }
@@ -233,6 +240,13 @@ func (r *Runner) runWork(
 		result.Err = err
 		return result
 	}
+	notes, err := r.Store.Restore(ctx, plane, stack.Slug, built.Backend, built.Env)
+	result.Notes = append(result.Notes, notes...)
+	if err != nil {
+		result.Status = "failed"
+		result.Err = err
+		return result
+	}
 	opts := driver.Options{Backend: built.Backend, Env: built.Env, Targets: targets}
 	var executed driver.Result
 	switch verb {
@@ -243,7 +257,16 @@ func (r *Runner) runWork(
 	default:
 		executed, err = r.Driver.Destroy(ctx, stack, opts)
 	}
-	return finish(result, executed, err, verb)
+	result = finish(result, executed, err, verb)
+	if result.Status == "applied" {
+		notes, err = r.Store.Snapshot(ctx, plane, stack.Slug, built.Backend, built.Env)
+		result.Notes = append(result.Notes, notes...)
+		if err != nil {
+			result.Status = "failed"
+			result.Err = err
+		}
+	}
+	return result
 }
 
 func (r *Runner) runComposeWork(

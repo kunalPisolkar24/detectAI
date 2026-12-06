@@ -204,6 +204,7 @@ func runner(m *manifest.Manifest, source values.ValueSource, d driver.Driver) *e
 		Compose:     &fakeCompose{},
 		Credentials: carrier.Basic{},
 		Ensurer:     &fakeEnsurer{},
+		Store:       &fakeStore{},
 	}
 }
 
@@ -371,6 +372,7 @@ func TestDevUsesComposeForComponents(t *testing.T) {
 		Compose:     compose,
 		Credentials: carrier.Basic{},
 		Ensurer:     &fakeEnsurer{},
+		Store:       &fakeStore{},
 	}
 	results, err := r.Run(context.Background(), m.Components, "dev", "apply", "000000000000")
 	if err != nil {
@@ -395,6 +397,7 @@ func devRunner(m *manifest.Manifest, compose *fakeCompose) *engine.Runner {
 		Compose:     compose,
 		Credentials: carrier.Basic{},
 		Ensurer:     &fakeEnsurer{},
+		Store:       &fakeStore{},
 	}
 }
 
@@ -508,6 +511,7 @@ func TestCredentialFailureSkipsRun(t *testing.T) {
 		Compose:     &fakeCompose{},
 		Credentials: &fakeCredentials{err: want},
 		Ensurer:     &fakeEnsurer{},
+		Store:       &fakeStore{},
 	}
 	results, err := r.Run(context.Background(), m.Components, "aws", "plan", "123")
 	if err != nil {
@@ -669,5 +673,71 @@ func TestEnsureFailureStops(t *testing.T) {
 	}
 	if len(d.calls) != 0 {
 		t.Errorf("driver should not run when ensure fails: %v", d.calls)
+	}
+}
+
+func TestRestoreNotesAndSnapshotAfterApply(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{
+		restoreNotes:  []string{"note: restoring latest.tfstate"},
+		snapshotNotes: []string{"note: saved latest.tfstate"},
+	}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = store
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "applied" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(results[0].Notes) != 2 {
+		t.Fatalf("notes = %v", results[0].Notes)
+	}
+	if len(store.calls) != 2 || store.calls[0].verb != "restore" || store.calls[1].verb != "snapshot" {
+		t.Fatalf("store calls = %+v", store.calls)
+	}
+	for _, call := range store.calls {
+		if call.plane != "floci" || call.slug != "infra" {
+			t.Errorf("store call = %+v", call)
+		}
+	}
+}
+
+func TestRestoreFailureStops(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{}
+	want := errors.New("foreign snapshot")
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Store = &fakeStore{restoreErr: want}
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "plan", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" || !errors.Is(results[0].Err, want) {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(d.calls) != 0 {
+		t.Errorf("driver should not run when restore fails: %v", d.calls)
+	}
+}
+
+func TestSnapshotFailureFailsApply(t *testing.T) {
+	m := loadManifest(t, catalog)
+	want := errors.New("disk full")
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = &fakeStore{snapshotErr: want}
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" || !errors.Is(results[0].Err, want) {
+		t.Fatalf("results = %+v", results)
 	}
 }

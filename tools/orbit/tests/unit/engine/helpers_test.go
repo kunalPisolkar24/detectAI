@@ -137,6 +137,30 @@ func (f *fakeEnsurer) Ensure(_ context.Context, plane string, backend driver.Bac
 	return f.err
 }
 
+type storeCall struct {
+	plane string
+	slug  string
+	verb  string
+}
+
+type fakeStore struct {
+	calls         []storeCall
+	restoreNotes  []string
+	snapshotNotes []string
+	restoreErr    error
+	snapshotErr   error
+}
+
+func (f *fakeStore) Restore(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
+	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "restore"})
+	return f.restoreNotes, f.restoreErr
+}
+
+func (f *fakeStore) Snapshot(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
+	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "snapshot"})
+	return f.snapshotNotes, f.snapshotErr
+}
+
 func calledStacks(f *fakeDriver) []string {
 	names := make([]string, 0, len(f.calls))
 	for _, call := range f.calls {

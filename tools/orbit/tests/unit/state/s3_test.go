@@ -1,8 +1,10 @@
 package state_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -24,6 +26,13 @@ type fakeS3 struct {
 	headCalls    []string
 	createInput  *s3.CreateBucketInput
 	versionInput *s3.PutBucketVersioningInput
+
+	objectHeadErr error
+	objectBody    []byte
+	putBody       []byte
+	headKey       string
+	getKey        string
+	putKey        string
 }
 
 func (f *fakeS3) HeadBucket(_ context.Context, params *s3.HeadBucketInput, _ ...func(*s3.Options)) (*s3.HeadBucketOutput, error) {
@@ -39,6 +48,25 @@ func (f *fakeS3) CreateBucket(_ context.Context, params *s3.CreateBucketInput, _
 func (f *fakeS3) PutBucketVersioning(_ context.Context, params *s3.PutBucketVersioningInput, _ ...func(*s3.Options)) (*s3.PutBucketVersioningOutput, error) {
 	f.versionInput = params
 	return &s3.PutBucketVersioningOutput{}, f.versionErr
+}
+
+func (f *fakeS3) HeadObject(_ context.Context, params *s3.HeadObjectInput, _ ...func(*s3.Options)) (*s3.HeadObjectOutput, error) {
+	f.headKey = aws.ToString(params.Key)
+	return &s3.HeadObjectOutput{}, f.objectHeadErr
+}
+
+func (f *fakeS3) GetObject(_ context.Context, params *s3.GetObjectInput, _ ...func(*s3.Options)) (*s3.GetObjectOutput, error) {
+	f.getKey = aws.ToString(params.Key)
+	if f.objectHeadErr != nil {
+		return nil, f.objectHeadErr
+	}
+	return &s3.GetObjectOutput{Body: io.NopCloser(bytes.NewReader(f.objectBody))}, nil
+}
+
+func (f *fakeS3) PutObject(_ context.Context, params *s3.PutObjectInput, _ ...func(*s3.Options)) (*s3.PutObjectOutput, error) {
+	f.putKey = aws.ToString(params.Key)
+	f.putBody, _ = io.ReadAll(params.Body)
+	return &s3.PutObjectOutput{}, nil
 }
 
 func ensurerWith(client state.Client) *state.S3Ensurer {

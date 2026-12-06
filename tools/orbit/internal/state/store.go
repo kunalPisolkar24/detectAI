@@ -1,0 +1,252 @@
+package state
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
+)
+
+const keepSnapshots = 10
+
+type snapshotMeta struct {
+	Slug    string `json:"slug"`
+	Plane   string `json:"plane"`
+	Serial  int    `json:"serial"`
+	SavedAt string `json:"saved_at"`
+}
+
+type LedgerStore struct {
+	NewClient func(plane string, backend driver.Backend, env map[string]string) (Client, error)
+	Dir       string
+	Now       func() time.Time
+}
+
+func NewLedgerStore() (*LedgerStore, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("locate home directory: %w", err)
+	}
+	return &LedgerStore{
+		NewClient: newClient,
+		Dir:       filepath.Join(home, ".local", "share", "orbit", "state"),
+		Now:       func() time.Time { return time.Now().UTC() },
+	}, nil
+}
+
+func (s *LedgerStore) Restore(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error) {
+	if backend.Endpoint == "" {
+		return nil, nil
+	}
+	client, err := s.NewClient(plane, backend, env)
+	if err != nil {
+		return nil, err
+	}
+	_, err = client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(backend.Bucket),
+		Key:    aws.String(backend.Key),
+	})
+	if err == nil {
+		return nil, nil
+	}
+	if !isNotFound(err) {
+		return nil, fmt.Errorf("read state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
+	}
+
+	latest := s.latestPath(slug, plane)
+	state, err := os.ReadFile(latest)
+	if os.IsNotExist(err) {
+		return []string{fmt.Sprintf(
+			"warning: state ledger at %s/%s is empty and no local snapshot exists; check the plan before applying",
+			backend.Bucket, backend.Key,
+		)}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read local snapshot %s: %w", latest, err)
+	}
+	if err := validateState(state); err != nil {
+		return nil, fmt.Errorf("local snapshot %s: %w", latest, err)
+	}
+	if err := validateMeta(latest, slug, plane); err != nil {
+		return nil, err
+	}
+	_, err = client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(backend.Bucket),
+		Key:    aws.String(backend.Key),
+		Body:   bytes.NewReader(state),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("restore state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
+	}
+	return []string{fmt.Sprintf("note: state ledger is empty after emulator restart; restoring %s", latest)}, nil
+}
+
+func (s *LedgerStore) Snapshot(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error) {
+	if backend.Endpoint == "" {
+		return nil, nil
+	}
+	client, err := s.NewClient(plane, backend, env)
+	if err != nil {
+		return nil, err
+	}
+	output, err := client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(backend.Bucket),
+		Key:    aws.String(backend.Key),
+	})
+	if err != nil {
+		if isNotFound(err) {
+			return []string{fmt.Sprintf("note: no state ledger at %s/%s; nothing to save", backend.Bucket, backend.Key)}, nil
+		}
+		return nil, fmt.Errorf("read state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
+	}
+	state, err := io.ReadAll(output.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read state ledger body: %w", err)
+	}
+	if err := validateState(state); err != nil {
+		return nil, fmt.Errorf("state ledger: %w", err)
+	}
+
+	latest, serial, err := s.save(slug, plane, state)
+	if err != nil {
+		return nil, err
+	}
+	return []string{fmt.Sprintf("note: saved local state snapshot %s (serial %d)", latest, serial)}, nil
+}
+
+func (s *LedgerStore) save(slug, plane string, state []byte) (string, int, error) {
+	var doc struct {
+		Serial int `json:"serial"`
+	}
+	_ = json.Unmarshal(state, &doc)
+
+	dir := filepath.Join(s.Dir, slug, plane)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", 0, fmt.Errorf("create snapshot directory %s: %w", dir, err)
+	}
+	now := time.Now().UTC
+	if s.Now != nil {
+		now = s.Now
+	}
+	path := filepath.Join(dir, now().Format("20060102-150405")+".tfstate")
+	if err := atomicWrite(path, state, 0o600); err != nil {
+		return "", 0, fmt.Errorf("write snapshot %s: %w", path, err)
+	}
+	meta, err := json.MarshalIndent(snapshotMeta{
+		Slug:    slug,
+		Plane:   plane,
+		Serial:  doc.Serial,
+		SavedAt: now().Format(time.RFC3339),
+	}, "", "  ")
+	if err != nil {
+		return "", 0, fmt.Errorf("encode snapshot metadata: %w", err)
+	}
+	meta = append(meta, '\n')
+	if err := atomicWrite(strings.TrimSuffix(path, ".tfstate")+".meta.json", meta, 0o600); err != nil {
+		return "", 0, fmt.Errorf("write snapshot metadata: %w", err)
+	}
+
+	latest := s.latestPath(slug, plane)
+	if err := atomicWrite(latest, state, 0o600); err != nil {
+		return "", 0, fmt.Errorf("write latest snapshot %s: %w", latest, err)
+	}
+	if err := atomicWrite(strings.TrimSuffix(latest, ".tfstate")+".meta.json", meta, 0o600); err != nil {
+		return "", 0, fmt.Errorf("write latest snapshot metadata: %w", err)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", 0, fmt.Errorf("list snapshots in %s: %w", dir, err)
+	}
+	var older []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if name != "latest.tfstate" && strings.HasSuffix(name, ".tfstate") {
+			older = append(older, name)
+		}
+	}
+	slices.Sort(older)
+	slices.Reverse(older)
+	for _, name := range older[min(len(older), keepSnapshots):] {
+		for _, suffix := range []string{".tfstate", ".meta.json"} {
+			target := filepath.Join(dir, strings.TrimSuffix(name, ".tfstate")+suffix)
+			if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
+				return "", 0, fmt.Errorf("prune snapshot %s: %w", target, err)
+			}
+		}
+	}
+	return latest, doc.Serial, nil
+}
+
+func (s *LedgerStore) latestPath(slug, plane string) string {
+	return filepath.Join(s.Dir, slug, plane, "latest.tfstate")
+}
+
+func validateState(state []byte) error {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(state, &doc); err != nil {
+		return fmt.Errorf("not valid JSON: %w", err)
+	}
+	if _, ok := doc["version"]; !ok {
+		return fmt.Errorf("not a Terraform state file")
+	}
+	var resources []json.RawMessage
+	raw, ok := doc["resources"]
+	if !ok || json.Unmarshal(raw, &resources) != nil {
+		return fmt.Errorf("not a Terraform state file")
+	}
+	return nil
+}
+
+func validateMeta(path, slug, plane string) error {
+	data, err := os.ReadFile(strings.TrimSuffix(path, ".tfstate") + ".meta.json")
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read snapshot metadata: %w", err)
+	}
+	var meta snapshotMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return fmt.Errorf("invalid snapshot metadata: %w", err)
+	}
+	if meta.Slug != "" && meta.Slug != slug {
+		return fmt.Errorf("snapshot belongs to stack %q, not %q", meta.Slug, slug)
+	}
+	if meta.Plane != "" && meta.Plane != plane {
+		return fmt.Errorf("snapshot belongs to plane %q, not %q", meta.Plane, plane)
+	}
+	return nil
+}
+
+func atomicWrite(path string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if err := tmp.Chmod(perm); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
+}
