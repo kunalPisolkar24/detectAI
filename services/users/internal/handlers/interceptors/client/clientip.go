@@ -2,6 +2,7 @@ package client
 
 import (
 	"net"
+	"net/http"
 	"net/netip"
 	"strings"
 
@@ -11,29 +12,34 @@ import (
 const clientIPHeader = "X-Client-IP"
 
 func ClientIP(req connectrpc.AnyRequest) string {
-	if custom := req.Header().Get(clientIPHeader); custom != "" {
+	return IPFrom(req.Header(), req.Peer().Addr)
+}
+
+// IPFrom resolves the client IP from request headers and the peer address.
+func IPFrom(header http.Header, peerAddr string) string {
+	if custom := header.Get(clientIPHeader); custom != "" {
 		if ip := strings.TrimSpace(custom); ip != "" {
 			return ip
 		}
 	}
-	if forwarded := req.Header().Get("X-Forwarded-For"); forwarded != "" {
+	if forwarded := header.Get("X-Forwarded-For"); forwarded != "" {
 		first, _, _ := strings.Cut(forwarded, ",")
 		if ip := strings.TrimSpace(first); ip != "" {
 			return ip
 		}
 	}
-	if real := req.Header().Get("X-Real-IP"); real != "" {
+	if real := header.Get("X-Real-IP"); real != "" {
 		return strings.TrimSpace(real)
 	}
-	host, _, err := net.SplitHostPort(req.Peer().Addr)
+	host, _, err := net.SplitHostPort(peerAddr)
 	if err == nil {
 		return host
 	}
-	return req.Peer().Addr
+	return peerAddr
 }
 
-func parseClientIP(req connectrpc.AnyRequest) netip.Addr {
-	ip, err := netip.ParseAddr(ClientIP(req))
+func parseIP(raw string) netip.Addr {
+	ip, err := netip.ParseAddr(raw)
 	if err != nil {
 		return netip.Addr{}
 	}

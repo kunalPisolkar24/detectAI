@@ -3,14 +3,15 @@ package auth
 import (
 	"context"
 	"errors"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
-	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
+	"net/http"
 	"time"
 
 	connectrpc "connectrpc.com/connect"
 	"github.com/google/uuid"
 
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
 )
 
@@ -26,12 +27,45 @@ func UserIDFrom(ctx context.Context) (uuid.UUID, bool) {
 }
 
 var authenticatedProcedures = map[string]bool{
-	usersv1connect.UserServiceGetMeProcedure:         true,
-	usersv1connect.UserServiceLogoutProcedure:        true,
-	usersv1connect.UserServiceLogoutAllProcedure:     true,
-	usersv1connect.UserServiceListSessionsProcedure:  true,
-	usersv1connect.UserServiceRevokeSessionProcedure: true,
-	usersv1connect.AuthServiceRefreshProcedure:       true,
+	usersv1connect.UserServiceGetMeProcedure:                true,
+	usersv1connect.UserServiceLogoutProcedure:               true,
+	usersv1connect.UserServiceLogoutAllProcedure:            true,
+	usersv1connect.UserServiceListSessionsProcedure:         true,
+	usersv1connect.UserServiceRevokeSessionProcedure:        true,
+	usersv1connect.AuthServiceRefreshProcedure:              true,
+	usersv1connect.ChatServiceCreateChatProcedure:           true,
+	usersv1connect.ChatServiceGetChatProcedure:              true,
+	usersv1connect.ChatServiceListChatsProcedure:            true,
+	usersv1connect.ChatServiceRenameChatProcedure:           true,
+	usersv1connect.ChatServiceDeleteChatProcedure:           true,
+	usersv1connect.ChatServiceSaveUserMessageProcedure:      true,
+	usersv1connect.ChatServiceSaveAnalysisMessageProcedure:  true,
+	usersv1connect.ChatServiceGetChatHistoryProcedure:       true,
+	usersv1connect.InferenceServiceDetectProcedure:          true,
+	usersv1connect.InferenceServiceAnalyzeDocumentProcedure: true,
+}
+
+func authenticateSession(ctx context.Context, header http.Header, sessions SessionLookup) (context.Context, error) {
+	id, err := SessionID(header)
+	if err != nil {
+		return nil, err
+	}
+	if sessions == nil {
+		return nil, apierrors.Unauthenticated()
+	}
+
+	lookup, err := sessions.GetSessionByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, models.ErrInvalidToken) || errors.Is(err, models.ErrNotFound) {
+			return nil, apierrors.Unauthenticated()
+		}
+		return nil, apierrors.ConnectError(err)
+	}
+	if lookup.Session.RevokedAt.Valid || !lookup.Session.ExpiresAt.After(time.Now()) {
+		return nil, apierrors.Unauthenticated()
+	}
+
+	return context.WithValue(ctx, userIDContextKey{}, lookup.Session.UserID), nil
 }
 
 func NewUserAuthInterceptor(sessions SessionLookup) connectrpc.UnaryInterceptorFunc {
@@ -40,27 +74,28 @@ func NewUserAuthInterceptor(sessions SessionLookup) connectrpc.UnaryInterceptorF
 			if !authenticatedProcedures[req.Spec().Procedure] {
 				return next(ctx, req)
 			}
-
-			id, err := SessionID(req.Header())
+			authedCtx, err := authenticateSession(ctx, req.Header(), sessions)
 			if err != nil {
 				return nil, err
 			}
-			if sessions == nil {
-				return nil, apierrors.Unauthenticated()
-			}
-
-			lookup, err := sessions.GetSessionByID(ctx, id)
-			if err != nil {
-				if errors.Is(err, models.ErrInvalidToken) || errors.Is(err, models.ErrNotFound) {
-					return nil, apierrors.Unauthenticated()
-				}
-				return nil, apierrors.ConnectError(err)
-			}
-			if lookup.Session.RevokedAt.Valid || !lookup.Session.ExpiresAt.After(time.Now()) {
-				return nil, apierrors.Unauthenticated()
-			}
-
-			return next(context.WithValue(ctx, userIDContextKey{}, lookup.Session.UserID), req)
+			return next(authedCtx, req)
 		}
 	}
+}
+
+// NewUserAuthStreamingInterceptor is the streaming counterpart of
+// NewUserAuthInterceptor; unary interceptors do not see streaming calls.
+func NewUserAuthStreamingInterceptor(sessions SessionLookup) connectrpc.Interceptor {
+	return streamingInterceptorFunc(func(next connectrpc.StreamingHandlerFunc) connectrpc.StreamingHandlerFunc {
+		return func(ctx context.Context, conn connectrpc.StreamingHandlerConn) error {
+			if !authenticatedProcedures[conn.Spec().Procedure] {
+				return next(ctx, conn)
+			}
+			authedCtx, err := authenticateSession(ctx, conn.RequestHeader(), sessions)
+			if err != nil {
+				return err
+			}
+			return next(authedCtx, conn)
+		}
+	})
 }

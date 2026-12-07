@@ -6,6 +6,8 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	authhandlers "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/auth"
+	chathandlers "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/chats"
+	inferencehandlers "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/inference"
 	activity "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/activity"
 	client "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/client"
 	ratelimit "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/ratelimit"
@@ -16,6 +18,8 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/router"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
 	authcache "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth/cache"
+	chatsservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/chats"
+	inferenceservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/inference"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
 )
 
@@ -29,20 +33,26 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 	oauthService := newOAuthService(deps, cachedUsers, cachedSessions)
 	paymentService := payments.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers)
+	chatsService := chatsservice.NewService(deps.chatsClient)
+	inferenceService := inferenceservice.NewService(deps.inferenceClient)
 
 	limits := ratelimit.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
+	rateLimiter := ratelimit.NewRateLimiter(deps.plane.Limiter, limits, slog.Default())
 	clientInfo := client.NewClientInfoInterceptor()
+	clientInfoStreaming := client.NewClientInfoStreamingInterceptor()
 	activityInterceptor := activity.NewSessionActivityInterceptor(deps.repo, deps.plane.Store, slog.Default())
 	return router.New(
 		deps.dbClient,
 		authhandlers.NewAuth(authService, oauthService),
 		authhandlers.NewUser(userService),
 		paymenthandlers.NewPayment(paymentService),
+		chathandlers.NewChat(chatsService),
+		inferencehandlers.NewInference(inferenceService),
 		cfg.APIKey,
 		cachedSessions,
-		deps.plane.Limiter,
-		limits,
+		rateLimiter,
 		clientInfo,
+		clientInfoStreaming,
 		activityInterceptor,
 	)
 }

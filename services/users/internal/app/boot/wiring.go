@@ -11,20 +11,24 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/setup"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/chats"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/inference"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 
 type dependencies struct {
-	dbClient *db.Client
-	repo     *repository.Postgres
-	plane    setup.Plane
-	access   token.AccessIssuer
-	refresh  *token.RefreshTokens
-	verifier *oauth.Verifier
-	locator  geo.Locator
+	dbClient        *db.Client
+	repo            *repository.Postgres
+	plane           setup.Plane
+	access          token.AccessIssuer
+	refresh         *token.RefreshTokens
+	verifier        *oauth.Verifier
+	locator         geo.Locator
+	chatsClient     chats.Client
+	inferenceClient inference.Client
 }
 
 func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycle) (*dependencies, error) {
@@ -51,16 +55,48 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 	if err != nil {
 		return nil, err
 	}
+	chatsClient, err := newChatsClient(cfg)
+	if err != nil {
+		return nil, err
+	}
+	inferenceClient, err := newInferenceClient(cfg)
+	if err != nil {
+		return nil, err
+	}
 
 	return &dependencies{
-		dbClient: dbClient,
-		repo:     newRepository(dbClient),
-		plane:    plane,
-		access:   access,
-		refresh:  refresh,
-		verifier: verifier,
-		locator:  locator,
+		dbClient:        dbClient,
+		repo:            newRepository(dbClient),
+		plane:           plane,
+		access:          access,
+		refresh:         refresh,
+		verifier:        verifier,
+		locator:         locator,
+		chatsClient:     chatsClient,
+		inferenceClient: inferenceClient,
 	}, nil
+}
+
+func newChatsClient(cfg config.Config) (chats.Client, error) {
+	if cfg.ChatsURL == "" {
+		return chats.Null{}, nil
+	}
+	client, err := chats.New(cfg.ChatsURL, cfg.ChatsAPIKey, cfg.ChatsTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("boot: chats client: %w", err)
+	}
+	return client, nil
+}
+
+func newInferenceClient(cfg config.Config) (inference.Client, error) {
+	if cfg.InferenceURL == "" {
+		return inference.Null{}, nil
+	}
+	client, err := inference.New(cfg.InferenceURL, cfg.InferenceAPIKey, cfg.InferenceTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("boot: inference client: %w", err)
+	}
+	return client, nil
 }
 
 func newGeoLocator(cfg config.Config, plane setup.Plane, lifecycle *lifecycle) (geo.Locator, error) {

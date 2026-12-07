@@ -27,15 +27,25 @@ const (
 
 // A procedure that is not listed is not limited.
 var scopeByProcedure = map[string]scope{
-	usersv1connect.UserServiceGetMeProcedure:         scopeRead,
-	usersv1connect.AuthServiceRegisterProcedure:      scopeWrite,
-	usersv1connect.AuthServiceLoginProcedure:         scopeWrite,
-	usersv1connect.AuthServiceRefreshProcedure:       scopeWrite,
-	usersv1connect.AuthServiceOAuthSignInProcedure:   scopeWrite,
-	usersv1connect.UserServiceLogoutProcedure:        scopeWrite,
-	usersv1connect.UserServiceLogoutAllProcedure:     scopeWrite,
-	usersv1connect.UserServiceListSessionsProcedure:  scopeRead,
-	usersv1connect.UserServiceRevokeSessionProcedure: scopeWrite,
+	usersv1connect.UserServiceGetMeProcedure:                scopeRead,
+	usersv1connect.AuthServiceRegisterProcedure:             scopeWrite,
+	usersv1connect.AuthServiceLoginProcedure:                scopeWrite,
+	usersv1connect.AuthServiceRefreshProcedure:              scopeWrite,
+	usersv1connect.AuthServiceOAuthSignInProcedure:          scopeWrite,
+	usersv1connect.UserServiceLogoutProcedure:               scopeWrite,
+	usersv1connect.UserServiceLogoutAllProcedure:            scopeWrite,
+	usersv1connect.UserServiceListSessionsProcedure:         scopeRead,
+	usersv1connect.UserServiceRevokeSessionProcedure:        scopeWrite,
+	usersv1connect.ChatServiceCreateChatProcedure:           scopeWrite,
+	usersv1connect.ChatServiceGetChatProcedure:              scopeRead,
+	usersv1connect.ChatServiceListChatsProcedure:            scopeRead,
+	usersv1connect.ChatServiceRenameChatProcedure:           scopeWrite,
+	usersv1connect.ChatServiceDeleteChatProcedure:           scopeWrite,
+	usersv1connect.ChatServiceSaveUserMessageProcedure:      scopeWrite,
+	usersv1connect.ChatServiceSaveAnalysisMessageProcedure:  scopeWrite,
+	usersv1connect.ChatServiceGetChatHistoryProcedure:       scopeRead,
+	usersv1connect.InferenceServiceDetectProcedure:          scopeWrite,
+	usersv1connect.InferenceServiceAnalyzeDocumentProcedure: scopeWrite,
 }
 
 type Limits struct {
@@ -86,33 +96,78 @@ func (g *logGate) allow(key string, hold time.Duration, now time.Time) bool {
 	return true
 }
 
-// The check fails open: a cache fault lets the call through.
-func NewRateLimitInterceptor(limiter limiter.Limiter, limits Limits, logger *slog.Logger) connectrpc.UnaryInterceptorFunc {
-	gate := newLogGate()
+// RateLimiter carries the shared limiter state behind the unary and
+// streaming interceptors. The check fails open: a cache fault lets the
+// call through.
+type RateLimiter struct {
+	limiter limiter.Limiter
+	limits  Limits
+	logger  *slog.Logger
+	gate    *logGate
+}
+
+func NewRateLimiter(limiter limiter.Limiter, limits Limits, logger *slog.Logger) *RateLimiter {
+	return &RateLimiter{limiter: limiter, limits: limits, logger: logger, gate: newLogGate()}
+}
+
+func (r *RateLimiter) check(ctx context.Context, procedure, identity string) error {
+	selected, limited := scopeByProcedure[procedure]
+	if !limited {
+		return nil
+	}
+	decision, err := r.limiter.Consume(ctx, identity, string(selected), r.limits.forScope(selected))
+	if err != nil {
+		r.logger.WarnContext(ctx, "rate limit check failed open",
+			"scope", string(selected),
+			"identity", identity,
+			"error", err)
+		return nil
+	}
+	if !decision.Allowed {
+		if r.gate.allow(identity+":"+string(selected), decision.ResetAfter, time.Now()) {
+			logRefusal(ctx, r.logger, identity, selected, decision)
+		}
+		return rateLimitError(decision)
+	}
+	return nil
+}
+
+func (r *RateLimiter) Unary() connectrpc.UnaryInterceptorFunc {
 	return func(next connectrpc.UnaryFunc) connectrpc.UnaryFunc {
 		return func(ctx context.Context, req connectrpc.AnyRequest) (connectrpc.AnyResponse, error) {
-			selected, limited := scopeByProcedure[req.Spec().Procedure]
-			if !limited {
-				return next(ctx, req)
-			}
-			identity := rateLimitIdentity(ctx, req)
-			decision, err := limiter.Consume(ctx, identity, string(selected), limits.forScope(selected))
-			if err != nil {
-				logger.WarnContext(ctx, "rate limit check failed open",
-					"scope", string(selected),
-					"identity", identity,
-					"error", err)
-				return next(ctx, req)
-			}
-			if !decision.Allowed {
-				if gate.allow(identity+":"+string(selected), decision.ResetAfter, time.Now()) {
-					logRefusal(ctx, logger, identity, selected, decision)
-				}
-				return nil, rateLimitError(decision)
+			if err := r.check(ctx, req.Spec().Procedure, rateLimitIdentity(ctx, req)); err != nil {
+				return nil, err
 			}
 			return next(ctx, req)
 		}
 	}
+}
+
+type streamingInterceptorFunc func(next connectrpc.StreamingHandlerFunc) connectrpc.StreamingHandlerFunc
+
+func (f streamingInterceptorFunc) WrapUnary(next connectrpc.UnaryFunc) connectrpc.UnaryFunc {
+	return next
+}
+
+func (f streamingInterceptorFunc) WrapStreamingClient(next connectrpc.StreamingClientFunc) connectrpc.StreamingClientFunc {
+	return next
+}
+
+func (f streamingInterceptorFunc) WrapStreamingHandler(next connectrpc.StreamingHandlerFunc) connectrpc.StreamingHandlerFunc {
+	return f(next)
+}
+
+// Streaming is the streaming counterpart of Unary; unary interceptors do
+// not see streaming calls.
+func (r *RateLimiter) Streaming() connectrpc.Interceptor {
+	return streamingInterceptorFunc(func(next connectrpc.StreamingHandlerFunc) connectrpc.StreamingHandlerFunc {
+		return func(ctx context.Context, conn connectrpc.StreamingHandlerConn) error {
+			if err := r.check(ctx, conn.Spec().Procedure, rateLimitIdentityStreaming(ctx, conn)); err != nil {
+				return err
+			}
+			return next(ctx, conn)
+		}
+	})
 }
 
 // Authenticated calls carry a verified user id from the auth interceptor;
@@ -122,6 +177,13 @@ func rateLimitIdentity(ctx context.Context, req connectrpc.AnyRequest) string {
 		return "u:" + shortDigest(userID.String())
 	}
 	return "ip:" + shortDigest(client.ClientIP(req))
+}
+
+func rateLimitIdentityStreaming(ctx context.Context, conn connectrpc.StreamingHandlerConn) string {
+	if userID, ok := auth.UserIDFrom(ctx); ok {
+		return "u:" + shortDigest(userID.String())
+	}
+	return "ip:" + shortDigest(client.IPFrom(conn.RequestHeader(), conn.Peer().Addr))
 }
 
 func shortDigest(value string) string {

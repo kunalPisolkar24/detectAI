@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,12 @@ type Config struct {
 	RateLimitWriteMax   int
 	GeoTrackingEnabled  bool
 	IPGeolocationAPIKey string
+	ChatsURL            string
+	ChatsAPIKey         string
+	ChatsTimeout        time.Duration
+	InferenceURL        string
+	InferenceAPIKey     string
+	InferenceTimeout    time.Duration
 }
 
 const (
@@ -40,6 +47,8 @@ const (
 	lockTTLSlack             = time.Second
 	defaultRateLimitReadMax  = 120
 	defaultRateLimitWriteMax = 20
+	defaultChatsTimeout      = 10 * time.Second
+	defaultInferenceTimeout  = 60 * time.Second
 )
 
 // Resolve reads one plane source: PORT, API_KEY and TOKEN_SIGNING_KEY fail the
@@ -54,6 +63,8 @@ func Resolve(source Source) (Config, error) {
 		LockTTL:           defaultLockTTL,
 		RateLimitReadMax:  defaultRateLimitReadMax,
 		RateLimitWriteMax: defaultRateLimitWriteMax,
+		ChatsTimeout:      defaultChatsTimeout,
+		InferenceTimeout:  defaultInferenceTimeout,
 	}
 	if raw, ok := source.Get("PORT"); ok {
 		port, err := strconv.Atoi(strings.TrimSpace(raw))
@@ -102,6 +113,9 @@ func Resolve(source Source) (Config, error) {
 		return Config{}, err
 	}
 	if err := resolveGeoTracking(source, &cfg); err != nil {
+		return Config{}, err
+	}
+	if err := resolveDownstreams(source, &cfg); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
@@ -245,4 +259,50 @@ func resolveDuration(source Source, key string, target *time.Duration) error {
 	}
 	*target = value
 	return nil
+}
+
+func resolveDownstreams(source Source, cfg *Config) error {
+	if err := resolveDownstream(source, "CHATS_URL", "CHATS_API_KEY", &cfg.ChatsURL, &cfg.ChatsAPIKey); err != nil {
+		return err
+	}
+	if err := resolveDownstream(source, "INFERENCE_URL", "INFERENCE_API_KEY", &cfg.InferenceURL, &cfg.InferenceAPIKey); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "CHATS_TIMEOUT", &cfg.ChatsTimeout); err != nil {
+		return err
+	}
+	return resolveDuration(source, "INFERENCE_TIMEOUT", &cfg.InferenceTimeout)
+}
+
+func resolveDownstream(source Source, urlKey, keyKey string, urlTarget, keyTarget *string) error {
+	rawURL, _ := source.Get(urlKey)
+	rawKey, _ := source.Get(keyKey)
+	endpoint := strings.TrimSpace(rawURL)
+	key := strings.TrimSpace(rawKey)
+	if endpoint == "" && key == "" {
+		return nil
+	}
+	if endpoint == "" {
+		return fmt.Errorf("config: %s is set without %s", keyKey, urlKey)
+	}
+	if key == "" {
+		return fmt.Errorf("config: %s is required when %s is set", keyKey, urlKey)
+	}
+	if len(key) < minCredentialChars {
+		return fmt.Errorf("config: %s must be at least %d characters", keyKey, minCredentialChars)
+	}
+	if !downstreamURLShaped(endpoint) {
+		return fmt.Errorf("config: %s must be an http:// or https:// URL with a host; got %q", urlKey, endpoint)
+	}
+	*urlTarget = endpoint
+	*keyTarget = key
+	return nil
+}
+
+func downstreamURLShaped(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	return parsed.Scheme == "http" || parsed.Scheme == "https"
 }

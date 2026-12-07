@@ -56,3 +56,46 @@ func ConnectError(err error) error {
 func Unimplemented() error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("not implemented"))
 }
+
+// Downstream maps a downstream service error onto the wire: the code is
+// preserved, the message is replaced with a generic one for that code.
+func Downstream(err error) error {
+	if err == nil {
+		return nil
+	}
+	code := connect.CodeOf(err)
+	if code == connect.CodeUnknown {
+		slog.Warn("handler: downstream call failed", "error", err)
+		code = connect.CodeUnavailable
+	}
+	return connect.NewError(code, errors.New(messageForCode(code)))
+}
+
+func messageForCode(code connect.Code) string {
+	switch code {
+	case connect.CodeCanceled:
+		return "canceled"
+	case connect.CodeDeadlineExceeded:
+		return "deadline exceeded"
+	case connect.CodeUnauthenticated:
+		return "authentication failed"
+	case connect.CodePermissionDenied:
+		return "permission denied"
+	case connect.CodeNotFound:
+		return "not found"
+	case connect.CodeAlreadyExists:
+		return "already exists"
+	case connect.CodeFailedPrecondition:
+		return "failed precondition"
+	case connect.CodeInvalidArgument:
+		return "invalid argument"
+	case connect.CodeResourceExhausted:
+		return "resource exhausted"
+	case connect.CodeUnavailable:
+		return "service unavailable"
+	case connect.CodeUnimplemented:
+		return "not implemented"
+	default:
+		return "internal error"
+	}
+}

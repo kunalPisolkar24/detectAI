@@ -1,7 +1,7 @@
 SQLC_VERSION := v1.31.1
 SQLC_BIN := $(shell go env GOPATH)/bin/sqlc
 
-.PHONY: tidy vet env run sqlc-install sqlc-generate help-local
+.PHONY: tidy vet env run sqlc-install sqlc-generate proto-sync help-local
 
 help-local:
 	@echo "Local commands (mk/local.mk):"
@@ -11,6 +11,7 @@ help-local:
 	@echo "  run           run the API locally on the selected plane (infra/environments/.env seeds the shell)"
 	@echo "  sqlc-install  install the pinned sqlc CLI"
 	@echo "  sqlc-generate generate Go code from migrations and queries"
+	@echo "  proto-sync    re-copy chats/inference protos and regenerate stubs"
 	@echo ""
 
 tidy:
@@ -32,3 +33,10 @@ sqlc-install:
 
 sqlc-generate:
 	$(SQLC_BIN) generate -f database/sqlc.yaml
+
+proto-sync:
+	cp ../chats/proto/chat_service.proto proto/chats/chat_service.proto
+	sed -i 's|services/chats/proto;chatv1|services/users/proto/chats;chatv1|' proto/chats/chat_service.proto
+	cp ../inference/proto/ai_service.proto proto/inference/ai_service.proto
+	sed -i '/^package inference\.v1;$$/a option go_package = "github.com/kunalPisolkar24/detectAI/services/users/proto/inference;inferencev1";' proto/inference/ai_service.proto
+	cd proto && buf generate

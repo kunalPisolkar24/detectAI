@@ -7,6 +7,8 @@
 package usersv1
 
 import (
+	chats "github.com/kunalPisolkar24/detectAI/services/users/proto/chats"
+	inference "github.com/kunalPisolkar24/detectAI/services/users/proto/inference"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
@@ -1475,7 +1477,7 @@ var File_user_service_proto protoreflect.FileDescriptor
 
 const file_user_service_proto_rawDesc = "" +
 	"\n" +
-	"\x12user_service.proto\x12\busers.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x94\x01\n" +
+	"\x12user_service.proto\x12\busers.v1\x1a\x18chats/chat_service.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1ainference/ai_service.proto\"\x94\x01\n" +
 	"\x12OAuthSignInRequest\x123\n" +
 	"\bprovider\x18\x01 \x01(\x0e2\x17.users.v1.OAuthProviderR\bprovider\x12\x1b\n" +
 	"\bid_token\x18\x02 \x01(\tH\x00R\aidToken\x12#\n" +
@@ -1606,7 +1608,22 @@ const file_user_service_proto_rawDesc = "" +
 	"\vIngestEvent\x12\x1c.users.v1.IngestEventRequest\x1a\x1d.users.v1.IngestEventResponse\x12M\n" +
 	"\fProcessBatch\x12\x1d.users.v1.ProcessBatchRequest\x1a\x1e.users.v1.ProcessBatchResponse\x12F\n" +
 	"\x05Sweep\x12\x1d.users.v1.PaymentSweepRequest\x1a\x1e.users.v1.PaymentSweepResponse\x12L\n" +
-	"\aCleanup\x12\x1f.users.v1.PaymentCleanupRequest\x1a .users.v1.PaymentCleanupResponseBBZ@github.com/kunalPisolkar24/detectAI/services/users/proto;usersv1b\x06proto3"
+	"\aCleanup\x12\x1f.users.v1.PaymentCleanupRequest\x1a .users.v1.PaymentCleanupResponse2\xb5\x04\n" +
+	"\vChatService\x129\n" +
+	"\n" +
+	"CreateChat\x12\x1b.chats.v1.CreateChatRequest\x1a\x0e.chats.v1.Chat\x123\n" +
+	"\aGetChat\x12\x18.chats.v1.GetChatRequest\x1a\x0e.chats.v1.Chat\x12D\n" +
+	"\tListChats\x12\x1a.chats.v1.ListChatsRequest\x1a\x1b.chats.v1.ListChatsResponse\x12@\n" +
+	"\n" +
+	"RenameChat\x12\x1b.chats.v1.RenameChatRequest\x1a\x15.chats.v1.ChatSummary\x12A\n" +
+	"\n" +
+	"DeleteChat\x12\x1b.chats.v1.DeleteChatRequest\x1a\x16.google.protobuf.Empty\x12F\n" +
+	"\x0fSaveUserMessage\x12 .chats.v1.SaveUserMessageRequest\x1a\x11.chats.v1.Message\x12N\n" +
+	"\x13SaveAnalysisMessage\x12$.chats.v1.SaveAnalysisMessageRequest\x1a\x11.chats.v1.Message\x12S\n" +
+	"\x0eGetChatHistory\x12\x1f.chats.v1.GetChatHistoryRequest\x1a .chats.v1.GetChatHistoryResponse2\xb7\x01\n" +
+	"\x10InferenceService\x12D\n" +
+	"\x06Detect\x12\x1b.inference.v1.DetectRequest\x1a\x1d.inference.v1.DetectionResult\x12]\n" +
+	"\x0fAnalyzeDocument\x12$.inference.v1.AnalyzeDocumentRequest\x1a\".inference.v1.AnalyzeDocumentEvent0\x01BBZ@github.com/kunalPisolkar24/detectAI/services/users/proto;usersv1b\x06proto3"
 
 var (
 	file_user_service_proto_rawDescOnce sync.Once
@@ -1623,34 +1640,51 @@ func file_user_service_proto_rawDescGZIP() []byte {
 var file_user_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_user_service_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_user_service_proto_goTypes = []any{
-	(OAuthProvider)(0),             // 0: users.v1.OAuthProvider
-	(*OAuthSignInRequest)(nil),     // 1: users.v1.OAuthSignInRequest
-	(*RegisterRequest)(nil),        // 2: users.v1.RegisterRequest
-	(*LoginRequest)(nil),           // 3: users.v1.LoginRequest
-	(*RefreshRequest)(nil),         // 4: users.v1.RefreshRequest
-	(*GetMeRequest)(nil),           // 5: users.v1.GetMeRequest
-	(*LogoutRequest)(nil),          // 6: users.v1.LogoutRequest
-	(*LogoutAllRequest)(nil),       // 7: users.v1.LogoutAllRequest
-	(*ListSessionsRequest)(nil),    // 8: users.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),   // 9: users.v1.ListSessionsResponse
-	(*RevokeSessionRequest)(nil),   // 10: users.v1.RevokeSessionRequest
-	(*Session)(nil),                // 11: users.v1.Session
-	(*CleanupRequest)(nil),         // 12: users.v1.CleanupRequest
-	(*CleanupResponse)(nil),        // 13: users.v1.CleanupResponse
-	(*User)(nil),                   // 14: users.v1.User
-	(*AuthSession)(nil),            // 15: users.v1.AuthSession
-	(*AccessToken)(nil),            // 16: users.v1.AccessToken
-	(*IngestEventRequest)(nil),     // 17: users.v1.IngestEventRequest
-	(*IngestEventResponse)(nil),    // 18: users.v1.IngestEventResponse
-	(*ProcessBatchRequest)(nil),    // 19: users.v1.ProcessBatchRequest
-	(*ProcessBatchResponse)(nil),   // 20: users.v1.ProcessBatchResponse
-	(*PaymentSweepRequest)(nil),    // 21: users.v1.PaymentSweepRequest
-	(*PaymentSweepResponse)(nil),   // 22: users.v1.PaymentSweepResponse
-	(*PaymentCleanupRequest)(nil),  // 23: users.v1.PaymentCleanupRequest
-	(*PaymentCleanupResponse)(nil), // 24: users.v1.PaymentCleanupResponse
-	(*timestamppb.Timestamp)(nil),  // 25: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),    // 26: google.protobuf.Duration
-	(*emptypb.Empty)(nil),          // 27: google.protobuf.Empty
+	(OAuthProvider)(0),                       // 0: users.v1.OAuthProvider
+	(*OAuthSignInRequest)(nil),               // 1: users.v1.OAuthSignInRequest
+	(*RegisterRequest)(nil),                  // 2: users.v1.RegisterRequest
+	(*LoginRequest)(nil),                     // 3: users.v1.LoginRequest
+	(*RefreshRequest)(nil),                   // 4: users.v1.RefreshRequest
+	(*GetMeRequest)(nil),                     // 5: users.v1.GetMeRequest
+	(*LogoutRequest)(nil),                    // 6: users.v1.LogoutRequest
+	(*LogoutAllRequest)(nil),                 // 7: users.v1.LogoutAllRequest
+	(*ListSessionsRequest)(nil),              // 8: users.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),             // 9: users.v1.ListSessionsResponse
+	(*RevokeSessionRequest)(nil),             // 10: users.v1.RevokeSessionRequest
+	(*Session)(nil),                          // 11: users.v1.Session
+	(*CleanupRequest)(nil),                   // 12: users.v1.CleanupRequest
+	(*CleanupResponse)(nil),                  // 13: users.v1.CleanupResponse
+	(*User)(nil),                             // 14: users.v1.User
+	(*AuthSession)(nil),                      // 15: users.v1.AuthSession
+	(*AccessToken)(nil),                      // 16: users.v1.AccessToken
+	(*IngestEventRequest)(nil),               // 17: users.v1.IngestEventRequest
+	(*IngestEventResponse)(nil),              // 18: users.v1.IngestEventResponse
+	(*ProcessBatchRequest)(nil),              // 19: users.v1.ProcessBatchRequest
+	(*ProcessBatchResponse)(nil),             // 20: users.v1.ProcessBatchResponse
+	(*PaymentSweepRequest)(nil),              // 21: users.v1.PaymentSweepRequest
+	(*PaymentSweepResponse)(nil),             // 22: users.v1.PaymentSweepResponse
+	(*PaymentCleanupRequest)(nil),            // 23: users.v1.PaymentCleanupRequest
+	(*PaymentCleanupResponse)(nil),           // 24: users.v1.PaymentCleanupResponse
+	(*timestamppb.Timestamp)(nil),            // 25: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),              // 26: google.protobuf.Duration
+	(*chats.CreateChatRequest)(nil),          // 27: chats.v1.CreateChatRequest
+	(*chats.GetChatRequest)(nil),             // 28: chats.v1.GetChatRequest
+	(*chats.ListChatsRequest)(nil),           // 29: chats.v1.ListChatsRequest
+	(*chats.RenameChatRequest)(nil),          // 30: chats.v1.RenameChatRequest
+	(*chats.DeleteChatRequest)(nil),          // 31: chats.v1.DeleteChatRequest
+	(*chats.SaveUserMessageRequest)(nil),     // 32: chats.v1.SaveUserMessageRequest
+	(*chats.SaveAnalysisMessageRequest)(nil), // 33: chats.v1.SaveAnalysisMessageRequest
+	(*chats.GetChatHistoryRequest)(nil),      // 34: chats.v1.GetChatHistoryRequest
+	(*inference.DetectRequest)(nil),          // 35: inference.v1.DetectRequest
+	(*inference.AnalyzeDocumentRequest)(nil), // 36: inference.v1.AnalyzeDocumentRequest
+	(*emptypb.Empty)(nil),                    // 37: google.protobuf.Empty
+	(*chats.Chat)(nil),                       // 38: chats.v1.Chat
+	(*chats.ListChatsResponse)(nil),          // 39: chats.v1.ListChatsResponse
+	(*chats.ChatSummary)(nil),                // 40: chats.v1.ChatSummary
+	(*chats.Message)(nil),                    // 41: chats.v1.Message
+	(*chats.GetChatHistoryResponse)(nil),     // 42: chats.v1.GetChatHistoryResponse
+	(*inference.DetectionResult)(nil),        // 43: inference.v1.DetectionResult
+	(*inference.AnalyzeDocumentEvent)(nil),   // 44: inference.v1.AnalyzeDocumentEvent
 }
 var file_user_service_proto_depIdxs = []int32{
 	0,  // 0: users.v1.OAuthSignInRequest.provider:type_name -> users.v1.OAuthProvider
@@ -1678,22 +1712,42 @@ var file_user_service_proto_depIdxs = []int32{
 	19, // 22: users.v1.PaymentService.ProcessBatch:input_type -> users.v1.ProcessBatchRequest
 	21, // 23: users.v1.PaymentService.Sweep:input_type -> users.v1.PaymentSweepRequest
 	23, // 24: users.v1.PaymentService.Cleanup:input_type -> users.v1.PaymentCleanupRequest
-	15, // 25: users.v1.AuthService.Register:output_type -> users.v1.AuthSession
-	15, // 26: users.v1.AuthService.Login:output_type -> users.v1.AuthSession
-	16, // 27: users.v1.AuthService.Refresh:output_type -> users.v1.AccessToken
-	15, // 28: users.v1.AuthService.OAuthSignIn:output_type -> users.v1.AuthSession
-	14, // 29: users.v1.UserService.GetMe:output_type -> users.v1.User
-	27, // 30: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
-	27, // 31: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
-	9,  // 32: users.v1.UserService.ListSessions:output_type -> users.v1.ListSessionsResponse
-	27, // 33: users.v1.UserService.RevokeSession:output_type -> google.protobuf.Empty
-	13, // 34: users.v1.UserService.Cleanup:output_type -> users.v1.CleanupResponse
-	18, // 35: users.v1.PaymentService.IngestEvent:output_type -> users.v1.IngestEventResponse
-	20, // 36: users.v1.PaymentService.ProcessBatch:output_type -> users.v1.ProcessBatchResponse
-	22, // 37: users.v1.PaymentService.Sweep:output_type -> users.v1.PaymentSweepResponse
-	24, // 38: users.v1.PaymentService.Cleanup:output_type -> users.v1.PaymentCleanupResponse
-	25, // [25:39] is the sub-list for method output_type
-	11, // [11:25] is the sub-list for method input_type
+	27, // 25: users.v1.ChatService.CreateChat:input_type -> chats.v1.CreateChatRequest
+	28, // 26: users.v1.ChatService.GetChat:input_type -> chats.v1.GetChatRequest
+	29, // 27: users.v1.ChatService.ListChats:input_type -> chats.v1.ListChatsRequest
+	30, // 28: users.v1.ChatService.RenameChat:input_type -> chats.v1.RenameChatRequest
+	31, // 29: users.v1.ChatService.DeleteChat:input_type -> chats.v1.DeleteChatRequest
+	32, // 30: users.v1.ChatService.SaveUserMessage:input_type -> chats.v1.SaveUserMessageRequest
+	33, // 31: users.v1.ChatService.SaveAnalysisMessage:input_type -> chats.v1.SaveAnalysisMessageRequest
+	34, // 32: users.v1.ChatService.GetChatHistory:input_type -> chats.v1.GetChatHistoryRequest
+	35, // 33: users.v1.InferenceService.Detect:input_type -> inference.v1.DetectRequest
+	36, // 34: users.v1.InferenceService.AnalyzeDocument:input_type -> inference.v1.AnalyzeDocumentRequest
+	15, // 35: users.v1.AuthService.Register:output_type -> users.v1.AuthSession
+	15, // 36: users.v1.AuthService.Login:output_type -> users.v1.AuthSession
+	16, // 37: users.v1.AuthService.Refresh:output_type -> users.v1.AccessToken
+	15, // 38: users.v1.AuthService.OAuthSignIn:output_type -> users.v1.AuthSession
+	14, // 39: users.v1.UserService.GetMe:output_type -> users.v1.User
+	37, // 40: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
+	37, // 41: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
+	9,  // 42: users.v1.UserService.ListSessions:output_type -> users.v1.ListSessionsResponse
+	37, // 43: users.v1.UserService.RevokeSession:output_type -> google.protobuf.Empty
+	13, // 44: users.v1.UserService.Cleanup:output_type -> users.v1.CleanupResponse
+	18, // 45: users.v1.PaymentService.IngestEvent:output_type -> users.v1.IngestEventResponse
+	20, // 46: users.v1.PaymentService.ProcessBatch:output_type -> users.v1.ProcessBatchResponse
+	22, // 47: users.v1.PaymentService.Sweep:output_type -> users.v1.PaymentSweepResponse
+	24, // 48: users.v1.PaymentService.Cleanup:output_type -> users.v1.PaymentCleanupResponse
+	38, // 49: users.v1.ChatService.CreateChat:output_type -> chats.v1.Chat
+	38, // 50: users.v1.ChatService.GetChat:output_type -> chats.v1.Chat
+	39, // 51: users.v1.ChatService.ListChats:output_type -> chats.v1.ListChatsResponse
+	40, // 52: users.v1.ChatService.RenameChat:output_type -> chats.v1.ChatSummary
+	37, // 53: users.v1.ChatService.DeleteChat:output_type -> google.protobuf.Empty
+	41, // 54: users.v1.ChatService.SaveUserMessage:output_type -> chats.v1.Message
+	41, // 55: users.v1.ChatService.SaveAnalysisMessage:output_type -> chats.v1.Message
+	42, // 56: users.v1.ChatService.GetChatHistory:output_type -> chats.v1.GetChatHistoryResponse
+	43, // 57: users.v1.InferenceService.Detect:output_type -> inference.v1.DetectionResult
+	44, // 58: users.v1.InferenceService.AnalyzeDocument:output_type -> inference.v1.AnalyzeDocumentEvent
+	35, // [35:59] is the sub-list for method output_type
+	11, // [11:35] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name
 	11, // [11:11] is the sub-list for extension extendee
 	0,  // [0:11] is the sub-list for field type_name
@@ -1716,7 +1770,7 @@ func file_user_service_proto_init() {
 			NumEnums:      1,
 			NumMessages:   24,
 			NumExtensions: 0,
-			NumServices:   3,
+			NumServices:   5,
 		},
 		GoTypes:           file_user_service_proto_goTypes,
 		DependencyIndexes: file_user_service_proto_depIdxs,
