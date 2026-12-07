@@ -6,6 +6,7 @@ import (
 
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
+	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
 )
 
@@ -19,6 +20,16 @@ func userProto(user authmodels.User) *usersv1.User {
 		Image:         user.Image.String,
 		EmailVerified: user.EmailVerifiedAt.Valid,
 		CreatedAt:     timestamppb.New(user.CreatedAt),
+	}
+}
+
+func usageProto(view usageservice.View) *usersv1.Usage {
+	return &usersv1.Usage{
+		DailyCount: int32(view.DailyCount),
+		TotalCount: view.TotalCount,
+		Remaining:  int32(view.Remaining),
+		DailyLimit: int32(view.DailyLimit),
+		Premium:    view.Premium,
 	}
 }
 

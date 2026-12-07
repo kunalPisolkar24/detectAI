@@ -20,6 +20,7 @@ import (
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	cachelimiter "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/limiter"
 	inferenceclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/inference"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	inferenceservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/inference"
 	inferencev1 "github.com/kunalPisolkar24/detectAI/services/users/proto/inference"
 	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
@@ -78,9 +79,22 @@ func (f *fakeInferenceClient) AnalyzeDocument(context.Context, *inferencev1.Anal
 	}}, nil
 }
 
-func newClient(t *testing.T, downstream *fakeInferenceClient) usersv1connect.InferenceServiceClient {
+type fakeGate struct {
+	checkErr error
+	checked  int
+	charged  int
+}
+
+func (g *fakeGate) Check(context.Context, uuid.UUID) error { g.checked++; return g.checkErr }
+func (g *fakeGate) Charge(context.Context, uuid.UUID)      { g.charged++ }
+
+func newClient(t *testing.T, downstream *fakeInferenceClient, gate *fakeGate) usersv1connect.InferenceServiceClient {
 	t.Helper()
-	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream))
+	var serviceGate inferenceservice.UsageGate
+	if gate != nil {
+		serviceGate = gate
+	}
+	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream, serviceGate))
 	limiter := ratelimit.NewRateLimiter(allowLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default())
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey),
@@ -137,7 +151,7 @@ func collectStream(stream *connect.ServerStreamForClient[inferencev1.AnalyzeDocu
 
 func TestInferenceHandlerStreamingOverHTTP1(t *testing.T) {
 	downstream := &fakeInferenceClient{}
-	client := newClient(t, downstream)
+	client := newClient(t, downstream, nil)
 	ctx := context.Background()
 
 	// Unary Detect with valid credentials.
@@ -191,5 +205,33 @@ func TestInferenceHandlerStreamingOverHTTP1(t *testing.T) {
 	// Unknown session on unary Detect is refused as well.
 	if _, err := client.Detect(ctx, detectRequest(testAPIKey, unknownSession)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("unknown session Detect error = %v, want unauthenticated", err)
+	}
+}
+
+func TestInferenceHandlerUsageExhausted(t *testing.T) {
+	downstream := &fakeInferenceClient{}
+	gate := &fakeGate{checkErr: services.ErrLimitExceeded}
+	client := newClient(t, downstream, gate)
+	ctx := context.Background()
+
+	if _, err := client.Detect(ctx, detectRequest(testAPIKey, testSessionID)); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("Detect error = %v, want resource_exhausted", err)
+	}
+	if downstream.called {
+		t.Fatal("downstream Detect called despite exhausted usage")
+	}
+
+	stream, err := client.AnalyzeDocument(ctx, analyzeRequest(testAPIKey, testSessionID))
+	if err == nil {
+		_, err = collectStream(stream)
+	}
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("AnalyzeDocument error = %v, want resource_exhausted", err)
+	}
+	if downstream.called {
+		t.Fatal("downstream AnalyzeDocument called despite exhausted usage")
+	}
+	if gate.charged != 0 {
+		t.Fatalf("charged = %d, want 0", gate.charged)
 	}
 }

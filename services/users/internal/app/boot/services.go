@@ -21,6 +21,7 @@ import (
 	chatsservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/chats"
 	inferenceservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/inference"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
+	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
 )
 
 func newRouter(cfg config.Config, deps *dependencies) http.Handler {
@@ -34,7 +35,8 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	oauthService := newOAuthService(deps, cachedUsers, cachedSessions)
 	paymentService := payments.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers)
 	chatsService := chatsservice.NewService(deps.chatsClient)
-	inferenceService := inferenceservice.NewService(deps.inferenceClient)
+	usageService := usageservice.NewService(deps.repo, deps.repo, cfg.UsageDailyLimit)
+	inferenceService := inferenceservice.NewService(deps.inferenceClient, usageService)
 
 	limits := ratelimit.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
 	rateLimiter := ratelimit.NewRateLimiter(deps.plane.Limiter, limits, slog.Default())
@@ -44,7 +46,7 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	return router.New(
 		deps.dbClient,
 		authhandlers.NewAuth(authService, oauthService),
-		authhandlers.NewUser(userService),
+		authhandlers.NewUser(userService, usageService),
 		paymenthandlers.NewPayment(paymentService),
 		chathandlers.NewChat(chatsService),
 		inferencehandlers.NewInference(inferenceService),

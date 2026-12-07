@@ -34,6 +34,7 @@ type Config struct {
 	InferenceURL        string
 	InferenceAPIKey     string
 	InferenceTimeout    time.Duration
+	UsageDailyLimit     int
 }
 
 const (
@@ -49,6 +50,7 @@ const (
 	defaultRateLimitWriteMax = 20
 	defaultChatsTimeout      = 10 * time.Second
 	defaultInferenceTimeout  = 60 * time.Second
+	defaultUsageDailyLimit   = 100
 )
 
 // Resolve reads one plane source: PORT, API_KEY and TOKEN_SIGNING_KEY fail the
@@ -65,6 +67,7 @@ func Resolve(source Source) (Config, error) {
 		RateLimitWriteMax: defaultRateLimitWriteMax,
 		ChatsTimeout:      defaultChatsTimeout,
 		InferenceTimeout:  defaultInferenceTimeout,
+		UsageDailyLimit:   defaultUsageDailyLimit,
 	}
 	if raw, ok := source.Get("PORT"); ok {
 		port, err := strconv.Atoi(strings.TrimSpace(raw))
@@ -118,7 +121,24 @@ func Resolve(source Source) (Config, error) {
 	if err := resolveDownstreams(source, &cfg); err != nil {
 		return Config{}, err
 	}
+	if err := resolveUsageDailyLimit(source, &cfg); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func resolveUsageDailyLimit(source Source, cfg *Config) error {
+	raw, ok := source.Get("USAGE_DAILY_LIMIT")
+	if !ok {
+		return nil
+	}
+	trimmed := strings.TrimSpace(raw)
+	limit, err := strconv.Atoi(trimmed)
+	if err != nil || limit < 0 {
+		return fmt.Errorf("config: USAGE_DAILY_LIMIT must be a non-negative integer (0 means unlimited); got %q", trimmed)
+	}
+	cfg.UsageDailyLimit = limit
+	return nil
 }
 
 func resolveGeoTracking(source Source, cfg *Config) error {

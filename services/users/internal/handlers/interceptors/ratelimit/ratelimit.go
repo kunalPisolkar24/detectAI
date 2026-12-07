@@ -36,6 +36,7 @@ var scopeByProcedure = map[string]scope{
 	usersv1connect.UserServiceLogoutAllProcedure:            scopeWrite,
 	usersv1connect.UserServiceListSessionsProcedure:         scopeRead,
 	usersv1connect.UserServiceRevokeSessionProcedure:        scopeWrite,
+	usersv1connect.UserServiceGetUsageProcedure:             scopeRead,
 	usersv1connect.ChatServiceCreateChatProcedure:           scopeWrite,
 	usersv1connect.ChatServiceGetChatProcedure:              scopeRead,
 	usersv1connect.ChatServiceListChatsProcedure:            scopeRead,

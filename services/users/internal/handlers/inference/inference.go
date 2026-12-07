@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
 	authintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
@@ -24,21 +25,23 @@ func NewInference(inference *inferenceservice.Service) *Inference {
 	return &Inference{inference: inference}
 }
 
-func (i *Inference) authenticated(ctx context.Context) error {
+func (i *Inference) authenticated(ctx context.Context) (uuid.UUID, error) {
 	if i.inference == nil {
-		return apierrors.Unimplemented()
+		return uuid.Nil, apierrors.Unimplemented()
 	}
-	if _, ok := authintercept.UserIDFrom(ctx); !ok {
-		return apierrors.Unauthenticated()
+	userID, ok := authintercept.UserIDFrom(ctx)
+	if !ok {
+		return uuid.Nil, apierrors.Unauthenticated()
 	}
-	return nil
+	return userID, nil
 }
 
 func (i *Inference) Detect(ctx context.Context, req *connect.Request[inferencev1.DetectRequest]) (*connect.Response[inferencev1.DetectionResult], error) {
-	if err := i.authenticated(ctx); err != nil {
+	userID, err := i.authenticated(ctx)
+	if err != nil {
 		return nil, err
 	}
-	result, err := i.inference.Detect(ctx, req.Msg)
+	result, err := i.inference.Detect(ctx, userID, req.Msg)
 	if err != nil {
 		return nil, apierrors.Downstream(err)
 	}
@@ -46,10 +49,11 @@ func (i *Inference) Detect(ctx context.Context, req *connect.Request[inferencev1
 }
 
 func (i *Inference) AnalyzeDocument(ctx context.Context, req *connect.Request[inferencev1.AnalyzeDocumentRequest], stream *connect.ServerStream[inferencev1.AnalyzeDocumentEvent]) error {
-	if err := i.authenticated(ctx); err != nil {
+	userID, err := i.authenticated(ctx)
+	if err != nil {
 		return err
 	}
-	downstream, err := i.inference.AnalyzeDocument(ctx, req.Msg)
+	downstream, err := i.inference.AnalyzeDocument(ctx, userID, req.Msg)
 	if err != nil {
 		return apierrors.Downstream(err)
 	}

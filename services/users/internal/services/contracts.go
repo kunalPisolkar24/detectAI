@@ -17,6 +17,7 @@ var (
 	ErrOAuthVerification    = errors.New("services: oauth verification failed")
 	ErrOAuthEmailUnverified = errors.New("services: oauth email unverified")
 	ErrOAuthProviderLinked  = errors.New("services: oauth provider already linked")
+	ErrLimitExceeded        = errors.New("services: usage limit exceeded")
 )
 
 type AuthSession struct {

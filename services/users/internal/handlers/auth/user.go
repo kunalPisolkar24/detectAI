@@ -11,18 +11,35 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
+	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
 	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 type User struct {
 	users *authsvc.UserService
+	usage *usageservice.Service
 }
 
 var _ usersv1connect.UserServiceHandler = (*User)(nil)
 
-func NewUser(users *authsvc.UserService) *User {
-	return &User{users: users}
+func NewUser(users *authsvc.UserService, usage *usageservice.Service) *User {
+	return &User{users: users, usage: usage}
+}
+
+func (u *User) GetUsage(ctx context.Context, req *connect.Request[usersv1.GetUsageRequest]) (*connect.Response[usersv1.Usage], error) {
+	if u.usage == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, ok := authintercept.UserIDFrom(ctx)
+	if !ok {
+		return nil, apierrors.Unauthenticated()
+	}
+	view, err := u.usage.Usage(ctx, userID)
+	if err != nil {
+		return nil, apierrors.ConnectError(err)
+	}
+	return connect.NewResponse(usageProto(view)), nil
 }
 
 func (u *User) GetMe(ctx context.Context, req *connect.Request[usersv1.GetMeRequest]) (*connect.Response[usersv1.User], error) {

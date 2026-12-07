@@ -28,6 +28,7 @@ func UserIDFrom(ctx context.Context) (uuid.UUID, bool) {
 
 var authenticatedProcedures = map[string]bool{
 	usersv1connect.UserServiceGetMeProcedure:                true,
+	usersv1connect.UserServiceGetUsageProcedure:             true,
 	usersv1connect.UserServiceLogoutProcedure:               true,
 	usersv1connect.UserServiceLogoutAllProcedure:            true,
 	usersv1connect.UserServiceListSessionsProcedure:         true,

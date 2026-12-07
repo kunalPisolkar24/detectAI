@@ -54,6 +54,8 @@ const (
 	AuthServiceOAuthSignInProcedure = "/users.v1.AuthService/OAuthSignIn"
 	// UserServiceGetMeProcedure is the fully-qualified name of the UserService's GetMe RPC.
 	UserServiceGetMeProcedure = "/users.v1.UserService/GetMe"
+	// UserServiceGetUsageProcedure is the fully-qualified name of the UserService's GetUsage RPC.
+	UserServiceGetUsageProcedure = "/users.v1.UserService/GetUsage"
 	// UserServiceLogoutProcedure is the fully-qualified name of the UserService's Logout RPC.
 	UserServiceLogoutProcedure = "/users.v1.UserService/Logout"
 	// UserServiceLogoutAllProcedure is the fully-qualified name of the UserService's LogoutAll RPC.
@@ -253,6 +255,7 @@ func (UnimplementedAuthServiceHandler) OAuthSignIn(context.Context, *connect.Req
 // UserServiceClient is a client for the users.v1.UserService service.
 type UserServiceClient interface {
 	GetMe(context.Context, *connect.Request[users.GetMeRequest]) (*connect.Response[users.User], error)
+	GetUsage(context.Context, *connect.Request[users.GetUsageRequest]) (*connect.Response[users.Usage], error)
 	Logout(context.Context, *connect.Request[users.LogoutRequest]) (*connect.Response[emptypb.Empty], error)
 	LogoutAll(context.Context, *connect.Request[users.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error)
 	ListSessions(context.Context, *connect.Request[users.ListSessionsRequest]) (*connect.Response[users.ListSessionsResponse], error)
@@ -275,6 +278,12 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+UserServiceGetMeProcedure,
 			connect.WithSchema(userServiceMethods.ByName("GetMe")),
+			connect.WithClientOptions(opts...),
+		),
+		getUsage: connect.NewClient[users.GetUsageRequest, users.Usage](
+			httpClient,
+			baseURL+UserServiceGetUsageProcedure,
+			connect.WithSchema(userServiceMethods.ByName("GetUsage")),
 			connect.WithClientOptions(opts...),
 		),
 		logout: connect.NewClient[users.LogoutRequest, emptypb.Empty](
@@ -313,6 +322,7 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 // userServiceClient implements UserServiceClient.
 type userServiceClient struct {
 	getMe         *connect.Client[users.GetMeRequest, users.User]
+	getUsage      *connect.Client[users.GetUsageRequest, users.Usage]
 	logout        *connect.Client[users.LogoutRequest, emptypb.Empty]
 	logoutAll     *connect.Client[users.LogoutAllRequest, emptypb.Empty]
 	listSessions  *connect.Client[users.ListSessionsRequest, users.ListSessionsResponse]
@@ -323,6 +333,11 @@ type userServiceClient struct {
 // GetMe calls users.v1.UserService.GetMe.
 func (c *userServiceClient) GetMe(ctx context.Context, req *connect.Request[users.GetMeRequest]) (*connect.Response[users.User], error) {
 	return c.getMe.CallUnary(ctx, req)
+}
+
+// GetUsage calls users.v1.UserService.GetUsage.
+func (c *userServiceClient) GetUsage(ctx context.Context, req *connect.Request[users.GetUsageRequest]) (*connect.Response[users.Usage], error) {
+	return c.getUsage.CallUnary(ctx, req)
 }
 
 // Logout calls users.v1.UserService.Logout.
@@ -353,6 +368,7 @@ func (c *userServiceClient) Cleanup(ctx context.Context, req *connect.Request[us
 // UserServiceHandler is an implementation of the users.v1.UserService service.
 type UserServiceHandler interface {
 	GetMe(context.Context, *connect.Request[users.GetMeRequest]) (*connect.Response[users.User], error)
+	GetUsage(context.Context, *connect.Request[users.GetUsageRequest]) (*connect.Response[users.Usage], error)
 	Logout(context.Context, *connect.Request[users.LogoutRequest]) (*connect.Response[emptypb.Empty], error)
 	LogoutAll(context.Context, *connect.Request[users.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error)
 	ListSessions(context.Context, *connect.Request[users.ListSessionsRequest]) (*connect.Response[users.ListSessionsResponse], error)
@@ -371,6 +387,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		UserServiceGetMeProcedure,
 		svc.GetMe,
 		connect.WithSchema(userServiceMethods.ByName("GetMe")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceGetUsageHandler := connect.NewUnaryHandler(
+		UserServiceGetUsageProcedure,
+		svc.GetUsage,
+		connect.WithSchema(userServiceMethods.ByName("GetUsage")),
 		connect.WithHandlerOptions(opts...),
 	)
 	userServiceLogoutHandler := connect.NewUnaryHandler(
@@ -407,6 +429,8 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		switch r.URL.Path {
 		case UserServiceGetMeProcedure:
 			userServiceGetMeHandler.ServeHTTP(w, r)
+		case UserServiceGetUsageProcedure:
+			userServiceGetUsageHandler.ServeHTTP(w, r)
 		case UserServiceLogoutProcedure:
 			userServiceLogoutHandler.ServeHTTP(w, r)
 		case UserServiceLogoutAllProcedure:
@@ -428,6 +452,10 @@ type UnimplementedUserServiceHandler struct{}
 
 func (UnimplementedUserServiceHandler) GetMe(context.Context, *connect.Request[users.GetMeRequest]) (*connect.Response[users.User], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.GetMe is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) GetUsage(context.Context, *connect.Request[users.GetUsageRequest]) (*connect.Response[users.Usage], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.GetUsage is not implemented"))
 }
 
 func (UnimplementedUserServiceHandler) Logout(context.Context, *connect.Request[users.LogoutRequest]) (*connect.Response[emptypb.Empty], error) {

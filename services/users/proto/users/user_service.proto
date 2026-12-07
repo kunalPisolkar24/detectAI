@@ -33,6 +33,7 @@ message OAuthSignInRequest {
 
 service UserService {
   rpc GetMe(GetMeRequest) returns (User);
+  rpc GetUsage(GetUsageRequest) returns (Usage);
   rpc Logout(LogoutRequest) returns (google.protobuf.Empty);
   rpc LogoutAll(LogoutAllRequest) returns (google.protobuf.Empty);
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
@@ -78,6 +79,16 @@ message LoginRequest {
 message RefreshRequest {}
 
 message GetMeRequest {}
+
+message GetUsageRequest {}
+
+message Usage {
+  int32 daily_count = 1;
+  int64 total_count = 2;
+  int32 remaining = 3;
+  int32 daily_limit = 4;
+  bool premium = 5;
+}
 
 message LogoutRequest {}
 
