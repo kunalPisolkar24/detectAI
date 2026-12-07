@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability/otel"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,7 +29,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/router"
 )
@@ -185,7 +185,7 @@ func bootApp(t *testing.T, endpoint string) (baseURL string, client *sqs.Client,
 	if err != nil {
 		t.Fatal(err)
 	}
-	obs, err := observability.Boot(cfg, flick)
+	obs, err := otel.Boot(cfg, flick)
 	if err != nil {
 		t.Fatalf("observability boot: %v", err)
 	}

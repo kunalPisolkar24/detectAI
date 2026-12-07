@@ -4,6 +4,8 @@ package observability
 import (
 	"context"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 // Telemetry is the app-facing seam; no OTel import reaches it.
@@ -52,3 +54,15 @@ const (
 	PublishError   PublishStatus = "error"
 	PublishTimeout PublishStatus = "timeout"
 )
+
+// Wire installs the route-span middleware on a wired boot; the null boot installs nothing.
+func Wire(t Telemetry, engine *gin.Engine) {
+	if instrumenter, ok := t.(engineInstrumenter); ok {
+		instrumenter.InstrumentEngine(engine)
+	}
+}
+
+// engineInstrumenter is what the wired build carries so Wire can type-switch.
+type engineInstrumenter interface {
+	InstrumentEngine(*gin.Engine)
+}

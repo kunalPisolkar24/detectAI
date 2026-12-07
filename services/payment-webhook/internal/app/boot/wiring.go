@@ -11,6 +11,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability/otel"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
 )
 
@@ -24,7 +25,7 @@ func NewPublisher(cfg config.Config) (*queue.Service, error) {
 }
 
 func BootObservability(cfg config.Config, flick string) (observability.Telemetry, error) {
-	obs, err := observability.Boot(cfg, flick)
+	obs, err := otel.Boot(cfg, flick)
 	if err != nil {
 		return nil, fmt.Errorf("boot: observability: %w", err)
 	}

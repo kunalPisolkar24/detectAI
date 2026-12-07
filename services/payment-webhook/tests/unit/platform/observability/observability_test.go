@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability/otel"
 	"io"
 	"log/slog"
 	"net/http"
@@ -93,7 +94,7 @@ func resolvePlane(t *testing.T, extra map[string]string) config.Config {
 }
 
 func TestBootWithoutEndpointBuildsTheNullBoot(t *testing.T) {
-	tel, err := observability.Boot(resolvePlane(t, nil), "dev")
+	tel, err := otel.Boot(resolvePlane(t, nil), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,13 +121,13 @@ func TestWiredBootPushesAllThreeSignals(t *testing.T) {
 		"OTEL_SERVICE_NAME":           "payment-webhook-test",
 		"OTEL_SERVICE_VERSION":        "1.2.3",
 	})
-	tel, err := observability.Boot(cfg, "prod")
+	tel, err := otel.Boot(cfg, "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
 
-	if _, ok := tel.(*observability.TelemetryService); !ok {
+	if _, ok := tel.(*otel.TelemetryService); !ok {
 		t.Fatalf("Boot = %T, want the wired *TelemetryService", tel)
 	}
 	engine := gin.New()
@@ -186,7 +187,7 @@ func TestWiredBootFallsBackToTheDevVersion(t *testing.T) {
 		"OTEL_EXPORTER_OTLP_ENDPOINT": receiver.endpoint,
 		"NEW_RELIC_LICENSE_KEY":       "unit-test-license-key-16",
 	})
-	tel, err := observability.Boot(cfg, "dev")
+	tel, err := otel.Boot(cfg, "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
