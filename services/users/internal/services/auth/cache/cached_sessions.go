@@ -14,6 +14,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 
@@ -32,6 +33,13 @@ type CachedSessions struct {
 	policy       lock.Policy
 	queryTimeout time.Duration
 	flights      coalescer.Coalescer
+	telemetry    observability.Telemetry
+}
+
+func (s *CachedSessions) recordCache(operation string, result observability.CacheResult, start time.Time) {
+	if s.telemetry != nil {
+		s.telemetry.RecordCacheOp(operation, result, time.Since(start))
+	}
 }
 
 var _ repository.SessionRepository = (*CachedSessions)(nil)
@@ -180,18 +188,23 @@ func (s *CachedSessions) read(ctx context.Context, resource string, id uuid.UUID
 }
 
 func (s *CachedSessions) cached(ctx context.Context, resource string) (authmodels.SessionLookup, string, bool) {
+	start := time.Now()
 	var entry sessionEnvelope
 	found, err := s.store.Get(ctx, keys.DataKey(resource), &entry)
 	if err != nil {
+		s.recordCache(observability.CacheOperationSessionGet, observability.CacheError, start)
 		slog.Warn("cache: session read failed", "key", resource, "error", err)
 		return authmodels.SessionLookup{}, "", false
 	}
 	if !found || entry.Version != sessionEnvelopeVersion {
+		s.recordCache(observability.CacheOperationSessionGet, observability.CacheMiss, start)
 		return authmodels.SessionLookup{}, "", false
 	}
 	if entry.Lookup.Session.RevokedAt.Valid || !entry.Lookup.Session.ExpiresAt.After(time.Now()) {
+		s.recordCache(observability.CacheOperationSessionGet, observability.CacheMiss, start)
 		return authmodels.SessionLookup{}, "", false
 	}
+	s.recordCache(observability.CacheOperationSessionGet, observability.CacheHit, start)
 	return entry.Lookup, entry.Epoch, true
 }
 
@@ -204,13 +217,20 @@ func (s *CachedSessions) epochMatches(ctx context.Context, userID uuid.UUID, cac
 }
 
 func (s *CachedSessions) epoch(ctx context.Context, userID uuid.UUID) (string, error) {
+	start := time.Now()
 	key := keys.DataKey(keys.SessionEpochResource(userID.String()))
 	var value string
 	found, err := s.store.Get(ctx, key, &value)
 	if err != nil {
+		s.recordCache(observability.CacheOperationSessionEpoch, observability.CacheError, start)
 		slog.Warn("cache: session epoch read failed", "user", userID, "error", err)
 		return "", err
 	}
+	result := observability.CacheMiss
+	if found {
+		result = observability.CacheHit
+	}
+	s.recordCache(observability.CacheOperationSessionEpoch, result, start)
 	if !found {
 		return "", nil
 	}
@@ -242,13 +262,21 @@ func (s *CachedSessions) write(ctx context.Context, resource string, fn func(con
 }
 
 func (s *CachedSessions) missing(ctx context.Context, key string) bool {
+	start := time.Now()
 	var marker string
 	found, err := s.store.Get(ctx, key, &marker)
 	if err != nil {
+		s.recordCache(observability.CacheOperationSessionNegative, observability.CacheError, start)
 		slog.Warn("cache: read failed", "key", key, "error", err)
 		return false
 	}
-	return found && marker == missingMarker
+	marked := found && marker == missingMarker
+	result := observability.CacheMiss
+	if marked {
+		result = observability.CacheHit
+	}
+	s.recordCache(observability.CacheOperationSessionNegative, result, start)
+	return marked
 }
 
 func (s *CachedSessions) markMissing(ctx context.Context, resource string) {
@@ -256,13 +284,21 @@ func (s *CachedSessions) markMissing(ctx context.Context, resource string) {
 }
 
 func (s *CachedSessions) put(ctx context.Context, key string, value any, ttl time.Duration) {
+	start := time.Now()
 	if err := s.store.Set(ctx, key, value, ttl); err != nil {
+		s.recordCache(observability.CacheOperationSessionPut, observability.CacheError, start)
 		slog.Warn("cache: write failed", "key", key, "error", err)
+		return
 	}
+	s.recordCache(observability.CacheOperationSessionPut, observability.CacheOK, start)
 }
 
 func (s *CachedSessions) invalidate(ctx context.Context, cacheKeys ...string) {
+	start := time.Now()
 	if err := s.store.Delete(ctx, cacheKeys...); err != nil {
+		s.recordCache(observability.CacheOperationSessionInvalidate, observability.CacheError, start)
 		slog.Warn("cache: session invalidation failed", "keys", cacheKeys, "error", err)
+		return
 	}
+	s.recordCache(observability.CacheOperationSessionInvalidate, observability.CacheOK, start)
 }

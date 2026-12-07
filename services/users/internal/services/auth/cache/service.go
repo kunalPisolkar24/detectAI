@@ -6,6 +6,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 
@@ -16,6 +17,7 @@ func NewCachedUsers(
 	policy lock.Policy,
 	queryTimeout time.Duration,
 	flights coalescer.Coalescer,
+	telemetry observability.Telemetry,
 ) *CachedUsers {
 	return &CachedUsers{
 		repo:         repo,
@@ -24,6 +26,7 @@ func NewCachedUsers(
 		policy:       policy,
 		queryTimeout: queryTimeout,
 		flights:      flights,
+		telemetry:    telemetry,
 	}
 }
 
@@ -34,6 +37,7 @@ func NewCachedSessions(
 	policy lock.Policy,
 	queryTimeout time.Duration,
 	flights coalescer.Coalescer,
+	telemetry observability.Telemetry,
 ) *CachedSessions {
 	return &CachedSessions{
 		repo:         repo,
@@ -42,5 +46,6 @@ func NewCachedSessions(
 		policy:       policy,
 		queryTimeout: queryTimeout,
 		flights:      flights,
+		telemetry:    telemetry,
 	}
 }

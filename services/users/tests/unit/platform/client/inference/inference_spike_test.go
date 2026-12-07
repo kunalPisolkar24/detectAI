@@ -2,6 +2,7 @@ package inference_test
 
 import (
 	"context"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"io"
 	"os"
 	"testing"
@@ -23,7 +24,7 @@ func TestInferenceClientAgainstPythonServer(t *testing.T) {
 	}
 	apiKey := os.Getenv("INFERENCE_SPIKE_API_KEY")
 
-	client, err := inferenceclient.New(baseURL, apiKey, 10*time.Second)
+	client, err := inferenceclient.New(baseURL, apiKey, 10*time.Second, observability.NullTelemetry{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -71,7 +72,7 @@ func TestInferenceClientAgainstPythonServer(t *testing.T) {
 		}
 	}
 
-	wrongKey, err := inferenceclient.New(baseURL, "wrong-key-0123456789", 10*time.Second)
+	wrongKey, err := inferenceclient.New(baseURL, "wrong-key-0123456789", 10*time.Second, observability.NullTelemetry{})
 	if err != nil {
 		t.Fatalf("New wrong-key: %v", err)
 	}

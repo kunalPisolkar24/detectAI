@@ -15,6 +15,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 
@@ -35,6 +36,13 @@ type CachedUsers struct {
 	policy       lock.Policy
 	queryTimeout time.Duration
 	flights      coalescer.Coalescer
+	telemetry    observability.Telemetry
+}
+
+func (s *CachedUsers) recordCache(operation string, result observability.CacheResult, start time.Time) {
+	if s.telemetry != nil {
+		s.telemetry.RecordCacheOp(operation, result, time.Since(start))
+	}
 }
 
 var _ repository.UserRepository = (*CachedUsers)(nil)
@@ -210,36 +218,56 @@ func (s *CachedUsers) write(ctx context.Context, resource string, fn func(contex
 }
 
 func (s *CachedUsers) cached(ctx context.Context, key string) (authmodels.User, bool) {
+	start := time.Now()
 	var entry envelope
 	found, err := s.store.Get(ctx, key, &entry)
 	if err != nil {
+		s.recordCache(observability.CacheOperationUserGet, observability.CacheError, start)
 		slog.Warn("cache: read failed", "key", key, "error", err)
 		return authmodels.User{}, false
 	}
 	if !found || entry.Version != envelopeVersion {
+		s.recordCache(observability.CacheOperationUserGet, observability.CacheMiss, start)
 		return authmodels.User{}, false
 	}
+	s.recordCache(observability.CacheOperationUserGet, observability.CacheHit, start)
 	return entry.User, true
 }
 
 func (s *CachedUsers) pointer(ctx context.Context, key string) (string, bool) {
+	start := time.Now()
 	var id string
 	found, err := s.store.Get(ctx, key, &id)
 	if err != nil {
+		s.recordCache(observability.CacheOperationUserPointer, observability.CacheError, start)
 		slog.Warn("cache: read failed", "key", key, "error", err)
 		return "", false
 	}
-	return id, found && id != ""
+	hit := found && id != ""
+	result := observability.CacheMiss
+	if hit {
+		result = observability.CacheHit
+	}
+	s.recordCache(observability.CacheOperationUserPointer, result, start)
+	return id, hit
 }
 
 func (s *CachedUsers) missing(ctx context.Context, key string) bool {
+	start := time.Now()
 	var marker string
 	found, err := s.store.Get(ctx, key, &marker)
 	if err != nil {
+		s.recordCache(observability.CacheOperationUserNegative, observability.CacheError, start)
 		slog.Warn("cache: read failed", "key", key, "error", err)
 		return false
 	}
-	return found && marker == missingMarker
+	marked := found && marker == missingMarker
+	result := observability.CacheMiss
+	if marked {
+		result = observability.CacheHit
+	}
+	s.recordCache(observability.CacheOperationUserNegative, result, start)
+	return marked
 }
 
 func (s *CachedUsers) emailFor(ctx context.Context, id uuid.UUID) string {
@@ -264,15 +292,23 @@ func (s *CachedUsers) markMissing(ctx context.Context, resource string) {
 }
 
 func (s *CachedUsers) put(ctx context.Context, key string, value any, ttl time.Duration) {
+	start := time.Now()
 	if err := s.store.Set(ctx, key, value, ttl); err != nil {
+		s.recordCache(observability.CacheOperationUserPut, observability.CacheError, start)
 		slog.Warn("cache: write failed", "key", key, "error", err)
+		return
 	}
+	s.recordCache(observability.CacheOperationUserPut, observability.CacheOK, start)
 }
 
 func (s *CachedUsers) invalidate(ctx context.Context, keys ...string) {
+	start := time.Now()
 	if err := s.store.Delete(ctx, keys...); err != nil {
+		s.recordCache(observability.CacheOperationUserInvalidate, observability.CacheError, start)
 		slog.Warn("cache: invalidation failed", "keys", keys, "error", err)
+		return
 	}
+	s.recordCache(observability.CacheOperationUserInvalidate, observability.CacheOK, start)
 }
 
 func newEnvelope(user authmodels.User) envelope {

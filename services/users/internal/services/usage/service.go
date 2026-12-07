@@ -12,6 +12,7 @@ import (
 
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	usagemodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/usage"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
@@ -42,14 +43,16 @@ type Service struct {
 	subscriptions Subscriptions
 	dailyLimit    int
 	logger        *slog.Logger
+	telemetry     observability.Telemetry
 }
 
-func NewService(counter Counter, subscriptions Subscriptions, dailyLimit int) *Service {
+func NewService(counter Counter, subscriptions Subscriptions, dailyLimit int, telemetry observability.Telemetry) *Service {
 	return &Service{
 		counter:       counter,
 		subscriptions: subscriptions,
 		dailyLimit:    dailyLimit,
 		logger:        slog.Default(),
+		telemetry:     telemetry,
 	}
 }
 
@@ -70,6 +73,9 @@ func (s *Service) Check(ctx context.Context, userID uuid.UUID) error {
 		return nil
 	}
 	if usage.Remaining == 0 {
+		if s.telemetry != nil {
+			s.telemetry.RecordUsageRefusal()
+		}
 		return services.ErrLimitExceeded
 	}
 	return nil
@@ -78,13 +84,17 @@ func (s *Service) Check(ctx context.Context, userID uuid.UUID) error {
 // Charge records one successful analysis. Failures are logged and dropped;
 // they never fail the completed work.
 func (s *Service) Charge(ctx context.Context, userID uuid.UUID) {
-	limit, _, err := s.effectiveLimit(ctx, userID)
+	limit, premium, err := s.effectiveLimit(ctx, userID)
 	if err != nil {
 		s.logger.WarnContext(ctx, "usage: limit resolution failed, charging at configured limit", "user_id", userID, "error", err)
-		limit = s.dailyLimit
+		limit, premium = s.dailyLimit, false
 	}
 	if _, err := s.counter.ConsumeUsage(ctx, userID, today(), limit); err != nil {
 		s.logger.WarnContext(ctx, "usage: charge failed", "user_id", userID, "error", err)
+		return
+	}
+	if s.telemetry != nil {
+		s.telemetry.RecordUsageCharge(premium)
 	}
 }
 

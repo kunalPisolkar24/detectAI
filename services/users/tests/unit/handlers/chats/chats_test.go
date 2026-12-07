@@ -3,6 +3,7 @@ package chats_test
 import (
 	"context"
 	"errors"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -75,8 +76,8 @@ func newClient(t *testing.T) usersv1connect.ChatServiceClient {
 	t.Helper()
 	handler := chathandlers.NewChat(chatsservice.NewService(fakeChatsClient{}))
 	interceptors := connect.WithInterceptors(
-		auth.NewAPIKeyInterceptor(testAPIKey),
-		auth.NewUserAuthInterceptor(fakeSessions{}),
+		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
+		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 	)
 	path, h := usersv1connect.NewChatServiceHandler(handler, interceptors)
 	mux := http.NewServeMux()

@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/transport"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/chats"
 	"github.com/kunalPisolkar24/detectAI/services/users/proto/chats/chatv1connect"
 )
@@ -23,13 +24,19 @@ type client struct {
 	timeout time.Duration
 }
 
-func New(baseURL, apiKey string, timeout time.Duration) (Client, error) {
+func New(baseURL, apiKey string, timeout time.Duration, telemetry observability.Telemetry) (Client, error) {
 	httpClient, err := transport.NewClient(baseURL)
 	if err != nil {
 		return nil, err
 	}
+	var opts []connect.ClientOption
+	if telemetry != nil {
+		opts = append(opts, connect.WithInterceptors(
+			observability.NewDownstreamClientInterceptor(telemetry, observability.DownstreamChats),
+		))
+	}
 	return &client{
-		rpc:     chatv1connect.NewChatServiceClient(httpClient, baseURL),
+		rpc:     chatv1connect.NewChatServiceClient(httpClient, baseURL, opts...),
 		apiKey:  apiKey,
 		timeout: timeout,
 	}, nil

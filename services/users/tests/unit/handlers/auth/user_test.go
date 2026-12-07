@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -70,8 +71,8 @@ func newClient(t *testing.T, usage *usageservice.Service) usersv1connect.UserSer
 	t.Helper()
 	handler := authhandlers.NewUser(nil, usage)
 	interceptors := connect.WithInterceptors(
-		auth.NewAPIKeyInterceptor(testAPIKey),
-		auth.NewUserAuthInterceptor(fakeSessions{}),
+		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
+		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 	)
 	path, h := usersv1connect.NewUserServiceHandler(handler, interceptors)
 	mux := http.NewServeMux()
@@ -94,7 +95,7 @@ func TestGetUsage(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("free user snapshot", func(t *testing.T) {
-		usage := usageservice.NewService(fakeCounter{daily: 30, total: 130}, fakeSubscriptions{}, 100)
+		usage := usageservice.NewService(fakeCounter{daily: 30, total: 130}, fakeSubscriptions{}, 100, observability.NullTelemetry{})
 		client := newClient(t, usage)
 		resp, err := client.GetUsage(ctx, getUsageRequest(testSessionID))
 		if err != nil {
@@ -108,7 +109,7 @@ func TestGetUsage(t *testing.T) {
 
 	t.Run("premium user snapshot", func(t *testing.T) {
 		subs := fakeSubscriptions{subs: []paymentmodels.PaymentSubscription{{Status: "active"}}}
-		usage := usageservice.NewService(fakeCounter{daily: 250, total: 900}, subs, 100)
+		usage := usageservice.NewService(fakeCounter{daily: 250, total: 900}, subs, 100, observability.NullTelemetry{})
 		client := newClient(t, usage)
 		resp, err := client.GetUsage(ctx, getUsageRequest(testSessionID))
 		if err != nil {
@@ -121,7 +122,7 @@ func TestGetUsage(t *testing.T) {
 	})
 
 	t.Run("missing session refused", func(t *testing.T) {
-		usage := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100)
+		usage := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{})
 		client := newClient(t, usage)
 		if _, err := client.GetUsage(ctx, getUsageRequest(uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Fatalf("GetUsage error = %v, want unauthenticated", err)

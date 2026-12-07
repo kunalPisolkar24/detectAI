@@ -8,6 +8,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 )
 
 const (
@@ -25,10 +26,22 @@ func Run() error {
 	lifecycle := newLifecycle()
 	defer lifecycle.drain()
 
+	telemetry, err := observability.Boot(observability.Config{
+		Endpoint:       cfg.OTelEndpoint,
+		LicenseKey:     cfg.NewRelicKey,
+		ServiceName:    cfg.OTelName,
+		ServiceVersion: cfg.OTelVersion,
+		SampleRatio:    cfg.OTelSampleRatio,
+	})
+	if err != nil {
+		return fmt.Errorf("boot: observability: %w", err)
+	}
+	lifecycle.add("observability", telemetry.Shutdown)
+
 	bootCtx, cancel := context.WithTimeout(context.Background(), bootBudget)
 	defer cancel()
 
-	deps, err := newDependencies(bootCtx, cfg, lifecycle)
+	deps, err := newDependencies(bootCtx, cfg, lifecycle, telemetry)
 	if err != nil {
 		return err
 	}

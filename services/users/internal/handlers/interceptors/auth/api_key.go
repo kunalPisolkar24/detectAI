@@ -6,20 +6,29 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
+
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 )
 
 const apiKeyHeader = "x-api-key"
 
 // NewAPIKeyInterceptor authenticates the caller before any user token,
 // datastore, or limiter work happens.
-func NewAPIKeyInterceptor(apiKey string) connect.UnaryInterceptorFunc {
+func NewAPIKeyInterceptor(apiKey string, telemetry observability.Telemetry) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			if !credentialMatches(apiKey, req.Header().Get(apiKeyHeader)) {
+				recordAuthRefusal(telemetry, observability.AuthRefusalAPIKey)
 				return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid or missing API key"))
 			}
 			return next(ctx, req)
 		}
+	}
+}
+
+func recordAuthRefusal(telemetry observability.Telemetry, reason string) {
+	if telemetry != nil {
+		telemetry.RecordAuthRefusal(reason)
 	}
 }
 
@@ -39,10 +48,11 @@ func (f streamingInterceptorFunc) WrapStreamingHandler(next connect.StreamingHan
 
 // NewAPIKeyStreamingInterceptor is the streaming counterpart of
 // NewAPIKeyInterceptor; unary interceptors do not see streaming calls.
-func NewAPIKeyStreamingInterceptor(apiKey string) connect.Interceptor {
+func NewAPIKeyStreamingInterceptor(apiKey string, telemetry observability.Telemetry) connect.Interceptor {
 	return streamingInterceptorFunc(func(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 		return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 			if !credentialMatches(apiKey, conn.RequestHeader().Get(apiKeyHeader)) {
+				recordAuthRefusal(telemetry, observability.AuthRefusalAPIKey)
 				return connect.NewError(connect.CodeUnauthenticated, errors.New("invalid or missing API key"))
 			}
 			return next(ctx, conn)

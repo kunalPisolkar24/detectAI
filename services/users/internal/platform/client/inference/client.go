@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/transport"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	inferencev1 "github.com/kunalPisolkar24/detectAI/services/users/proto/inference"
 	"github.com/kunalPisolkar24/detectAI/services/users/proto/inference/inferencev1connect"
 )
@@ -19,13 +20,19 @@ type client struct {
 	timeout time.Duration
 }
 
-func New(baseURL, apiKey string, timeout time.Duration) (Client, error) {
+func New(baseURL, apiKey string, timeout time.Duration, telemetry observability.Telemetry) (Client, error) {
 	httpClient, err := transport.NewClient(baseURL)
 	if err != nil {
 		return nil, err
 	}
+	opts := []connect.ClientOption{connect.WithGRPC()}
+	if telemetry != nil {
+		opts = append(opts, connect.WithInterceptors(
+			observability.NewDownstreamClientInterceptor(telemetry, observability.DownstreamInference),
+		))
+	}
 	return &client{
-		rpc:     inferencev1connect.NewAIServiceClient(httpClient, baseURL, connect.WithGRPC()),
+		rpc:     inferencev1connect.NewAIServiceClient(httpClient, baseURL, opts...),
 		apiKey:  apiKey,
 		timeout: timeout,
 	}, nil

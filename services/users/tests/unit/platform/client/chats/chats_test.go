@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	chatsclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/chats"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/chats"
 	"github.com/kunalPisolkar24/detectAI/services/users/proto/chats/chatv1connect"
 )
@@ -75,11 +76,25 @@ func newFakeServer(t *testing.T, fake *fakeChats) *httptest.Server {
 	return srv
 }
 
+type downstreamCall struct {
+	service, procedure, code string
+}
+
+type recordingTelemetry struct {
+	observability.NullTelemetry
+	downstream []downstreamCall
+}
+
+func (r *recordingTelemetry) RecordDownstream(service, procedure, code string, _ time.Duration) {
+	r.downstream = append(r.downstream, downstreamCall{service: service, procedure: procedure, code: code})
+}
+
 func TestClientSendsCredentialsAndPreservesCodes(t *testing.T) {
 	fake := &fakeChats{}
 	srv := newFakeServer(t, fake)
+	recorder := &recordingTelemetry{}
 
-	client, err := chatsclient.New(srv.URL, "chats-secret-key-16", 5*time.Second)
+	client, err := chatsclient.New(srv.URL, "chats-secret-key-16", 5*time.Second, recorder)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -98,6 +113,19 @@ func TestClientSendsCredentialsAndPreservesCodes(t *testing.T) {
 
 	if _, err := client.GetChat(ctx, "user-42", &chatv1.GetChatRequest{ChatId: "missing"}); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("GetChat error = %v, want not_found", err)
+	}
+
+	wantDownstream := []downstreamCall{
+		{service: "chats", procedure: "CreateChat", code: "ok"},
+		{service: "chats", procedure: "GetChat", code: "not_found"},
+	}
+	if len(recorder.downstream) != len(wantDownstream) {
+		t.Fatalf("downstream calls = %+v, want %+v", recorder.downstream, wantDownstream)
+	}
+	for i := range wantDownstream {
+		if recorder.downstream[i] != wantDownstream[i] {
+			t.Fatalf("downstream[%d] = %+v, want %+v", i, recorder.downstream[i], wantDownstream[i])
+		}
 	}
 }
 

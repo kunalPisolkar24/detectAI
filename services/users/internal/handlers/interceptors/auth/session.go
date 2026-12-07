@@ -12,6 +12,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
@@ -46,36 +47,40 @@ var authenticatedProcedures = map[string]bool{
 	usersv1connect.InferenceServiceAnalyzeDocumentProcedure: true,
 }
 
-func authenticateSession(ctx context.Context, header http.Header, sessions SessionLookup) (context.Context, error) {
-	id, err := SessionID(header)
-	if err != nil {
+func authenticateSession(ctx context.Context, header http.Header, sessions SessionLookup, telemetry observability.Telemetry) (context.Context, error) {
+	refuse := func(err error) (context.Context, error) {
+		recordAuthRefusal(telemetry, observability.AuthRefusalSession)
 		return nil, err
 	}
+	id, err := SessionID(header)
+	if err != nil {
+		return refuse(err)
+	}
 	if sessions == nil {
-		return nil, apierrors.Unauthenticated()
+		return refuse(apierrors.Unauthenticated())
 	}
 
 	lookup, err := sessions.GetSessionByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, models.ErrInvalidToken) || errors.Is(err, models.ErrNotFound) {
-			return nil, apierrors.Unauthenticated()
+			return refuse(apierrors.Unauthenticated())
 		}
 		return nil, apierrors.ConnectError(err)
 	}
 	if lookup.Session.RevokedAt.Valid || !lookup.Session.ExpiresAt.After(time.Now()) {
-		return nil, apierrors.Unauthenticated()
+		return refuse(apierrors.Unauthenticated())
 	}
 
 	return context.WithValue(ctx, userIDContextKey{}, lookup.Session.UserID), nil
 }
 
-func NewUserAuthInterceptor(sessions SessionLookup) connectrpc.UnaryInterceptorFunc {
+func NewUserAuthInterceptor(sessions SessionLookup, telemetry observability.Telemetry) connectrpc.UnaryInterceptorFunc {
 	return func(next connectrpc.UnaryFunc) connectrpc.UnaryFunc {
 		return func(ctx context.Context, req connectrpc.AnyRequest) (connectrpc.AnyResponse, error) {
 			if !authenticatedProcedures[req.Spec().Procedure] {
 				return next(ctx, req)
 			}
-			authedCtx, err := authenticateSession(ctx, req.Header(), sessions)
+			authedCtx, err := authenticateSession(ctx, req.Header(), sessions, telemetry)
 			if err != nil {
 				return nil, err
 			}
@@ -86,13 +91,13 @@ func NewUserAuthInterceptor(sessions SessionLookup) connectrpc.UnaryInterceptorF
 
 // NewUserAuthStreamingInterceptor is the streaming counterpart of
 // NewUserAuthInterceptor; unary interceptors do not see streaming calls.
-func NewUserAuthStreamingInterceptor(sessions SessionLookup) connectrpc.Interceptor {
+func NewUserAuthStreamingInterceptor(sessions SessionLookup, telemetry observability.Telemetry) connectrpc.Interceptor {
 	return streamingInterceptorFunc(func(next connectrpc.StreamingHandlerFunc) connectrpc.StreamingHandlerFunc {
 		return func(ctx context.Context, conn connectrpc.StreamingHandlerConn) error {
 			if !authenticatedProcedures[conn.Spec().Procedure] {
 				return next(ctx, conn)
 			}
-			authedCtx, err := authenticateSession(ctx, conn.RequestHeader(), sessions)
+			authedCtx, err := authenticateSession(ctx, conn.RequestHeader(), sessions, telemetry)
 			if err != nil {
 				return err
 			}

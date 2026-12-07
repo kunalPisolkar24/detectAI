@@ -2,6 +2,7 @@ package inference_test
 
 import (
 	"context"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"io"
 	"log/slog"
 	"net/http"
@@ -95,14 +96,14 @@ func newClient(t *testing.T, downstream *fakeInferenceClient, gate *fakeGate) us
 		serviceGate = gate
 	}
 	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream, serviceGate))
-	limiter := ratelimit.NewRateLimiter(allowLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default())
+	limiter := ratelimit.NewRateLimiter(allowLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), observability.NullTelemetry{})
 	interceptors := connect.WithInterceptors(
-		auth.NewAPIKeyInterceptor(testAPIKey),
-		auth.NewAPIKeyStreamingInterceptor(testAPIKey),
+		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
+		auth.NewAPIKeyStreamingInterceptor(testAPIKey, observability.NullTelemetry{}),
 		client.NewClientInfoInterceptor(),
 		client.NewClientInfoStreamingInterceptor(),
-		auth.NewUserAuthInterceptor(fakeSessions{}),
-		auth.NewUserAuthStreamingInterceptor(fakeSessions{}),
+		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
+		auth.NewUserAuthStreamingInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 		limiter.Unary(),
 		limiter.Streaming(),
 	)

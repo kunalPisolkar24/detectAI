@@ -15,6 +15,7 @@ import (
 	connectrpc "connectrpc.com/connect"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/limiter"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
@@ -101,14 +102,15 @@ func (g *logGate) allow(key string, hold time.Duration, now time.Time) bool {
 // streaming interceptors. The check fails open: a cache fault lets the
 // call through.
 type RateLimiter struct {
-	limiter limiter.Limiter
-	limits  Limits
-	logger  *slog.Logger
-	gate    *logGate
+	limiter   limiter.Limiter
+	limits    Limits
+	logger    *slog.Logger
+	gate      *logGate
+	telemetry observability.Telemetry
 }
 
-func NewRateLimiter(limiter limiter.Limiter, limits Limits, logger *slog.Logger) *RateLimiter {
-	return &RateLimiter{limiter: limiter, limits: limits, logger: logger, gate: newLogGate()}
+func NewRateLimiter(limiter limiter.Limiter, limits Limits, logger *slog.Logger, telemetry observability.Telemetry) *RateLimiter {
+	return &RateLimiter{limiter: limiter, limits: limits, logger: logger, gate: newLogGate(), telemetry: telemetry}
 }
 
 func (r *RateLimiter) check(ctx context.Context, procedure, identity string) error {
@@ -125,6 +127,9 @@ func (r *RateLimiter) check(ctx context.Context, procedure, identity string) err
 		return nil
 	}
 	if !decision.Allowed {
+		if r.telemetry != nil {
+			r.telemetry.RecordRateLimitRefusal(string(selected))
+		}
 		if r.gate.allow(identity+":"+string(selected), decision.ResetAfter, time.Now()) {
 			logRefusal(ctx, r.logger, identity, selected, decision)
 		}

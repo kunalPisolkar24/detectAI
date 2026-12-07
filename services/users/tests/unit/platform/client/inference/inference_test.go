@@ -3,6 +3,7 @@ package inference_test
 import (
 	"context"
 	"errors"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -55,7 +56,7 @@ func TestClientDetectAndStream(t *testing.T) {
 	fake := &fakeInference{}
 	srv := newFakeServer(t, fake)
 
-	client, err := inferenceclient.New(srv.URL, "inference-secret-16", 5*time.Second)
+	client, err := inferenceclient.New(srv.URL, "inference-secret-16", 5*time.Second, observability.NullTelemetry{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

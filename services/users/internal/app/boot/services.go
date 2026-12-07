@@ -35,11 +35,11 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	oauthService := newOAuthService(deps, cachedUsers, cachedSessions)
 	paymentService := payments.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers)
 	chatsService := chatsservice.NewService(deps.chatsClient)
-	usageService := usageservice.NewService(deps.repo, deps.repo, cfg.UsageDailyLimit)
+	usageService := usageservice.NewService(deps.repo, deps.repo, cfg.UsageDailyLimit, deps.telemetry)
 	inferenceService := inferenceservice.NewService(deps.inferenceClient, usageService)
 
 	limits := ratelimit.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
-	rateLimiter := ratelimit.NewRateLimiter(deps.plane.Limiter, limits, slog.Default())
+	rateLimiter := ratelimit.NewRateLimiter(deps.plane.Limiter, limits, slog.Default(), deps.telemetry)
 	clientInfo := client.NewClientInfoInterceptor()
 	clientInfoStreaming := client.NewClientInfoStreamingInterceptor()
 	activityInterceptor := activity.NewSessionActivityInterceptor(deps.repo, deps.plane.Store, slog.Default())
@@ -56,18 +56,19 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 		clientInfo,
 		clientInfoStreaming,
 		activityInterceptor,
+		deps.telemetry,
 	)
 }
 
 func newCachedUsers(cfg config.Config, deps *dependencies, policy lock.Policy, flights coalescer.Coalescer) *authcache.CachedUsers {
 	return authcache.NewCachedUsers(
-		deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights,
+		deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights, deps.telemetry,
 	)
 }
 
 func newCachedSessions(cfg config.Config, deps *dependencies, policy lock.Policy, flights coalescer.Coalescer) *authcache.CachedSessions {
 	return authcache.NewCachedSessions(
-		deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights,
+		deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights, deps.telemetry,
 	)
 }
 

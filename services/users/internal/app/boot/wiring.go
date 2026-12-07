@@ -16,6 +16,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/inference"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 )
 
@@ -29,10 +30,11 @@ type dependencies struct {
 	locator         geo.Locator
 	chatsClient     chats.Client
 	inferenceClient inference.Client
+	telemetry       observability.Telemetry
 }
 
-func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycle) (*dependencies, error) {
-	dbClient, err := connectDatabase(ctx, cfg, lifecycle)
+func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycle, telemetry observability.Telemetry) (*dependencies, error) {
+	dbClient, err := connectDatabase(ctx, cfg, lifecycle, telemetry)
 	if err != nil {
 		return nil, err
 	}
@@ -51,15 +53,15 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 	if err != nil {
 		return nil, err
 	}
-	locator, err := newGeoLocator(cfg, plane, lifecycle)
+	locator, err := newGeoLocator(cfg, plane, lifecycle, telemetry)
 	if err != nil {
 		return nil, err
 	}
-	chatsClient, err := newChatsClient(cfg)
+	chatsClient, err := newChatsClient(cfg, telemetry)
 	if err != nil {
 		return nil, err
 	}
-	inferenceClient, err := newInferenceClient(cfg)
+	inferenceClient, err := newInferenceClient(cfg, telemetry)
 	if err != nil {
 		return nil, err
 	}
@@ -74,36 +76,37 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 		locator:         locator,
 		chatsClient:     chatsClient,
 		inferenceClient: inferenceClient,
+		telemetry:       telemetry,
 	}, nil
 }
 
-func newChatsClient(cfg config.Config) (chats.Client, error) {
+func newChatsClient(cfg config.Config, telemetry observability.Telemetry) (chats.Client, error) {
 	if cfg.ChatsURL == "" {
 		return chats.Null{}, nil
 	}
-	client, err := chats.New(cfg.ChatsURL, cfg.ChatsAPIKey, cfg.ChatsTimeout)
+	client, err := chats.New(cfg.ChatsURL, cfg.ChatsAPIKey, cfg.ChatsTimeout, telemetry)
 	if err != nil {
 		return nil, fmt.Errorf("boot: chats client: %w", err)
 	}
 	return client, nil
 }
 
-func newInferenceClient(cfg config.Config) (inference.Client, error) {
+func newInferenceClient(cfg config.Config, telemetry observability.Telemetry) (inference.Client, error) {
 	if cfg.InferenceURL == "" {
 		return inference.Null{}, nil
 	}
-	client, err := inference.New(cfg.InferenceURL, cfg.InferenceAPIKey, cfg.InferenceTimeout)
+	client, err := inference.New(cfg.InferenceURL, cfg.InferenceAPIKey, cfg.InferenceTimeout, telemetry)
 	if err != nil {
 		return nil, fmt.Errorf("boot: inference client: %w", err)
 	}
 	return client, nil
 }
 
-func newGeoLocator(cfg config.Config, plane setup.Plane, lifecycle *lifecycle) (geo.Locator, error) {
+func newGeoLocator(cfg config.Config, plane setup.Plane, lifecycle *lifecycle, telemetry observability.Telemetry) (geo.Locator, error) {
 	if !cfg.GeoTrackingEnabled {
 		return geo.Null{}, nil
 	}
-	client, err := geo.NewIPGeolocation(cfg.IPGeolocationAPIKey)
+	client, err := geo.NewIPGeolocation(cfg.IPGeolocationAPIKey, telemetry)
 	if err != nil {
 		return nil, fmt.Errorf("boot: ipgeolocation: %w", err)
 	}
@@ -111,11 +114,11 @@ func newGeoLocator(cfg config.Config, plane setup.Plane, lifecycle *lifecycle) (
 		client.Close()
 		return nil
 	})
-	return geo.NewCached(client, plane.Store, keys.GeoIPTTL), nil
+	return geo.NewCached(client, plane.Store, keys.GeoIPTTL, telemetry), nil
 }
 
-func connectDatabase(ctx context.Context, cfg config.Config, lifecycle *lifecycle) (*db.Client, error) {
-	dbClient, err := db.ConnectWithRetry(ctx, cfg.DatabaseURL, connectRetryInterval)
+func connectDatabase(ctx context.Context, cfg config.Config, lifecycle *lifecycle, telemetry observability.Telemetry) (*db.Client, error) {
+	dbClient, err := db.ConnectWithRetry(ctx, cfg.DatabaseURL, connectRetryInterval, observability.NewPgTracer(telemetry))
 	if err != nil {
 		return nil, fmt.Errorf("boot: connect postgres: %w", err)
 	}

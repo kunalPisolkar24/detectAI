@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -16,12 +17,13 @@ type Client struct {
 
 var _ Database = (*Client)(nil)
 
-func Connect(ctx context.Context, dsn string) (*Client, error) {
+func Connect(ctx context.Context, dsn string, tracer pgx.QueryTracer) (*Client, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: connect: %w", err)
 	}
 	cfg.ConnConfig.ConnectTimeout = dialTimeout
+	cfg.ConnConfig.Tracer = tracer
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -37,9 +39,9 @@ func Connect(ctx context.Context, dsn string) (*Client, error) {
 // ConnectWithRetry dials until the server answers or the caller's budget runs
 // out. It absorbs the race where the process starts before postgres is ready,
 // and returns the last failure so a wrong DSN is still reported at boot.
-func ConnectWithRetry(ctx context.Context, dsn string, interval time.Duration) (*Client, error) {
+func ConnectWithRetry(ctx context.Context, dsn string, interval time.Duration, tracer pgx.QueryTracer) (*Client, error) {
 	for {
-		client, err := Connect(ctx, dsn)
+		client, err := Connect(ctx, dsn, tracer)
 		if err == nil {
 			return client, nil
 		}
