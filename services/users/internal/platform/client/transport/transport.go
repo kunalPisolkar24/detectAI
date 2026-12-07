@@ -1,6 +1,6 @@
-// Package httptransport builds the HTTP client for downstream services:
+// Package transport builds the HTTP client for downstream services:
 // HTTP/2 over TLS for https URLs, prior-knowledge cleartext HTTP/2 for http.
-package httptransport
+package transport
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 func NewClient(rawURL string) (*http.Client, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("httptransport: parse url: %w", err)
+		return nil, fmt.Errorf("transport: parse url: %w", err)
 	}
 	switch u.Scheme {
 	case "https":
@@ -32,7 +32,7 @@ func NewClient(rawURL string) (*http.Client, error) {
 			},
 		}}, nil
 	default:
-		return nil, fmt.Errorf("httptransport: unsupported scheme %q in %q", u.Scheme, rawURL)
+		return nil, fmt.Errorf("transport: unsupported scheme %q in %q", u.Scheme, rawURL)
 	}
 }
 

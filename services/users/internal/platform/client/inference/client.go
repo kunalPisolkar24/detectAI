@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/httptransport"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/transport"
 	inferencev1 "github.com/kunalPisolkar24/detectAI/services/users/proto/inference"
 	"github.com/kunalPisolkar24/detectAI/services/users/proto/inference/inferencev1connect"
 )
@@ -20,7 +20,7 @@ type client struct {
 }
 
 func New(baseURL, apiKey string, timeout time.Duration) (Client, error) {
-	httpClient, err := httptransport.NewClient(baseURL)
+	httpClient, err := transport.NewClient(baseURL)
 	if err != nil {
 		return nil, err
 	}
