@@ -1,4 +1,4 @@
-package observability
+package otel
 
 import (
 	"context"
@@ -16,7 +16,19 @@ import (
 	otelmetric "go.opentelemetry.io/otel/metric"
 	oteltrace "go.opentelemetry.io/otel/trace"
 
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/adapters"
+)
+
+type (
+	RPCStatus       = observability.RPCStatus
+	CacheResult     = observability.CacheResult
+	DatastoreResult = observability.DatastoreResult
+)
+
+const (
+	RPCStatusOK       = observability.RPCStatusOK
+	RPCStatusInternal = observability.RPCStatusInternal
 )
 
 // Instrument names are frozen; a rename is a dashboard/alert migration, not an edit.
@@ -59,7 +71,7 @@ type TelemetryService struct {
 	validationRejections otelmetric.Int64Counter
 }
 
-var _ Telemetry = (*TelemetryService)(nil)
+var _ observability.Telemetry = (*TelemetryService)(nil)
 
 func newTelemetryService(serviceName string, traces *adapters.TracesAdapter, metrics *adapters.MetricsAdapter, logs *adapters.LogsAdapter) (*TelemetryService, error) {
 	meter, err := metrics.Meter()
@@ -153,7 +165,7 @@ func (s *TelemetryService) RecordValidationRejection(field string) {
 		otelmetric.WithAttributes(attribute.String("field", field)))
 }
 
-func (s *TelemetryService) instrumentEngine(engine *gin.Engine) {
+func (s *TelemetryService) InstrumentEngine(engine *gin.Engine) {
 	engine.Use(otelgin.Middleware(s.serviceName, otelgin.WithTracerProvider(s.traces.Provider())))
 }
 

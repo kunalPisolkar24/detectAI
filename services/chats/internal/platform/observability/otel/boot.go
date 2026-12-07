@@ -1,4 +1,4 @@
-package observability
+package otel
 
 import (
 	"context"
@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
 	otlploghttp "go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
@@ -14,6 +13,7 @@ import (
 	otlptracehttp "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/adapters"
 )
 
@@ -31,9 +31,9 @@ type Config struct {
 	SampleRatio    float64
 }
 
-func Boot(cfg Config, flick string) (Telemetry, error) {
+func Boot(cfg Config, flick string) (observability.Telemetry, error) {
 	if cfg.Endpoint == "" {
-		return NullTelemetry{}, nil
+		return observability.NullTelemetry{}, nil
 	}
 	ctx := context.Background()
 	headers := authHeaders(cfg.LicenseKey)
@@ -142,14 +142,4 @@ func (t teeHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 
 func (t teeHandler) WithGroup(name string) slog.Handler {
 	return teeHandler{stdout: t.stdout.WithGroup(name), otlp: t.otlp.WithGroup(name)}
-}
-
-func Wire(t Telemetry, engine *gin.Engine) {
-	if instrumenter, ok := t.(engineInstrumenter); ok {
-		instrumenter.instrumentEngine(engine)
-	}
-}
-
-type engineInstrumenter interface {
-	instrumentEngine(*gin.Engine)
 }

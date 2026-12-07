@@ -12,6 +12,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/setup"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
+	otelobs "github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/otel"
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 )
 
@@ -43,7 +44,7 @@ func NewDependencies(ctx context.Context, cfg config.Config, flick string, lifec
 
 func BootObservability(cfg config.Config, flick string, lifecycle *Lifecycle) (observability.Telemetry, error) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	obs, err := observability.Boot(observability.Config{
+	obs, err := otelobs.Boot(otelobs.Config{
 		Endpoint:       cfg.OTelEndpoint,
 		LicenseKey:     cfg.NewRelicKey,
 		ServiceName:    cfg.OTelName,

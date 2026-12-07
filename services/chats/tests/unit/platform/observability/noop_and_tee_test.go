@@ -2,6 +2,7 @@ package observability_test
 
 import (
 	"context"
+	otelobs "github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/otel"
 	"log/slog"
 	"testing"
 	"time"
@@ -26,7 +27,7 @@ func TestNullTelemetryAcceptsEveryRecordingCall(t *testing.T) {
 
 func TestWiredLoggerForwardsAttrsAndGroups(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := observability.Boot(wiredConfig(receiver.endpoint), "dev")
+	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}

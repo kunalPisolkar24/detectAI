@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	otelobs "github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/otel"
 	"io"
 	"log/slog"
 	"net/http"
@@ -66,8 +67,8 @@ func (r *otlpReceiver) payloads(path string) [][]byte {
 	return r.bodies[path]
 }
 
-func wiredConfig(endpoint string) observability.Config {
-	return observability.Config{
+func wiredConfig(endpoint string) otelobs.Config {
+	return otelobs.Config{
 		Endpoint:       endpoint,
 		LicenseKey:     "unit-test-license-key-16",
 		ServiceName:    "chats-test",
@@ -77,7 +78,7 @@ func wiredConfig(endpoint string) observability.Config {
 }
 
 func TestBootWithoutEndpointBuildsTheNullBoot(t *testing.T) {
-	tel, err := observability.Boot(observability.Config{}, "dev")
+	tel, err := otelobs.Boot(otelobs.Config{}, "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,13 +99,13 @@ func TestBootWithoutEndpointBuildsTheNullBoot(t *testing.T) {
 
 func TestWiredBootPushesAllThreeSignals(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := observability.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
 
-	if _, ok := tel.(*observability.TelemetryService); !ok {
+	if _, ok := tel.(*otelobs.TelemetryService); !ok {
 		t.Fatalf("Boot = %T, want the wired *TelemetryService", tel)
 	}
 	engine := gin.New()
@@ -158,7 +159,7 @@ func TestWiredBootPushesAllThreeSignals(t *testing.T) {
 
 func TestWiredBootFallsBackToTheServiceDefaults(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := observability.Boot(observability.Config{
+	tel, err := otelobs.Boot(otelobs.Config{
 		Endpoint:   receiver.endpoint,
 		LicenseKey: "unit-test-license-key-16",
 	}, "dev")

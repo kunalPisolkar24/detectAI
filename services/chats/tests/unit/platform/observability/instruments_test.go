@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	otelobs "github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/otel"
 	"io"
 	"testing"
 	"time"
@@ -124,7 +125,7 @@ func attributesOf(attributes []*commonv1.KeyValue) map[string]string {
 
 func TestTheWiredServiceExportsTheFrozenInstruments(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := observability.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,15 +146,15 @@ func TestTheWiredServiceExportsTheFrozenInstruments(t *testing.T) {
 
 	names := metricNames(t, receiver.payloads("/v1/metrics"))
 	for _, want := range []string{
-		observability.InstrumentRPCRequests,
-		observability.InstrumentRPCErrors,
-		observability.InstrumentRPCDuration,
-		observability.InstrumentCacheOperations,
-		observability.InstrumentCacheDuration,
-		observability.InstrumentDatastoreOperations,
-		observability.InstrumentDatastoreDuration,
-		observability.InstrumentRateLimitRefusals,
-		observability.InstrumentValidationRejections,
+		otelobs.InstrumentRPCRequests,
+		otelobs.InstrumentRPCErrors,
+		otelobs.InstrumentRPCDuration,
+		otelobs.InstrumentCacheOperations,
+		otelobs.InstrumentCacheDuration,
+		otelobs.InstrumentDatastoreOperations,
+		otelobs.InstrumentDatastoreDuration,
+		otelobs.InstrumentRateLimitRefusals,
+		otelobs.InstrumentValidationRejections,
 	} {
 		if !names[want] {
 			t.Errorf("the export carries no %s; the metric inventory is a contract", want)
@@ -161,25 +162,25 @@ func TestTheWiredServiceExportsTheFrozenInstruments(t *testing.T) {
 	}
 
 	points := metricPoints(t, receiver.payloads("/v1/metrics"))
-	assertPoint(t, points, observability.InstrumentRPCRequests,
+	assertPoint(t, points, otelobs.InstrumentRPCRequests,
 		map[string]string{"procedure": "GetChat", "code": "ok"}, 1)
-	assertPoint(t, points, observability.InstrumentRPCRequests,
+	assertPoint(t, points, otelobs.InstrumentRPCRequests,
 		map[string]string{"procedure": "DeleteChat", "code": "not_found"}, 1)
-	assertPoint(t, points, observability.InstrumentRPCErrors,
+	assertPoint(t, points, otelobs.InstrumentRPCErrors,
 		map[string]string{"procedure": "DeleteChat", "code": "not_found"}, 1)
-	assertPoint(t, points, observability.InstrumentCacheOperations,
+	assertPoint(t, points, otelobs.InstrumentCacheOperations,
 		map[string]string{"operation": "chat", "result": "hit"}, 1)
-	assertPoint(t, points, observability.InstrumentDatastoreOperations,
+	assertPoint(t, points, otelobs.InstrumentDatastoreOperations,
 		map[string]string{"operation": "chat", "result": "not_found"}, 1)
-	assertPoint(t, points, observability.InstrumentRateLimitRefusals,
+	assertPoint(t, points, otelobs.InstrumentRateLimitRefusals,
 		map[string]string{"scope": "create"}, 1)
-	assertPoint(t, points, observability.InstrumentValidationRejections,
+	assertPoint(t, points, otelobs.InstrumentValidationRejections,
 		map[string]string{"field": "title"}, 1)
 }
 
 func TestTheProcedureSpanCarriesTheRPCConventions(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := observability.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}

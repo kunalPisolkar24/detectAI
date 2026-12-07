@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/hex"
+	otelobs "github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/otel"
 	"io"
 	"log/slog"
 	"net/http"
@@ -27,7 +28,7 @@ const (
 
 func TestTheWiredBootJoinsTheInboundTrace(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := observability.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestTheWiredBootJoinsTheInboundTrace(t *testing.T) {
 
 func TestTheLogRecordCarriesTheRequestTrace(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := observability.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +90,7 @@ func TestTheAppLabelsWinOverTheEnvironment(t *testing.T) {
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment=loadtest,team=chats")
 
 	receiver := newOTLPReceiver(t)
-	tel, err := observability.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package observability
+package otel
 
 import (
 	"go.opentelemetry.io/otel/attribute"

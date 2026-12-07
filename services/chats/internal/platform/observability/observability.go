@@ -3,6 +3,8 @@ package observability
 import (
 	"context"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 // Telemetry is the app-facing seam; no OTel import reaches it.
@@ -74,3 +76,15 @@ const (
 	DatastoreOperationSaveAnalysisMessage = "save_analysis_message"
 	DatastoreOperationChatHistory         = "chat_history"
 )
+
+// Wire attaches the HTTP-level instrumentation (route spans) to the engine
+// when the telemetry implementation provides it.
+func Wire(t Telemetry, engine *gin.Engine) {
+	if instrumenter, ok := t.(engineInstrumenter); ok {
+		instrumenter.InstrumentEngine(engine)
+	}
+}
+
+type engineInstrumenter interface {
+	InstrumentEngine(*gin.Engine)
+}
