@@ -2,7 +2,7 @@
 and its field handling, the pdf block walk and its phase-1 suppression
 (rules a/b), and the failure vocabulary they raise."""
 
-from typing import Self
+from typing import Any, Self
 
 import pymupdf
 import pytest
@@ -358,11 +358,11 @@ class _FakeRect:
 class _FakePage:
     """Mimics pymupdf.Page just enough for the walk: dict-mode text."""
 
-    def __init__(self, blocks: list[dict]) -> None:
+    def __init__(self, blocks: list[dict[str, Any]]) -> None:
         self.rect = _FakeRect()
         self._blocks = blocks
 
-    def get_text(self, kind: str) -> dict:
+    def get_text(self, kind: str) -> dict[str, Any]:
         assert kind == "dict"
         return {"blocks": self._blocks}
 
@@ -370,7 +370,7 @@ class _FakePage:
 class _DamagedPage(_FakePage):
     """A page the walk cannot read at all."""
 
-    def get_text(self, kind: str) -> dict:
+    def get_text(self, kind: str) -> dict[str, Any]:
         raise RuntimeError("damaged content stream")
 
 
@@ -388,7 +388,7 @@ class _FakeDocument:
         return iter(self._pages)
 
 
-def _small_block(text: str) -> dict:
+def _small_block(text: str) -> dict[str, Any]:
     return {
         "type": 0,
         "lines": [{"bbox": (72.0, 34.1, 179.4, 50.6), "spans": [{"text": text}]}],

@@ -6,6 +6,7 @@ Three layers, each answering a different question. The rule that keeps them hone
 |----------|-------|---------|
 | Does this function do the right math? | unit | `make test-unit` |
 | What does a caller actually receive? | integration | `make test-integration` |
+| Does the code type-check? | static analysis | `make typecheck` (basedpyright over `app/` and `tests/`) |
 | How does the service behave under traffic? | load | `make load-test` / `make load-e2e` |
 
 `make test` runs unit + integration together. Green means exit 0; test frameworks and k6 alike propagate failures to the shell.

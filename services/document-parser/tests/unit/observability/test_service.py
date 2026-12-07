@@ -1,6 +1,8 @@
 """The facade over in-memory exporters: instrument names, the verdict folds,
 the two brackets, and the drain — no network anywhere."""
 
+from typing import Any, cast
+
 import pytest
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.resources import Resource
@@ -13,6 +15,11 @@ from tests.unit.observability.memory import (
     MemoryMetricExporter,
     MemorySpanExporter,
 )
+
+_Pipeline = tuple[
+    ObservabilityService,
+    tuple[MemorySpanExporter, MemoryMetricExporter, MemoryLogExporter],
+]
 
 
 class _StubAdapter:
@@ -43,14 +50,14 @@ class _StubAdapter:
 
 def _stub_pipeline(order: list[str], *, traces_fail: bool = False) -> ObservabilityService:
     return ObservabilityService(
-        traces=_StubAdapter("traces", order, fail=traces_fail),
-        metrics=_StubAdapter("metrics", order),
-        logs=_StubAdapter("logs", order),
+        traces=cast(TracesAdapter, cast(object, _StubAdapter("traces", order, fail=traces_fail))),
+        metrics=cast(MetricsAdapter, cast(object, _StubAdapter("metrics", order))),
+        logs=cast(LogsAdapter, cast(object, _StubAdapter("logs", order))),
     )
 
 
 @pytest.fixture(name="pipeline")
-def _pipeline() -> tuple[ObservabilityService, tuple]:
+def _pipeline() -> _Pipeline:
     """The wired facade over three memory exporters; nothing is exported
     until a shutdown drain, which is how the tests read it back."""
     span_exporter = MemorySpanExporter()
@@ -67,20 +74,20 @@ def _pipeline() -> tuple[ObservabilityService, tuple]:
     return service, (span_exporter, metric_exporter, log_exporter)
 
 
-def _metric_points(exporter: MemoryMetricExporter) -> dict[str, list[tuple[dict, object]]]:
-    points: dict[str, list[tuple[dict, object]]] = {}
+def _metric_points(exporter: MemoryMetricExporter) -> dict[str, list[tuple[dict[str, object], Any]]]:
+    points: dict[str, list[tuple[dict[str, object], Any]]] = {}
     for batch in exporter.batches:
         for resource_batch in batch.resource_metrics:
             for scope_batch in resource_batch.scope_metrics:
                 for metric in scope_batch.metrics:
                     for point in metric.data.data_points:
                         points.setdefault(metric.name, []).append(
-                            (dict(point.attributes), point)
+                            (dict(cast(Any, point.attributes)), point)
                         )
     return points
 
 
-def _typed(entries: list[tuple[dict, object]]) -> dict[tuple, object]:
+def _typed(entries: list[tuple[dict[str, object], Any]]) -> dict[tuple[Any, ...], Any]:
     return {tuple(sorted(attributes.items())): point for attributes, point in entries}
 
 

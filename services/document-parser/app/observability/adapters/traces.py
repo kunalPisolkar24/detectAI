@@ -51,4 +51,5 @@ class TracesAdapter:
             provider.force_flush(timeout_millis=_FLUSH_TIMEOUT_MILLIS)
         finally:
             # A flush failure must not skip the stop — the worker would keep retrying.
-            processor.shutdown()
+            if processor is not None:
+                processor.shutdown()

@@ -15,6 +15,8 @@ from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.metrics import Counter as ApiCounter
+from opentelemetry.metrics import Histogram as ApiHistogram
 from opentelemetry.metrics import Meter, Observation
 from opentelemetry.sdk.metrics import Counter, Histogram
 from opentelemetry.sdk.metrics.export import AggregationTemporality
@@ -87,11 +89,11 @@ class ObservabilityService:
         self._in_flight = _InFlight()
         self._tracer: Tracer = traces.provider().get_tracer(__name__)
         meter: Meter = metrics.meter()
-        self._rejections: Counter = meter.create_counter(_INSTRUMENT_REJECTIONS)
-        self._parsed: Counter = meter.create_counter(_INSTRUMENT_PARSED)
-        self._failures: Counter = meter.create_counter(_INSTRUMENT_FAILURES)
-        self._timeouts: Counter = meter.create_counter(_INSTRUMENT_TIMEOUTS)
-        self._duration: Histogram = meter.create_histogram(
+        self._rejections: ApiCounter = meter.create_counter(_INSTRUMENT_REJECTIONS)
+        self._parsed: ApiCounter = meter.create_counter(_INSTRUMENT_PARSED)
+        self._failures: ApiCounter = meter.create_counter(_INSTRUMENT_FAILURES)
+        self._timeouts: ApiCounter = meter.create_counter(_INSTRUMENT_TIMEOUTS)
+        self._duration: ApiHistogram = meter.create_histogram(
             _INSTRUMENT_DURATION, unit="s"
         )
         meter.create_observable_gauge(

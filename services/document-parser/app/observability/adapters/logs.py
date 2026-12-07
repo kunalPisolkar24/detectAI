@@ -46,13 +46,16 @@ class LogsAdapter:
         """Detach the handler, flush, then stop the worker; idempotent."""
         if self._provider is None:
             return
-        logging.getLogger().removeHandler(self._handler)
+        handler = self._handler
         provider = self._provider
         processor = self._processor
         self._provider = None
         self._processor = None
         self._handler = None
+        if handler is not None:
+            logging.getLogger().removeHandler(handler)
         try:
             provider.force_flush(timeout_millis=_FLUSH_TIMEOUT_MILLIS)
         finally:
-            processor.shutdown()
+            if processor is not None:
+                processor.shutdown()

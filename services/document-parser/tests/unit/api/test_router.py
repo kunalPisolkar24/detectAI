@@ -21,8 +21,9 @@ def _app() -> FastAPI:
 
 
 def test_the_composed_router_publishes_only_the_versioned_paths() -> None:
-    with TestClient(_app()) as client:
-        assert sorted(client.app.openapi()["paths"]) == [
+    app = _app()
+    with TestClient(app) as client:
+        assert sorted(app.openapi()["paths"]) == [
             "/api/v1/extract",
             "/api/v1/health",
             "/api/v1/ready",

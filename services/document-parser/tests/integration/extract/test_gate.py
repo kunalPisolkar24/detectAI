@@ -6,11 +6,12 @@ comparison semantics; this suite pins what a caller actually gets.
 """
 
 import logging
+import os
 
 import pytest
 from fastapi.testclient import TestClient
 
-from .conftest import KEY, _assert_env_holds
+from .conftest import KEY
 
 
 def test_missing_header_is_rejected_with_the_generic_body(client: TestClient) -> None:
@@ -70,4 +71,5 @@ def test_probe_routes_stay_open_through_the_live_app(client: TestClient) -> None
     assert unauthenticated.json() == {"status": "ok"}
     assert bogus_key.status_code == 200
     assert bogus_key.json() == {"status": "ready"}
-    _assert_env_holds()
+    # a stray host export must not flip the flick the boot pinned
+    assert os.environ.get("ENV_TYPE") == "dev"

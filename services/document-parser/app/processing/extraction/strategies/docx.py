@@ -3,6 +3,7 @@
 import io
 import zipfile
 from collections.abc import Iterator
+from typing import IO
 from xml.etree import ElementTree
 
 from ..models import BudgetExhaustedError, Deadline, RawLines, UnreadableDocumentError
@@ -27,7 +28,7 @@ class DocxExtractionStrategy(DocumentExtractionStrategy):
             raise UnreadableDocumentError("the docx body part would not stream") from error
         return RawLines(lines, partial=False)
 
-    def _body_lines(self, body: object, deadline: Deadline) -> Iterator[str]:
+    def _body_lines(self, body: IO[bytes], deadline: Deadline) -> Iterator[str]:
         """The tree is held one paragraph deep; clear() frees each as it leaves."""
         for _, paragraph in ElementTree.iterparse(body, events=("end",)):
             if _localname(paragraph) != "p":

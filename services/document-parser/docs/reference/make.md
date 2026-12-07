@@ -43,6 +43,7 @@ The compose stack reads `infra/environments/.env` wholesale, so both ways of run
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
+| `make typecheck` | basedpyright over `app/` and `tests/` | when signatures or test fakes changed |
 | `make test` | unit + integration in one go | before pushing anything |
 | `make test-unit` | pure logic only, no app boot (`tests/unit`) | iterating on a single validation or cleaning rule |
 | `make test-integration` | the production app with a real lifespan boot (`tests/integration`) | wires or config resolution changed |

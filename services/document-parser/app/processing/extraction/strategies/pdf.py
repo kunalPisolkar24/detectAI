@@ -3,6 +3,7 @@
 import itertools
 import re
 from dataclasses import dataclass
+from typing import Any, cast
 
 import pymupdf
 
@@ -88,7 +89,7 @@ class PdfExtractionStrategy(DocumentExtractionStrategy):
     def _page_lines(self, page: pymupdf.Page) -> list[_Line]:
         height = page.rect.height
         lines: list[_Line] = []
-        drawn = page.get_text("dict")
+        drawn = cast(dict[str, Any], page.get_text("dict"))
         for block in drawn["blocks"]:
             if block.get("type") != _TEXT_BLOCK:
                 continue

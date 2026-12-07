@@ -6,7 +6,6 @@ the config boot deterministic — ENV_TYPE=dev pins the flick and the
 pinned API_KEY wins the dev merge over whatever infra/environments/.env carries.
 """
 
-import os
 from collections.abc import Iterator
 
 import pytest
@@ -34,7 +33,3 @@ def client() -> Iterator[TestClient]:
 
     with TestClient(production_app) as test_client:
         yield test_client
-
-
-def _assert_env_holds() -> None:
-    assert os.environ.get("ENV_TYPE") == "dev"  # a stray host export must not flip the flick

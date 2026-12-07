@@ -4,7 +4,9 @@ post against a module-scoped local receiver so the real OTLP exporters
 they construct stay fast, quiet, and network-free."""
 
 import threading
+from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
@@ -31,12 +33,12 @@ class _AcceptAnyPost(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def log_message(self, *args: object) -> None:
+    def log_message(self, format: str, *args: Any) -> None:
         """Silence the access line; quietness is the fixture's point."""
 
 
 @pytest.fixture(scope="module")
-def receiver() -> str:
+def receiver() -> Iterator[str]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _AcceptAnyPost)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -73,14 +75,14 @@ def test_the_wired_build_is_ready_and_instruments_the_app(receiver: str) -> None
     try:
         assert isinstance(wired, ObservabilityService)
         # the instrumentation wraps the middleware-stack builder, explicitly
-        assert app._is_instrumented_by_opentelemetry is True
+        assert cast(Any, app)._is_instrumented_by_opentelemetry is True
         assert hasattr(app, "_original_build_middleware_stack")
         # Starlette 1.9 builds the stack lazily on the first app call — the
         # factory's own rebuild is what puts the span middleware on the
         # serving path, so the stack must be built, not deferred
         assert app.middleware_stack is not None
         # one resource feeds every provider; the flick names the environment
-        attributes = wired._traces.provider().resource.attributes
+        attributes = cast(Any, wired)._traces.provider().resource.attributes
         assert attributes["deployment.environment.name"] == "dev"
         assert attributes["service.name"] == "document-parser"
     finally:
@@ -94,7 +96,7 @@ def test_the_wired_exporter_declares_delta_temporality(receiver: str) -> None:
     upgrade could silently regenerate CUMULATIVE counters."""
     wired = build_observability_service(_settings(otel_exporter_otlp_endpoint=receiver), FastAPI(), _FLICK)
     try:
-        binding = wired._metrics._metric_exporter._preferred_temporality
+        binding = cast(Any, wired)._metrics._metric_exporter._preferred_temporality
         assert binding[Counter] == AggregationTemporality.DELTA
         assert binding[Histogram] == AggregationTemporality.DELTA
     finally:
@@ -104,7 +106,7 @@ def test_the_wired_exporter_declares_delta_temporality(receiver: str) -> None:
 def test_the_version_falls_back_to_dev_via_the_factory(receiver: str) -> None:
     wired = build_observability_service(_settings(otel_exporter_otlp_endpoint=receiver), FastAPI(), _FLICK)
     try:
-        attributes = wired._traces.provider().resource.attributes
+        attributes = cast(Any, wired)._traces.provider().resource.attributes
         assert attributes["service.version"] == "dev"
     finally:
         wired.shutdown()
@@ -117,7 +119,7 @@ def test_an_explicit_version_rides_the_resource(receiver: str) -> None:
         _FLICK,
     )
     try:
-        attributes = wired._traces.provider().resource.attributes
+        attributes = cast(Any, wired)._traces.provider().resource.attributes
         assert attributes["service.version"] == "1.2.3"
     finally:
         wired.shutdown()
