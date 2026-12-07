@@ -223,3 +223,35 @@ func TestDayIsTodayUTC(t *testing.T) {
 		t.Fatalf("day = %s, want %s", counter.lastDay, want)
 	}
 }
+
+func TestSubscriptionErrorFallbacks(t *testing.T) {
+	ctx := context.Background()
+	boom := errors.New("subscriptions down")
+	subs := fakeSubscriptions{err: boom}
+
+	counter := &fakeCounter{}
+	svc := usageservice.NewService(counter, subs, 100, observability.NullTelemetry{})
+	svc.Charge(ctx, testUserID)
+	if counter.lastLimit != 100 || counter.daily != 1 {
+		t.Fatalf("Charge fallback limit=%d daily=%d, want configured 100 charged", counter.lastLimit, counter.daily)
+	}
+
+	view, err := svc.Usage(ctx, testUserID)
+	if err != nil {
+		t.Fatalf("Usage with subs error: %v", err)
+	}
+	if view.Premium || view.DailyLimit != 100 {
+		t.Fatalf("view = %+v, want non-premium configured limit fallback", view)
+	}
+}
+
+func TestCheckUnlimitedSkipsCounter(t *testing.T) {
+	counter := &fakeCounter{daily: 9999}
+	svc := usageservice.NewService(counter, fakeSubscriptions{}, 0, observability.NullTelemetry{})
+	if err := svc.Check(context.Background(), testUserID); err != nil {
+		t.Fatalf("Check unlimited: %v", err)
+	}
+	if counter.getCalls != 0 {
+		t.Fatalf("GetUsage calls = %d, want 0 when unlimited", counter.getCalls)
+	}
+}

@@ -78,6 +78,27 @@ func TestUnaryInterceptorRecordsOutcome(t *testing.T) {
 	}
 }
 
+func TestUnaryInterceptorRecordsPanicAndRepanics(t *testing.T) {
+	fake := &fakeTelemetry{}
+	interceptor := telemetryintercept.NewTelemetryInterceptor(fake)
+	req := connect.NewRequest(&chatv1.GetChatRequest{})
+
+	panicking := connect.UnaryFunc(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
+		panic("kaboom")
+	})
+
+	defer func() {
+		if recovered := recover(); recovered != "kaboom" {
+			t.Fatalf("recovered = %v, want kaboom re-panicked", recovered)
+		}
+		if len(fake.rpc) != 1 || fake.rpc[0].code != observability.RPCStatusInternal {
+			t.Fatalf("recorded rpc = %+v, want one internal", fake.rpc)
+		}
+	}()
+	_, _ = interceptor(panicking)(context.Background(), req)
+	t.Fatal("expected panic to propagate")
+}
+
 func TestStreamingInterceptorRecordsOutcome(t *testing.T) {
 	fake := &fakeTelemetry{}
 	interceptor := telemetryintercept.NewTelemetryStreamingInterceptor(fake)
@@ -95,5 +116,62 @@ func TestStreamingInterceptorRecordsOutcome(t *testing.T) {
 	}
 	if len(fake.rpc) != 1 || fake.rpc[0].procedure != "/users.v1.InferenceService/AnalyzeDocument" || fake.rpc[0].code != observability.RPCStatus("unavailable") {
 		t.Fatalf("recorded rpc = %+v", fake.rpc)
+	}
+}
+
+func TestStreamingInterceptorPanicRepanics(t *testing.T) {
+	fake := &fakeTelemetry{}
+	interceptor := telemetryintercept.NewTelemetryStreamingInterceptor(fake)
+	conn := fakeConn{spec: connect.Spec{Procedure: "/users.v1.InferenceService/AnalyzeDocument"}}
+
+	next := connect.StreamingHandlerFunc(func(context.Context, connect.StreamingHandlerConn) error {
+		panic("stream boom")
+	})
+	wrapped := interceptor.(interface {
+		WrapStreamingHandler(connect.StreamingHandlerFunc) connect.StreamingHandlerFunc
+	}).WrapStreamingHandler(next)
+
+	defer func() {
+		if recovered := recover(); recovered != "stream boom" {
+			t.Fatalf("recovered = %v, want stream boom", recovered)
+		}
+		if len(fake.rpc) != 1 || fake.rpc[0].code != observability.RPCStatusInternal {
+			t.Fatalf("recorded rpc = %+v, want one internal", fake.rpc)
+		}
+	}()
+	_ = wrapped(context.Background(), conn)
+	t.Fatal("expected panic to propagate")
+}
+
+func TestNilTelemetryFallsBackToNull(t *testing.T) {
+	interceptor := telemetryintercept.NewTelemetryInterceptor(nil)
+	req := connect.NewRequest(&chatv1.GetChatRequest{})
+	next := connect.UnaryFunc(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
+		return connect.NewResponse(&chatv1.Chat{}), nil
+	})
+	if _, err := interceptor(next)(context.Background(), req); err != nil {
+		t.Fatalf("nil telemetry interceptor: %v", err)
+	}
+	if got := telemetryintercept.NewTelemetryStreamingInterceptor(nil); got == nil {
+		t.Fatal("streaming interceptor with nil telemetry returned nil")
+	}
+}
+
+func TestStreamingInterceptorClientAndUnaryPassThrough(t *testing.T) {
+	interceptor := telemetryintercept.NewTelemetryStreamingInterceptor(&fakeTelemetry{})
+
+	clientCalled := false
+	clientNext := connect.StreamingClientFunc(func(context.Context, connect.Spec) connect.StreamingClientConn {
+		clientCalled = true
+		return fakeConn{}
+	})
+	conn := interceptor.WrapStreamingClient(clientNext)(context.Background(), connect.Spec{Procedure: "/x/Y"})
+	if conn == nil || !clientCalled {
+		t.Fatalf("WrapStreamingClient did not delegate (called=%v)", clientCalled)
+	}
+
+	unaryNext := connect.UnaryFunc(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) { return nil, nil })
+	if _, err := interceptor.WrapUnary(unaryNext)(context.Background(), connect.NewRequest(&chatv1.GetChatRequest{})); err != nil {
+		t.Fatalf("WrapUnary delegate: %v", err)
 	}
 }

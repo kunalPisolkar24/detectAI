@@ -52,11 +52,25 @@ func newFakeServer(t *testing.T, fake *fakeInference) *httptest.Server {
 	return srv
 }
 
+type downstreamCall struct {
+	service, procedure, code string
+}
+
+type recordingTelemetry struct {
+	observability.NullTelemetry
+	downstream []downstreamCall
+}
+
+func (r *recordingTelemetry) RecordDownstream(service, procedure, code string, _ time.Duration) {
+	r.downstream = append(r.downstream, downstreamCall{service: service, procedure: procedure, code: code})
+}
+
 func TestClientDetectAndStream(t *testing.T) {
 	fake := &fakeInference{}
 	srv := newFakeServer(t, fake)
+	recorder := &recordingTelemetry{}
 
-	client, err := inferenceclient.New(srv.URL, "inference-secret-16", 5*time.Second, observability.NullTelemetry{})
+	client, err := inferenceclient.New(srv.URL, "inference-secret-16", 5*time.Second, recorder)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -102,6 +116,20 @@ func TestClientDetectAndStream(t *testing.T) {
 	if fake.apiKey != "inference-secret-16" {
 		t.Fatalf("stream apiKey header = %q", fake.apiKey)
 	}
+
+	wantDownstream := []downstreamCall{
+		{service: "inference", procedure: "Detect", code: "ok"},
+		{service: "inference", procedure: "Detect", code: "invalid_argument"},
+		{service: "inference", procedure: "AnalyzeDocument", code: "ok"},
+	}
+	if len(recorder.downstream) != len(wantDownstream) {
+		t.Fatalf("downstream calls = %+v, want %+v", recorder.downstream, wantDownstream)
+	}
+	for i := range wantDownstream {
+		if recorder.downstream[i] != wantDownstream[i] {
+			t.Fatalf("downstream[%d] = %+v, want %+v", i, recorder.downstream[i], wantDownstream[i])
+		}
+	}
 }
 
 func TestNullClientUnavailable(t *testing.T) {
@@ -111,5 +139,48 @@ func TestNullClientUnavailable(t *testing.T) {
 	}
 	if _, err := client.AnalyzeDocument(context.Background(), &inferencev1.AnalyzeDocumentRequest{}); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("Null.AnalyzeDocument error = %v, want unavailable", err)
+	}
+}
+
+func TestAnalyzeDocumentCallError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte("boom"))
+	}))
+	defer server.Close()
+
+	client, err := inferenceclient.New(server.URL, "inference-secret-16", 5*time.Second, observability.NullTelemetry{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	stream, err := client.AnalyzeDocument(context.Background(), &inferencev1.AnalyzeDocumentRequest{Text: "x", ModelId: "spark"})
+	if err == nil {
+		defer stream.Close()
+		_, err = stream.Recv()
+	}
+	if err == nil {
+		t.Fatal("AnalyzeDocument against 500 server succeeded, want error")
+	}
+}
+
+func TestDetectTimeout(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+
+	client, err := inferenceclient.New(server.URL, "inference-secret-16", 30*time.Millisecond, observability.NullTelemetry{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if _, err := client.Detect(context.Background(), &inferencev1.DetectRequest{Text: "x", ModelId: "spark"}); err == nil {
+		t.Fatal("Detect against slow server succeeded, want timeout error")
+	}
+}
+
+func TestNewRejectsBadScheme(t *testing.T) {
+	if _, err := inferenceclient.New("ftp://example.com", "key", time.Second, observability.NullTelemetry{}); err == nil {
+		t.Fatal("New with ftp scheme succeeded, want error")
 	}
 }

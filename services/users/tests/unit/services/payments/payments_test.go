@@ -1,0 +1,1011 @@
+package payments_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
+	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
+)
+
+type fakeRepo struct {
+	mu             sync.Mutex
+	events         map[string]paymentmodels.PaymentEvent
+	eventOrder     []string
+	customers      map[string]paymentmodels.PaymentCustomer
+	addresses      map[string]paymentmodels.PaymentAddress
+	subscriptions  map[string]paymentmodels.PaymentSubscription
+	transactions   map[string]paymentmodels.PaymentTransaction
+	upsertTxnErr   error
+	custErr        error
+	markAppliedErr error
+	upsertSubErr   error
+	getSubErr      error
+	upsertCustErr  error
+	markFailedErr  error
+	setStatusErr   error
+}
+
+func newFakeRepo() *fakeRepo {
+	return &fakeRepo{
+		events:        map[string]paymentmodels.PaymentEvent{},
+		customers:     map[string]paymentmodels.PaymentCustomer{},
+		addresses:     map[string]paymentmodels.PaymentAddress{},
+		subscriptions: map[string]paymentmodels.PaymentSubscription{},
+		transactions:  map[string]paymentmodels.PaymentTransaction{},
+	}
+}
+
+func subscriptionKey(environment, id string) string { return environment + "|" + id }
+
+func (f *fakeRepo) repositories() repository.Repositories {
+	return repository.Repositories{
+		Events:        f,
+		Customers:     f,
+		Addresses:     f,
+		Subscriptions: f,
+		Transactions:  f,
+	}
+}
+
+func (f *fakeRepo) WithTx(_ context.Context, fn func(repository.Repositories) error) error {
+	return fn(f.repositories())
+}
+
+func (f *fakeRepo) CreatePaymentEvent(_ context.Context, event paymentmodels.PaymentEvent) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, exists := f.events[event.EventID]; exists {
+		return false, nil
+	}
+	f.events[event.EventID] = event
+	f.eventOrder = append(f.eventOrder, event.EventID)
+	return true, nil
+}
+
+func (f *fakeRepo) GetPaymentEvent(_ context.Context, eventID string) (paymentmodels.PaymentEvent, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	event, ok := f.events[eventID]
+	if !ok {
+		return paymentmodels.PaymentEvent{}, models.ErrNotFound
+	}
+	return event, nil
+}
+
+func (f *fakeRepo) ClaimPaymentEvents(_ context.Context, limit int, _ time.Duration) ([]paymentmodels.PaymentEvent, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var claimed []paymentmodels.PaymentEvent
+	for _, id := range f.eventOrder {
+		if len(claimed) >= limit {
+			break
+		}
+		event := f.events[id]
+		switch event.Status {
+		case "received", "orphan", "failed":
+		default:
+			continue
+		}
+		if !event.NextAttemptAt.IsZero() && event.NextAttemptAt.After(time.Now()) {
+			continue
+		}
+		event.Attempts++
+		f.events[id] = event
+		claimed = append(claimed, event)
+	}
+	return claimed, nil
+}
+
+func (f *fakeRepo) MarkPaymentEventApplied(_ context.Context, eventID string, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.markAppliedErr != nil {
+		return f.markAppliedErr
+	}
+	event, ok := f.events[eventID]
+	if !ok {
+		return models.ErrNotFound
+	}
+	event.Status = "applied"
+	f.events[eventID] = event
+	return nil
+}
+
+func (f *fakeRepo) MarkPaymentEventFailed(_ context.Context, eventID, failure string, nextAttemptAt time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.markFailedErr != nil {
+		return f.markFailedErr
+	}
+	event, ok := f.events[eventID]
+	if !ok {
+		return models.ErrNotFound
+	}
+	event.Status = "failed"
+	event.LastError = sql.NullString{String: failure, Valid: true}
+	event.NextAttemptAt = nextAttemptAt
+	f.events[eventID] = event
+	return nil
+}
+
+func (f *fakeRepo) SetPaymentEventStatus(_ context.Context, eventID, status string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.setStatusErr != nil {
+		return f.setStatusErr
+	}
+	event, ok := f.events[eventID]
+	if !ok {
+		return models.ErrNotFound
+	}
+	event.Status = status
+	f.events[eventID] = event
+	return nil
+}
+
+func (f *fakeRepo) ReleasePaymentEvent(_ context.Context, eventID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	event, ok := f.events[eventID]
+	if !ok {
+		return models.ErrNotFound
+	}
+	event.Status = "received"
+	f.events[eventID] = event
+	return nil
+}
+
+func (f *fakeRepo) CleanupPaymentEvents(_ context.Context, olderThan time.Duration, limit int) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cutoff := time.Now().Add(-olderThan)
+	deleted := 0
+	for id, event := range f.events {
+		if deleted >= limit {
+			break
+		}
+		if event.OccurredAt.Before(cutoff) {
+			delete(f.events, id)
+			deleted++
+		}
+	}
+	return deleted, nil
+}
+
+func (f *fakeRepo) UpsertPaymentCustomer(_ context.Context, customer paymentmodels.PaymentCustomer) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.upsertCustErr != nil {
+		return f.upsertCustErr
+	}
+	if f.upsertCustErr != nil {
+		return f.upsertCustErr
+	}
+	f.customers[subscriptionKey(customer.Environment, customer.CustomerID)] = customer
+	return nil
+}
+
+func (f *fakeRepo) GetPaymentCustomer(_ context.Context, environment, customerID string) (paymentmodels.PaymentCustomer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.custErr != nil {
+		return paymentmodels.PaymentCustomer{}, f.custErr
+	}
+	customer, ok := f.customers[subscriptionKey(environment, customerID)]
+	if !ok {
+		return paymentmodels.PaymentCustomer{}, models.ErrNotFound
+	}
+	return customer, nil
+}
+
+func (f *fakeRepo) ListPaymentCustomersForUser(_ context.Context, userID uuid.UUID) ([]paymentmodels.PaymentCustomer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []paymentmodels.PaymentCustomer
+	for _, customer := range f.customers {
+		if customer.UserID == userID {
+			out = append(out, customer)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) UpsertPaymentAddress(_ context.Context, address paymentmodels.PaymentAddress) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.addresses[subscriptionKey(address.Environment, address.AddressID)] = address
+	return nil
+}
+
+func (f *fakeRepo) GetPaymentAddress(_ context.Context, environment, addressID string) (paymentmodels.PaymentAddress, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	address, ok := f.addresses[subscriptionKey(environment, addressID)]
+	if !ok {
+		return paymentmodels.PaymentAddress{}, models.ErrNotFound
+	}
+	return address, nil
+}
+
+func (f *fakeRepo) UpsertPaymentSubscription(_ context.Context, subscription paymentmodels.PaymentSubscription) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.upsertSubErr != nil {
+		return f.upsertSubErr
+	}
+	f.subscriptions[subscriptionKey(subscription.Environment, subscription.SubscriptionID)] = subscription
+	return nil
+}
+
+func (f *fakeRepo) GetPaymentSubscription(_ context.Context, environment, subscriptionID string) (paymentmodels.PaymentSubscription, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.getSubErr != nil {
+		return paymentmodels.PaymentSubscription{}, f.getSubErr
+	}
+	subscription, ok := f.subscriptions[subscriptionKey(environment, subscriptionID)]
+	if !ok {
+		return paymentmodels.PaymentSubscription{}, models.ErrNotFound
+	}
+	return subscription, nil
+}
+
+func (f *fakeRepo) ListPaymentSubscriptionsForUser(_ context.Context, userID uuid.UUID) ([]paymentmodels.PaymentSubscription, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []paymentmodels.PaymentSubscription
+	for _, subscription := range f.subscriptions {
+		if subscription.UserID == userID {
+			out = append(out, subscription)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) ListDuePaymentSubscriptions(_ context.Context, environment string, sweepTime time.Time, limit int) ([]paymentmodels.PaymentSubscription, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []paymentmodels.PaymentSubscription
+	for _, subscription := range f.subscriptions {
+		if subscription.Environment != environment {
+			continue
+		}
+		switch subscription.Status {
+		case "active", "trialing", "past_due", "paused":
+		default:
+			continue
+		}
+		if subscription.CurrentPeriodEnd.Valid && subscription.CurrentPeriodEnd.Time.Before(sweepTime) {
+			out = append(out, subscription)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CurrentPeriodEnd.Time.Before(out[j].CurrentPeriodEnd.Time) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) UpsertPaymentTransaction(_ context.Context, transaction paymentmodels.PaymentTransaction) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.upsertTxnErr != nil {
+		return f.upsertTxnErr
+	}
+	f.transactions[subscriptionKey(transaction.Environment, transaction.TransactionID)] = transaction
+	return nil
+}
+
+func (f *fakeRepo) GetPaymentTransaction(_ context.Context, environment, transactionID string) (paymentmodels.PaymentTransaction, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	transaction, ok := f.transactions[subscriptionKey(environment, transactionID)]
+	if !ok {
+		return paymentmodels.PaymentTransaction{}, models.ErrNotFound
+	}
+	return transaction, nil
+}
+
+func (f *fakeRepo) ListPaymentTransactionsForUser(_ context.Context, userID uuid.UUID, _ int) ([]paymentmodels.PaymentTransaction, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []paymentmodels.PaymentTransaction
+	for _, transaction := range f.transactions {
+		if transaction.UserID != nil && *transaction.UserID == userID {
+			out = append(out, transaction)
+		}
+	}
+	return out, nil
+}
+
+type fakeInvalidator struct {
+	calls int
+	err   error
+}
+
+func (f *fakeInvalidator) Invalidate(context.Context, uuid.UUID) error { f.calls++; return f.err }
+
+func newService(repo *fakeRepo, invalidator *fakeInvalidator) *paymentsvc.PaymentService {
+	return paymentsvc.NewPaymentService(repo, repo, repo, invalidator)
+}
+
+func eventWithPayload(userID *uuid.UUID, eventType, payload string) paymentmodels.PaymentEvent {
+	return paymentmodels.PaymentEvent{
+		Environment: "production", EventID: "evt-" + uuid.NewString()[:8],
+		EventType: eventType, OccurredAt: time.Now().UTC(),
+		UserID: userID, Payload: []byte(payload),
+	}
+}
+
+func TestIngestEventStatuses(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(repo, &fakeInvalidator{})
+	ctx := context.Background()
+	userID := uuid.New()
+
+	withUser := eventWithPayload(&userID, "ping", `{}`)
+	inserted, err := svc.IngestEvent(ctx, withUser)
+	if err != nil || !inserted {
+		t.Fatalf("IngestEvent = (%v, %v), want inserted", inserted, err)
+	}
+	if got := repo.events[withUser.EventID]; got.Status != "received" {
+		t.Fatalf("stored status = %q, want received", got.Status)
+	}
+
+	again, err := svc.IngestEvent(ctx, withUser)
+	if err != nil || again {
+		t.Fatalf("duplicate IngestEvent = (%v, %v), want not inserted", again, err)
+	}
+
+	orphan := eventWithPayload(nil, "ping", `{}`)
+	if _, err := svc.IngestEvent(ctx, orphan); err != nil {
+		t.Fatalf("IngestEvent orphan: %v", err)
+	}
+	if got := repo.events[orphan.EventID]; got.Status != "orphan" {
+		t.Fatalf("orphan status = %q, want orphan", got.Status)
+	}
+}
+
+func TestProcessBatchValidation(t *testing.T) {
+	svc := newService(newFakeRepo(), &fakeInvalidator{})
+	ctx := context.Background()
+
+	if _, err := svc.ProcessBatch(ctx, 0, time.Minute); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("zero limit error = %v, want ErrInvalidInput", err)
+	}
+	if _, err := svc.ProcessBatch(ctx, 10, 0); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("zero lease error = %v, want ErrInvalidInput", err)
+	}
+	result, err := svc.ProcessBatch(ctx, 10, time.Minute)
+	if err != nil || result != (paymentsvc.PaymentBatchResult{}) {
+		t.Fatalf("empty batch = (%+v, %v), want zeros", result, err)
+	}
+}
+
+func TestProcessBatchSubscriptionLifecycle(t *testing.T) {
+	repo := newFakeRepo()
+	invalidator := &fakeInvalidator{}
+	svc := newService(repo, invalidator)
+	ctx := context.Background()
+	userID := uuid.New()
+	base := time.Now().UTC().Add(-time.Hour)
+
+	created := eventWithPayload(&userID, "subscription.created",
+		fmt.Sprintf(`{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1","items":[{"price":{"id":"price_1"}}],"custom_data":{"user_id":%q}}}`, userID.String()))
+	created.OccurredAt = base
+	if _, err := svc.IngestEvent(ctx, created); err != nil {
+		t.Fatalf("Ingest: %v", err)
+	}
+
+	result, err := svc.ProcessBatch(ctx, 10, time.Minute)
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	if result.Applied != 1 {
+		t.Fatalf("result = %+v, want 1 applied", result)
+	}
+	sub, ok := repo.subscriptions["production|sub_1"]
+	if !ok || sub.Status != "active" || sub.PriceID.String != "price_1" {
+		t.Fatalf("subscription = (%+v, %v)", sub, ok)
+	}
+	if got := repo.events[created.EventID]; got.Status != "applied" {
+		t.Fatalf("event status = %q, want applied", got.Status)
+	}
+	if invalidator.calls != 1 {
+		t.Fatalf("invalidations = %d, want 1", invalidator.calls)
+	}
+
+	canceled := eventWithPayload(&userID, "subscription.canceled",
+		`{"data":{"id":"sub_1","status":"active","canceled_at":"2026-12-07T00:00:00Z"}}`)
+	canceled.OccurredAt = base.Add(time.Hour)
+	if _, err := svc.IngestEvent(ctx, canceled); err != nil {
+		t.Fatalf("Ingest canceled: %v", err)
+	}
+	result, err = svc.ProcessBatch(ctx, 10, time.Minute)
+	if err != nil || result.Applied != 1 {
+		t.Fatalf("cancel batch = (%+v, %v), want 1 applied", result, err)
+	}
+	sub = repo.subscriptions["production|sub_1"]
+	if sub.Status != "canceled" || !sub.CanceledAt.Valid {
+		t.Fatalf("canceled subscription = %+v", sub)
+	}
+}
+
+func TestProcessBatchOutcomes(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	t.Run("unknown event type ignored", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "ping", `{}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Ignored != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 ignored", result, err)
+		}
+	})
+
+	t.Run("malformed payload retried", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.created", `not json`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Retried != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
+		}
+		if got := repo.events[event.EventID]; got.Status != "failed" {
+			t.Fatalf("event status = %q, want failed", got.Status)
+		}
+	})
+
+	t.Run("attempts exhausted ignored", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.created", `{}`)
+		event.Attempts = 5
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Ignored != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 ignored", result, err)
+		}
+	})
+
+	t.Run("stale replay", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		payload := `{"data":{"id":"sub_9","status":"active","customer_id":"ctm_9"}}`
+		first := eventWithPayload(&userID, "subscription.created", payload)
+		first.OccurredAt = now
+		_, _ = svc.IngestEvent(ctx, first)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+			t.Fatalf("first batch: %v", err)
+		}
+		replay := eventWithPayload(&userID, "subscription.updated", payload)
+		replay.OccurredAt = now
+		_, _ = svc.IngestEvent(ctx, replay)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Stale != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 stale", result, err)
+		}
+	})
+
+	t.Run("invalid transition ignored", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		created := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_7","status":"active","customer_id":"ctm_7"}}`)
+		created.OccurredAt = now.Add(-time.Hour)
+		_, _ = svc.IngestEvent(ctx, created)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+			t.Fatalf("create batch: %v", err)
+		}
+		downgrade := eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_7","status":"trialing","customer_id":"ctm_7"}}`)
+		downgrade.OccurredAt = now
+		_, _ = svc.IngestEvent(ctx, downgrade)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Ignored != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 ignored (active->trialing invalid)", result, err)
+		}
+	})
+
+	t.Run("cancel without existing subscription orphans", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.canceled", `{"data":{"id":"sub_missing","status":"canceled"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Orphaned != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 orphaned", result, err)
+		}
+	})
+}
+
+func TestProcessBatchTransactionAndCustomer(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(repo, &fakeInvalidator{})
+	ctx := context.Background()
+	userID := uuid.New()
+
+	txn := eventWithPayload(&userID, "transaction.completed",
+		`{"data":{"id":"txn_1","status":"completed","currency_code":"usd","customer_id":"ctm_1","subscription_id":"sub_1","subtotal":"10.00","discount":"1.00","tax":"1.80","total":"11.80"}}`)
+	_, _ = svc.IngestEvent(ctx, txn)
+
+	customer := eventWithPayload(&userID, "customer.created",
+		`{"data":{"id":"ctm_1","email":"ada@example.com","status":"active"}}`)
+	_, _ = svc.IngestEvent(ctx, customer)
+
+	result, err := svc.ProcessBatch(ctx, 10, time.Minute)
+	if err != nil || result.Applied != 2 {
+		t.Fatalf("result = (%+v, %v), want 2 applied", result, err)
+	}
+	stored := repo.transactions["production|txn_1"]
+	if stored.SubtotalMinor != 1000 || stored.DiscountMinor != 100 || stored.TaxMinor != 180 || stored.TotalMinor != 1180 {
+		t.Fatalf("transaction amounts = %+v, want 1000/100/180/1180", stored)
+	}
+	if _, ok := repo.customers["production|ctm_1"]; !ok {
+		t.Fatal("customer was not stored")
+	}
+}
+
+func TestProcessBatchResolvesUserViaCustomer(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(repo, &fakeInvalidator{})
+	ctx := context.Background()
+	userID := uuid.New()
+
+	repo.customers["production|ctm_9"] = paymentmodels.PaymentCustomer{
+		Environment: "production", CustomerID: "ctm_9", UserID: userID,
+	}
+	event := eventWithPayload(nil, "subscription.created",
+		`{"data":{"id":"sub_9","status":"active","customer_id":"ctm_9"}}`)
+	event.CustomerID = sql.NullString{String: "ctm_9", Valid: true}
+	_, _ = svc.IngestEvent(ctx, event)
+
+	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	if err != nil || result.Applied != 1 {
+		t.Fatalf("result = (%+v, %v), want 1 applied via customer resolution", result, err)
+	}
+}
+
+func TestSweepAndCleanup(t *testing.T) {
+	repo := newFakeRepo()
+	invalidator := &fakeInvalidator{}
+	svc := newService(repo, invalidator)
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	if _, err := svc.Sweep(ctx, "production", 10, time.Time{}); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("zero sweep time error = %v, want ErrInvalidInput", err)
+	}
+	if _, err := svc.Cleanup(ctx, 0, 10); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("zero olderThan error = %v, want ErrInvalidInput", err)
+	}
+
+	due := paymentmodels.PaymentSubscription{
+		Environment: "production", SubscriptionID: "sub-due", UserID: userID, Status: "active",
+		CurrentPeriodEnd: sql.NullTime{Time: now.Add(-time.Hour), Valid: true},
+		LastOccurredAt:   now.Add(-2 * time.Hour),
+	}
+	notDue := due
+	notDue.SubscriptionID = "sub-live"
+	notDue.CurrentPeriodEnd = sql.NullTime{Time: now.Add(time.Hour * 24), Valid: true}
+	futureEvent := due
+	futureEvent.SubscriptionID = "sub-future-event"
+	futureEvent.LastOccurredAt = now.Add(time.Hour)
+	for _, sub := range []paymentmodels.PaymentSubscription{due, notDue, futureEvent} {
+		repo.subscriptions[subscriptionKey(sub.Environment, sub.SubscriptionID)] = sub
+	}
+
+	canceled, err := svc.Sweep(ctx, "production", 10, now)
+	if err != nil || canceled != 1 {
+		t.Fatalf("Sweep = (%d, %v), want 1 canceled (future-event row skipped)", canceled, err)
+	}
+	if got := repo.subscriptions["production|sub-due"]; got.Status != "canceled" || !got.CanceledAt.Valid {
+		t.Fatalf("due subscription = %+v, want canceled", got)
+	}
+	if invalidator.calls == 0 {
+		t.Fatal("sweep did not invalidate the affected user cache")
+	}
+
+	old := eventWithPayload(&userID, "ping", `{}`)
+	old.OccurredAt = now.Add(-48 * time.Hour)
+	old.Status = "applied"
+	repo.events[old.EventID] = old
+	repo.eventOrder = append(repo.eventOrder, old.EventID)
+	deleted, err := svc.Cleanup(ctx, time.Hour, 10)
+	if err != nil || deleted != 1 {
+		t.Fatalf("Cleanup = (%d, %v), want 1 deleted", deleted, err)
+	}
+	if _, exists := repo.events[old.EventID]; exists {
+		t.Fatal("old event still present after cleanup")
+	}
+}
+
+func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+
+	t.Run("resolves user from custom data", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(nil, "subscription.created",
+			fmt.Sprintf(`{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1","custom_data":{"user_id":%q}}}`, userID.String()))
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Applied != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 applied via custom_data resolution", result, err)
+		}
+		if got := repo.subscriptions["production|sub_1"]; got.UserID != userID {
+			t.Fatalf("subscription user = %v, want %v", got.UserID, userID)
+		}
+	})
+
+	t.Run("missing subscription id retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.created", `{"data":{"status":"active"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Retried != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
+		}
+	})
+
+	t.Run("incomplete transaction retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", `{"data":{"id":"txn_1","status":"completed"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Retried != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 retried (missing currency)", result, err)
+		}
+	})
+
+	t.Run("missing customer id retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "customer.created", `{"data":{"email":"a@example.com"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Retried != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 retried (missing customer id)", result, err)
+		}
+	})
+
+	t.Run("domain error from savepoint retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.upsertTxnErr = models.ErrConflict
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed",
+			`{"data":{"id":"txn_9","status":"completed","currency_code":"USD","total":"1.00"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Retried != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 retried (domain error)", result, err)
+		}
+	})
+
+	t.Run("invalid amounts parse to zero", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed",
+			`{"data":{"id":"txn_2","status":"completed","currency_code":"usd","subtotal":"abc","total":"5.00","billed_at":"not-a-time"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Applied != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 applied", result, err)
+		}
+		stored := repo.transactions["production|txn_2"]
+		if stored.SubtotalMinor != 0 || stored.TotalMinor != 500 {
+			t.Fatalf("amounts = %+v, want subtotal 0 total 500", stored)
+		}
+		if !stored.BilledAt.Valid || !stored.BilledAt.Time.Equal(event.OccurredAt) {
+			t.Fatalf("billedAt fallback = %+v, want event occurredAt", stored.BilledAt)
+		}
+	})
+}
+
+func TestProcessBatchScheduledChangeAndUserCancel(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(repo, &fakeInvalidator{})
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	created := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`)
+	created.OccurredAt = now.Add(-2 * time.Hour)
+	_, _ = svc.IngestEvent(ctx, created)
+	if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+		t.Fatalf("create batch: %v", err)
+	}
+
+	scheduled := eventWithPayload(&userID, "subscription.updated",
+		`{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1","scheduled_change":{"action":"cancel","effective_at":"2026-12-20T00:00:00Z"}}}`)
+	scheduled.OccurredAt = now.Add(-time.Hour)
+	_, _ = svc.IngestEvent(ctx, scheduled)
+	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	if err != nil || result.Applied != 1 {
+		t.Fatalf("scheduled batch = (%+v, %v)", result, err)
+	}
+	sub := repo.subscriptions["production|sub_1"]
+	if sub.ScheduledAction.String != "cancel" || !sub.ScheduledEffectiveAt.Valid {
+		t.Fatalf("scheduled fields = %+v/%+v", sub.ScheduledAction, sub.ScheduledEffectiveAt)
+	}
+	if !sub.CurrentPeriodEnd.Valid {
+		t.Fatal("current period end should fall back to scheduled effective time")
+	}
+
+	cancel := eventWithPayload(&userID, "user.cancel_subscription",
+		`{"data":{"id":"sub_1","status":"active","canceled_at":"2026-12-08T00:00:00Z"}}`)
+	cancel.OccurredAt = now
+	_, _ = svc.IngestEvent(ctx, cancel)
+	result, err = svc.ProcessBatch(ctx, 5, time.Minute)
+	if err != nil || result.Applied != 1 {
+		t.Fatalf("user-cancel batch = (%+v, %v)", result, err)
+	}
+	sub = repo.subscriptions["production|sub_1"]
+	if sub.Status != "canceled" || !sub.CancelRequestedAt.Valid || !sub.CanceledAt.Valid {
+		t.Fatalf("user-canceled subscription = %+v", sub)
+	}
+}
+
+func TestProcessBatchRemainingBranches(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	t.Run("customer lookup generic error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.custErr = errors.New("db down")
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(nil, "subscription.created", `{"data":{"id":"sub_1","status":"active"}}`)
+		event.CustomerID = sql.NullString{String: "ctm_x", Valid: true}
+		_, _ = svc.IngestEvent(ctx, event)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("ProcessBatch with failing customer lookup succeeded, want error")
+		}
+	})
+
+	t.Run("unknown customer orphans", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(nil, "subscription.created", `{"data":{"id":"sub_1","status":"active"}}`)
+		event.CustomerID = sql.NullString{String: "ctm_missing", Valid: true}
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Orphaned != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 orphaned", result, err)
+		}
+	})
+
+	t.Run("mark applied failure propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.markAppliedErr = errors.New("update failed")
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "customer.created", `{"data":{"id":"ctm_1","email":"a@example.com"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("ProcessBatch with failing mark-applied succeeded, want error")
+		}
+	})
+
+	t.Run("subscription upsert generic error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.upsertSubErr = errors.New("write failed")
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("ProcessBatch with failing subscription upsert succeeded, want error")
+		}
+	})
+
+	t.Run("retry backoff grows with attempts", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.created", `not json`)
+		event.Attempts = 3
+		event.Status = "received"
+		repo.events[event.EventID] = event
+		repo.eventOrder = append(repo.eventOrder, event.EventID)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Retried != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
+		}
+		stored := repo.events[event.EventID]
+		if stored.NextAttemptAt.Before(time.Now().Add(10*time.Second)) || stored.NextAttemptAt.After(time.Now().Add(40*time.Second)) {
+			t.Fatalf("next attempt = %v, want ~20s backoff for attempt 4", stored.NextAttemptAt)
+		}
+	})
+
+	t.Run("trialing subscription created", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_t","status":"trialing","customer_id":"ctm_1"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Applied != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 applied", result, err)
+		}
+		if got := repo.subscriptions["production|sub_t"]; got.Status != "trialing" {
+			t.Fatalf("subscription status = %q, want trialing", got.Status)
+		}
+	})
+
+	t.Run("zero occurred-at is not stale", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		repo.subscriptions["production|sub_z"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_z", UserID: userID,
+			Status: "active", LastOccurredAt: now,
+		}
+		event := eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_z","status":"past_due","customer_id":"ctm_1"}}`)
+		event.OccurredAt = time.Time{}
+		event.Status = "received"
+		repo.events[event.EventID] = event
+		repo.eventOrder = append(repo.eventOrder, event.EventID)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Applied != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 applied (zero occurredAt never stale)", result, err)
+		}
+	})
+
+	t.Run("invalidator failure does not fail batch", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{err: errors.New("cache down")})
+		event := eventWithPayload(&userID, "customer.created", `{"data":{"id":"ctm_2","email":"a@example.com"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Applied != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 applied despite invalidator failure", result, err)
+		}
+	})
+}
+
+func TestProcessBatchErrorBranches(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	boom := errors.New("store down")
+
+	t.Run("subscription get generic error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.getSubErr = boom
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("ProcessBatch succeeded, want subscription-get error")
+		}
+	})
+
+	t.Run("customer upsert error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.upsertCustErr = boom
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "customer.created", `{"data":{"id":"ctm_1","email":"a@example.com"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("ProcessBatch succeeded, want customer-upsert error")
+		}
+	})
+
+	t.Run("retry mark-failed error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.markFailedErr = boom
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.created", `not json`)
+		_, _ = svc.IngestEvent(ctx, event)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("ProcessBatch succeeded, want mark-failed error")
+		}
+	})
+
+	t.Run("stale status write error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.setStatusErr = boom
+		svc := newService(repo, &fakeInvalidator{})
+		payload := `{"data":{"id":"sub_9","status":"active","customer_id":"ctm_9"}}`
+		first := eventWithPayload(&userID, "subscription.created", payload)
+		first.OccurredAt = time.Now().UTC()
+		_, _ = svc.IngestEvent(ctx, first)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+			t.Fatalf("first batch: %v", err)
+		}
+		replay := eventWithPayload(&userID, "subscription.updated", payload)
+		replay.OccurredAt = first.OccurredAt
+		_, _ = svc.IngestEvent(ctx, replay)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("stale batch succeeded, want set-status error")
+		}
+	})
+
+	t.Run("zero last-occurred is not stale", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		repo.subscriptions["production|sub_z"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_z", UserID: userID, Status: "trialing",
+		}
+		event := eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_z","status":"active","customer_id":"ctm_1"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		if err != nil || result.Applied != 1 {
+			t.Fatalf("result = (%+v, %v), want 1 applied (zero last-occurred never stale)", result, err)
+		}
+	})
+}
+
+func TestProcessBatchRemainingErrorBranches(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	boom := errors.New("store down")
+
+	t.Run("customer upsert error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.upsertCustErr = boom
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "customer.created", `{"data":{"id":"ctm_1","email":"a@example.com"}}`)
+		_, _ = svc.IngestEvent(ctx, event)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("ProcessBatch succeeded, want customer upsert error")
+		}
+	})
+
+	t.Run("retry mark-failed error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.markFailedErr = boom
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.created", `not json`)
+		_, _ = svc.IngestEvent(ctx, event)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("ProcessBatch succeeded, want mark-failed error")
+		}
+	})
+
+	t.Run("stale set-status error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		payload := `{"data":{"id":"sub_9","status":"active","customer_id":"ctm_9"}}`
+		now := time.Now().UTC()
+		first := eventWithPayload(&userID, "subscription.created", payload)
+		first.OccurredAt = now
+		_, _ = svc.IngestEvent(ctx, first)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+			t.Fatalf("first batch: %v", err)
+		}
+		repo.setStatusErr = boom
+		replay := eventWithPayload(&userID, "subscription.updated", payload)
+		replay.OccurredAt = now
+		_, _ = svc.IngestEvent(ctx, replay)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("stale batch succeeded, want set-status error")
+		}
+	})
+
+	t.Run("attempts exhausted set-status error propagates", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.setStatusErr = boom
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_1","status":"active"}}`)
+		event.Attempts = 5
+		_, _ = svc.IngestEvent(ctx, event)
+		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+			t.Fatal("ProcessBatch succeeded, want set-status error on exhausted attempts")
+		}
+	})
+}

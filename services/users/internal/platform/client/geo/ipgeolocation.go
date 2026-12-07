@@ -17,7 +17,13 @@ type IPGeolocation struct {
 }
 
 func NewIPGeolocation(apiKey string, telemetry observability.Telemetry) (*IPGeolocation, error) {
-	client, err := ipgeolocation.NewClient(&ipgeolocation.Config{APIKey: apiKey})
+	return NewIPGeolocationWithBaseURL(apiKey, "", telemetry)
+}
+
+// NewIPGeolocationWithBaseURL builds the client against an explicit API base
+// URL; production wires the SDK default through NewIPGeolocation.
+func NewIPGeolocationWithBaseURL(apiKey, baseURL string, telemetry observability.Telemetry) (*IPGeolocation, error) {
+	client, err := ipgeolocation.NewClient(&ipgeolocation.Config{APIKey: apiKey, BaseURL: baseURL})
 	if err != nil {
 		return nil, fmt.Errorf("geo: create ipgeolocation client: %w", err)
 	}

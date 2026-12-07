@@ -41,28 +41,34 @@ func (f *fakeChats) GetChat(_ context.Context, req *connect.Request[chatv1.GetCh
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("chat not found"))
 }
 
-func (f *fakeChats) ListChats(context.Context, *connect.Request[chatv1.ListChatsRequest]) (*connect.Response[chatv1.ListChatsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+func (f *fakeChats) ListChats(_ context.Context, req *connect.Request[chatv1.ListChatsRequest]) (*connect.Response[chatv1.ListChatsResponse], error) {
+	f.capture(req)
+	return connect.NewResponse(&chatv1.ListChatsResponse{Chats: []*chatv1.ChatSummary{{Id: "chat-1"}}}), nil
 }
 
-func (f *fakeChats) RenameChat(context.Context, *connect.Request[chatv1.RenameChatRequest]) (*connect.Response[chatv1.ChatSummary], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+func (f *fakeChats) RenameChat(_ context.Context, req *connect.Request[chatv1.RenameChatRequest]) (*connect.Response[chatv1.ChatSummary], error) {
+	f.capture(req)
+	return connect.NewResponse(&chatv1.ChatSummary{Id: req.Msg.GetChatId(), Title: req.Msg.GetTitle()}), nil
 }
 
-func (f *fakeChats) DeleteChat(context.Context, *connect.Request[chatv1.DeleteChatRequest]) (*connect.Response[emptypb.Empty], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+func (f *fakeChats) DeleteChat(_ context.Context, req *connect.Request[chatv1.DeleteChatRequest]) (*connect.Response[emptypb.Empty], error) {
+	f.capture(req)
+	return connect.NewResponse(&emptypb.Empty{}), nil
 }
 
-func (f *fakeChats) SaveUserMessage(context.Context, *connect.Request[chatv1.SaveUserMessageRequest]) (*connect.Response[chatv1.Message], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+func (f *fakeChats) SaveUserMessage(_ context.Context, req *connect.Request[chatv1.SaveUserMessageRequest]) (*connect.Response[chatv1.Message], error) {
+	f.capture(req)
+	return connect.NewResponse(&chatv1.Message{Id: "msg-1", ChatId: req.Msg.GetChatId(), Content: req.Msg.GetContent()}), nil
 }
 
-func (f *fakeChats) SaveAnalysisMessage(context.Context, *connect.Request[chatv1.SaveAnalysisMessageRequest]) (*connect.Response[chatv1.Message], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+func (f *fakeChats) SaveAnalysisMessage(_ context.Context, req *connect.Request[chatv1.SaveAnalysisMessageRequest]) (*connect.Response[chatv1.Message], error) {
+	f.capture(req)
+	return connect.NewResponse(&chatv1.Message{Id: "msg-2", ChatId: req.Msg.GetChatId()}), nil
 }
 
-func (f *fakeChats) GetChatHistory(context.Context, *connect.Request[chatv1.GetChatHistoryRequest]) (*connect.Response[chatv1.GetChatHistoryResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+func (f *fakeChats) GetChatHistory(_ context.Context, req *connect.Request[chatv1.GetChatHistoryRequest]) (*connect.Response[chatv1.GetChatHistoryResponse], error) {
+	f.capture(req)
+	return connect.NewResponse(&chatv1.GetChatHistoryResponse{Messages: []*chatv1.Message{{Id: "msg-1", ChatId: req.Msg.GetChatId()}}}), nil
 }
 
 func newFakeServer(t *testing.T, fake *fakeChats) *httptest.Server {
@@ -131,7 +137,84 @@ func TestClientSendsCredentialsAndPreservesCodes(t *testing.T) {
 
 func TestNullClientUnavailable(t *testing.T) {
 	var client chatsclient.Client = chatsclient.Null{}
-	if _, err := client.CreateChat(context.Background(), "user-42", &chatv1.CreateChatRequest{}); connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatalf("Null.CreateChat error = %v, want unavailable", err)
+	ctx := context.Background()
+	calls := []struct {
+		name string
+		call func() error
+	}{
+		{"CreateChat", func() error { _, err := client.CreateChat(ctx, "user-42", &chatv1.CreateChatRequest{}); return err }},
+		{"GetChat", func() error { _, err := client.GetChat(ctx, "user-42", &chatv1.GetChatRequest{}); return err }},
+		{"ListChats", func() error { _, err := client.ListChats(ctx, "user-42", &chatv1.ListChatsRequest{}); return err }},
+		{"RenameChat", func() error { _, err := client.RenameChat(ctx, "user-42", &chatv1.RenameChatRequest{}); return err }},
+		{"DeleteChat", func() error { _, err := client.DeleteChat(ctx, "user-42", &chatv1.DeleteChatRequest{}); return err }},
+		{"SaveUserMessage", func() error {
+			_, err := client.SaveUserMessage(ctx, "user-42", &chatv1.SaveUserMessageRequest{})
+			return err
+		}},
+		{"SaveAnalysisMessage", func() error {
+			_, err := client.SaveAnalysisMessage(ctx, "user-42", &chatv1.SaveAnalysisMessageRequest{})
+			return err
+		}},
+		{"GetChatHistory", func() error {
+			_, err := client.GetChatHistory(ctx, "user-42", &chatv1.GetChatHistoryRequest{})
+			return err
+		}},
+	}
+	for _, tc := range calls {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.call(); connect.CodeOf(err) != connect.CodeUnavailable {
+				t.Fatalf("Null.%s error = %v, want unavailable", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestClientRemainingMethods(t *testing.T) {
+	fake := &fakeChats{}
+	srv := newFakeServer(t, fake)
+	client, err := chatsclient.New(srv.URL, "chats-secret-key-16", 5*time.Second, observability.NullTelemetry{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx := context.Background()
+	userID := "user-42"
+
+	list, err := client.ListChats(ctx, userID, &chatv1.ListChatsRequest{})
+	if err != nil || len(list.GetChats()) != 1 {
+		t.Fatalf("ListChats = (%+v, %v)", list, err)
+	}
+	renamed, err := client.RenameChat(ctx, userID, &chatv1.RenameChatRequest{ChatId: "chat-1", Title: "new"})
+	if err != nil || renamed.GetTitle() != "new" {
+		t.Fatalf("RenameChat = (%+v, %v)", renamed, err)
+	}
+	if _, err := client.DeleteChat(ctx, userID, &chatv1.DeleteChatRequest{ChatId: "chat-1"}); err != nil {
+		t.Fatalf("DeleteChat: %v", err)
+	}
+	msg, err := client.SaveUserMessage(ctx, userID, &chatv1.SaveUserMessageRequest{ChatId: "chat-1", Content: "hi"})
+	if err != nil || msg.GetContent() != "hi" {
+		t.Fatalf("SaveUserMessage = (%+v, %v)", msg, err)
+	}
+	analysis, err := client.SaveAnalysisMessage(ctx, userID, &chatv1.SaveAnalysisMessageRequest{ChatId: "chat-1"})
+	if err != nil || analysis.GetId() != "msg-2" {
+		t.Fatalf("SaveAnalysisMessage = (%+v, %v)", analysis, err)
+	}
+	history, err := client.GetChatHistory(ctx, userID, &chatv1.GetChatHistoryRequest{ChatId: "chat-1"})
+	if err != nil || len(history.GetMessages()) != 1 {
+		t.Fatalf("GetChatHistory = (%+v, %v)", history, err)
+	}
+	if fake.apiKey != "chats-secret-key-16" || fake.userID != userID {
+		t.Fatalf("last headers apiKey=%q userID=%q, want credential pair", fake.apiKey, fake.userID)
+	}
+}
+
+func TestClientZeroTimeoutSkipsDeadline(t *testing.T) {
+	fake := &fakeChats{}
+	srv := newFakeServer(t, fake)
+	client, err := chatsclient.New(srv.URL, "chats-secret-key-16", 0, observability.NullTelemetry{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if _, err := client.CreateChat(context.Background(), "user-42", &chatv1.CreateChatRequest{InitialMessage: "hi"}); err != nil {
+		t.Fatalf("CreateChat with zero timeout: %v", err)
 	}
 }

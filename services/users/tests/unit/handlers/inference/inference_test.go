@@ -2,6 +2,7 @@ package inference_test
 
 import (
 	"context"
+	"errors"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"io"
 	"log/slog"
@@ -50,12 +51,16 @@ func (allowLimiter) Consume(_ context.Context, _, _ string, limit int) (cachelim
 }
 
 type fakeStream struct {
-	events []*inferencev1.AnalyzeDocumentEvent
-	idx    int
+	events   []*inferencev1.AnalyzeDocumentEvent
+	idx      int
+	errAfter error
 }
 
 func (s *fakeStream) Recv() (*inferencev1.AnalyzeDocumentEvent, error) {
 	if s.idx >= len(s.events) {
+		if s.errAfter != nil {
+			return nil, s.errAfter
+		}
 		return nil, io.EOF
 	}
 	event := s.events[s.idx]
@@ -65,7 +70,10 @@ func (s *fakeStream) Recv() (*inferencev1.AnalyzeDocumentEvent, error) {
 
 func (s *fakeStream) Close() error { return nil }
 
-type fakeInferenceClient struct{ called bool }
+type fakeInferenceClient struct {
+	called    bool
+	streamErr error
+}
 
 func (f *fakeInferenceClient) Detect(context.Context, *inferencev1.DetectRequest) (*inferencev1.DetectionResult, error) {
 	f.called = true
@@ -74,7 +82,7 @@ func (f *fakeInferenceClient) Detect(context.Context, *inferencev1.DetectRequest
 
 func (f *fakeInferenceClient) AnalyzeDocument(context.Context, *inferencev1.AnalyzeDocumentRequest) (inferenceclient.Stream, error) {
 	f.called = true
-	return &fakeStream{events: []*inferencev1.AnalyzeDocumentEvent{
+	return &fakeStream{errAfter: f.streamErr, events: []*inferencev1.AnalyzeDocumentEvent{
 		{Event: &inferencev1.AnalyzeDocumentEvent_Started{Started: &inferencev1.AnalyzeDocumentStarted{TotalChars: 5, TotalChunks: 1}}},
 		{Event: &inferencev1.AnalyzeDocumentEvent_Result{Result: &inferencev1.DetectionResult{ModelId: "spark"}}},
 	}}, nil
@@ -209,6 +217,57 @@ func TestInferenceHandlerStreamingOverHTTP1(t *testing.T) {
 	}
 }
 
+type denyLimiter struct{}
+
+func (denyLimiter) Consume(_ context.Context, _, _ string, limit int) (cachelimiter.Decision, error) {
+	return cachelimiter.Decision{Allowed: false, Limit: limit, Remaining: 0, RetryAfter: time.Minute, ResetAfter: 0}, nil
+}
+
+type recordingTelemetry struct {
+	observability.NullTelemetry
+	rateLimitRefusals []string
+}
+
+func (r *recordingTelemetry) RecordRateLimitRefusal(scope string) {
+	r.rateLimitRefusals = append(r.rateLimitRefusals, scope)
+}
+
+func TestStreamingRateLimitRefusal(t *testing.T) {
+	downstream := &fakeInferenceClient{}
+	recorder := &recordingTelemetry{}
+	rateLimiter := ratelimit.NewRateLimiter(denyLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), recorder)
+	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream, nil))
+	interceptors := connect.WithInterceptors(
+		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
+		auth.NewAPIKeyStreamingInterceptor(testAPIKey, observability.NullTelemetry{}),
+		client.NewClientInfoStreamingInterceptor(),
+		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
+		auth.NewUserAuthStreamingInterceptor(fakeSessions{}, observability.NullTelemetry{}),
+		rateLimiter.Unary(),
+		rateLimiter.Streaming(),
+	)
+	path, h := usersv1connect.NewInferenceServiceHandler(handler, interceptors)
+	mux := http.NewServeMux()
+	mux.Handle(path, h)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	client := usersv1connect.NewInferenceServiceClient(server.Client(), server.URL)
+	stream, err := client.AnalyzeDocument(context.Background(), analyzeRequest(testAPIKey, testSessionID))
+	if err == nil {
+		_, err = collectStream(stream)
+	}
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("stream error = %v, want resource_exhausted", err)
+	}
+	if downstream.called {
+		t.Fatal("downstream called despite rate-limit refusal")
+	}
+	if len(recorder.rateLimitRefusals) != 1 || recorder.rateLimitRefusals[0] != "write" {
+		t.Fatalf("rate limit refusals = %v, want [write]", recorder.rateLimitRefusals)
+	}
+}
+
 func TestInferenceHandlerUsageExhausted(t *testing.T) {
 	downstream := &fakeInferenceClient{}
 	gate := &fakeGate{checkErr: services.ErrLimitExceeded}
@@ -234,5 +293,144 @@ func TestInferenceHandlerUsageExhausted(t *testing.T) {
 	}
 	if gate.charged != 0 {
 		t.Fatalf("charged = %d, want 0", gate.charged)
+	}
+}
+
+func TestNilInferenceServiceUnimplemented(t *testing.T) {
+	handler := inferencehandlers.NewInference(nil)
+	ctx := context.Background()
+	if _, err := handler.Detect(ctx, connect.NewRequest(&inferencev1.DetectRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("Detect error = %v, want unimplemented", err)
+	}
+	stream := (*connect.ServerStream[inferencev1.AnalyzeDocumentEvent])(nil)
+	if err := handler.AnalyzeDocument(ctx, connect.NewRequest(&inferencev1.AnalyzeDocumentRequest{}), stream); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("AnalyzeDocument error = %v, want unimplemented", err)
+	}
+}
+
+func TestAnalyzeDocumentStreamError(t *testing.T) {
+	downstream := &fakeInferenceClient{streamErr: connect.NewError(connect.CodeUnavailable, errors.New("inference down"))}
+	client := newClient(t, downstream, nil)
+
+	stream, err := client.AnalyzeDocument(context.Background(), analyzeRequest(testAPIKey, testSessionID))
+	if err != nil {
+		t.Fatalf("AnalyzeDocument call: %v", err)
+	}
+	_, err = collectStream(stream)
+	if connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("stream error = %v, want unavailable preserved", err)
+	}
+}
+
+func TestStreamingRateLimitIPIdentity(t *testing.T) {
+	downstream := &fakeInferenceClient{}
+	recorder := &recordingTelemetry{}
+	rateLimiter := ratelimit.NewRateLimiter(denyLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), recorder)
+	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream, nil))
+	// No session interceptor: identity must fall back to the client IP.
+	interceptors := connect.WithInterceptors(
+		auth.NewAPIKeyStreamingInterceptor(testAPIKey, observability.NullTelemetry{}),
+		rateLimiter.Streaming(),
+	)
+	path, h := usersv1connect.NewInferenceServiceHandler(handler, interceptors)
+	mux := http.NewServeMux()
+	mux.Handle(path, h)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	client := usersv1connect.NewInferenceServiceClient(server.Client(), server.URL)
+	req := analyzeRequest(testAPIKey, testSessionID)
+	req.Header().Set("X-Client-IP", "203.0.113.7")
+	stream, err := client.AnalyzeDocument(context.Background(), req)
+	if err == nil {
+		_, err = collectStream(stream)
+	}
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("stream error = %v, want resource_exhausted", err)
+	}
+	// Second refusal exercises the log-suppression window in the gate.
+	stream, err = client.AnalyzeDocument(context.Background(), req)
+	if err == nil {
+		_, err = collectStream(stream)
+	}
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("second stream error = %v, want resource_exhausted", err)
+	}
+	if len(recorder.rateLimitRefusals) != 2 {
+		t.Fatalf("refusals = %v, want 2 recorded", recorder.rateLimitRefusals)
+	}
+}
+
+type errLimiter struct{}
+
+func (errLimiter) Consume(context.Context, string, string, int) (cachelimiter.Decision, error) {
+	return cachelimiter.Decision{}, errors.New("redis down")
+}
+
+func TestUnaryRateLimitFailsOpen(t *testing.T) {
+	downstream := &fakeInferenceClient{}
+	rateLimiter := ratelimit.NewRateLimiter(errLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), observability.NullTelemetry{})
+	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream, nil))
+	interceptors := connect.WithInterceptors(
+		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
+		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
+		rateLimiter.Unary(),
+	)
+	path, h := usersv1connect.NewInferenceServiceHandler(handler, interceptors)
+	mux := http.NewServeMux()
+	mux.Handle(path, h)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	client := usersv1connect.NewInferenceServiceClient(server.Client(), server.URL)
+	resp, err := client.Detect(context.Background(), detectRequest(testAPIKey, testSessionID))
+	if err != nil {
+		t.Fatalf("Detect with failing limiter: %v (want fail-open success)", err)
+	}
+	if !resp.Msg.GetIsAiGenerated() || !downstream.called {
+		t.Fatalf("resp = %+v called=%v, want downstream reached", resp.Msg, downstream.called)
+	}
+}
+
+func TestRateLimitStreamingPassThroughs(t *testing.T) {
+	streaming := ratelimit.NewRateLimiter(allowLimiter{}, ratelimit.Limits{Read: 10, Write: 10}, slog.New(slog.DiscardHandler), observability.NullTelemetry{}).Streaming()
+
+	clientCalled := false
+	clientNext := connect.StreamingClientFunc(func(context.Context, connect.Spec) connect.StreamingClientConn {
+		clientCalled = true
+		return fakeClientConn{}
+	})
+	_ = streaming.WrapStreamingClient(clientNext)(context.Background(), connect.Spec{Procedure: "/x/Y"})
+	if !clientCalled {
+		t.Fatal("rate-limit WrapStreamingClient did not delegate")
+	}
+
+	unaryNext := connect.UnaryFunc(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) { return nil, nil })
+	if _, err := streaming.WrapUnary(unaryNext)(context.Background(), connect.NewRequest(&inferencev1.DetectRequest{})); err != nil {
+		t.Fatalf("rate-limit WrapUnary delegate: %v", err)
+	}
+}
+
+type fakeClientConn struct{}
+
+func (fakeClientConn) Spec() connect.Spec         { return connect.Spec{Procedure: "/x/Y"} }
+func (fakeClientConn) Peer() connect.Peer         { return connect.Peer{} }
+func (fakeClientConn) Send(any) error             { return nil }
+func (fakeClientConn) RequestHeader() http.Header { return http.Header{} }
+func (fakeClientConn) CloseRequest() error        { return nil }
+func (fakeClientConn) Receive(any) error          { return nil }
+func (fakeClientConn) ResponseHeader() http.Header {
+	return http.Header{}
+}
+func (fakeClientConn) ResponseTrailer() http.Header { return http.Header{} }
+func (fakeClientConn) CloseResponse() error         { return nil }
+
+var _ connect.StreamingClientConn = fakeClientConn{}
+
+func TestDirectUnauthenticatedBranches(t *testing.T) {
+	handler := inferencehandlers.NewInference(inferenceservice.NewService(&fakeInferenceClient{}, nil))
+	ctx := context.Background()
+	if _, err := handler.Detect(ctx, connect.NewRequest(&inferencev1.DetectRequest{Text: "x", ModelId: "spark"})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("Detect without user error = %v, want unauthenticated", err)
 	}
 }

@@ -1,0 +1,216 @@
+package activity_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/emptypb"
+
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/activity"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
+	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
+	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+)
+
+var (
+	testUserID    = uuid.MustParse("11111111-1111-1111-1111-111111111111")
+	testSessionID = uuid.MustParse("22222222-2222-2222-2222-222222222222")
+)
+
+const testAPIKey = "test-api-key-0123456789"
+
+type fakeSessions struct{}
+
+func (fakeSessions) GetSessionByID(context.Context, uuid.UUID) (authmodels.SessionLookup, error) {
+	return authmodels.SessionLookup{Session: authmodels.Session{
+		ID: testSessionID, UserID: testUserID, ExpiresAt: time.Now().Add(time.Hour),
+	}}, nil
+}
+
+type fakeToucher struct{ calls int }
+
+func (f *fakeToucher) TouchSession(context.Context, uuid.UUID, time.Time) (bool, error) {
+	f.calls++
+	return true, nil
+}
+
+type fakeStore struct {
+	mu     sync.Mutex
+	values map[string][]byte
+	getErr error
+	setErr error
+}
+
+func newFakeStore() *fakeStore { return &fakeStore{values: map[string][]byte{}} }
+
+func (f *fakeStore) Get(_ context.Context, key string, into any) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.getErr != nil {
+		return false, f.getErr
+	}
+	raw, ok := f.values[key]
+	if !ok {
+		return false, nil
+	}
+	return true, json.Unmarshal(raw, into)
+}
+
+func (f *fakeStore) Set(_ context.Context, key string, value any, _ time.Duration) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.setErr != nil {
+		return f.setErr
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	f.values[key] = raw
+	return nil
+}
+
+func (f *fakeStore) Delete(_ context.Context, keys ...string) error { return nil }
+
+type stubUserHandler struct{}
+
+var stubErr = connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+
+func (stubUserHandler) GetMe(context.Context, *connect.Request[usersv1.GetMeRequest]) (*connect.Response[usersv1.User], error) {
+	return connect.NewResponse(&usersv1.User{Id: testUserID.String(), Email: "ada@example.com"}), nil
+}
+
+func (stubUserHandler) GetUsage(context.Context, *connect.Request[usersv1.GetUsageRequest]) (*connect.Response[usersv1.Usage], error) {
+	return nil, stubErr
+}
+
+func (stubUserHandler) Logout(context.Context, *connect.Request[usersv1.LogoutRequest]) (*connect.Response[emptypb.Empty], error) {
+	return nil, stubErr
+}
+
+func (stubUserHandler) LogoutAll(context.Context, *connect.Request[usersv1.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error) {
+	return nil, stubErr
+}
+
+func (stubUserHandler) ListSessions(context.Context, *connect.Request[usersv1.ListSessionsRequest]) (*connect.Response[usersv1.ListSessionsResponse], error) {
+	return nil, stubErr
+}
+
+func (stubUserHandler) RevokeSession(context.Context, *connect.Request[usersv1.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
+	return nil, stubErr
+}
+
+func (stubUserHandler) Cleanup(context.Context, *connect.Request[usersv1.CleanupRequest]) (*connect.Response[usersv1.CleanupResponse], error) {
+	return nil, stubErr
+}
+
+func newServer(t *testing.T, toucher *fakeToucher, cacheStore *fakeStore) usersv1connect.UserServiceClient {
+	t.Helper()
+	interceptors := connect.WithInterceptors(
+		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
+		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
+		activity.NewSessionActivityInterceptor(toucher, cacheStore, slog.New(slog.DiscardHandler)),
+	)
+	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+	mux := http.NewServeMux()
+	mux.Handle(path, handler)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return usersv1connect.NewUserServiceClient(server.Client(), server.URL)
+}
+
+func getMeRequest() *connect.Request[usersv1.GetMeRequest] {
+	req := connect.NewRequest(&usersv1.GetMeRequest{})
+	req.Header().Set("x-api-key", testAPIKey)
+	req.Header().Set("X-Session-Id", testSessionID.String())
+	return req
+}
+
+func TestActivityTouchesOncePerWindow(t *testing.T) {
+	toucher := &fakeToucher{}
+	client := newServer(t, toucher, newFakeStore())
+	ctx := context.Background()
+
+	for i := 0; i < 2; i++ {
+		if _, err := client.GetMe(ctx, getMeRequest()); err != nil {
+			t.Fatalf("GetMe %d: %v", i, err)
+		}
+	}
+	if toucher.calls != 1 {
+		t.Fatalf("touch calls = %d, want 1 (second call served by touch marker)", toucher.calls)
+	}
+}
+
+func TestActivityTouchesDespiteCacheError(t *testing.T) {
+	toucher := &fakeToucher{}
+	store := newFakeStore()
+	store.getErr = errors.New("redis down")
+	client := newServer(t, toucher, store)
+
+	if _, err := client.GetMe(context.Background(), getMeRequest()); err != nil {
+		t.Fatalf("GetMe: %v", err)
+	}
+	if toucher.calls != 1 {
+		t.Fatalf("touch calls = %d, want 1 despite cache read error", toucher.calls)
+	}
+}
+
+type errToucher struct{}
+
+func (errToucher) TouchSession(context.Context, uuid.UUID, time.Time) (bool, error) {
+	return false, errors.New("touch failed")
+}
+
+func TestActivityTouchErrorStillServes(t *testing.T) {
+	toucher := &errToucher{}
+	interceptors := connect.WithInterceptors(
+		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
+		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
+		activity.NewSessionActivityInterceptor(toucher, newFakeStore(), slog.New(slog.DiscardHandler)),
+	)
+	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+	mux := http.NewServeMux()
+	mux.Handle(path, handler)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	c := usersv1connect.NewUserServiceClient(server.Client(), server.URL)
+	if _, err := c.GetMe(context.Background(), getMeRequest()); err != nil {
+		t.Fatalf("GetMe with failing toucher: %v", err)
+	}
+}
+
+func TestActivityMarkerWriteFailureStillTouches(t *testing.T) {
+	toucher := &fakeToucher{}
+	store := newFakeStore()
+	store.setErr = errors.New("redis write down")
+	interceptors := connect.WithInterceptors(
+		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
+		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
+		activity.NewSessionActivityInterceptor(toucher, store, slog.New(slog.DiscardHandler)),
+	)
+	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+	mux := http.NewServeMux()
+	mux.Handle(path, handler)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	c := usersv1connect.NewUserServiceClient(server.Client(), server.URL)
+	if _, err := c.GetMe(context.Background(), getMeRequest()); err != nil {
+		t.Fatalf("GetMe with failing marker write: %v", err)
+	}
+	if toucher.calls != 1 {
+		t.Fatalf("touch calls = %d, want 1 despite marker write failure", toucher.calls)
+	}
+}

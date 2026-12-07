@@ -183,3 +183,28 @@ func TestAnalyzeDocumentChargeOnResult(t *testing.T) {
 		}
 	})
 }
+
+func TestAnalyzeDocumentNilGatePassthrough(t *testing.T) {
+	client := &fakeClient{stream: &fakeStream{events: []*inferencev1.AnalyzeDocumentEvent{startedEvent(), resultEvent()}}}
+	svc := inferenceservice.NewService(client, nil)
+
+	stream, err := svc.AnalyzeDocument(context.Background(), testUserID, &inferencev1.AnalyzeDocumentRequest{Text: "x", ModelId: "spark"})
+	if err != nil {
+		t.Fatalf("AnalyzeDocument nil gate: %v", err)
+	}
+	defer stream.Close()
+	count := 0
+	for {
+		_, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("Recv: %v", err)
+		}
+		count++
+	}
+	if count != 2 {
+		t.Fatalf("events = %d, want 2", count)
+	}
+}

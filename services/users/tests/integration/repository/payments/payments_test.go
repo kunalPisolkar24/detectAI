@@ -1,0 +1,173 @@
+package payments_test
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
+	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	"github.com/kunalPisolkar24/detectAI/services/users/tests/integration/support"
+)
+
+func TestMain(m *testing.M) {
+	support.Main(m)
+}
+
+func newRepoWithUser(t *testing.T) (*repository.Postgres, uuid.UUID) {
+	t.Helper()
+	fixture := support.Postgres(t)
+	support.ResetPostgres(t, fixture.Pool)
+	repo := repository.New(sqlc.New(fixture.Pool), fixture.Pool)
+
+	user := authmodels.User{
+		ID:           uuid.New(),
+		Email:        "pay@example.com",
+		PasswordHash: sql.NullString{String: "hash", Valid: true},
+		CreatedAt:    time.Now(),
+		UpdatedAt:    time.Now(),
+	}
+	session := authmodels.Session{
+		ID: uuid.New(), UserID: user.ID, TokenHash: []byte("h"),
+		ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),
+		DeviceType: "desktop",
+	}
+	if err := repo.RegisterUser(context.Background(), user, session, uuid.New()); err != nil {
+		t.Fatalf("RegisterUser: %v", err)
+	}
+	return repo, user.ID
+}
+
+func TestCustomersAddressesSubscriptionsTransactions(t *testing.T) {
+	repo, userID := newRepoWithUser(t)
+	ctx := context.Background()
+	now := time.Now()
+
+	customer := paymentmodels.PaymentCustomer{
+		Environment: "production", CustomerID: "cus-1", UserID: userID,
+		Email:  sql.NullString{String: "pay@example.com", Valid: true},
+		Status: sql.NullString{String: "active", Valid: true}, LastOccurredAt: now,
+	}
+	if err := repo.UpsertPaymentCustomer(ctx, customer); err != nil {
+		t.Fatalf("UpsertPaymentCustomer: %v", err)
+	}
+	gotCustomer, err := repo.GetPaymentCustomer(ctx, "production", "cus-1")
+	if err != nil || gotCustomer.UserID != userID {
+		t.Fatalf("GetPaymentCustomer = (%+v, %v)", gotCustomer, err)
+	}
+	customers, err := repo.ListPaymentCustomersForUser(ctx, userID)
+	if err != nil || len(customers) != 1 {
+		t.Fatalf("ListPaymentCustomersForUser = (%+v, %v)", customers, err)
+	}
+
+	address := paymentmodels.PaymentAddress{
+		Environment: "production", AddressID: "addr-1", CustomerID: "cus-1",
+		CountryCode: "IN", LastOccurredAt: now,
+	}
+	if err := repo.UpsertPaymentAddress(ctx, address); err != nil {
+		t.Fatalf("UpsertPaymentAddress: %v", err)
+	}
+	gotAddress, err := repo.GetPaymentAddress(ctx, "production", "addr-1")
+	if err != nil || gotAddress.CountryCode != "IN" {
+		t.Fatalf("GetPaymentAddress = (%+v, %v)", gotAddress, err)
+	}
+
+	nextBilled := now.Add(-time.Hour)
+	subscription := paymentmodels.PaymentSubscription{
+		Environment: "production", SubscriptionID: "sub-1", UserID: userID,
+		CustomerID: sql.NullString{String: "cus-1", Valid: true},
+		AddressID:  sql.NullString{String: "addr-1", Valid: true},
+		Status:     "active", PriceID: sql.NullString{String: "price-1", Valid: true},
+		CurrentPeriodStart: sql.NullTime{Time: now.Add(-time.Hour * 24 * 30), Valid: true},
+		CurrentPeriodEnd:   sql.NullTime{Time: now.Add(-time.Hour), Valid: true},
+		NextBilledAt:       sql.NullTime{Time: nextBilled, Valid: true},
+		LastOccurredAt:     now,
+	}
+	if err := repo.UpsertPaymentSubscription(ctx, subscription); err != nil {
+		t.Fatalf("UpsertPaymentSubscription: %v", err)
+	}
+	gotSub, err := repo.GetPaymentSubscription(ctx, "production", "sub-1")
+	if err != nil || gotSub.Status != "active" {
+		t.Fatalf("GetPaymentSubscription = (%+v, %v)", gotSub, err)
+	}
+	subs, err := repo.ListPaymentSubscriptionsForUser(ctx, userID)
+	if err != nil || len(subs) != 1 {
+		t.Fatalf("ListPaymentSubscriptionsForUser = (%+v, %v)", subs, err)
+	}
+	due, err := repo.ListDuePaymentSubscriptions(ctx, "production", now, 10)
+	if err != nil || len(due) != 1 || due[0].SubscriptionID != "sub-1" {
+		t.Fatalf("ListDuePaymentSubscriptions = (%+v, %v), want sub-1 due", due, err)
+	}
+
+	transaction := paymentmodels.PaymentTransaction{
+		Environment: "production", TransactionID: "txn-1", UserID: &userID,
+		CustomerID:     sql.NullString{String: "cus-1", Valid: true},
+		SubscriptionID: sql.NullString{String: "sub-1", Valid: true},
+		Status:         "paid", SubtotalMinor: 1000, TaxMinor: 180, TotalMinor: 1180,
+		LastOccurredAt: now,
+	}
+	if err := repo.UpsertPaymentTransaction(ctx, transaction); err != nil {
+		t.Fatalf("UpsertPaymentTransaction: %v", err)
+	}
+	gotTxn, err := repo.GetPaymentTransaction(ctx, "production", "txn-1")
+	if err != nil || gotTxn.TotalMinor != 1180 {
+		t.Fatalf("GetPaymentTransaction = (%+v, %v)", gotTxn, err)
+	}
+	txns, err := repo.ListPaymentTransactionsForUser(ctx, userID, 10)
+	if err != nil || len(txns) != 1 {
+		t.Fatalf("ListPaymentTransactionsForUser = (%+v, %v)", txns, err)
+	}
+}
+
+func TestEventLifecycle(t *testing.T) {
+	repo, userID := newRepoWithUser(t)
+	ctx := context.Background()
+	now := time.Now()
+
+	event := paymentmodels.PaymentEvent{
+		Environment: "production", EventID: "evt-1", EventType: "subscription.created",
+		OccurredAt: now, UserID: &userID, Payload: []byte(`{}`), Status: "received", Attempts: 0,
+	}
+	inserted, err := repo.CreatePaymentEvent(ctx, event)
+	if err != nil || !inserted {
+		t.Fatalf("CreatePaymentEvent = (%v, %v), want inserted", inserted, err)
+	}
+	inserted, err = repo.CreatePaymentEvent(ctx, event)
+	if err != nil || inserted {
+		t.Fatalf("duplicate CreatePaymentEvent = (%v, %v), want not inserted", inserted, err)
+	}
+
+	got, err := repo.GetPaymentEvent(ctx, "evt-1")
+	if err != nil || got.EventType != "subscription.created" {
+		t.Fatalf("GetPaymentEvent = (%+v, %v)", got, err)
+	}
+
+	claimed, err := repo.ClaimPaymentEvents(ctx, 10, time.Minute)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("ClaimPaymentEvents = (%+v, %v), want 1 claimed", claimed, err)
+	}
+
+	if err := repo.MarkPaymentEventFailed(ctx, "evt-1", "boom", now.Add(time.Minute)); err != nil {
+		t.Fatalf("MarkPaymentEventFailed: %v", err)
+	}
+	if err := repo.ReleasePaymentEvent(ctx, "evt-1"); err != nil {
+		t.Fatalf("ReleasePaymentEvent: %v", err)
+	}
+	if err := repo.SetPaymentEventStatus(ctx, "evt-1", "applied"); err != nil {
+		t.Fatalf("SetPaymentEventStatus: %v", err)
+	}
+	if err := repo.MarkPaymentEventApplied(ctx, "evt-1", now); err != nil {
+		t.Fatalf("MarkPaymentEventApplied: %v", err)
+	}
+
+	deleted, err := repo.CleanupPaymentEvents(ctx, -time.Hour, 10)
+	if err != nil {
+		t.Fatalf("CleanupPaymentEvents: %v", err)
+	}
+	_ = deleted
+}

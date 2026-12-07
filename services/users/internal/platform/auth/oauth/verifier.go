@@ -30,14 +30,22 @@ type Verifier struct {
 	googleClientID string
 	googleKeys     keyfunc.Keyfunc
 	httpClient     *http.Client
+	githubUserURL  string
+	githubEmailURL string
 }
 
 func New(googleClientID string) (*Verifier, error) {
+	return NewWithEndpoints(googleClientID, googleCertsURL, githubUserURL, githubEmailURL)
+}
+
+// NewWithEndpoints builds a Verifier against explicit provider endpoints;
+// production wires the defaults through New.
+func NewWithEndpoints(googleClientID, certsURL, userURL, emailURL string) (*Verifier, error) {
 	if strings.TrimSpace(googleClientID) == "" {
 		return nil, fmt.Errorf("oauth: GOOGLE_CLIENT_ID is required")
 	}
 
-	keys, err := keyfunc.NewDefaultOverrideCtx(context.Background(), []string{googleCertsURL}, keyfunc.Override{
+	keys, err := keyfunc.NewDefaultOverrideCtx(context.Background(), []string{certsURL}, keyfunc.Override{
 		HTTPTimeout:     5 * time.Second,
 		RefreshInterval: time.Hour,
 		RefreshErrorHandlerFunc: func(string) func(context.Context, error) {
@@ -54,6 +62,8 @@ func New(googleClientID string) (*Verifier, error) {
 		googleClientID: googleClientID,
 		googleKeys:     keys,
 		httpClient:     &http.Client{Timeout: 5 * time.Second},
+		githubUserURL:  userURL,
+		githubEmailURL: emailURL,
 	}, nil
 }
 
@@ -122,7 +132,7 @@ type githubEmail struct {
 
 func (v *Verifier) verifyGitHub(ctx context.Context, accessToken string) (authmodels.OAuthProfile, error) {
 	var user githubUser
-	if err := v.fetch(ctx, githubUserURL, accessToken, &user); err != nil {
+	if err := v.fetch(ctx, v.githubUserURL, accessToken, &user); err != nil {
 		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: github user: %w", err)
 	}
 	if user.ID == 0 {
@@ -130,7 +140,7 @@ func (v *Verifier) verifyGitHub(ctx context.Context, accessToken string) (authmo
 	}
 
 	var emails []githubEmail
-	if err := v.fetch(ctx, githubEmailURL, accessToken, &emails); err != nil {
+	if err := v.fetch(ctx, v.githubEmailURL, accessToken, &emails); err != nil {
 		return authmodels.OAuthProfile{}, fmt.Errorf("oauth: github emails: %w", err)
 	}
 	email := ""
