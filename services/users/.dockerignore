@@ -1,0 +1,17 @@
+.git/
+docs/
+README.md
+.dockerignore
+Dockerfile
+infra/
+tests/
+mk/
+database/
+Makefile
+.env*
+secrets.toml
+vendor/
+users
+healthcheck
+*.test
+*.out

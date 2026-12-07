@@ -8,15 +8,41 @@ REDIS_ENV_FILE := $(if $(wildcard ../../infra/docker/redis/.env),../../infra/doc
 REDIS_COMPOSE := docker compose --env-file $(REDIS_ENV_FILE) -f ../../infra/docker/redis/compose.yml
 REDIS_PORT_FILE := $(shell sed -n 's/^REDIS_PORT=//p' $(REDIS_ENV_FILE) 2>/dev/null)
 
-.PHONY: db-up db-down cache-up cache-down help-docker
+ENV_FILE := $(if $(wildcard infra/environments/.env),infra/environments/.env,infra/environments/.env.example)
+COMPOSE := docker compose --env-file $(ENV_FILE) -f infra/compose/compose.yml
+PROJECT := detectai-users
+
+.PHONY: build up down logs ps db-up db-down cache-up cache-down clean help-docker
 
 help-docker:
 	@echo "Docker commands (mk/docker.mk):"
+	@echo "  build      build the Docker image ($(PROJECT))"
+	@echo "  up         db-up + cache-up + migrate-up, then compose up --build -d"
+	@echo "  down       compose down; the datastores keep running under their own verbs"
+	@echo "  logs       compose logs -f (users)"
+	@echo "  ps         compose ps"
 	@echo "  db-up      start the local postgres (a running one is left untouched; port lives in infra/docker/postgres/.env)"
 	@echo "  db-down    postgres compose down (the volume and its data stay)"
 	@echo "  cache-up   start the local redis (a running one is left untouched; port lives in infra/docker/redis/.env)"
 	@echo "  cache-down redis compose down (the cache is ephemeral — its contents go with it)"
+	@echo "  clean      down + db-down + cache-down + drop the postgres volume (the data goes with it)"
 	@echo ""
+
+build:
+	docker build -t $(PROJECT) .
+
+up: db-up cache-up migrate-up
+	$(COMPOSE) up --build -d
+	$(COMPOSE) ps
+
+down:
+	$(COMPOSE) down --remove-orphans
+
+logs:
+	$(COMPOSE) logs -f users
+
+ps:
+	$(COMPOSE) ps
 
 db-up:
 	@if $(POSTGRES_COMPOSE) ps --services 2>/dev/null | grep -qx postgres; then \
@@ -45,3 +71,8 @@ cache-up:
 
 cache-down:
 	$(REDIS_COMPOSE) down --remove-orphans
+
+clean:
+	$(COMPOSE) down --remove-orphans --volumes
+	$(POSTGRES_COMPOSE) down --remove-orphans --volumes
+	$(REDIS_COMPOSE) down --remove-orphans --volumes
