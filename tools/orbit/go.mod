@@ -12,6 +12,8 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.5
 	github.com/aws/aws-sdk-go-v2/service/iam v1.69.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
+	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.3
+	github.com/aws/aws-sdk-go-v2/service/ssm v1.84.3
 	github.com/aws/aws-sdk-go-v2/service/sts v1.53.2
 	github.com/aws/smithy-go v1.28.11
 	go.yaml.in/yaml/v3 v3.0.5

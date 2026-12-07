@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
@@ -88,17 +87,9 @@ func isNotFound(err error) bool {
 }
 
 func newClient(plane string, backend driver.Backend, env map[string]string) (Client, error) {
-	overrides := carrier.FlociCredentials(plane)
-	if overrides == nil {
-		overrides = env
-	}
 	cfg := aws.Config{
-		Region: backend.Region,
-		Credentials: credentials.NewStaticCredentialsProvider(
-			overrides["AWS_ACCESS_KEY_ID"],
-			overrides["AWS_SECRET_ACCESS_KEY"],
-			overrides["AWS_SESSION_TOKEN"],
-		),
+		Region:      backend.Region,
+		Credentials: carrier.EnvCredentials(plane, env),
 	}
 	var opts []func(*s3.Options)
 	if backend.Endpoint != "" {

@@ -1245,6 +1245,121 @@ func TestAuditFailureFailsApply(t *testing.T) {
 	}
 }
 
+const secretsCatalog = `version: 1
+planes:
+  aws: {}
+  floci: {endpoint: http://localhost:4566}
+  dev: {}
+defaults:
+  region: ap-southeast-2
+schema:
+  resources:
+    secrets_blob:
+      tf_var: blob
+      tf_var_shape: values
+      attributes:
+        keys: {type: list, required: true}
+    ssm_parameters:
+      tf_var: ssm_parameters
+      tf_var_shape: values
+      attributes:
+        keys: {type: list, required: true}
+layers:
+  - name: secrets
+    planes: [floci, aws]
+    stacks:
+      - name: chats
+        slug: chats
+        driver: terraform
+        terraform: secrets/terraform
+    components:
+      - id: chats-secrets
+        label: Chats secrets
+        stack: chats
+        resources:
+          - type: secrets_blob
+            name: detectai/chats/secrets
+            attributes:
+              keys: [API_KEY]
+          - type: ssm_parameters
+            name: /detectai/chats/
+            attributes:
+              keys: [PORT]
+`
+
+func TestVerifyRunsAfterApply(t *testing.T) {
+	m := loadManifest(t, secretsCatalog)
+	verifier := &fakeVerifier{
+		notes:     []string{"verify: seeded plane matches values (2 keys matched)"},
+		loadedKey: "API_KEY",
+	}
+	store := &fakeStore{}
+	r := runner(m, values.SourceFunc(func(_ context.Context, _ manifest.Stack, _ values.LoadContext) (values.Values, error) {
+		return values.Values{"API_KEY": "secret-key", "PORT": "4000"}, nil
+	}), &fakeDriver{})
+	r.Verifier = verifier
+	r.Store = store
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "chats-secrets"), "floci", "apply", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "applied" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(verifier.calls) != 1 || verifier.calls[0] != "chats" {
+		t.Errorf("verifier calls = %v", verifier.calls)
+	}
+	if verifier.loadedVal != "secret-key" {
+		t.Errorf("verifier should receive the resolved values, got %q for API_KEY", verifier.loadedVal)
+	}
+	snapped := false
+	for _, call := range store.calls {
+		if call.verb == "snapshot" {
+			snapped = true
+		}
+	}
+	if !snapped {
+		t.Errorf("snapshot should run before verification: %+v", store.calls)
+	}
+	if !strings.Contains(strings.Join(results[0].Notes, "\n"), "verify: seeded plane matches") {
+		t.Errorf("notes = %v", results[0].Notes)
+	}
+}
+
+func TestVerifyFailureFailsApply(t *testing.T) {
+	m := loadManifest(t, secretsCatalog)
+	want := errors.New("verify failed: PORT does not match values")
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Verifier = &fakeVerifier{err: want}
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "chats-secrets"), "floci", "apply", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" || !errors.Is(results[0].Err, want) {
+		t.Fatalf("results = %+v", results)
+	}
+}
+
+func TestVerifySkippedForNonSecretsStack(t *testing.T) {
+	m := loadManifest(t, catalog)
+	verifier := &fakeVerifier{}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Verifier = verifier
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "queue"), "floci", "apply", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "applied" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(verifier.calls) != 0 {
+		t.Errorf("verifier should not run for stacks without secrets resources: %v", verifier.calls)
+	}
+}
+
 func TestAuditCleanKeepsApplied(t *testing.T) {
 	tfRoot := t.TempDir()
 	m := loadManifest(t, strings.ReplaceAll(recoverCatalog, "TFROOT_PLACEHOLDER", tfRoot))

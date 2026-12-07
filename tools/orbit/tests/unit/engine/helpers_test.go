@@ -11,6 +11,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
 
 type driverCall struct {
@@ -132,6 +133,22 @@ func (f *fakeCredentials) For(_ context.Context, plane string, stack manifest.St
 func (f *fakeCredentials) DropSeeder(_ context.Context, plane, _ string, stack manifest.Stack) ([]string, error) {
 	f.dropCalls = append(f.dropCalls, plane+"/"+stack.Name)
 	return f.dropNotes, f.dropErr
+}
+
+type fakeVerifier struct {
+	notes     []string
+	err       error
+	calls     []string
+	loadedKey string
+	loadedVal string
+}
+
+func (f *fakeVerifier) Verify(_ context.Context, _ string, stack manifest.Stack, _ driver.Backend, _ map[string]string, loaded values.Values) ([]string, error) {
+	f.calls = append(f.calls, stack.Name)
+	if f.loadedKey != "" {
+		f.loadedVal = loaded[f.loadedKey]
+	}
+	return f.notes, f.err
 }
 
 type fakeAuditor struct {

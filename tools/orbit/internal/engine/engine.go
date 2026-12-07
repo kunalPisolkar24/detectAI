@@ -45,6 +45,10 @@ type Auditor interface {
 	Check(ctx context.Context, stack manifest.Stack, env map[string]string) ([]string, error)
 }
 
+type SecretsVerifier interface {
+	Verify(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string, loaded values.Values) ([]string, error)
+}
+
 type SeederDropper interface {
 	DropSeeder(ctx context.Context, plane, account string, stack manifest.Stack) ([]string, error)
 }
@@ -71,6 +75,7 @@ type Runner struct {
 	Guard       PlanGuard
 	Recoverer   ImportGenerator
 	Auditor     Auditor
+	Verifier    SecretsVerifier
 	Graph       *component.Graph
 	Progress    Progress
 }
@@ -252,7 +257,7 @@ func (r *Runner) runWork(
 	}
 	result.Stack = stack.Name
 
-	backend, env, err, skip := r.prepareStack(ctx, stack, plane, account)
+	backend, env, loaded, err, skip := r.prepareStack(ctx, stack, plane, account)
 	if err != nil {
 		result.Status = "failed"
 		if skip {
@@ -329,6 +334,14 @@ func (r *Runner) runWork(
 			result.Err = err
 		}
 	}
+	if result.Status == "applied" && r.Verifier != nil && hasSecretsResources(r.Manifest, stack) {
+		notes, err = r.Verifier.Verify(ctx, plane, stack, backend, env, loaded)
+		result.Notes = append(result.Notes, notes...)
+		if err != nil {
+			result.Status = "failed"
+			result.Err = err
+		}
+	}
 	if verb == "destroy" && result.Status == "destroyed" {
 		if runOpts.Destroy.PurgeState {
 			notes, err = r.Store.Purge(ctx, plane, stack.Slug, backend, env)
@@ -358,24 +371,24 @@ func (r *Runner) runWork(
 	return result
 }
 
-func (r *Runner) prepareStack(ctx context.Context, stack manifest.Stack, plane, account string) (driver.Backend, map[string]string, error, bool) {
+func (r *Runner) prepareStack(ctx context.Context, stack manifest.Stack, plane, account string) (driver.Backend, map[string]string, values.Values, error, bool) {
 	loaded, err := r.Resolver.Resolve(ctx, stack, values.LoadContext{Root: r.Manifest.Dir, Plane: plane})
 	if err != nil {
-		return driver.Backend{}, nil, err, true
+		return driver.Backend{}, nil, nil, err, true
 	}
 	if errs := values.ValidateValues(loaded, r.Manifest.RulesForStack(stack.Name)); len(errs) > 0 {
-		return driver.Backend{}, nil, &errs, true
+		return driver.Backend{}, nil, nil, &errs, true
 	}
 	built, err := inject.Build(r.Manifest, stack, loaded, plane, account)
 	if err != nil {
-		return driver.Backend{}, nil, err, false
+		return driver.Backend{}, nil, nil, err, false
 	}
 	overlay, err := r.Credentials.For(ctx, plane, stack)
 	if err != nil {
-		return driver.Backend{}, nil, err, false
+		return driver.Backend{}, nil, nil, err, false
 	}
 	maps.Copy(built.Env, overlay)
-	return built.Backend, built.Env, nil, false
+	return built.Backend, built.Env, loaded, nil, false
 }
 
 func (r *Runner) runComposeWork(

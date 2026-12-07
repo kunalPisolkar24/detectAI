@@ -23,6 +23,7 @@ type State interface {
 	BackupState(ctx context.Context, plane, account, stackName string) ([]string, error)
 	RestoreState(ctx context.Context, plane, account, stackName string, force bool) ([]string, error)
 	RecoverState(ctx context.Context, plane, account, stackName string) ([]string, error)
+	VerifyState(ctx context.Context, plane, account, stackName string) ([]string, error)
 }
 
 type Preflight interface {

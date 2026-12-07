@@ -149,6 +149,9 @@ type fakeState struct {
 	recoverNotes []string
 	recoverErr   error
 	recoverCalls []string
+	verifyNotes  []string
+	verifyErr    error
+	verifyCalls  []string
 }
 
 type restoreCall struct {
@@ -174,6 +177,11 @@ func (f *fakeState) RestoreState(_ context.Context, _, _, stack string, force bo
 func (f *fakeState) RecoverState(_ context.Context, _, _, stack string) ([]string, error) {
 	f.recoverCalls = append(f.recoverCalls, stack)
 	return f.recoverNotes, f.recoverErr
+}
+
+func (f *fakeState) VerifyState(_ context.Context, _, _, stack string) ([]string, error) {
+	f.verifyCalls = append(f.verifyCalls, stack)
+	return f.verifyNotes, f.verifyErr
 }
 
 func (f *fakeCarrier) Clear(_ context.Context, stacks []manifest.Stack, plane, account string) ([]string, error) {

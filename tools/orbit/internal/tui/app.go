@@ -436,6 +436,29 @@ func (m *Model) recoverStateCmd() tea.Cmd {
 	}
 }
 
+func (m *Model) verifyStateCmd() tea.Cmd {
+	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	return func() tea.Msg {
+		ctx := context.Background()
+		if stateOps == nil {
+			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+		}
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+			return stateMsg{err: err}
+		}
+		var notes []string
+		for _, stack := range stacks {
+			ran, err := stateOps.VerifyState(ctx, plane, account, stack.Name)
+			notes = append(notes, ran...)
+			if err != nil {
+				return stateMsg{notes: notes, err: err}
+			}
+		}
+		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
+		return stateMsg{view: view, notes: notes, err: err}
+	}
+}
+
 func (m *Model) clearStateCmd() tea.Cmd {
 	stacks, plane, account, carrier := m.selectedStacks(), planes[m.plane], m.account, m.carrier
 	return func() tea.Msg {
@@ -679,6 +702,8 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.openStateRestoreConfirm()
 		case 'i':
 			return m, m.openRecoverConfirm()
+		case 'v':
+			return m, m.verifyStateCmd()
 		case 'c':
 			return m, m.clearStateCmd()
 		case 'f':
@@ -1099,7 +1124,7 @@ func (m *Model) View() tea.View {
 	if m.screen == screenVerb {
 		footer = "↑/↓ move · enter continue · s state · esc back · q quit"
 	} else if m.screen == screenState {
-		footer = "b backup · r restore latest · i import recover · c clear session · f refresh session · esc back · q quit"
+		footer = "b backup · r restore latest · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
 	} else if m.screen == screenQuit || m.screen == screenApplyConfirm || m.screen == screenStateConfirm {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	} else if m.screen == screenRun && m.finished {

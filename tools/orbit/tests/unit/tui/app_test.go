@@ -863,6 +863,34 @@ func TestStateRefreshFlow(t *testing.T) {
 	}
 }
 
+func TestStateVerifyFlow(t *testing.T) {
+	state := &fakeState{
+		view:        []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true}},
+		verifyNotes: []string{"verify: seeded plane matches values (4 keys matched)"},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	app, cmd := press(t, app, key('v'))
+	if cmd == nil {
+		t.Fatal("pressing v should run verification")
+	}
+	app, _ = press(t, app, cmd())
+	if app.Screen() != "state" {
+		t.Fatalf("screen after verify = %q, want state", app.Screen())
+	}
+	if len(state.verifyCalls) != 1 || state.verifyCalls[0] != "first" {
+		t.Fatalf("verify calls = %v", state.verifyCalls)
+	}
+	if view := app.View().Content; !strings.Contains(view, "verify: seeded plane matches values") {
+		t.Errorf("state view does not show the verify note: %q", view)
+	}
+}
+
 func TestStateClearSession(t *testing.T) {
 	carrier := &fakeCarrier{clearNotes: []string{"cleared cached session for detectai-first-seeder"}}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)

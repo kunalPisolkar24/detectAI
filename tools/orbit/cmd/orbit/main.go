@@ -21,6 +21,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/outputs"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/preflight"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/recovery"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/tui"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
@@ -76,6 +77,8 @@ func main() {
 	}
 	nrClient := newrelic.New()
 	approval := engine.NewApproval()
+	verifier := secretsverify.New()
+	verifier.Resources = m.ResourcesForStack
 	events := make(chan engine.Event, 128)
 	runner := &engine.Runner{
 		Manifest: m,
@@ -93,6 +96,7 @@ func main() {
 		Guard:       &guard.PlanGuard{Boards: nrClient},
 		Recoverer:   recovery.New(nrClient),
 		Auditor:     audit.New(nrClient),
+		Verifier:    verifier,
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)
