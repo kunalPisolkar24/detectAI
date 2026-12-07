@@ -1,4 +1,4 @@
-package observability
+package otel
 
 import (
 	"context"
@@ -6,20 +6,20 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	otlploghttp "go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	otlpmetrichttp "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	otlptracehttp "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability/adapters"
 )
 
 // Boot switches on the endpoint: blank returns NullTelemetry, set pushes OTLP/HTTPS gzip.
-func Boot(cfg config.Config, flick string) (Telemetry, error) {
+func Boot(cfg config.Config, flick string) (observability.Telemetry, error) {
 	if cfg.OTelEndpoint == "" {
-		return NullTelemetry{}, nil
+		return observability.NullTelemetry{}, nil
 	}
 	ctx := context.Background()
 	headers := authHeaders(cfg.NewRelicKey)
@@ -98,16 +98,4 @@ func (t teeHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 
 func (t teeHandler) WithGroup(name string) slog.Handler {
 	return teeHandler{stdout: t.stdout.WithGroup(name), otlp: t.otlp.WithGroup(name)}
-}
-
-// Wire installs the route-span middleware on a wired boot; the null boot installs nothing.
-func Wire(t Telemetry, engine *gin.Engine) {
-	if instrumenter, ok := t.(engineInstrumenter); ok {
-		instrumenter.instrumentEngine(engine)
-	}
-}
-
-// engineInstrumenter is what the wired build carries so Wire can type-switch.
-type engineInstrumenter interface {
-	instrumentEngine(*gin.Engine)
 }

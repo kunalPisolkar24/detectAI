@@ -32,7 +32,7 @@ func testRunner(url string) *runner.Runner {
 		PaymentBatchLimit:         100,
 		PaymentBatchLease:         120 * time.Second,
 	}
-	return runner.New(usersclient.New(url, "local-dev-api-key-16-chars"), jobs.NewRegistry(), params,
+	return runner.New(usersclient.New(url, "local-dev-api-key-16-chars", observability.NullTelemetry{}), jobs.NewRegistry(), params,
 		observability.NullTelemetry{}, time.Second, 2*time.Second)
 }
 

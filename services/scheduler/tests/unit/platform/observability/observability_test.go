@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	otelobs "github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability/otel"
 	"io"
 	"log/slog"
 	"net/http"
@@ -77,7 +78,7 @@ func resolvePlane(extra map[string]string) config.Config {
 }
 
 func TestNullBootLeavesTheEngineUntouched(t *testing.T) {
-	tel, err := observability.Boot(resolvePlane(nil), "dev")
+	tel, err := otelobs.Boot(resolvePlane(nil), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,12 +115,12 @@ func TestWiredBootPushesAllSignals(t *testing.T) {
 		"OTEL_SERVICE_VERSION":        "1.2.3",
 		"OTEL_TRACE_SAMPLE_RATIO":     "1",
 	})
-	tel, err := observability.Boot(cfg, "prod")
+	tel, err := otelobs.Boot(cfg, "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
-	if _, ok := tel.(*observability.TelemetryService); !ok {
+	if _, ok := tel.(*otelobs.TelemetryService); !ok {
 		t.Fatalf("Boot = %T, want the wired service", tel)
 	}
 
@@ -175,7 +176,7 @@ func TestWiredBootFallsBackToDefaults(t *testing.T) {
 		"OTEL_EXPORTER_OTLP_ENDPOINT": receiver.endpoint,
 		"NEW_RELIC_LICENSE_KEY":       "unit-test-license-key-16",
 	})
-	tel, err := observability.Boot(cfg, "dev")
+	tel, err := otelobs.Boot(cfg, "dev")
 	if err != nil {
 		t.Fatal(err)
 	}

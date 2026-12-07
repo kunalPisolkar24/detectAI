@@ -3,6 +3,7 @@ package usersclient_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,7 +40,7 @@ func TestPostSendsConnectHeadersAndBody(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := usersclient.New(server.URL, "local-dev-api-key-16-chars")
+	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
 	raw, err := client.Post(context.Background(), "/users.v1.PaymentService/Sweep", map[string]any{"batchLimit": 10})
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +57,7 @@ func TestPostReportsNonSuccessWithoutSecrets(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := usersclient.New(server.URL, "super-secret-key-value")
+	client := usersclient.New(server.URL, "super-secret-key-value", observability.NullTelemetry{})
 	_, err := client.Post(context.Background(), "/users.v1.UserService/Cleanup", struct{}{})
 	if err == nil {
 		t.Fatal("expected an error")
@@ -72,7 +73,7 @@ func TestPostRejectsOversizedResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := usersclient.New(server.URL, "local-dev-api-key-16-chars")
+	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
 	if _, err := client.Post(context.Background(), "/job", struct{}{}); err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("expected a size error: %v", err)
 	}
@@ -90,23 +91,81 @@ func TestPostHonoursCancellation(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	client := usersclient.New(server.URL, "local-dev-api-key-16-chars")
+	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
 	if _, err := client.Post(ctx, "/job", struct{}{}); err == nil {
 		t.Fatal("expected a cancellation error")
 	}
 }
 
 func TestPostReportsMalformedURL(t *testing.T) {
-	client := usersclient.New("http://[::1", "local-dev-api-key-16-chars")
+	client := usersclient.New("http://[::1", "local-dev-api-key-16-chars", observability.NullTelemetry{})
 	if _, err := client.Post(context.Background(), "/job", struct{}{}); err == nil {
 		t.Fatal("expected a URL error")
 	}
 }
 
 func TestPostReportsMarshalFailure(t *testing.T) {
-	client := usersclient.New("http://localhost:8090", "local-dev-api-key-16-chars")
+	client := usersclient.New("http://localhost:8090", "local-dev-api-key-16-chars", observability.NullTelemetry{})
 	if _, err := client.Post(context.Background(), "/job", make(chan int)); err == nil {
 		t.Fatal("an unmarshalable body must fail")
+	}
+}
+
+type downstreamCall struct {
+	procedure string
+	code      string
+}
+
+type recordingTelemetry struct {
+	observability.NullTelemetry
+	downstream []downstreamCall
+}
+
+func (r *recordingTelemetry) RecordDownstream(procedure, code string, _ time.Duration) {
+	r.downstream = append(r.downstream, downstreamCall{procedure: procedure, code: code})
+}
+
+func TestPostRecordsDownstream(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/users.v1.PaymentService/Sweep":
+			_, _ = io.WriteString(w, `{"canceled":1}`)
+		case "/users.v1.PaymentService/ProcessBatch":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, `{"code":"unavailable","message":"down"}`)
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, "denied")
+		}
+	}))
+	defer server.Close()
+
+	recorder := &recordingTelemetry{}
+	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", recorder)
+	ctx := context.Background()
+
+	if _, err := client.Post(ctx, "/users.v1.PaymentService/Sweep", struct{}{}); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	if _, err := client.Post(ctx, "/users.v1.PaymentService/ProcessBatch", struct{}{}); err == nil {
+		t.Fatal("expected ProcessBatch error")
+	}
+	if _, err := client.Post(ctx, "/users.v1.UserService/Cleanup", struct{}{}); err == nil {
+		t.Fatal("expected Cleanup error")
+	}
+
+	want := []downstreamCall{
+		{procedure: "Sweep", code: "ok"},
+		{procedure: "ProcessBatch", code: "unavailable"},
+		{procedure: "Cleanup", code: "error"},
+	}
+	if len(recorder.downstream) != len(want) {
+		t.Fatalf("downstream = %+v, want %+v", recorder.downstream, want)
+	}
+	for i := range want {
+		if recorder.downstream[i] != want[i] {
+			t.Fatalf("downstream[%d] = %+v, want %+v", i, recorder.downstream[i], want[i])
+		}
 	}
 }
 
@@ -126,7 +185,7 @@ func TestPostReportsReadFailure(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := usersclient.New(server.URL, "local-dev-api-key-16-chars")
+	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
 	if _, err := client.Post(context.Background(), "/job", struct{}{}); err == nil {
 		t.Fatal("a dropped response must fail")
 	}

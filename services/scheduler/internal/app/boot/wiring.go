@@ -13,6 +13,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability/otel"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/runner"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
@@ -31,7 +32,7 @@ func newCore(ctx context.Context, cfg config.Config, flick string, lifecycle *Li
 	if err != nil {
 		return nil, fmt.Errorf("boot: observability: %w", err)
 	}
-	client := usersclient.New(cfg.UsersBaseURL, cfg.UsersAPIKey)
+	client := usersclient.New(cfg.UsersBaseURL, cfg.UsersAPIKey, obs)
 	params := jobs.Parameters{
 		SweepEnvironment:          config.EnvironmentFor(flick),
 		SessionCleanupBatchLimit:  cfg.SessionCleanupBatchLimit,
@@ -50,7 +51,7 @@ func newCore(ctx context.Context, cfg config.Config, flick string, lifecycle *Li
 // BootObservability installs structured JSON logging and registers the drain.
 func BootObservability(cfg config.Config, flick string, lifecycle *Lifecycle) (observability.Telemetry, error) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	obs, err := observability.Boot(cfg, flick)
+	obs, err := otel.Boot(cfg, flick)
 	if err != nil {
 		return nil, err
 	}

@@ -34,8 +34,9 @@ func (f *fakeTelemetry) RecordJob(job, status string, _ time.Duration) {
 	f.lastJob, f.lastState = job, status
 }
 
-func (f *fakeTelemetry) RecordFailure(string, string) { atomic.AddInt32(&f.failures, 1) }
-func (f *fakeTelemetry) Flush(context.Context) error  { return nil }
+func (f *fakeTelemetry) RecordFailure(string, string)                   { atomic.AddInt32(&f.failures, 1) }
+func (f *fakeTelemetry) RecordDownstream(string, string, time.Duration) {}
+func (f *fakeTelemetry) Flush(context.Context) error                    { return nil }
 func (f *fakeTelemetry) Shutdown(context.Context) error {
 	return nil
 }
@@ -52,7 +53,7 @@ func newRunner(url string, obs observability.Telemetry) *runner.Runner {
 		PaymentBatchLimit:         100,
 		PaymentBatchLease:         120 * time.Second,
 	}
-	return runner.New(usersclient.New(url, "local-dev-api-key-16-chars"), jobs.NewRegistry(), params, obs, time.Second, 20*time.Millisecond)
+	return runner.New(usersclient.New(url, "local-dev-api-key-16-chars", observability.NullTelemetry{}), jobs.NewRegistry(), params, obs, time.Second, 20*time.Millisecond)
 }
 
 func TestRunnerSuccessAndTelemetry(t *testing.T) {

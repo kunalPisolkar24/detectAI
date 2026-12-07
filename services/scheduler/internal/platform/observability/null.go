@@ -14,8 +14,9 @@ func (NullTelemetry) TrackJob(ctx context.Context, _ string) (context.Context, f
 	return ctx, func() {}
 }
 
-func (NullTelemetry) RecordJob(string, string, time.Duration) {}
-func (NullTelemetry) RecordFailure(string, string)            {}
+func (NullTelemetry) RecordJob(string, string, time.Duration)        {}
+func (NullTelemetry) RecordFailure(string, string)                   {}
+func (NullTelemetry) RecordDownstream(string, string, time.Duration) {}
 
 func (NullTelemetry) Flush(context.Context) error    { return nil }
 func (NullTelemetry) Shutdown(context.Context) error { return nil }
