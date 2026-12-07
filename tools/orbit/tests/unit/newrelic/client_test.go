@@ -148,6 +148,65 @@ func TestResolveAccountFailures(t *testing.T) {
 	}
 }
 
+func TestLiveBoardsReturnsGUIDs(t *testing.T) {
+	doer := &fakeDoer{
+		status: http.StatusOK,
+		body: `{"data":{"actor":{"entitySearch":{"count":3,"results":{"entities":[
+			{"guid":"g1","name":"detectai-web (prod)","account":{"id":123456}},
+			{"guid":"g2","name":"detectai-web (prod) / incidents","account":{"id":123456}},
+			{"guid":"g3","name":"Foreign","account":{"id":999999}}
+		]}}}}}`,
+	}
+	client := &newrelic.Client{HTTP: doer, Endpoint: newrelic.DefaultEndpoint}
+	boards, err := client.LiveBoards(context.Background(), "NRAK-key", "123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(boards) != 1 || boards[0].ID != "g1" || boards[0].Name != "detectai-web (prod)" {
+		t.Fatalf("boards = %+v", boards)
+	}
+}
+
+func TestAccountAlertsParsesAllFamilies(t *testing.T) {
+	doer := &fakeDoer{
+		status: http.StatusOK,
+		body: `{"data":{"actor":{"account":{
+			"alerts":{
+				"policiesSearch":{"policies":[{"id":"111","name":"detectai-web-prod"}]},
+				"nrqlConditionsSearch":{"nrqlConditions":[{"id":"222","name":"Web 5xx share high","policyId":"111"}]}
+			},
+			"aiNotifications":{
+				"destinations":{"entities":[{"id":"d1","name":"detectai-email-prod"}]},
+				"channels":{"entities":[{"id":"c1","name":"detectai-email-prod"}]}
+			},
+			"aiWorkflows":{"workflows":{"entities":[{"id":"w1","name":"detectai-email-all-prod"}]}}
+		}}}}`,
+	}
+	client := &newrelic.Client{HTTP: doer}
+	alerts, err := client.AccountAlerts(context.Background(), "NRAK-key", "EU", "123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(alerts.Policies) != 1 || alerts.Policies[0].ID != "111" || alerts.Policies[0].Name != "detectai-web-prod" {
+		t.Fatalf("policies = %+v", alerts.Policies)
+	}
+	if len(alerts.Conditions) != 1 || alerts.Conditions[0].ID != "222" || alerts.Conditions[0].PolicyID != "111" {
+		t.Fatalf("conditions = %+v", alerts.Conditions)
+	}
+	if len(alerts.Destinations) != 1 || alerts.Destinations[0].ID != "d1" {
+		t.Fatalf("destinations = %+v", alerts.Destinations)
+	}
+	if len(alerts.Channels) != 1 || alerts.Channels[0].ID != "c1" {
+		t.Fatalf("channels = %+v", alerts.Channels)
+	}
+	if len(alerts.Workflows) != 1 || alerts.Workflows[0].ID != "w1" {
+		t.Fatalf("workflows = %+v", alerts.Workflows)
+	}
+	if !strings.Contains(doer.sent, `"id":123456`) {
+		t.Errorf("query variables = %s, want the account id", doer.sent)
+	}
+}
+
 func TestBadStatusFails(t *testing.T) {
 	client := &newrelic.Client{
 		HTTP:     &fakeDoer{status: http.StatusUnauthorized, body: "denied"},

@@ -52,7 +52,32 @@ func (c *Client) endpoint(region string) (string, error) {
 	}
 }
 
+type Board struct {
+	ID   string
+	Name string
+}
+
+type Policy struct {
+	ID   string
+	Name string
+}
+
+type Condition struct {
+	ID       string
+	Name     string
+	PolicyID string
+}
+
+type Alerts struct {
+	Policies     []Policy
+	Conditions   []Condition
+	Destinations []Policy
+	Channels     []Policy
+	Workflows    []Policy
+}
+
 type boardEntity struct {
+	GUID    string `json:"guid"`
 	Name    string `json:"name"`
 	Account struct {
 		ID json.Number `json:"id"`
@@ -144,6 +169,18 @@ func (c *Client) ResolveAccount(ctx context.Context, apiKey, region, accountID s
 }
 
 func (c *Client) LiveBoardNames(ctx context.Context, apiKey, accountID string) ([]string, error) {
+	boards, err := c.LiveBoards(ctx, apiKey, accountID)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(boards))
+	for _, board := range boards {
+		names = append(names, board.Name)
+	}
+	return names, nil
+}
+
+func (c *Client) LiveBoards(ctx context.Context, apiKey, accountID string) ([]Board, error) {
 	body, err := c.do(ctx, apiKey, "", boardQuery, nil)
 	if err != nil {
 		return nil, err
@@ -169,7 +206,7 @@ func (c *Client) LiveBoardNames(ctx context.Context, apiKey, accountID string) (
 		return nil, fmt.Errorf("New Relic entity search truncated: %d of %d", len(search.Results.Entities), search.Count)
 	}
 
-	names := make([]string, 0, len(search.Results.Entities))
+	boards := make([]Board, 0, len(search.Results.Entities))
 	for _, entity := range search.Results.Entities {
 		if accountID != "" && string(entity.Account.ID) != accountID {
 			continue
@@ -177,7 +214,102 @@ func (c *Client) LiveBoardNames(ctx context.Context, apiKey, accountID string) (
 		if strings.Contains(entity.Name, " / ") {
 			continue
 		}
-		names = append(names, entity.Name)
+		boards = append(boards, Board{ID: entity.GUID, Name: entity.Name})
 	}
-	return names, nil
+	return boards, nil
+}
+
+const alertsQuery = `query($id: Int!) { actor { account(id: $id) {
+  alerts {
+    policiesSearch { policies { id name } }
+    nrqlConditionsSearch { nrqlConditions { id name policyId } }
+  }
+  aiNotifications {
+    destinations { entities { id name } }
+    channels { entities { id name } }
+  }
+  aiWorkflows { workflows { entities { id name } } }
+} } }`
+
+func (c *Client) AccountAlerts(ctx context.Context, apiKey, region, accountID string) (Alerts, error) {
+	var alerts Alerts
+	if accountID == "" {
+		accountID = "123456"
+	}
+	id, err := strconv.Atoi(accountID)
+	if err != nil {
+		return alerts, fmt.Errorf("NEW_RELIC_ACCOUNT_ID %q must be numeric", accountID)
+	}
+	body, err := c.do(ctx, apiKey, region, alertsQuery, map[string]any{"id": id})
+	if err != nil {
+		return alerts, err
+	}
+	var result struct {
+		Data struct {
+			Actor struct {
+				Account *struct {
+					Alerts struct {
+						PoliciesSearch struct {
+							Policies []struct {
+								ID   string `json:"id"`
+								Name string `json:"name"`
+							} `json:"policies"`
+						} `json:"policiesSearch"`
+						ConditionsSearch struct {
+							Conditions []struct {
+								ID       string `json:"id"`
+								Name     string `json:"name"`
+								PolicyID string `json:"policyId"`
+							} `json:"nrqlConditions"`
+						} `json:"nrqlConditionsSearch"`
+					} `json:"alerts"`
+					Notifications struct {
+						Destinations struct {
+							Entities []struct {
+								ID   string `json:"id"`
+								Name string `json:"name"`
+							} `json:"entities"`
+						} `json:"destinations"`
+						Channels struct {
+							Entities []struct {
+								ID   string `json:"id"`
+								Name string `json:"name"`
+							} `json:"entities"`
+						} `json:"channels"`
+					} `json:"aiNotifications"`
+					Workflows struct {
+						Workflows struct {
+							Entities []struct {
+								ID   string `json:"id"`
+								Name string `json:"name"`
+							} `json:"entities"`
+						} `json:"workflows"`
+					} `json:"aiWorkflows"`
+				} `json:"account"`
+			} `json:"actor"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return alerts, fmt.Errorf("decode New Relic response: %w", err)
+	}
+	account := result.Data.Actor.Account
+	if account == nil {
+		return alerts, fmt.Errorf("account %s is not visible to this API key; check NEW_RELIC_ACCOUNT_ID", accountID)
+	}
+	for _, policy := range account.Alerts.PoliciesSearch.Policies {
+		alerts.Policies = append(alerts.Policies, Policy{ID: policy.ID, Name: policy.Name})
+	}
+	for _, condition := range account.Alerts.ConditionsSearch.Conditions {
+		alerts.Conditions = append(alerts.Conditions, Condition{ID: condition.ID, Name: condition.Name, PolicyID: condition.PolicyID})
+	}
+	for _, entity := range account.Notifications.Destinations.Entities {
+		alerts.Destinations = append(alerts.Destinations, Policy{ID: entity.ID, Name: entity.Name})
+	}
+	for _, entity := range account.Notifications.Channels.Entities {
+		alerts.Channels = append(alerts.Channels, Policy{ID: entity.ID, Name: entity.Name})
+	}
+	for _, entity := range account.Workflows.Workflows.Entities {
+		alerts.Workflows = append(alerts.Workflows, Policy{ID: entity.ID, Name: entity.Name})
+	}
+	return alerts, nil
 }

@@ -6,6 +6,9 @@ from a local snapshot. Every live board, alert policy, NRQL condition and
 notification resource is adopted into state, so the following plan updates
 them in place instead of creating a second generation.
 
+Go counterpart: tools/orbit/internal/recovery — keep the resource mapping in
+sync with that package until this script is removed.
+
 Import IDs follow the provider's contract: dashboard GUID, policy id,
 condition `policyId:conditionId`, notification UUID.
 """

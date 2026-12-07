@@ -36,6 +36,10 @@ type PlanGuard interface {
 	Check(ctx context.Context, stack manifest.Stack, env map[string]string, planOutput string) ([]string, error)
 }
 
+type ImportGenerator interface {
+	Generate(ctx context.Context, stack manifest.Stack, env map[string]string) (string, int, error)
+}
+
 type Runner struct {
 	Manifest    *manifest.Manifest
 	Resolver    *values.Resolver
@@ -47,6 +51,7 @@ type Runner struct {
 	Prober      func(ctx context.Context, endpoint string) error
 	Approver    Approver
 	Guard       PlanGuard
+	Recoverer   ImportGenerator
 	Graph       *component.Graph
 	Progress    Progress
 }

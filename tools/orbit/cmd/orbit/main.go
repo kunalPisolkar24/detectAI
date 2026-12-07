@@ -19,6 +19,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/newrelic"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/outputs"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/preflight"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/recovery"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/tui"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
@@ -89,6 +90,7 @@ func main() {
 		Prober:      state.Probe,
 		Approver:    approval,
 		Guard:       &guard.PlanGuard{Boards: nrClient},
+		Recoverer:   recovery.New(nrClient),
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)

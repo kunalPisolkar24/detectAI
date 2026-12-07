@@ -27,7 +27,7 @@ type PlanGuard struct {
 }
 
 func (g *PlanGuard) Check(ctx context.Context, stack manifest.Stack, env map[string]string, planOutput string) ([]string, error) {
-	declared, err := declaredBoards(stack.TerraformRoot)
+	declared, err := DeclaredBoards(stack.TerraformRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (g *PlanGuard) Check(ctx context.Context, stack manifest.Stack, env map[str
 	return []string{"note: plan guard cleared — no live board would be duplicated"}, nil
 }
 
-func declaredBoards(root string) (map[string]string, error) {
+func DeclaredBoards(root string) (map[string]string, error) {
 	if root == "" {
 		return nil, nil
 	}

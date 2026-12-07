@@ -714,6 +714,52 @@ func TestStateRestoreConfirmFlow(t *testing.T) {
 	}
 }
 
+func TestStateImportRecoverFlow(t *testing.T) {
+	state := &fakeState{
+		view:         []engine.StackState{{Stack: "first", Slug: "first"}},
+		recoverNotes: []string{"note: generated imports.tf with 39 imports", "note: recovered state by import"},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	app, _ = press(t, app, key('i'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after i = %q, want confirm", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "Recover state by importing live New Relic resources?") {
+		t.Errorf("confirm view does not describe the recovery: %q", view)
+	}
+	if len(state.recoverCalls) != 0 {
+		t.Fatalf("recovery should not run before confirmation: %v", state.recoverCalls)
+	}
+
+	app, cmd := press(t, app, textKey('n'))
+	app, _ = drainConfirm(t, app, cmd)
+	if app.Screen() != "state" {
+		t.Fatalf("screen after cancelling recovery = %q, want state", app.Screen())
+	}
+	if len(state.recoverCalls) != 0 {
+		t.Fatalf("recovery should not run after cancel: %v", state.recoverCalls)
+	}
+
+	app, _ = press(t, app, key('i'))
+	app, cmd = press(t, app, textKey('y'))
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "state" {
+		t.Fatalf("screen after confirming recovery = %q, want state", app.Screen())
+	}
+	if len(state.recoverCalls) != 1 || state.recoverCalls[0] != "first" {
+		t.Fatalf("recover calls = %v", state.recoverCalls)
+	}
+	if view := app.View().Content; !strings.Contains(view, "note: recovered state by import") {
+		t.Errorf("state view does not show the recovery note: %q", view)
+	}
+}
+
 func TestStateClearSession(t *testing.T) {
 	carrier := &fakeCarrier{clearNotes: []string{"cleared cached session for detectai-first-seeder"}}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)

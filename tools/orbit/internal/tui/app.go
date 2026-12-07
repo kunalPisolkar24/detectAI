@@ -74,6 +74,7 @@ type Model struct {
 	quit           bool
 	applyConfirmed bool
 	stateRestore   bool
+	confirmAction  string
 	previous       screen
 
 	running  bool
@@ -318,13 +319,11 @@ func (m *Model) startRun() tea.Cmd {
 }
 
 func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
+	m.stateErr = ""
 	if message.err != nil {
 		m.stateErr = message.err.Error()
-		m.stateNotes = nil
-	} else {
-		m.stateErr = ""
-		m.stateNotes = message.notes
 	}
+	m.stateNotes = message.notes
 	if message.view != nil {
 		m.stateView = message.view
 	}
@@ -399,6 +398,29 @@ func (m *Model) restoreStateCmd() tea.Cmd {
 	}
 }
 
+func (m *Model) recoverStateCmd() tea.Cmd {
+	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	return func() tea.Msg {
+		ctx := context.Background()
+		if stateOps == nil {
+			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+		}
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+			return stateMsg{err: err}
+		}
+		var notes []string
+		for _, stack := range stacks {
+			ran, err := stateOps.RecoverState(ctx, plane, account, stack.Name)
+			notes = append(notes, ran...)
+			if err != nil {
+				return stateMsg{notes: notes, err: err}
+			}
+		}
+		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
+		return stateMsg{view: view, notes: notes, err: err}
+	}
+}
+
 func (m *Model) clearStateCmd() tea.Cmd {
 	stacks, plane, account, carrier := m.selectedStacks(), planes[m.plane], m.account, m.carrier
 	return func() tea.Msg {
@@ -411,12 +433,21 @@ func (m *Model) clearStateCmd() tea.Cmd {
 }
 
 func (m *Model) openStateRestoreConfirm() tea.Cmd {
+	return m.openStateConfirm("restore", "Restore latest snapshots? Existing ledgers will be overwritten.", "Restore")
+}
+
+func (m *Model) openRecoverConfirm() tea.Cmd {
+	return m.openStateConfirm("recover", "Recover state by importing live New Relic resources?", "Recover")
+}
+
+func (m *Model) openStateConfirm(action, title, affirmative string) tea.Cmd {
 	m.previous = m.screen
 	m.stateRestore = false
+	m.confirmAction = action
 	m.confirm = huh.NewForm(huh.NewGroup(
 		huh.NewConfirm().
-			Title("Restore latest snapshots? Existing ledgers will be overwritten.").
-			Affirmative("Restore").
+			Title(title).
+			Affirmative(affirmative).
 			Negative("Cancel").
 			Value(&m.stateRestore),
 	)).WithShowHelp(false)
@@ -432,9 +463,14 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m.confirm.State {
 	case huh.StateCompleted:
 		if m.stateRestore {
+			action := m.confirmAction
 			m.confirm = nil
 			m.stateRestore = false
+			m.confirmAction = ""
 			m.screen = screenState
+			if action == "recover" {
+				return m, m.recoverStateCmd()
+			}
 			return m, m.restoreStateCmd()
 		}
 		m.cancelStateConfirm()
@@ -448,6 +484,7 @@ func (m *Model) cancelStateConfirm() {
 	m.screen = screenState
 	m.confirm = nil
 	m.stateRestore = false
+	m.confirmAction = ""
 }
 
 func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
@@ -544,6 +581,8 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.backupStateCmd()
 		case 'r':
 			return m, m.openStateRestoreConfirm()
+		case 'i':
+			return m, m.openRecoverConfirm()
 		case 'c':
 			return m, m.clearStateCmd()
 		}
@@ -942,7 +981,7 @@ func (m *Model) View() tea.View {
 	if m.screen == screenVerb {
 		footer = "↑/↓ move · enter continue · s state · esc back · q quit"
 	} else if m.screen == screenState {
-		footer = "b backup · r restore latest · c clear session · esc back · q quit"
+		footer = "b backup · r restore latest · i import recover · c clear session · esc back · q quit"
 	} else if m.screen == screenQuit || m.screen == screenApplyConfirm || m.screen == screenStateConfirm {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	} else if m.screen == screenRun && m.finished {

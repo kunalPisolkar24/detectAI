@@ -24,12 +24,16 @@ type driverCall struct {
 type fakeDriver struct {
 	calls  []driverCall
 	failOn string
+	onCall func(verb string)
 }
 
 func (f *fakeDriver) record(verb string, stack manifest.Stack, opts driver.Options) (driver.Result, error) {
 	f.calls = append(f.calls, driverCall{
 		verb: verb, stack: stack.Name, backend: opts.Backend, env: opts.Env, targets: opts.Targets,
 	})
+	if f.onCall != nil {
+		f.onCall(verb)
+	}
 	if f.failOn == stack.Name {
 		return driver.Result{ExitCode: 1}, nil
 	}
@@ -185,6 +189,18 @@ func (f *fakeStore) RestoreFrom(_ context.Context, plane, slug string, _ driver.
 	f.pathSeen = path
 	f.forceSeen = &force
 	return f.restoreFrom, f.restoreFromErr
+}
+
+type fakeGenerator struct {
+	content string
+	count   int
+	err     error
+	calls   []string
+}
+
+func (f *fakeGenerator) Generate(_ context.Context, stack manifest.Stack, _ map[string]string) (string, int, error) {
+	f.calls = append(f.calls, stack.Name)
+	return f.content, f.count, f.err
 }
 
 type fakeApprover struct {
