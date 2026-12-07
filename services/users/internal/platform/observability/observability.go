@@ -89,12 +89,12 @@ const (
 // when the telemetry implementation provides it.
 func Wire(t Telemetry, engine *gin.Engine) {
 	if instrumenter, ok := t.(engineInstrumenter); ok {
-		instrumenter.instrumentEngine(engine)
+		instrumenter.InstrumentEngine(engine)
 	}
 }
 
 type engineInstrumenter interface {
-	instrumentEngine(*gin.Engine)
+	InstrumentEngine(*gin.Engine)
 }
 
 func methodOf(procedure string) string {

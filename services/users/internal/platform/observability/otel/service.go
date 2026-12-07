@@ -198,7 +198,7 @@ func (s *TelemetryService) RecordUsageCharge(premium bool) {
 		otelmetric.WithAttributes(attribute.Bool("premium", premium)))
 }
 
-func (s *TelemetryService) instrumentEngine(engine *gin.Engine) {
+func (s *TelemetryService) InstrumentEngine(engine *gin.Engine) {
 	engine.Use(otelgin.Middleware(s.serviceName, otelgin.WithTracerProvider(s.traces.Provider())))
 }
 
