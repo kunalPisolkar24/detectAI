@@ -117,6 +117,47 @@ func (a *Assumer) Clear(_ context.Context, stacks []manifest.Stack, plane, accou
 	return notes, nil
 }
 
+func (a *Assumer) Refresh(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) ([]string, error) {
+	notes, err := a.Clear(ctx, stacks, plane, account)
+	if err != nil {
+		return nil, err
+	}
+	if plane != "aws" {
+		return notes, nil
+	}
+	if err := a.Prepare(ctx, stacks, plane, account, serial, token); err != nil {
+		return notes, err
+	}
+	seen := map[string]bool{}
+	for _, stack := range stacks {
+		if stack.SeederRole == "" || seen[stack.SeederRole] {
+			continue
+		}
+		seen[stack.SeederRole] = true
+		notes = append(notes, fmt.Sprintf("refreshed session for %s", stack.SeederRole))
+	}
+	return notes, nil
+}
+
+func (a *Assumer) DropSeeder(ctx context.Context, plane, account string, stack manifest.Stack) ([]string, error) {
+	if stack.SeederRole == "" {
+		return []string{fmt.Sprintf("note: stack %s has no seeder role to drop", stack.Name)}, nil
+	}
+	if plane != "aws" {
+		return []string{fmt.Sprintf("note: seeder role %s is not dropped on plane %q", stack.SeederRole, plane)}, nil
+	}
+	if a.IAM == nil {
+		return nil, fmt.Errorf("IAM client is not configured; cannot drop seeder role %s", stack.SeederRole)
+	}
+	if err := (Converger{IAM: a.IAM}).Drop(ctx, stack.SeederRole); err != nil {
+		return nil, err
+	}
+	if err := a.Cache.Clear(roleARN(account, stack.SeederRole)); err != nil {
+		return nil, err
+	}
+	return []string{fmt.Sprintf("dropped seeder role %s", stack.SeederRole)}, nil
+}
+
 func (a *Assumer) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {
 	if plane != "aws" || stack.SeederRole == "" {
 		return FlociCredentials(plane), nil

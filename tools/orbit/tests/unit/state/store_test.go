@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
@@ -249,6 +251,62 @@ func TestProbe(t *testing.T) {
 	err := state.Probe(context.Background(), deadURL)
 	if err == nil || !strings.Contains(err.Error(), "docker start floci") {
 		t.Fatalf("err = %v, want the floci hint", err)
+	}
+}
+
+func TestPurgeWalksPagesAndDeletesBucket(t *testing.T) {
+	client := &fakeS3{pages: []purgePage{
+		{
+			versions: []s3types.ObjectVersion{
+				{Key: aws.String("observability/floci/terraform.tfstate"), VersionId: aws.String("v1")},
+				{Key: aws.String("observability/floci/terraform.tfstate"), VersionId: aws.String("v2")},
+			},
+			markers:   []s3types.DeleteMarkerEntry{{Key: aws.String("old/key"), VersionId: aws.String("m1")}},
+			truncated: true,
+			nextKey:   "observability/floci/terraform.tfstate",
+			nextVid:   "v2",
+		},
+		{
+			versions: []s3types.ObjectVersion{{Key: aws.String("observability/floci/terraform.tfstate"), VersionId: aws.String("v3")}},
+		},
+	}}
+
+	notes, err := storeWith(client, t.TempDir()).Purge(context.Background(), "floci", "observability", testBackend(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !client.bucketDeleted {
+		t.Error("bucket should be deleted after purging versions")
+	}
+	want := []string{
+		"observability/floci/terraform.tfstate@v1",
+		"observability/floci/terraform.tfstate@v2",
+		"old/key@m1",
+		"observability/floci/terraform.tfstate@v3",
+	}
+	if strings.Join(client.deleted, ",") != strings.Join(want, ",") {
+		t.Errorf("deleted = %v, want %v", client.deleted, want)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "(4 object versions)") {
+		t.Fatalf("notes = %v", notes)
+	}
+}
+
+func TestPurgeMissingBucketIsAlreadyGone(t *testing.T) {
+	client := &fakeS3{listErr: &smithy.OperationError{
+		ServiceID:     "S3",
+		OperationName: "ListObjectVersions",
+		Err:           &smithy.GenericAPIError{Code: "NoSuchBucket", Message: "gone"},
+	}}
+	notes, err := storeWith(client, t.TempDir()).Purge(context.Background(), "floci", "observability", testBackend(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "already gone") {
+		t.Fatalf("notes = %v", notes)
+	}
+	if client.bucketDeleted {
+		t.Error("bucket delete should not run when the bucket is already gone")
 	}
 }
 

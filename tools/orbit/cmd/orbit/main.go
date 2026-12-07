@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/audit"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
@@ -91,6 +92,7 @@ func main() {
 		Approver:    approval,
 		Guard:       &guard.PlanGuard{Boards: nrClient},
 		Recoverer:   recovery.New(nrClient),
+		Auditor:     audit.New(nrClient),
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)

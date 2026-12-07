@@ -17,7 +17,7 @@ const DefaultEndpoint = "https://api.eu.newrelic.com/graphql"
 const boardQuery = `query {
   actor { entitySearch(query: "domain = 'VIZ' AND type = 'DASHBOARD'") {
     count
-    results { entities { guid name account { id } } }
+    results { entities { guid name account { id } tags { key values } } }
   } }
 }`
 
@@ -53,8 +53,9 @@ func (c *Client) endpoint(region string) (string, error) {
 }
 
 type Board struct {
-	ID   string
-	Name string
+	ID               string
+	Name             string
+	TerraformManaged bool
 }
 
 type Policy struct {
@@ -82,6 +83,24 @@ type boardEntity struct {
 	Account struct {
 		ID json.Number `json:"id"`
 	} `json:"account"`
+	Tags []struct {
+		Key    string   `json:"key"`
+		Values []string `json:"values"`
+	} `json:"tags"`
+}
+
+func (e boardEntity) terraformManaged() bool {
+	for _, tag := range e.Tags {
+		if tag.Key != "managed-by" {
+			continue
+		}
+		for _, value := range tag.Values {
+			if value == "terraform" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c *Client) do(ctx context.Context, apiKey, region, query string, variables map[string]any) ([]byte, error) {
@@ -214,7 +233,7 @@ func (c *Client) LiveBoards(ctx context.Context, apiKey, accountID string) ([]Bo
 		if strings.Contains(entity.Name, " / ") {
 			continue
 		}
-		boards = append(boards, Board{ID: entity.GUID, Name: entity.Name})
+		boards = append(boards, Board{ID: entity.GUID, Name: entity.Name, TerraformManaged: entity.terraformManaged()})
 	}
 	return boards, nil
 }

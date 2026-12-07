@@ -8,13 +8,14 @@ import (
 )
 
 type Runner interface {
-	Run(ctx context.Context, components []manifest.Component, plane, verb, account string) ([]engine.Result, error)
+	Run(ctx context.Context, components []manifest.Component, plane, verb, account string, opts ...engine.RunOptions) ([]engine.Result, error)
 }
 
 type Carrier interface {
 	Check(ctx context.Context, stacks []manifest.Stack, plane string) (account, serial string, needsToken bool, err error)
 	Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error
 	Clear(ctx context.Context, stacks []manifest.Stack, plane, account string) ([]string, error)
+	Refresh(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) ([]string, error)
 }
 
 type State interface {

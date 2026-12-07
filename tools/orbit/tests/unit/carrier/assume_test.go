@@ -154,6 +154,79 @@ func TestPrepareSkipsTokenWhenSessionCached(t *testing.T) {
 	}
 }
 
+func TestRefreshReassumesCachedRole(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	arn := "arn:aws:iam::123456789012:role/detectai-chats-seeder"
+	if err := cache.Save(validSession(arn)); err != nil {
+		t.Fatal(err)
+	}
+	assume := &fakeAssume{}
+	assumer := testAssumer(dir, &fakeSTS{}, assume)
+
+	notes, err := assumer.Refresh(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, "123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(assume.calls) != 1 {
+		t.Fatalf("assume calls = %+v, want one fresh assume after clear", assume.calls)
+	}
+	found := false
+	for _, note := range notes {
+		if strings.Contains(note, "refreshed session for detectai-chats-seeder") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("notes = %v", notes)
+	}
+	if _, ok := cache.Load(arn); !ok {
+		t.Error("refreshed session should be cached again")
+	}
+}
+
+func TestDropSeederOnAWS(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	arn := "arn:aws:iam::123456789012:role/detectai-chats-seeder"
+	if err := cache.Save(validSession(arn)); err != nil {
+		t.Fatal(err)
+	}
+	iamClient := &fakeIAM{}
+	assumer := testAssumer(dir, &fakeSTS{}, &fakeAssume{})
+	assumer.IAM = iamClient
+	stack := stacksWithRoles("chats")[0]
+
+	notes, err := assumer.DropSeeder(context.Background(), "aws", "123456789012", stack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "dropped seeder role detectai-chats-seeder") {
+		t.Fatalf("notes = %v", notes)
+	}
+	assertCalls(t, iamClient.calls, []string{"delete-policy", "delete-role"})
+	if _, ok := cache.Load(arn); ok {
+		t.Error("cached session should be cleared when the role is dropped")
+	}
+}
+
+func TestDropSeederFlociIsNoop(t *testing.T) {
+	iamClient := &fakeIAM{}
+	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
+	assumer.IAM = iamClient
+
+	notes, err := assumer.DropSeeder(context.Background(), "floci", "000000000000", stacksWithRoles("chats")[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "not dropped on plane") {
+		t.Fatalf("notes = %v", notes)
+	}
+	if len(iamClient.calls) != 0 {
+		t.Errorf("no IAM calls expected on floci: %v", iamClient.calls)
+	}
+}
+
 func TestPrepareRejectsInvalidCode(t *testing.T) {
 	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
 	err := assumer.Prepare(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, "123")

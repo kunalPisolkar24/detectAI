@@ -1146,3 +1146,119 @@ func TestRecoverStateRejectsNonObservability(t *testing.T) {
 		t.Errorf("generator should not run for non-observability stacks: %v", generator.calls)
 	}
 }
+
+func TestDestroyOptionsPurgeAndDrop(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{}
+	store := &fakeStore{purgeNotes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (3 object versions)"}}
+	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-infra-seeder"}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Store = store
+	r.Credentials = creds
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "queue"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "destroyed" {
+		t.Fatalf("results = %+v", results)
+	}
+	joined := strings.Join(results[0].Notes, "\n")
+	if !strings.Contains(joined, "purged state bucket") || !strings.Contains(joined, "dropped seeder role") {
+		t.Errorf("notes = %v", results[0].Notes)
+	}
+	purged := false
+	for _, call := range store.calls {
+		if call.verb == "purge" {
+			purged = true
+		}
+	}
+	if !purged {
+		t.Errorf("store should purge after destroy: %+v", store.calls)
+	}
+	if len(creds.dropCalls) != 1 || creds.dropCalls[0] != "floci/infra" {
+		t.Errorf("drop calls = %v", creds.dropCalls)
+	}
+}
+
+func TestDestroyWithoutOptionsSkipsPurgeAndDrop(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{}
+	creds := &fakeCredentials{}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = store
+	r.Credentials = creds
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "queue"), "floci", "destroy", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "destroyed" {
+		t.Fatalf("results = %+v", results)
+	}
+	for _, call := range store.calls {
+		if call.verb == "purge" {
+			t.Error("purge should not run without the destroy option")
+		}
+	}
+	if len(creds.dropCalls) != 0 {
+		t.Errorf("drop should not run without the destroy option: %v", creds.dropCalls)
+	}
+}
+
+func TestAuditFailureFailsApply(t *testing.T) {
+	tfRoot := t.TempDir()
+	m := loadManifest(t, strings.ReplaceAll(recoverCatalog, "TFROOT_PLACEHOLDER", tfRoot))
+	want := errors.New("board audit failed: duplicated board")
+	auditor := &fakeAuditor{notes: []string{"warning: board not managed by this stack: X"}, err: want}
+	d := &fakeDriver{}
+	store := &fakeStore{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Auditor = auditor
+	r.Store = store
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "observability"), "floci", "apply", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" || !errors.Is(results[0].Err, want) {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(auditor.calls) != 1 || auditor.calls[0] != "observability" {
+		t.Errorf("auditor calls = %v", auditor.calls)
+	}
+	if len(d.calls) != 2 || d.calls[1].verb != "apply" {
+		t.Errorf("driver should still apply before the audit: %+v", d.calls)
+	}
+	snapped := false
+	for _, call := range store.calls {
+		if call.verb == "snapshot" {
+			snapped = true
+		}
+	}
+	if !snapped {
+		t.Errorf("snapshot should run before the audit: %+v", store.calls)
+	}
+	if !strings.Contains(strings.Join(results[0].Notes, "\n"), "warning: board not managed") {
+		t.Errorf("audit warning notes should be kept: %v", results[0].Notes)
+	}
+}
+
+func TestAuditCleanKeepsApplied(t *testing.T) {
+	tfRoot := t.TempDir()
+	m := loadManifest(t, strings.ReplaceAll(recoverCatalog, "TFROOT_PLACEHOLDER", tfRoot))
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Auditor = &fakeAuditor{notes: []string{"audit: clean — 3 boards"}}
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "observability"), "floci", "apply", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "applied" {
+		t.Fatalf("results = %+v", results)
+	}
+	if !strings.Contains(strings.Join(results[0].Notes, "\n"), "audit: clean") {
+		t.Errorf("notes = %v", results[0].Notes)
+	}
+}

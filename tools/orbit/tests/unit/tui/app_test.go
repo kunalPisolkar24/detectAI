@@ -67,8 +67,12 @@ func TestRunShowsCompletion(t *testing.T) {
 	app, _ = press(t, app, key(tea.KeyDown))
 
 	app, cmd := press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "destroy-options" {
+		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
+	}
+	app, cmd = press(t, app, key(tea.KeyEnter))
 	if cmd == nil {
-		t.Fatal("entering the verb screen should start a run")
+		t.Fatal("submitting destroy options should start a run")
 	}
 	app = drainCmd(t, app, cmd)
 
@@ -757,6 +761,105 @@ func TestStateImportRecoverFlow(t *testing.T) {
 	}
 	if view := app.View().Content; !strings.Contains(view, "note: recovered state by import") {
 		t.Errorf("state view does not show the recovery note: %q", view)
+	}
+}
+
+func TestDestroyOptionsFlow(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "destroyed"}}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "destroy-options" {
+		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "Purge state bucket") {
+		t.Errorf("destroy options view does not list purge: %q", view)
+	}
+	if len(runner.components) != 0 {
+		t.Fatalf("runner should not run before options are submitted: %v", runner.components)
+	}
+
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "run" {
+		t.Fatalf("screen after submitting options = %q, want run", app.Screen())
+	}
+	if runner.verb != "destroy" {
+		t.Errorf("runner verb = %q, want destroy", runner.verb)
+	}
+	if !runner.runOpts.Destroy.PurgeState {
+		t.Errorf("purge option = false, want the first option selected: %+v", runner.runOpts.Destroy)
+	}
+	if runner.runOpts.Destroy.DropSeeder {
+		t.Errorf("drop seeder should stay off: %+v", runner.runOpts.Destroy)
+	}
+}
+
+func TestDestroyOptionsEscapeReturnsToVerb(t *testing.T) {
+	runner := &fakeRunner{}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "destroy-options" {
+		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
+	}
+
+	app, _ = press(t, app, key(tea.KeyEsc))
+	if app.Screen() != "verb" {
+		t.Errorf("screen after esc = %q, want verb", app.Screen())
+	}
+	if len(runner.components) != 0 {
+		t.Errorf("runner should not run after esc: %v", runner.components)
+	}
+}
+
+func TestStateRefreshFlow(t *testing.T) {
+	carrier := &fakeCarrier{
+		serial:               "arn:aws:iam::123456789012:mfa/alice",
+		needsTokenAfterClear: true,
+		refreshNotes:         []string{"refreshed session for detectai-first-seeder"},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
+	app.SetState(&fakeState{view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true}}})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	app, cmd := press(t, app, key('f'))
+	if cmd == nil {
+		t.Fatal("pressing f should start the refresh check")
+	}
+	app, _ = press(t, app, cmd())
+	if app.Screen() != "mfa" {
+		t.Fatalf("screen after refresh check = %q, want mfa (cache was cleared)", app.Screen())
+	}
+	if len(carrier.clears) != 1 {
+		t.Fatalf("refresh should clear cached sessions first: %+v", carrier.clears)
+	}
+	for _, digit := range "123456" {
+		app, _ = press(t, app, textKey(rune(digit)))
+	}
+	app, submit := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, submit)
+	if app.Screen() != "state" {
+		t.Fatalf("screen after refresh = %q, want state", app.Screen())
+	}
+	if len(carrier.refreshes) != 1 || carrier.refreshes[0].token != "123456" {
+		t.Fatalf("refreshes = %+v", carrier.refreshes)
+	}
+	if view := app.View().Content; !strings.Contains(view, "refreshed session for detectai-first-seeder") {
+		t.Errorf("state view does not show the refresh note: %q", view)
 	}
 }
 

@@ -33,6 +33,20 @@ type fakeS3 struct {
 	headKey       string
 	getKey        string
 	putKey        string
+
+	pages         []purgePage
+	listCalls     int
+	listErr       error
+	deleted       []string
+	bucketDeleted bool
+}
+
+type purgePage struct {
+	versions  []s3types.ObjectVersion
+	markers   []s3types.DeleteMarkerEntry
+	truncated bool
+	nextKey   string
+	nextVid   string
 }
 
 func (f *fakeS3) HeadBucket(_ context.Context, params *s3.HeadBucketInput, _ ...func(*s3.Options)) (*s3.HeadBucketOutput, error) {
@@ -67,6 +81,39 @@ func (f *fakeS3) PutObject(_ context.Context, params *s3.PutObjectInput, _ ...fu
 	f.putKey = aws.ToString(params.Key)
 	f.putBody, _ = io.ReadAll(params.Body)
 	return &s3.PutObjectOutput{}, nil
+}
+
+func (f *fakeS3) ListObjectVersions(_ context.Context, _ *s3.ListObjectVersionsInput, _ ...func(*s3.Options)) (*s3.ListObjectVersionsOutput, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	if f.listCalls >= len(f.pages) {
+		return &s3.ListObjectVersionsOutput{}, nil
+	}
+	page := f.pages[f.listCalls]
+	f.listCalls++
+	output := &s3.ListObjectVersionsOutput{
+		Versions:      page.versions,
+		DeleteMarkers: page.markers,
+		IsTruncated:   &page.truncated,
+	}
+	if page.nextKey != "" {
+		output.NextKeyMarker = &page.nextKey
+	}
+	if page.nextVid != "" {
+		output.NextVersionIdMarker = &page.nextVid
+	}
+	return output, nil
+}
+
+func (f *fakeS3) DeleteObject(_ context.Context, params *s3.DeleteObjectInput, _ ...func(*s3.Options)) (*s3.DeleteObjectOutput, error) {
+	f.deleted = append(f.deleted, aws.ToString(params.Key)+"@"+aws.ToString(params.VersionId))
+	return &s3.DeleteObjectOutput{}, nil
+}
+
+func (f *fakeS3) DeleteBucket(_ context.Context, _ *s3.DeleteBucketInput, _ ...func(*s3.Options)) (*s3.DeleteBucketOutput, error) {
+	f.bucketDeleted = true
+	return &s3.DeleteBucketOutput{}, nil
 }
 
 func ensurerWith(client state.Client) *state.S3Ensurer {

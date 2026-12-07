@@ -152,9 +152,9 @@ func TestLiveBoardsReturnsGUIDs(t *testing.T) {
 	doer := &fakeDoer{
 		status: http.StatusOK,
 		body: `{"data":{"actor":{"entitySearch":{"count":3,"results":{"entities":[
-			{"guid":"g1","name":"detectai-web (prod)","account":{"id":123456}},
-			{"guid":"g2","name":"detectai-web (prod) / incidents","account":{"id":123456}},
-			{"guid":"g3","name":"Foreign","account":{"id":999999}}
+			{"guid":"g1","name":"detectai-web (prod)","account":{"id":123456},"tags":[{"key":"managed-by","values":["terraform"]}]},
+			{"guid":"g2","name":"detectai-web (prod) / incidents","account":{"id":123456},"tags":[{"key":"managed-by","values":["terraform"]}]},
+			{"guid":"g3","name":"Foreign","account":{"id":999999},"tags":[]}
 		]}}}}}`,
 	}
 	client := &newrelic.Client{HTTP: doer, Endpoint: newrelic.DefaultEndpoint}
@@ -162,7 +162,7 @@ func TestLiveBoardsReturnsGUIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(boards) != 1 || boards[0].ID != "g1" || boards[0].Name != "detectai-web (prod)" {
+	if len(boards) != 1 || boards[0].ID != "g1" || boards[0].Name != "detectai-web (prod)" || !boards[0].TerraformManaged {
 		t.Fatalf("boards = %+v", boards)
 	}
 }

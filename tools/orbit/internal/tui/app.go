@@ -62,20 +62,24 @@ type Model struct {
 	manual   map[string]bool
 	visible  []manifest.Component
 
-	account        string
-	serial         string
-	token          string
-	preflightNotes []string
-	stateView      []engine.StackState
-	stateNotes     []string
-	stateErr       string
-	form           *huh.Form
-	confirm        *huh.Form
-	quit           bool
-	applyConfirmed bool
-	stateRestore   bool
-	confirmAction  string
-	previous       screen
+	account          string
+	serial           string
+	token            string
+	preflightNotes   []string
+	stateView        []engine.StackState
+	stateNotes       []string
+	stateErr         string
+	destroyOptions   engine.DestroyOptions
+	destroySelection []string
+	refreshPending   bool
+	refreshClear     bool
+	form             *huh.Form
+	confirm          *huh.Form
+	quit             bool
+	applyConfirmed   bool
+	stateRestore     bool
+	confirmAction    string
+	previous         screen
 
 	running  bool
 	finished bool
@@ -175,6 +179,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.screen == screenMFA && m.form != nil && !isGlobalKey(message) {
 			return m.updateForm(message)
 		}
+		if m.screen == screenDestroyOptions && m.form != nil && !isGlobalKey(message) {
+			return m.updateDestroyOptions(message)
+		}
 		return m.updateKey(message)
 	default:
 		if m.screen == screenRun {
@@ -190,6 +197,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.screen == screenStateConfirm && m.confirm != nil {
 			return m.updateStateConfirm(msg)
+		}
+		if m.screen == screenDestroyOptions && m.form != nil {
+			return m.updateDestroyOptions(msg)
 		}
 		if m.screen == screenMFA && m.form != nil {
 			return m.updateForm(msg)
@@ -209,6 +219,11 @@ func (m *Model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch m.form.State {
 	case huh.StateCompleted:
+		if m.refreshPending {
+			m.refreshPending = false
+			m.screen = screenState
+			return m, m.refreshStateCmd()
+		}
 		m.screen = screenVerb
 		m.cursor = 0
 	case huh.StateAborted:
@@ -432,6 +447,79 @@ func (m *Model) clearStateCmd() tea.Cmd {
 	}
 }
 
+func (m *Model) startRefresh() tea.Cmd {
+	m.refreshPending = true
+	m.refreshClear = true
+	m.screen = screenCheck
+	return m.checkCmd()
+}
+
+func (m *Model) refreshStateCmd() tea.Cmd {
+	stacks, plane, account, serial, token := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token
+	carrier, stateOps := m.carrier, m.state
+	return func() tea.Msg {
+		ctx := context.Background()
+		if carrier == nil {
+			return stateMsg{err: fmt.Errorf("session refresh is not wired")}
+		}
+		if stateOps == nil {
+			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+		}
+		notes, err := carrier.Refresh(ctx, stacks, plane, account, serial, token)
+		if err != nil {
+			return stateMsg{notes: notes, err: err}
+		}
+		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
+		return stateMsg{view: view, notes: notes, err: err}
+	}
+}
+
+func (m *Model) needsDestroyOptions() bool {
+	for _, stack := range m.selectedStacks() {
+		if stack.Driver == "terraform" {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Model) openDestroyOptions() tea.Cmd {
+	m.previous = m.screen
+	m.destroySelection = nil
+	m.form = huh.NewForm(huh.NewGroup(
+		huh.NewMultiSelect[string]().
+			Title("Destroy options").
+			Options(
+				huh.NewOption("Purge state bucket", "purge"),
+				huh.NewOption("Drop seeder role", "drop-seeder"),
+			).
+			Value(&m.destroySelection),
+	)).WithShowHelp(false)
+	m.screen = screenDestroyOptions
+	return m.form.Init()
+}
+
+func (m *Model) updateDestroyOptions(msg tea.Msg) (tea.Model, tea.Cmd) {
+	updated, cmd := m.form.Update(msg)
+	if form, ok := updated.(*huh.Form); ok {
+		m.form = form
+	}
+	switch m.form.State {
+	case huh.StateCompleted:
+		m.destroyOptions = engine.DestroyOptions{
+			PurgeState: slices.Contains(m.destroySelection, "purge"),
+			DropSeeder: slices.Contains(m.destroySelection, "drop-seeder"),
+		}
+		m.form = nil
+		return m, m.startRun()
+	case huh.StateAborted:
+		m.form = nil
+		m.screen = screenVerb
+		m.cursor = m.verb
+	}
+	return m, cmd
+}
+
 func (m *Model) openStateRestoreConfirm() tea.Cmd {
 	return m.openStateConfirm("restore", "Restore latest snapshots? Existing ledgers will be overwritten.", "Restore")
 }
@@ -510,6 +598,11 @@ func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 		m.screen = screenMFA
 		return m, m.form.Init()
 	}
+	if m.refreshPending {
+		m.refreshPending = false
+		m.screen = screenState
+		return m, m.refreshStateCmd()
+	}
 	m.screen = screenVerb
 	m.cursor = 0
 	return m, nil
@@ -573,6 +666,9 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if verbs[m.verb] == "apply" && m.needsApplyConfirmation() {
 				return m, m.openApplyConfirm()
 			}
+			if verbs[m.verb] == "destroy" && m.needsDestroyOptions() {
+				return m, m.openDestroyOptions()
+			}
 			return m, m.startRun()
 		}
 	case screenState:
@@ -585,6 +681,8 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.openRecoverConfirm()
 		case 'c':
 			return m, m.clearStateCmd()
+		case 'f':
+			return m, m.startRefresh()
 		}
 	case screenRun:
 		if m.finished && key == tea.KeyEnter {
@@ -641,6 +739,10 @@ func (m *Model) back() {
 	case screenState:
 		m.screen = screenVerb
 		m.cursor = m.verb
+	case screenDestroyOptions:
+		m.form = nil
+		m.screen = screenVerb
+		m.cursor = m.verb
 	case screenCheck, screenMFA, screenVerb, screenRun:
 		m.screen = screenStacks
 		m.cursor = 0
@@ -684,8 +786,16 @@ func (m *Model) selectedStacks() []manifest.Stack {
 
 func (m *Model) checkCmd() tea.Cmd {
 	stacks, plane, carrier, preflight := m.selectedStacks(), planes[m.plane], m.carrier, m.preflight
+	account := m.account
+	clearFirst := m.refreshClear
+	m.refreshClear = false
 	return func() tea.Msg {
 		ctx := context.Background()
+		if clearFirst && carrier != nil {
+			if _, err := carrier.Clear(ctx, stacks, plane, account); err != nil {
+				return checkMsg{err: err}
+			}
+		}
 		account, serial, needsToken, err := carrier.Check(ctx, stacks, plane)
 		if err != nil {
 			return checkMsg{err: err}
@@ -794,6 +904,8 @@ func (m *Model) runCmd() tea.Cmd {
 	selected, plane, verb := m.selectedComponents(), planes[m.plane], verbs[m.verb]
 	stacks, runner, carrier := m.selectedStacks(), m.runner, m.carrier
 	account, serial, token := m.account, m.serial, m.token
+	runOpts := engine.RunOptions{Destroy: m.destroyOptions}
+	m.destroyOptions = engine.DestroyOptions{}
 	events := m.events
 	return func() tea.Msg {
 		ctx := context.Background()
@@ -804,7 +916,7 @@ func (m *Model) runCmd() tea.Cmd {
 			events <- engine.Event{Type: "complete", Err: err}
 			return nil
 		}
-		results, err := runner.Run(ctx, selected, plane, verb, account)
+		results, err := runner.Run(ctx, selected, plane, verb, account, runOpts)
 		if events == nil {
 			return runResultMsg{results: results, err: err}
 		}
@@ -965,6 +1077,12 @@ func (m *Model) View() tea.View {
 			b.WriteString(m.confirm.View())
 			b.WriteString("\n")
 		}
+	case screenDestroyOptions:
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Destroy options"))
+		if m.form != nil {
+			b.WriteString(m.form.View())
+			b.WriteString("\n")
+		}
 	case screenApplyConfirm:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Confirm apply"))
 		if m.confirm != nil {
@@ -981,7 +1099,7 @@ func (m *Model) View() tea.View {
 	if m.screen == screenVerb {
 		footer = "↑/↓ move · enter continue · s state · esc back · q quit"
 	} else if m.screen == screenState {
-		footer = "b backup · r restore latest · i import recover · c clear session · esc back · q quit"
+		footer = "b backup · r restore latest · i import recover · c clear session · f refresh session · esc back · q quit"
 	} else if m.screen == screenQuit || m.screen == screenApplyConfirm || m.screen == screenStateConfirm {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	} else if m.screen == screenRun && m.finished {

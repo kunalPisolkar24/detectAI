@@ -149,6 +149,13 @@ func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName str
 	if err != nil {
 		return notes, err
 	}
+	if r.Auditor != nil {
+		auditNotes, err := r.Auditor.Check(ctx, stack, env)
+		notes = append(notes, auditNotes...)
+		if err != nil {
+			return notes, err
+		}
+	}
 	return notes, nil
 }
 

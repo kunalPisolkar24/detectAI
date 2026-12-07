@@ -42,13 +42,17 @@ type fakeRunner struct {
 	verb       string
 	account    string
 	results    []engine.Result
+	runOpts    engine.RunOptions
 }
 
-func (f *fakeRunner) Run(_ context.Context, components []manifest.Component, plane, verb, account string) ([]engine.Result, error) {
+func (f *fakeRunner) Run(_ context.Context, components []manifest.Component, plane, verb, account string, opts ...engine.RunOptions) ([]engine.Result, error) {
 	for _, component := range components {
 		f.components = append(f.components, component.ID)
 	}
 	f.plane, f.verb, f.account = plane, verb, account
+	if len(opts) > 0 {
+		f.runOpts = opts[0]
+	}
 	return f.results, nil
 }
 
@@ -67,17 +71,26 @@ type carrierClear struct {
 	stacks         []string
 }
 
+type carrierRefresh struct {
+	plane, account, serial, token string
+	stacks                        []string
+}
+
 type fakeCarrier struct {
-	account    string
-	serial     string
-	needsToken bool
-	checkErr   error
-	prepareErr error
-	clearNotes []string
-	clearErr   error
-	checks     []carrierCheck
-	prepares   []carrierPrepare
-	clears     []carrierClear
+	account              string
+	serial               string
+	needsToken           bool
+	needsTokenAfterClear bool
+	checkErr             error
+	prepareErr           error
+	clearNotes           []string
+	clearErr             error
+	refreshNotes         []string
+	refreshErr           error
+	checks               []carrierCheck
+	prepares             []carrierPrepare
+	clears               []carrierClear
+	refreshes            []carrierRefresh
 }
 
 func (f *fakeCarrier) Check(_ context.Context, stacks []manifest.Stack, plane string) (string, string, bool, error) {
@@ -93,7 +106,23 @@ func (f *fakeCarrier) Check(_ context.Context, stacks []manifest.Stack, plane st
 	if account == "" {
 		account = "000000000000"
 	}
-	return account, f.serial, f.needsToken, nil
+	needsToken := f.needsToken || (f.needsTokenAfterClear && len(f.clears) > 0)
+	return account, f.serial, needsToken, nil
+}
+
+func (f *fakeCarrier) Refresh(_ context.Context, stacks []manifest.Stack, plane, account, serial, token string) ([]string, error) {
+	names := make([]string, 0, len(stacks))
+	for _, stack := range stacks {
+		names = append(names, stack.Name)
+	}
+	f.refreshes = append(f.refreshes, carrierRefresh{plane: plane, account: account, serial: serial, token: token, stacks: names})
+	if f.refreshErr != nil {
+		return nil, f.refreshErr
+	}
+	if f.refreshNotes != nil {
+		return f.refreshNotes, nil
+	}
+	return []string{"refreshed session"}, nil
 }
 
 func (f *fakeCarrier) Prepare(_ context.Context, stacks []manifest.Stack, plane, account, serial, token string) error {

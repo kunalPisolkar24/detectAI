@@ -10,6 +10,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
+	"github.com/aws/smithy-go"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
 )
@@ -26,6 +27,11 @@ type fakeIAM struct {
 	trustErr  error
 	capErr    error
 	putErr    error
+
+	deletePolicyErr error
+	deleteRoleErr   error
+	droppedPolicy   string
+	droppedRole     string
 
 	calls        []string
 	createdTrust string
@@ -83,6 +89,22 @@ func (f *fakeIAM) PutRolePolicy(_ context.Context, params *iam.PutRolePolicyInpu
 	return &iam.PutRolePolicyOutput{}, f.putErr
 }
 
+func (f *fakeIAM) DeleteRolePolicy(_ context.Context, params *iam.DeleteRolePolicyInput, _ ...func(*iam.Options)) (*iam.DeleteRolePolicyOutput, error) {
+	f.calls = append(f.calls, "delete-policy")
+	if params.RoleName != nil {
+		f.droppedPolicy = *params.RoleName
+	}
+	return &iam.DeleteRolePolicyOutput{}, f.deletePolicyErr
+}
+
+func (f *fakeIAM) DeleteRole(_ context.Context, params *iam.DeleteRoleInput, _ ...func(*iam.Options)) (*iam.DeleteRoleOutput, error) {
+	f.calls = append(f.calls, "delete-role")
+	if params.RoleName != nil {
+		f.droppedRole = *params.RoleName
+	}
+	return &iam.DeleteRoleOutput{}, f.deleteRoleErr
+}
+
 func testPolicy() map[string]any {
 	return map[string]any{
 		"Version": "2012-10-17",
@@ -101,6 +123,25 @@ func assertCalls(t *testing.T, got, want []string) {
 		if got[i] != want[i] {
 			t.Fatalf("call[%d] = %q, want %q (calls = %v)", i, got[i], want[i], got)
 		}
+	}
+}
+
+func TestDropDeletesPolicyThenRole(t *testing.T) {
+	iamClient := &fakeIAM{}
+	if err := (carrier.Converger{IAM: iamClient}).Drop(context.Background(), "detectai-svc-seeder"); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, iamClient.calls, []string{"delete-policy", "delete-role"})
+	if iamClient.droppedPolicy != "detectai-svc-seeder" || iamClient.droppedRole != "detectai-svc-seeder" {
+		t.Errorf("dropped policy/role = %q / %q", iamClient.droppedPolicy, iamClient.droppedRole)
+	}
+}
+
+func TestDropToleratesMissingRole(t *testing.T) {
+	missing := &smithy.GenericAPIError{Code: "NoSuchEntity", Message: "not found"}
+	iamClient := &fakeIAM{deletePolicyErr: missing, deleteRoleErr: missing}
+	if err := (carrier.Converger{IAM: iamClient}).Drop(context.Background(), "detectai-svc-seeder"); err != nil {
+		t.Fatalf("dropping a missing role should be tolerated: %v", err)
 	}
 }
 

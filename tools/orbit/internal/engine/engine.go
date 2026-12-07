@@ -26,6 +26,7 @@ type StateStore interface {
 	Status(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) (state.Status, error)
 	Backup(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
 	RestoreFrom(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string, path string, force bool) ([]string, error)
+	Purge(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
 }
 
 type Approver interface {
@@ -40,6 +41,23 @@ type ImportGenerator interface {
 	Generate(ctx context.Context, stack manifest.Stack, env map[string]string) (string, int, error)
 }
 
+type Auditor interface {
+	Check(ctx context.Context, stack manifest.Stack, env map[string]string) ([]string, error)
+}
+
+type SeederDropper interface {
+	DropSeeder(ctx context.Context, plane, account string, stack manifest.Stack) ([]string, error)
+}
+
+type DestroyOptions struct {
+	PurgeState bool
+	DropSeeder bool
+}
+
+type RunOptions struct {
+	Destroy DestroyOptions
+}
+
 type Runner struct {
 	Manifest    *manifest.Manifest
 	Resolver    *values.Resolver
@@ -52,6 +70,7 @@ type Runner struct {
 	Approver    Approver
 	Guard       PlanGuard
 	Recoverer   ImportGenerator
+	Auditor     Auditor
 	Graph       *component.Graph
 	Progress    Progress
 }
@@ -97,9 +116,14 @@ func (r *Runner) Run(
 	ctx context.Context,
 	components []manifest.Component,
 	plane, verb, account string,
+	opts ...RunOptions,
 ) ([]Result, error) {
 	if verb != "plan" && verb != "apply" && verb != "destroy" {
 		return nil, fmt.Errorf("unknown verb %q", verb)
+	}
+	var runOpts RunOptions
+	if len(opts) > 0 {
+		runOpts = opts[0]
 	}
 	graph := r.Graph
 	if graph == nil {
@@ -121,7 +145,7 @@ func (r *Runner) Run(
 	for _, item := range groupWork(r.Manifest, ordered, plane) {
 		ids := append([]string{item.component.ID}, item.aliases...)
 		r.emit(Event{Type: "start", Components: ids})
-		result := r.runWork(ctx, item.component, plane, verb, account, item.targets)
+		result := r.runWork(ctx, item.component, plane, verb, account, item.targets, runOpts)
 		results = append(results, result)
 		r.emit(Event{Type: "done", Result: result})
 		for _, alias := range item.aliases {
@@ -211,6 +235,7 @@ func (r *Runner) runWork(
 	item manifest.Component,
 	plane, verb, account string,
 	targets []string,
+	runOpts RunOptions,
 ) Result {
 	result := Result{Component: item.ID}
 	if len(item.Planes) > 0 && !slices.Contains(item.Planes, plane) {
@@ -294,6 +319,40 @@ func (r *Runner) runWork(
 		if err != nil {
 			result.Status = "failed"
 			result.Err = err
+		}
+	}
+	if result.Status == "applied" && r.Auditor != nil && stack.Slug == "observability" {
+		notes, err = r.Auditor.Check(ctx, stack, env)
+		result.Notes = append(result.Notes, notes...)
+		if err != nil {
+			result.Status = "failed"
+			result.Err = err
+		}
+	}
+	if verb == "destroy" && result.Status == "destroyed" {
+		if runOpts.Destroy.PurgeState {
+			notes, err = r.Store.Purge(ctx, plane, stack.Slug, backend, env)
+			result.Notes = append(result.Notes, notes...)
+			if err != nil {
+				result.Status = "failed"
+				result.Err = err
+				return result
+			}
+		}
+		if runOpts.Destroy.DropSeeder {
+			dropper, ok := r.Credentials.(SeederDropper)
+			if !ok {
+				result.Status = "failed"
+				result.Err = fmt.Errorf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name)
+				return result
+			}
+			notes, err = dropper.DropSeeder(ctx, plane, account, stack)
+			result.Notes = append(result.Notes, notes...)
+			if err != nil {
+				result.Status = "failed"
+				result.Err = err
+				return result
+			}
 		}
 	}
 	return result

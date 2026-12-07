@@ -114,8 +114,11 @@ func (f *fakeCompose) Inspect(_ context.Context, _ manifest.Component, _ map[str
 }
 
 type fakeCredentials struct {
-	calls []string
-	err   error
+	calls     []string
+	err       error
+	dropNotes []string
+	dropErr   error
+	dropCalls []string
 }
 
 func (f *fakeCredentials) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {
@@ -124,6 +127,22 @@ func (f *fakeCredentials) For(_ context.Context, plane string, stack manifest.St
 		return nil, f.err
 	}
 	return map[string]string{"CREDENTIAL": plane}, nil
+}
+
+func (f *fakeCredentials) DropSeeder(_ context.Context, plane, _ string, stack manifest.Stack) ([]string, error) {
+	f.dropCalls = append(f.dropCalls, plane+"/"+stack.Name)
+	return f.dropNotes, f.dropErr
+}
+
+type fakeAuditor struct {
+	notes []string
+	err   error
+	calls []string
+}
+
+func (f *fakeAuditor) Check(_ context.Context, stack manifest.Stack, _ map[string]string) ([]string, error) {
+	f.calls = append(f.calls, stack.Name)
+	return f.notes, f.err
 }
 
 type ensureCall struct {
@@ -162,6 +181,8 @@ type fakeStore struct {
 	restoreFromErr error
 	forceSeen      *bool
 	pathSeen       string
+	purgeNotes     []string
+	purgeErr       error
 }
 
 func (f *fakeStore) Restore(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
@@ -189,6 +210,11 @@ func (f *fakeStore) RestoreFrom(_ context.Context, plane, slug string, _ driver.
 	f.pathSeen = path
 	f.forceSeen = &force
 	return f.restoreFrom, f.restoreFromErr
+}
+
+func (f *fakeStore) Purge(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
+	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "purge"})
+	return f.purgeNotes, f.purgeErr
 }
 
 type fakeGenerator struct {

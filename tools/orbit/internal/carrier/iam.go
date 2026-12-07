@@ -3,11 +3,13 @@ package carrier
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
+	"github.com/aws/smithy-go"
 )
 
 const (
@@ -22,6 +24,8 @@ type IAMAPI interface {
 	UpdateRole(ctx context.Context, params *iam.UpdateRoleInput, optFns ...func(*iam.Options)) (*iam.UpdateRoleOutput, error)
 	GetRolePolicy(ctx context.Context, params *iam.GetRolePolicyInput, optFns ...func(*iam.Options)) (*iam.GetRolePolicyOutput, error)
 	PutRolePolicy(ctx context.Context, params *iam.PutRolePolicyInput, optFns ...func(*iam.Options)) (*iam.PutRolePolicyOutput, error)
+	DeleteRolePolicy(ctx context.Context, params *iam.DeleteRolePolicyInput, optFns ...func(*iam.Options)) (*iam.DeleteRolePolicyOutput, error)
+	DeleteRole(ctx context.Context, params *iam.DeleteRoleInput, optFns ...func(*iam.Options)) (*iam.DeleteRoleOutput, error)
 }
 
 type Converger struct {
@@ -107,6 +111,29 @@ func (c Converger) putPolicy(ctx context.Context, roleName, policy string) error
 		return fmt.Errorf("attach %s policy: %w", roleName, err)
 	}
 	return nil
+}
+
+func (c Converger) Drop(ctx context.Context, roleName string) error {
+	if roleName == "" {
+		return nil
+	}
+	if _, err := c.IAM.DeleteRolePolicy(ctx, &iam.DeleteRolePolicyInput{
+		RoleName:   aws.String(roleName),
+		PolicyName: aws.String(seederPolicyName),
+	}); err != nil && !isNoSuchEntity(err) {
+		return fmt.Errorf("delete %s policy: %w", roleName, err)
+	}
+	if _, err := c.IAM.DeleteRole(ctx, &iam.DeleteRoleInput{
+		RoleName: aws.String(roleName),
+	}); err != nil && !isNoSuchEntity(err) {
+		return fmt.Errorf("delete %s role: %w", roleName, err)
+	}
+	return nil
+}
+
+func isNoSuchEntity(err error) bool {
+	var apiErr smithy.APIError
+	return errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchEntity"
 }
 
 func decodedPolicy(output *iam.GetRolePolicyOutput, err error) (string, bool) {
