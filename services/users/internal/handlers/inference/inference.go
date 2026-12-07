@@ -11,7 +11,7 @@ import (
 	authintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	inferenceservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/inference"
 	inferencev1 "github.com/kunalPisolkar24/detectAI/services/users/proto/inference"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
+	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 type Inference struct {

@@ -6,7 +6,7 @@ import (
 
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto"
+	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
 )
 
 func userProto(user authmodels.User) *usersv1.User {

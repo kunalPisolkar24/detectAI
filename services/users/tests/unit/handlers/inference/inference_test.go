@@ -22,7 +22,7 @@ import (
 	inferenceclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/inference"
 	inferenceservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/inference"
 	inferencev1 "github.com/kunalPisolkar24/detectAI/services/users/proto/inference"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
+	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 const testAPIKey = "users-inbound-key-16"

@@ -12,7 +12,7 @@ import (
 	authintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	chatsservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/chats"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/chats"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
+	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 type Chat struct {

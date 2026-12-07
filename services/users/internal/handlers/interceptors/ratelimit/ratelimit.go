@@ -15,7 +15,7 @@ import (
 	connectrpc "connectrpc.com/connect"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/limiter"
-	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
+	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 type scope string

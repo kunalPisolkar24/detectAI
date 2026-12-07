@@ -9,7 +9,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/ratelimit"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/probes"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
-	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
+	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 func New(database db.Database, authHandler usersv1connect.AuthServiceHandler, user usersv1connect.UserServiceHandler, payment usersv1connect.PaymentServiceHandler, chat usersv1connect.ChatServiceHandler, inference usersv1connect.InferenceServiceHandler, apiKey string, sessions auth.SessionLookup, rateLimiter *ratelimit.RateLimiter, clientInfo connectrpc.UnaryInterceptorFunc, clientInfoStreaming connectrpc.Interceptor, activity connectrpc.UnaryInterceptorFunc) *gin.Engine {

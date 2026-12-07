@@ -12,7 +12,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
-	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
+	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 type SessionLookup interface {

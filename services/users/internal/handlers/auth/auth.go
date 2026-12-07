@@ -12,8 +12,8 @@ import (
 
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
+	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
+	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 type Auth struct {

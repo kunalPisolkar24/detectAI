@@ -11,8 +11,8 @@ import (
 
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto"
-	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/usersv1connect"
+	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
+	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 type Payment struct {
