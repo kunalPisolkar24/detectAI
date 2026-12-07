@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import pytest
 
-from app.boot import runtime as module
+from app.boot.assembly import runtime as module
 
 
 def test_close_walks_runtimes_then_drains(caplog: pytest.LogCaptureFixture) -> None:

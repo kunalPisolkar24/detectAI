@@ -6,15 +6,15 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
-from ..config import ConfigFactory, Settings, deployment_flick
-from ..inference.analysis import DocumentAnalysis
-from ..inference.engine import OnnxEngine
-from ..inference.preprocessing import DocumentPreprocessor, FastTokenizer
-from ..inference.runtime import ModelRuntime, build_runtime
-from ..models import LoadedModel, ModelArtifactManager, ModelSpecs
-from ..models.loading import OnnxModelLoader
-from ..models.pulling import HuggingFaceStore
-from ..observability import build_observability_service
+from ...config import ConfigFactory, Settings, deployment_flick
+from ...inference.analysis import DocumentAnalysis
+from ...inference.engine import OnnxEngine
+from ...inference.preprocessing import DocumentPreprocessor, FastTokenizer
+from ...inference.runtime import ModelRuntime, build_runtime
+from ...models import LoadedModel, ModelArtifactManager, ModelSpecs
+from ...models.loading import OnnxModelLoader
+from ...models.pulling import HuggingFaceStore
+from ...observability import build_observability_service
 from .runtime import Runtime, close
 
 logger = logging.getLogger(__name__)

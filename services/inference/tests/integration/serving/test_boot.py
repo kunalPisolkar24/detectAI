@@ -16,9 +16,9 @@ from grpc import aio
 from grpc_health.v1 import health_pb2, health_pb2_grpc
 from grpc_reflection.v1alpha import reflection, reflection_pb2
 
-from app.boot.grpc import build_server
-from app.boot.runtime import Runtime
-from app.boot.serving import serve
+from app.boot.assembly.runtime import Runtime
+from app.boot.serving.grpc import build_server
+from app.boot.serving.lifecycle import serve
 from app.config import Settings
 from app.inference.analysis import DocumentAnalysis
 from app.observability import NullObservability

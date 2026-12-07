@@ -8,7 +8,7 @@ import grpc_health.v1._async as health_aio
 from grpc import aio
 from grpc_health.v1 import health_pb2
 
-from ..inference.analysis import DocumentAnalysis
+from ...inference.analysis import DocumentAnalysis
 from .grpc import SERVICE_NAME
 
 # How long the server waits for the documents in flight when it stops.

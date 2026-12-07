@@ -9,7 +9,7 @@ Four parts, two seams, and one runtime bundle per model. The code lives under `a
 | Config | `app/config/` | resolve one typed `Settings` from dev or prod |
 | Models | `app/models/` | pull and verify artifacts, build offline sessions |
 | Inference | `app/inference/` | prepare text, score, aggregate — no I/O |
-| Serving | `app/boot/grpc.py`, `app/handlers/` | server assembly (boot), RPC handlers + wire mapping + auth (handlers) |
+| Serving | `app/boot/serving/grpc.py`, `app/handlers/` | server assembly (boot), RPC handlers + wire mapping + auth (handlers) |
 
 Observability (`app/observability/`) wraps the whole request as a seam; `app/boot/` wires the parts and owns serving until shutdown.
 
@@ -157,11 +157,11 @@ sequenceDiagram
 ## Where things live
 
 - `app/main.py` — the process entry point.
-- `app/boot/runtime.py` — the built service and its teardown order.
 - `app/boot/run.py` — the sequence above: build, serve, close.
-- `app/boot/wiring.py` — one `build()` over the fail-closed stages.
-- `app/boot/serving.py` — stop signals, health transition, graceful drain.
-- `app/boot/grpc.py` — server assembly, registration, and the port bind.
+- `app/boot/assembly/wiring.py` — one `build()` over the fail-closed stages.
+- `app/boot/assembly/runtime.py` — the built service and its teardown order.
+- `app/boot/serving/grpc.py` — server assembly, registration, and the port bind.
+- `app/boot/serving/lifecycle.py` — stop signals, health transition, graceful drain.
 - `app/handlers/ai/` — the AIService servicer, primitive RPC handlers, wire mapper, and error mapping.
 - `app/handlers/interceptors/` — the auth interceptor.
 - `app/inference/analysis.py` — the use case behind both RPCs.

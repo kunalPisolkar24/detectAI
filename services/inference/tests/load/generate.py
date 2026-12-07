@@ -19,7 +19,11 @@ from typing import cast
 
 from transformers import AutoTokenizer
 
-from app.boot.wiring import ensure_model_artifacts, resolve_plane, resolve_settings
+from app.boot.assembly.wiring import (
+    ensure_model_artifacts,
+    resolve_plane,
+    resolve_settings,
+)
 from app.inference.preprocessing import DocumentPreprocessor, FastTokenizer
 
 DATASET = "kpisolkar24/detectai-dataset"

@@ -4,10 +4,10 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from ..config import Settings
-from ..inference.analysis import DocumentAnalysis
-from ..inference.runtime import ModelRuntime
-from ..observability import ObservabilityWiring
+from ...config import Settings
+from ...inference.analysis import DocumentAnalysis
+from ...inference.runtime import ModelRuntime
+from ...observability import ObservabilityWiring
 
 logger = logging.getLogger(__name__)
 

@@ -6,8 +6,8 @@ from typing import Any, cast
 import pytest
 from grpc import aio
 
-from app.boot import grpc as router
-from app.boot.runtime import Runtime
+from app.boot.assembly.runtime import Runtime
+from app.boot.serving import grpc as router
 from app.config import Settings
 from app.handlers.interceptors.auth import ApiKeyAuthInterceptor
 

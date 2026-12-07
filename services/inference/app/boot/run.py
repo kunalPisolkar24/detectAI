@@ -1,8 +1,8 @@
 """The process boot: assemble, serve, then drain."""
 
-from .grpc import build_server
-from .serving import serve, wait_for_signal
-from .wiring import build
+from .assembly.wiring import build
+from .serving.grpc import build_server
+from .serving.lifecycle import serve, wait_for_signal
 
 
 async def run() -> None:

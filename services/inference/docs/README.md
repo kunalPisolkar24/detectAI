@@ -56,7 +56,7 @@ Two components never serve a request directly: config is resolved once at boot, 
 services/inference/
   app/                  live code
     main.py             process entry point
-    boot/               assembly, serving lifecycle, shutdown
+    boot/               run glue; assembly/ (build+runtime), serving/ (grpc+lifecycle)
     handlers/           AI RPC handlers (servicer, mapper, errors), auth interceptor
     config/             typed Settings and the dev/prod planes
     inference/          the analysis use case, preprocessing, engine, aggregation

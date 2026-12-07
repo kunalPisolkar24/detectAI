@@ -8,7 +8,7 @@ from typing import Any, cast
 
 import pytest
 
-from app.boot import wiring
+from app.boot.assembly import wiring
 from app.config import Settings
 from app.config.provider import ConfigProvider
 from app.inference.analysis import DocumentAnalysis
