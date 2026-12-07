@@ -91,6 +91,22 @@ func TestCacheRejectsIncompleteAndCorrupt(t *testing.T) {
 	}
 }
 
+func TestCacheClear(t *testing.T) {
+	cache := carrier.Cache{Dir: t.TempDir()}
+	if err := cache.Save(validSession(testRole)); err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.Clear(testRole); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.Load(testRole); ok {
+		t.Error("session should be gone after clear")
+	}
+	if err := cache.Clear(testRole); err != nil {
+		t.Errorf("clearing a missing session should be a no-op: %v", err)
+	}
+}
+
 func TestCacheFilePermissions(t *testing.T) {
 	cache := carrier.Cache{Dir: t.TempDir()}
 	if err := cache.Save(validSession(testRole)); err != nil {

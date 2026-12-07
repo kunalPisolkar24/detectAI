@@ -12,6 +12,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/inject"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
 
@@ -22,6 +23,9 @@ type StateEnsurer interface {
 type StateStore interface {
 	Restore(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
 	Snapshot(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
+	Status(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) (state.Status, error)
+	Backup(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
+	RestoreFrom(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string, path string, force bool) ([]string, error)
 }
 
 type Approver interface {
@@ -40,6 +44,7 @@ type Runner struct {
 	Credentials carrier.Credentials
 	Ensurer     StateEnsurer
 	Store       StateStore
+	Prober      func(ctx context.Context, endpoint string) error
 	Approver    Approver
 	Guard       PlanGuard
 	Graph       *component.Graph
@@ -217,40 +222,25 @@ func (r *Runner) runWork(
 	}
 	result.Stack = stack.Name
 
-	loaded, err := r.Resolver.Resolve(ctx, stack, values.LoadContext{Root: r.Manifest.Dir, Plane: plane})
-	if err != nil {
-		result.Status = "skipped"
-		result.Err = err
-		return result
-	}
-	if errs := values.ValidateValues(loaded, r.Manifest.RulesForStack(stack.Name)); len(errs) > 0 {
-		result.Status = "skipped"
-		result.Err = &errs
-		return result
-	}
-	built, err := inject.Build(r.Manifest, stack, loaded, plane, account)
+	backend, env, err, skip := r.prepareStack(ctx, stack, plane, account)
 	if err != nil {
 		result.Status = "failed"
+		if skip {
+			result.Status = "skipped"
+		}
 		result.Err = err
 		return result
 	}
-	overlay, err := r.Credentials.For(ctx, plane, stack)
-	if err != nil {
-		result.Status = "failed"
-		result.Err = err
-		return result
-	}
-	maps.Copy(built.Env, overlay)
 
 	if plane == "dev" && item.Compose != "" {
-		return r.runComposeWork(ctx, item, verb, built.Env, result)
+		return r.runComposeWork(ctx, item, verb, env, result)
 	}
-	if err := r.Ensurer.Ensure(ctx, plane, built.Backend, built.Env); err != nil {
+	if err := r.Ensurer.Ensure(ctx, plane, backend, env); err != nil {
 		result.Status = "failed"
 		result.Err = err
 		return result
 	}
-	notes, err := r.Store.Restore(ctx, plane, stack.Slug, built.Backend, built.Env)
+	notes, err := r.Store.Restore(ctx, plane, stack.Slug, backend, env)
 	result.Notes = append(result.Notes, notes...)
 	if err != nil {
 		result.Status = "failed"
@@ -264,7 +254,7 @@ func (r *Runner) runWork(
 			return result
 		}
 	}
-	opts := driver.Options{Backend: built.Backend, Env: built.Env, Targets: targets}
+	opts := driver.Options{Backend: backend, Env: env, Targets: targets}
 	var executed driver.Result
 	switch verb {
 	case "plan":
@@ -281,7 +271,7 @@ func (r *Runner) runWork(
 			result.Err = fmt.Errorf("plan exited %d: %s", planned.ExitCode, planned.Stderr)
 			return result
 		}
-		notes, err = r.Guard.Check(ctx, stack, built.Env, planned.Stdout)
+		notes, err = r.Guard.Check(ctx, stack, env, planned.Stdout)
 		result.Notes = append(result.Notes, notes...)
 		if err != nil {
 			result.Status = "failed"
@@ -294,7 +284,7 @@ func (r *Runner) runWork(
 	}
 	result = finish(result, executed, err, verb)
 	if result.Status == "applied" {
-		notes, err = r.Store.Snapshot(ctx, plane, stack.Slug, built.Backend, built.Env)
+		notes, err = r.Store.Snapshot(ctx, plane, stack.Slug, backend, env)
 		result.Notes = append(result.Notes, notes...)
 		if err != nil {
 			result.Status = "failed"
@@ -302,6 +292,26 @@ func (r *Runner) runWork(
 		}
 	}
 	return result
+}
+
+func (r *Runner) prepareStack(ctx context.Context, stack manifest.Stack, plane, account string) (driver.Backend, map[string]string, error, bool) {
+	loaded, err := r.Resolver.Resolve(ctx, stack, values.LoadContext{Root: r.Manifest.Dir, Plane: plane})
+	if err != nil {
+		return driver.Backend{}, nil, err, true
+	}
+	if errs := values.ValidateValues(loaded, r.Manifest.RulesForStack(stack.Name)); len(errs) > 0 {
+		return driver.Backend{}, nil, &errs, true
+	}
+	built, err := inject.Build(r.Manifest, stack, loaded, plane, account)
+	if err != nil {
+		return driver.Backend{}, nil, err, false
+	}
+	overlay, err := r.Credentials.For(ctx, plane, stack)
+	if err != nil {
+		return driver.Backend{}, nil, err, false
+	}
+	maps.Copy(built.Env, overlay)
+	return built.Backend, built.Env, nil, false
 }
 
 func (r *Runner) runComposeWork(

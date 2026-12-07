@@ -10,6 +10,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 )
 
 type driverCall struct {
@@ -144,11 +145,19 @@ type storeCall struct {
 }
 
 type fakeStore struct {
-	calls         []storeCall
-	restoreNotes  []string
-	snapshotNotes []string
-	restoreErr    error
-	snapshotErr   error
+	calls          []storeCall
+	restoreNotes   []string
+	snapshotNotes  []string
+	restoreErr     error
+	snapshotErr    error
+	status         state.Status
+	statusErr      error
+	backupNotes    []string
+	backupErr      error
+	restoreFrom    []string
+	restoreFromErr error
+	forceSeen      *bool
+	pathSeen       string
 }
 
 func (f *fakeStore) Restore(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
@@ -159,6 +168,23 @@ func (f *fakeStore) Restore(_ context.Context, plane, slug string, _ driver.Back
 func (f *fakeStore) Snapshot(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
 	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "snapshot"})
 	return f.snapshotNotes, f.snapshotErr
+}
+
+func (f *fakeStore) Status(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) (state.Status, error) {
+	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "status"})
+	return f.status, f.statusErr
+}
+
+func (f *fakeStore) Backup(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
+	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "backup"})
+	return f.backupNotes, f.backupErr
+}
+
+func (f *fakeStore) RestoreFrom(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string, path string, force bool) ([]string, error) {
+	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "restore-from"})
+	f.pathSeen = path
+	f.forceSeen = &force
+	return f.restoreFrom, f.restoreFromErr
 }
 
 type fakeApprover struct {

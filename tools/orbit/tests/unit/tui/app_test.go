@@ -622,6 +622,120 @@ func TestPreflightFailureBlocksVerbSelection(t *testing.T) {
 	}
 }
 
+func openStateScreen(t *testing.T, app *tui.Model) *tui.Model {
+	t.Helper()
+	app, cmd := press(t, app, key('s'))
+	if cmd == nil {
+		t.Fatal("pressing s on the verb screen should load state")
+	}
+	app, _ = press(t, app, cmd())
+	if app.Screen() != "state" {
+		t.Fatalf("screen = %q, want state", app.Screen())
+	}
+	return app
+}
+
+func TestStateScreenShowsStatusAndBackup(t *testing.T) {
+	state := &fakeState{
+		view: []engine.StackState{{
+			Stack: "first", Slug: "first", Bucket: "detectai-first-tfstate-000000000000", Key: "first/floci/terraform.tfstate",
+			LedgerPresent: true,
+			Snapshots:     []engine.SnapshotInfo{{Path: "/tmp/latest.tfstate", Serial: 7, SavedAt: "2026-12-06T12:00:00Z", Latest: true}},
+		}},
+		backupNotes: []string{"note: saved local state snapshot (serial 7)"},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	view := app.View().Content
+	for _, want := range []string{"first", "present", "serial 7", "[latest]"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("state view does not show %q: %q", want, view)
+		}
+	}
+
+	app, cmd := press(t, app, key('b'))
+	if cmd == nil {
+		t.Fatal("pressing b should run a backup")
+	}
+	app, _ = press(t, app, cmd())
+	if len(state.backupCalls) != 1 || state.backupCalls[0] != "first" {
+		t.Fatalf("backup calls = %v", state.backupCalls)
+	}
+	if view := app.View().Content; !strings.Contains(view, "note: saved local state snapshot") {
+		t.Errorf("state view does not show the backup note: %q", view)
+	}
+}
+
+func TestStateRestoreConfirmFlow(t *testing.T) {
+	state := &fakeState{
+		view:         []engine.StackState{{Stack: "first", Slug: "first"}},
+		restoreNotes: []string{"note: restored latest snapshot"},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	app, _ = press(t, app, key('r'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after r = %q, want confirm", app.Screen())
+	}
+	if len(state.restoreCalls) != 0 {
+		t.Fatalf("restore should not run before confirmation: %+v", state.restoreCalls)
+	}
+
+	app, cmd := press(t, app, textKey('n'))
+	app, _ = drainConfirm(t, app, cmd)
+	if app.Screen() != "state" {
+		t.Fatalf("screen after cancelling restore = %q, want state", app.Screen())
+	}
+	if len(state.restoreCalls) != 0 {
+		t.Fatalf("restore should not run after cancel: %+v", state.restoreCalls)
+	}
+
+	app, _ = press(t, app, key('r'))
+	app, cmd = press(t, app, textKey('y'))
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "state" {
+		t.Fatalf("screen after confirming restore = %q, want state", app.Screen())
+	}
+	if len(state.restoreCalls) != 1 || state.restoreCalls[0].stack != "first" || !state.restoreCalls[0].force {
+		t.Fatalf("restore calls = %+v", state.restoreCalls)
+	}
+	if view := app.View().Content; !strings.Contains(view, "note: restored latest snapshot") {
+		t.Errorf("state view does not show the restore note: %q", view)
+	}
+}
+
+func TestStateClearSession(t *testing.T) {
+	carrier := &fakeCarrier{clearNotes: []string{"cleared cached session for detectai-first-seeder"}}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
+	app.SetState(&fakeState{view: []engine.StackState{{Stack: "first", Slug: "first"}}})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	app, cmd := press(t, app, key('c'))
+	if cmd == nil {
+		t.Fatal("pressing c should clear sessions")
+	}
+	app, _ = press(t, app, cmd())
+	if len(carrier.clears) != 1 || carrier.clears[0].plane != "floci" {
+		t.Fatalf("clears = %+v", carrier.clears)
+	}
+	if view := app.View().Content; !strings.Contains(view, "cleared cached session") {
+		t.Errorf("state view does not show the clear note: %q", view)
+	}
+}
+
 func TestPreflightNotesShownOnVerbScreen(t *testing.T) {
 	preflight := &fakePreflight{notes: []string{"newrelic: account 123456 (detectai-eu)"}}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})

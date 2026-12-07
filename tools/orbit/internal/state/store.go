@@ -92,10 +92,144 @@ func (s *LedgerStore) Restore(ctx context.Context, plane, slug string, backend d
 	return []string{fmt.Sprintf("note: state ledger is empty after emulator restart; restoring %s", latest)}, nil
 }
 
+type SnapshotInfo struct {
+	Path    string
+	Serial  int
+	SavedAt string
+	Latest  bool
+}
+
+type Status struct {
+	Bucket        string
+	Key           string
+	LedgerPresent bool
+	Snapshots     []SnapshotInfo
+}
+
+func (s *LedgerStore) Status(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) (Status, error) {
+	status := Status{Bucket: backend.Bucket, Key: backend.Key}
+	client, err := s.NewClient(plane, backend, env)
+	if err != nil {
+		return status, err
+	}
+	_, err = client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(backend.Bucket),
+		Key:    aws.String(backend.Key),
+	})
+	switch {
+	case err == nil:
+		status.LedgerPresent = true
+	case isNotFound(err):
+	default:
+		return status, fmt.Errorf("read state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
+	}
+
+	dir := filepath.Join(s.Dir, slug, plane)
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return status, nil
+	}
+	if err != nil {
+		return status, fmt.Errorf("list snapshots in %s: %w", dir, err)
+	}
+	type located struct {
+		info SnapshotInfo
+		mod  time.Time
+	}
+	var found []located
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".tfstate") {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		info, err := entry.Info()
+		if err != nil {
+			return status, fmt.Errorf("stat snapshot %s: %w", path, err)
+		}
+		snapshot := SnapshotInfo{Path: path, Latest: entry.Name() == "latest.tfstate"}
+		if meta, err := readMeta(path); err == nil {
+			snapshot.Serial = meta.Serial
+			snapshot.SavedAt = meta.SavedAt
+		}
+		found = append(found, located{info: snapshot, mod: info.ModTime()})
+	}
+	slices.SortFunc(found, func(a, b located) int {
+		return b.mod.Compare(a.mod)
+	})
+	for _, item := range found {
+		status.Snapshots = append(status.Snapshots, item.info)
+	}
+	return status, nil
+}
+
+func readMeta(path string) (snapshotMeta, error) {
+	data, err := os.ReadFile(strings.TrimSuffix(path, ".tfstate") + ".meta.json")
+	if err != nil {
+		return snapshotMeta{}, err
+	}
+	var meta snapshotMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return snapshotMeta{}, err
+	}
+	return meta, nil
+}
+
+func (s *LedgerStore) Backup(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error) {
+	return s.snapshot(ctx, plane, slug, backend, env)
+}
+
+func (s *LedgerStore) RestoreFrom(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string, path string, force bool) ([]string, error) {
+	if path == "" {
+		path = s.latestPath(slug, plane)
+	}
+	state, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, fmt.Errorf("snapshot %s does not exist: run a backup first", path)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read local snapshot %s: %w", path, err)
+	}
+	if err := validateState(state); err != nil {
+		return nil, fmt.Errorf("local snapshot %s: %w", path, err)
+	}
+	if err := validateMeta(path, slug, plane); err != nil {
+		return nil, err
+	}
+
+	client, err := s.NewClient(plane, backend, env)
+	if err != nil {
+		return nil, err
+	}
+	_, err = client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(backend.Bucket),
+		Key:    aws.String(backend.Key),
+	})
+	switch {
+	case err == nil && !force:
+		return nil, fmt.Errorf("state ledger at %s/%s is not empty; confirm overwriting it deliberately", backend.Bucket, backend.Key)
+	case err == nil:
+	case isNotFound(err):
+	default:
+		return nil, fmt.Errorf("read state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
+	}
+	if _, err := client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(backend.Bucket),
+		Key:    aws.String(backend.Key),
+		Body:   bytes.NewReader(state),
+	}); err != nil {
+		return nil, fmt.Errorf("restore state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
+	}
+	return []string{fmt.Sprintf("note: restored %s -> %s/%s", path, backend.Bucket, backend.Key)}, nil
+}
+
 func (s *LedgerStore) Snapshot(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error) {
 	if backend.Endpoint == "" {
 		return nil, nil
 	}
+	return s.snapshot(ctx, plane, slug, backend, env)
+}
+
+func (s *LedgerStore) snapshot(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error) {
 	client, err := s.NewClient(plane, backend, env)
 	if err != nil {
 		return nil, err

@@ -63,9 +63,6 @@ func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, a
 	if plane != "aws" {
 		return nil
 	}
-	if !tokenRE.MatchString(token) {
-		return fmt.Errorf("%q is not a 6-digit MFA code", token)
-	}
 	a.account = account
 
 	seen := map[string]bool{}
@@ -84,11 +81,40 @@ func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, a
 		if _, ok := a.Cache.Load(arn); ok {
 			continue
 		}
+		if !tokenRE.MatchString(token) {
+			return fmt.Errorf("%q is not a 6-digit MFA code", token)
+		}
 		if err := a.assume(ctx, arn, stack, serial, token); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (a *Assumer) Clear(_ context.Context, stacks []manifest.Stack, plane, account string) ([]string, error) {
+	if plane != "aws" {
+		return []string{fmt.Sprintf("note: no carrier sessions on plane %q (emulator credentials are not cached)", plane)}, nil
+	}
+	seen := map[string]bool{}
+	var notes []string
+	for _, stack := range stacks {
+		if stack.SeederRole == "" {
+			continue
+		}
+		arn := roleARN(account, stack.SeederRole)
+		if seen[arn] {
+			continue
+		}
+		seen[arn] = true
+		if err := a.Cache.Clear(arn); err != nil {
+			return nil, err
+		}
+		notes = append(notes, fmt.Sprintf("cleared cached session for %s; the next run will re-authenticate", stack.SeederRole))
+	}
+	if len(notes) == 0 {
+		notes = append(notes, "note: no cached carrier sessions to clear")
+	}
+	return notes, nil
 }
 
 func (a *Assumer) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {

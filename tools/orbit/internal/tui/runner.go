@@ -14,6 +14,13 @@ type Runner interface {
 type Carrier interface {
 	Check(ctx context.Context, stacks []manifest.Stack, plane string) (account, serial string, needsToken bool, err error)
 	Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error
+	Clear(ctx context.Context, stacks []manifest.Stack, plane, account string) ([]string, error)
+}
+
+type State interface {
+	StateStatus(ctx context.Context, plane, account string, stacks []manifest.Stack) ([]engine.StackState, error)
+	BackupState(ctx context.Context, plane, account, stackName string) ([]string, error)
+	RestoreState(ctx context.Context, plane, account, stackName string, force bool) ([]string, error)
 }
 
 type Preflight interface {

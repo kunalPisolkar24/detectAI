@@ -39,12 +39,19 @@ type checkMsg struct {
 	err        error
 }
 
+type stateMsg struct {
+	view  []engine.StackState
+	notes []string
+	err   error
+}
+
 type Model struct {
 	manifest  *manifest.Manifest
 	runner    Runner
 	carrier   Carrier
 	preflight Preflight
 	approval  Approval
+	state     State
 	graph     *component.Graph
 
 	screen   screen
@@ -59,10 +66,14 @@ type Model struct {
 	serial         string
 	token          string
 	preflightNotes []string
+	stateView      []engine.StackState
+	stateNotes     []string
+	stateErr       string
 	form           *huh.Form
 	confirm        *huh.Form
 	quit           bool
 	applyConfirmed bool
+	stateRestore   bool
 	previous       screen
 
 	running  bool
@@ -101,6 +112,10 @@ func (m *Model) SetApproval(approval Approval) {
 	m.approval = approval
 }
 
+func (m *Model) SetState(state State) {
+	m.state = state
+}
+
 func (m *Model) Init() tea.Cmd {
 	return nil
 }
@@ -109,6 +124,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch message := msg.(type) {
 	case checkMsg:
 		return m.updateCheck(message)
+	case stateMsg:
+		return m.updateState(message)
 	case runResultMsg:
 		m.results = message.results
 		m.runErr = message.err
@@ -147,6 +164,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m.updateApplyConfirm(message)
 		}
+		if m.screen == screenStateConfirm && m.confirm != nil && message.String() != "ctrl+c" {
+			if message.Key().Code == tea.KeyEsc {
+				m.cancelStateConfirm()
+				return m, nil
+			}
+			return m.updateStateConfirm(message)
+		}
 		if m.screen == screenMFA && m.form != nil && !isGlobalKey(message) {
 			return m.updateForm(message)
 		}
@@ -162,6 +186,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.screen == screenApplyConfirm && m.confirm != nil {
 			return m.updateApplyConfirm(msg)
+		}
+		if m.screen == screenStateConfirm && m.confirm != nil {
+			return m.updateStateConfirm(msg)
 		}
 		if m.screen == screenMFA && m.form != nil {
 			return m.updateForm(msg)
@@ -290,6 +317,139 @@ func (m *Model) startRun() tea.Cmd {
 	return tea.Batch(m.spin.Tick, m.waitForEvent(), m.runCmd())
 }
 
+func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
+	if message.err != nil {
+		m.stateErr = message.err.Error()
+		m.stateNotes = nil
+	} else {
+		m.stateErr = ""
+		m.stateNotes = message.notes
+	}
+	if message.view != nil {
+		m.stateView = message.view
+	}
+	return m, nil
+}
+
+func (m *Model) prepareCarrier(ctx context.Context, carrier Carrier, stacks []manifest.Stack, plane string) error {
+	if carrier == nil {
+		return nil
+	}
+	return carrier.Prepare(ctx, stacks, plane, m.account, m.serial, m.token)
+}
+
+func (m *Model) stateStatusCmd() tea.Cmd {
+	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	return func() tea.Msg {
+		ctx := context.Background()
+		if stateOps == nil {
+			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+		}
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+			return stateMsg{err: err}
+		}
+		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
+		return stateMsg{view: view, err: err}
+	}
+}
+
+func (m *Model) backupStateCmd() tea.Cmd {
+	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	return func() tea.Msg {
+		ctx := context.Background()
+		if stateOps == nil {
+			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+		}
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+			return stateMsg{err: err}
+		}
+		var notes []string
+		for _, stack := range stacks {
+			ran, err := stateOps.BackupState(ctx, plane, account, stack.Name)
+			notes = append(notes, ran...)
+			if err != nil {
+				return stateMsg{err: err}
+			}
+		}
+		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
+		return stateMsg{view: view, notes: notes, err: err}
+	}
+}
+
+func (m *Model) restoreStateCmd() tea.Cmd {
+	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	return func() tea.Msg {
+		ctx := context.Background()
+		if stateOps == nil {
+			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+		}
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+			return stateMsg{err: err}
+		}
+		var notes []string
+		for _, stack := range stacks {
+			ran, err := stateOps.RestoreState(ctx, plane, account, stack.Name, true)
+			notes = append(notes, ran...)
+			if err != nil {
+				return stateMsg{err: err}
+			}
+		}
+		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
+		return stateMsg{view: view, notes: notes, err: err}
+	}
+}
+
+func (m *Model) clearStateCmd() tea.Cmd {
+	stacks, plane, account, carrier := m.selectedStacks(), planes[m.plane], m.account, m.carrier
+	return func() tea.Msg {
+		if carrier == nil {
+			return stateMsg{err: fmt.Errorf("session clearing is not wired")}
+		}
+		notes, err := carrier.Clear(context.Background(), stacks, plane, account)
+		return stateMsg{notes: notes, err: err}
+	}
+}
+
+func (m *Model) openStateRestoreConfirm() tea.Cmd {
+	m.previous = m.screen
+	m.stateRestore = false
+	m.confirm = huh.NewForm(huh.NewGroup(
+		huh.NewConfirm().
+			Title("Restore latest snapshots? Existing ledgers will be overwritten.").
+			Affirmative("Restore").
+			Negative("Cancel").
+			Value(&m.stateRestore),
+	)).WithShowHelp(false)
+	m.screen = screenStateConfirm
+	return m.confirm.Init()
+}
+
+func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
+	updated, cmd := m.confirm.Update(msg)
+	if form, ok := updated.(*huh.Form); ok {
+		m.confirm = form
+	}
+	switch m.confirm.State {
+	case huh.StateCompleted:
+		if m.stateRestore {
+			m.confirm = nil
+			m.stateRestore = false
+			m.screen = screenState
+			return m, m.restoreStateCmd()
+		}
+		m.cancelStateConfirm()
+	case huh.StateAborted:
+		m.cancelStateConfirm()
+	}
+	return m, cmd
+}
+
+func (m *Model) cancelStateConfirm() {
+	m.screen = screenState
+	m.confirm = nil
+	m.stateRestore = false
+}
+
 func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 	if message.err != nil {
 		m.runErr = message.err
@@ -364,6 +524,9 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case screenVerb:
 		switch key {
+		case 's':
+			m.screen = screenState
+			return m, m.stateStatusCmd()
 		case tea.KeyUp:
 			m.move(-1, len(verbs))
 		case tea.KeyDown:
@@ -374,6 +537,15 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, m.openApplyConfirm()
 			}
 			return m, m.startRun()
+		}
+	case screenState:
+		switch key {
+		case 'b':
+			return m, m.backupStateCmd()
+		case 'r':
+			return m, m.openStateRestoreConfirm()
+		case 'c':
+			return m, m.clearStateCmd()
 		}
 	case screenRun:
 		if m.finished && key == tea.KeyEnter {
@@ -425,6 +597,11 @@ func (m *Model) back() {
 		m.screen = screenPlane
 	case screenApplyConfirm:
 		m.cancelApplyConfirm()
+	case screenStateConfirm:
+		m.cancelStateConfirm()
+	case screenState:
+		m.screen = screenVerb
+		m.cursor = m.verb
 	case screenCheck, screenMFA, screenVerb, screenRun:
 		m.screen = screenStacks
 		m.cursor = 0
@@ -711,6 +888,44 @@ func (m *Model) View() tea.View {
 				}
 			}
 		}
+	case screenState:
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("State on "+planes[m.plane]))
+		if len(m.stateView) == 0 && m.stateErr == "" {
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("loading..."))
+		}
+		for _, view := range m.stateView {
+			ledger := errorStyle.Render("EMPTY")
+			if view.LedgerPresent {
+				ledger = selectedStyle.Render("present")
+			}
+			fmt.Fprintf(&b, "%s  ledger %s\n", view.Slug, ledger)
+			fmt.Fprintf(&b, "  %s\n", mutedStyle.Render(view.Bucket+"/"+view.Key))
+			if len(view.Snapshots) == 0 {
+				fmt.Fprintf(&b, "  %s\n", mutedStyle.Render("snapshots: none"))
+			}
+			for i, snapshot := range view.Snapshots {
+				if i >= 3 {
+					break
+				}
+				marker := ""
+				if snapshot.Latest {
+					marker = " [latest]"
+				}
+				fmt.Fprintf(&b, "  snapshot: %s (serial %d, saved %s)%s\n", snapshot.Path, snapshot.Serial, snapshot.SavedAt, marker)
+			}
+		}
+		if m.stateErr != "" {
+			fmt.Fprintf(&b, "\n%s\n", errorStyle.Render(m.stateErr))
+		}
+		for _, note := range m.stateNotes {
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(note))
+		}
+	case screenStateConfirm:
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Confirm restore"))
+		if m.confirm != nil {
+			b.WriteString(m.confirm.View())
+			b.WriteString("\n")
+		}
 	case screenApplyConfirm:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Confirm apply"))
 		if m.confirm != nil {
@@ -724,7 +939,11 @@ func (m *Model) View() tea.View {
 		}
 	}
 	footer := "↑/↓ move · space select · enter continue · esc back · q quit"
-	if m.screen == screenQuit || m.screen == screenApplyConfirm {
+	if m.screen == screenVerb {
+		footer = "↑/↓ move · enter continue · s state · esc back · q quit"
+	} else if m.screen == screenState {
+		footer = "b backup · r restore latest · c clear session · esc back · q quit"
+	} else if m.screen == screenQuit || m.screen == screenApplyConfirm || m.screen == screenStateConfirm {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	} else if m.screen == screenRun && m.finished {
 		footer = "enter continue · ctrl+c quit"

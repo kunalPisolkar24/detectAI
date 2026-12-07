@@ -62,14 +62,22 @@ type carrierPrepare struct {
 	stacks                        []string
 }
 
+type carrierClear struct {
+	plane, account string
+	stacks         []string
+}
+
 type fakeCarrier struct {
 	account    string
 	serial     string
 	needsToken bool
 	checkErr   error
 	prepareErr error
+	clearNotes []string
+	clearErr   error
 	checks     []carrierCheck
 	prepares   []carrierPrepare
+	clears     []carrierClear
 }
 
 func (f *fakeCarrier) Check(_ context.Context, stacks []manifest.Stack, plane string) (string, string, bool, error) {
@@ -97,6 +105,53 @@ func (f *fakeCarrier) Prepare(_ context.Context, stacks []manifest.Stack, plane,
 		plane: plane, account: account, serial: serial, token: token, stacks: names,
 	})
 	return f.prepareErr
+}
+
+type fakeState struct {
+	view         []engine.StackState
+	statusErr    error
+	backupNotes  []string
+	backupErr    error
+	restoreNotes []string
+	restoreErr   error
+	statusCalls  int
+	backupCalls  []string
+	restoreCalls []restoreCall
+}
+
+type restoreCall struct {
+	stack string
+	force bool
+}
+
+func (f *fakeState) StateStatus(_ context.Context, _, _ string, _ []manifest.Stack) ([]engine.StackState, error) {
+	f.statusCalls++
+	return f.view, f.statusErr
+}
+
+func (f *fakeState) BackupState(_ context.Context, _, _, stack string) ([]string, error) {
+	f.backupCalls = append(f.backupCalls, stack)
+	return f.backupNotes, f.backupErr
+}
+
+func (f *fakeState) RestoreState(_ context.Context, _, _, stack string, force bool) ([]string, error) {
+	f.restoreCalls = append(f.restoreCalls, restoreCall{stack: stack, force: force})
+	return f.restoreNotes, f.restoreErr
+}
+
+func (f *fakeCarrier) Clear(_ context.Context, stacks []manifest.Stack, plane, account string) ([]string, error) {
+	names := make([]string, 0, len(stacks))
+	for _, stack := range stacks {
+		names = append(names, stack.Name)
+	}
+	f.clears = append(f.clears, carrierClear{plane: plane, account: account, stacks: names})
+	if f.clearErr != nil {
+		return nil, f.clearErr
+	}
+	if f.clearNotes != nil {
+		return f.clearNotes, nil
+	}
+	return []string{"cleared cached session"}, nil
 }
 
 type fakePreflight struct {

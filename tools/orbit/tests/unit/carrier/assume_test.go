@@ -138,6 +138,22 @@ func TestPrepareSkipsCachedRoles(t *testing.T) {
 	}
 }
 
+func TestPrepareSkipsTokenWhenSessionCached(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	if err := cache.Save(validSession("arn:aws:iam::123456789012:role/detectai-chats-seeder")); err != nil {
+		t.Fatal(err)
+	}
+	assume := &fakeAssume{}
+	assumer := testAssumer(dir, &fakeSTS{}, assume)
+	if err := assumer.Prepare(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, ""); err != nil {
+		t.Fatalf("cached roles should not demand an MFA token: %v", err)
+	}
+	if len(assume.calls) != 0 {
+		t.Errorf("assume should not run for cached roles: %+v", assume.calls)
+	}
+}
+
 func TestPrepareRejectsInvalidCode(t *testing.T) {
 	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
 	err := assumer.Prepare(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, "123")

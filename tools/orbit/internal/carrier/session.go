@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -76,6 +77,13 @@ func (c Cache) Save(session Session) error {
 	}
 	if err := os.Rename(name, target); err != nil {
 		return fmt.Errorf("cache session: %w", err)
+	}
+	return nil
+}
+
+func (c Cache) Clear(roleARN string) error {
+	if err := os.Remove(c.path(roleARN)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("clear cached session: %w", err)
 	}
 	return nil
 }

@@ -9,6 +9,8 @@ const (
 	screenMFA
 	screenVerb
 	screenApplyConfirm
+	screenState
+	screenStateConfirm
 	screenRun
 	screenQuit
 )
@@ -20,6 +22,8 @@ var screenNames = map[screen]string{
 	screenMFA:          "mfa",
 	screenVerb:         "verb",
 	screenApplyConfirm: "confirm",
+	screenState:        "state",
+	screenStateConfirm: "confirm",
 	screenRun:          "run",
 	screenQuit:         "quit",
 }

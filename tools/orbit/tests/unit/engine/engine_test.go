@@ -13,6 +13,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
 
@@ -915,5 +916,78 @@ func TestApprovalGate(t *testing.T) {
 	}
 	if err := approval.Approve(context.Background(), "floci", observability); err != nil {
 		t.Errorf("confirmed observability approve = %v", err)
+	}
+}
+
+func TestStateStatusProbesAndReadsStore(t *testing.T) {
+	m := loadManifest(t, catalog)
+	stack, ok := m.StackNamed("infra")
+	if !ok {
+		t.Fatal("infra stack missing from catalog")
+	}
+	store := &fakeStore{status: state.Status{
+		Bucket: "detectai-infra-tfstate-000000000000", Key: "infra/floci/terraform.tfstate", LedgerPresent: true,
+		Snapshots: []state.SnapshotInfo{{Path: "/tmp/latest.tfstate", Serial: 7, SavedAt: "2026-12-06T12:00:00Z", Latest: true}},
+	}}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = store
+	var probed []string
+	r.Prober = func(_ context.Context, endpoint string) error {
+		probed = append(probed, endpoint)
+		return nil
+	}
+
+	views, err := r.StateStatus(context.Background(), "floci", "000000000000", []manifest.Stack{stack})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 1 || views[0].Stack != "infra" || !views[0].LedgerPresent {
+		t.Fatalf("views = %+v", views)
+	}
+	if len(views[0].Snapshots) != 1 || views[0].Snapshots[0].Serial != 7 || !views[0].Snapshots[0].Latest {
+		t.Errorf("snapshots = %+v", views[0].Snapshots)
+	}
+	if len(probed) != 1 || probed[0] != "http://localhost:4566" {
+		t.Errorf("probed = %v", probed)
+	}
+}
+
+func TestBackupAndRestoreState(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{
+		backupNotes: []string{"note: saved"},
+		restoreFrom: []string{"note: restored"},
+	}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = store
+
+	notes, err := r.BackupState(context.Background(), "floci", "000000000000", "infra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || notes[0] != "note: saved" {
+		t.Fatalf("backup notes = %v", notes)
+	}
+
+	notes, err = r.RestoreState(context.Background(), "floci", "000000000000", "infra", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || notes[0] != "note: restored" {
+		t.Fatalf("restore notes = %v", notes)
+	}
+	if store.forceSeen == nil || !*store.forceSeen {
+		t.Errorf("restore force = %v, want true", store.forceSeen)
+	}
+	var verbs []string
+	for _, call := range store.calls {
+		verbs = append(verbs, call.verb+"/"+call.slug)
+	}
+	if !reflect.DeepEqual(verbs, []string{"backup/infra", "restore-from/infra"}) {
+		t.Errorf("store calls = %v", verbs)
+	}
+
+	if _, err := r.BackupState(context.Background(), "floci", "000000000000", "nope"); err == nil || !strings.Contains(err.Error(), "unknown stack") {
+		t.Errorf("unknown stack err = %v", err)
 	}
 }

@@ -86,6 +86,7 @@ func main() {
 		Credentials: assumer,
 		Ensurer:     state.NewS3(),
 		Store:       store,
+		Prober:      state.Probe,
 		Approver:    approval,
 		Guard:       &guard.PlanGuard{Boards: nrClient},
 		Progress:    engine.ChannelProgress{Ch: events},
@@ -94,6 +95,7 @@ func main() {
 	app.SetProgress(events)
 	app.SetPreflight(&preflight.Checker{Client: nrClient, Root: m.Dir})
 	app.SetApproval(approval)
+	app.SetState(runner)
 	if _, err := tea.NewProgram(app).Run(); err != nil {
 		fail(err)
 	}
