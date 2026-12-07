@@ -9,8 +9,8 @@ import pytest
 from grpc import aio
 from grpc_health.v1 import health_pb2
 
-from app.api.router import SERVICE_NAME
-from app.boot import server as serving
+from app.boot import serving
+from app.boot.grpc import SERVICE_NAME
 from app.inference.analysis import DocumentAnalysis
 
 

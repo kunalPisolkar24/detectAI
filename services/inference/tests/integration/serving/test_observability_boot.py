@@ -27,8 +27,8 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
 )
 
-from app.api.router import build_server
-from app.boot.server import serve
+from app.boot.grpc import build_server
+from app.boot.serving import serve
 from app.config import Settings
 from app.observability import build_observability_service
 from app.runtime import Runtime

@@ -1,4 +1,4 @@
-"""The gRPC surface: registrations, interceptor order, and the port bind."""
+"""gRPC server assembly: registrations, interceptor order, and the port bind."""
 
 from dataclasses import dataclass
 
@@ -10,7 +10,7 @@ from grpc_reflection.v1alpha import reflection
 from proto import ai_service_pb2 as pb
 from proto import ai_service_pb2_grpc as pb_grpc
 
-from ..handlers.ai_service import AIServiceServicer
+from ..api.servicer import AIServiceServicer
 from ..handlers.interceptors.auth import HEALTH_METHODS, ApiKeyAuthInterceptor
 from ..runtime import Runtime
 

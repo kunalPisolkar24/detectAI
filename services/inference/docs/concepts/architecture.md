@@ -9,7 +9,7 @@ Four parts, two seams, and one runtime bundle per model. The code lives under `a
 | Config | `app/config/` | resolve one typed `Settings` from dev or prod |
 | Models | `app/models/` | pull and verify artifacts, build offline sessions |
 | Inference | `app/inference/` | prepare text, score, aggregate — no I/O |
-| Serving | `app/api/`, `app/handlers/` | gRPC assembly, RPC handlers, auth, wire mapping |
+| Serving | `app/boot/grpc.py`, `app/api/`, `app/handlers/` | server assembly (boot), wire face (api), RPC handlers + auth (handlers) |
 
 Observability (`app/observability/`) wraps the whole request as a seam; `app/boot/` wires the parts and owns serving until shutdown.
 
@@ -60,11 +60,17 @@ classDiagram
         <<package>>
         +run()
         +build()
+        +build_server(runtime)
         +serve()
     }
     class api {
         <<package>>
-        +build_server(runtime)
+        +AIServiceServicer
+    }
+    class handlers {
+        <<package>>
+        +detect()
+        +analyze_document()
     }
     class Runtime {
         +settings
@@ -85,7 +91,8 @@ classDiagram
     boot --> config : the plane decides the source
     boot --> models : pull, then load
     boot --> Runtime : owns the built service
-    boot --> api : build and bind before serving
+    boot --> api : registers the servicer, binds the port
+    api --> handlers : wire shapes in, domain results out
     note for Runtime "close(): close pools, then drain telemetry"
 ```
 
@@ -157,9 +164,10 @@ sequenceDiagram
 - `app/runtime.py` — the built service and its teardown order.
 - `app/boot/run.py` — the sequence above: build, serve, close.
 - `app/boot/wiring.py` — one `build()` over the fail-closed stages.
-- `app/boot/server.py` — stop signals, health transition, graceful drain.
-- `app/api/router.py` — interceptors, registration, and the port bind.
-- `app/handlers/` — the RPC handlers, wire mapper, and auth interceptor.
+- `app/boot/serving.py` — stop signals, health transition, graceful drain.
+- `app/boot/grpc.py` — server assembly, registration, and the port bind.
+- `app/api/` — the wire face: servicer adapter, wire mapper, error mapping.
+- `app/handlers/` — the RPC handlers over primitives, plus the auth interceptor.
 - `app/inference/analysis.py` — the use case behind both RPCs.
 - `proto/ai_service.proto` — the contract; `make proto` generates its stubs beside it.
 

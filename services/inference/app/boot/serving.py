@@ -8,8 +8,8 @@ import grpc_health.v1._async as health_aio
 from grpc import aio
 from grpc_health.v1 import health_pb2
 
-from ..api.router import SERVICE_NAME
 from ..inference.analysis import DocumentAnalysis
+from .grpc import SERVICE_NAME
 
 # How long the server waits for the documents in flight when it stops.
 _SHUTDOWN_GRACE_SECONDS = 120

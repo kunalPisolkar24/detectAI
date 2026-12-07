@@ -1,7 +1,7 @@
 """The process boot: assemble, serve, then drain."""
 
-from ..api.router import build_server
-from .server import serve, wait_for_signal
+from .grpc import build_server
+from .serving import serve, wait_for_signal
 from .wiring import build
 
 

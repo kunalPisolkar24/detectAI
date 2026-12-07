@@ -6,7 +6,7 @@ from typing import Any, cast
 import pytest
 from grpc import aio
 
-from app.api import router
+from app.boot import grpc as router
 from app.config import Settings
 from app.handlers.interceptors.auth import ApiKeyAuthInterceptor
 from app.runtime import Runtime
