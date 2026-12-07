@@ -57,8 +57,7 @@ services/inference/
   app/                  live code
     main.py             process entry point
     boot/               assembly, serving lifecycle, shutdown
-    api/                wire face: servicer adapter, mapper, error mapping
-    handlers/           RPC handlers over the service, auth interceptor
+    handlers/           AI RPC handlers (servicer, mapper, errors), auth interceptor
     config/             typed Settings and the dev/prod planes
     inference/          the analysis use case, preprocessing, engine, aggregation
     models/             pull and load planes

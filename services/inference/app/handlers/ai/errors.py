@@ -6,9 +6,9 @@ from typing import Any, NoReturn
 import grpc
 from grpc import aio
 
-from ..inference.errors import OverloadedError, UnknownModelError
-from ..inference.preprocessing import InvalidDocument
-from ..observability.contract import Observability
+from ...inference.errors import OverloadedError, UnknownModelError
+from ...inference.preprocessing import InvalidDocument
+from ...observability.contract import Observability
 
 logger = logging.getLogger(__name__)
 

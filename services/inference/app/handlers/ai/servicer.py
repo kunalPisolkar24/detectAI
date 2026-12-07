@@ -9,15 +9,15 @@ from grpc import aio
 from proto import ai_service_pb2 as pb
 from proto import ai_service_pb2_grpc as pb_grpc
 
-from ..handlers import ai_service
-from ..inference.analysis import (
+from ...inference.analysis import (
     AnalysisFinished,
     AnalysisProgress,
     AnalysisStarted,
     DocumentAnalysis,
 )
-from ..inference.errors import InferenceError
-from ..observability.contract import Observability
+from ...inference.errors import InferenceError
+from ...observability.contract import Observability
+from . import ai_service
 from .errors import abort
 from .mapper import (
     normalize_model_id,

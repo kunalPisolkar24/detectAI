@@ -5,14 +5,14 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 
-from ..inference.analysis import (
+from ...inference.analysis import (
     AnalysisFinished,
     AnalysisProgress,
     AnalysisStarted,
     DocumentAnalysis,
 )
-from ..inference.postprocessing import DocumentVerdict
-from ..observability.contract import Observability
+from ...inference.postprocessing import DocumentVerdict
+from ...observability.contract import Observability
 
 AnalysisEvent = AnalysisStarted | AnalysisProgress | AnalysisFinished
 

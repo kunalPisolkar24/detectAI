@@ -8,7 +8,7 @@ import grpc
 import pytest
 from grpc import aio
 
-from app.api.servicer import AIServiceServicer
+from app.handlers.ai.servicer import AIServiceServicer
 from app.inference.analysis import AnalysisStarted, DocumentAnalysis
 from app.inference.engine import Engine
 from app.inference.preprocessing import DocumentPreprocessor, Encoding

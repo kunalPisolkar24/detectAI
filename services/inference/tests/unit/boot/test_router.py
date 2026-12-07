@@ -7,9 +7,9 @@ import pytest
 from grpc import aio
 
 from app.boot import grpc as router
+from app.boot.runtime import Runtime
 from app.config import Settings
 from app.handlers.interceptors.auth import ApiKeyAuthInterceptor
-from app.runtime import Runtime
 
 
 class _FakeServer:

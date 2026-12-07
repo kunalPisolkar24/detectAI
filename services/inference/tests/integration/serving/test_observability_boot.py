@@ -28,10 +28,10 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
 )
 
 from app.boot.grpc import build_server
+from app.boot.runtime import Runtime
 from app.boot.serving import serve
 from app.config import Settings
 from app.observability import build_observability_service
-from app.runtime import Runtime
 from proto import ai_service_pb2 as pb
 from proto import ai_service_pb2_grpc
 

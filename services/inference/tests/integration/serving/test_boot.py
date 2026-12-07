@@ -17,11 +17,11 @@ from grpc_health.v1 import health_pb2, health_pb2_grpc
 from grpc_reflection.v1alpha import reflection, reflection_pb2
 
 from app.boot.grpc import build_server
+from app.boot.runtime import Runtime
 from app.boot.serving import serve
 from app.config import Settings
 from app.inference.analysis import DocumentAnalysis
 from app.observability import NullObservability
-from app.runtime import Runtime
 from proto import ai_service_pb2 as pb
 from proto import ai_service_pb2_grpc
 

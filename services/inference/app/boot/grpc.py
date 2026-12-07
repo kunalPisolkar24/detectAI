@@ -10,9 +10,9 @@ from grpc_reflection.v1alpha import reflection
 from proto import ai_service_pb2 as pb
 from proto import ai_service_pb2_grpc as pb_grpc
 
-from ..api.servicer import AIServiceServicer
+from ..handlers.ai.servicer import AIServiceServicer
 from ..handlers.interceptors.auth import HEALTH_METHODS, ApiKeyAuthInterceptor
-from ..runtime import Runtime
+from .runtime import Runtime
 
 SERVICE_NAME = pb.DESCRIPTOR.services_by_name["AIService"].full_name
 REFLECTION_METHOD = f"/{reflection.SERVICE_NAME}/ServerReflectionInfo"

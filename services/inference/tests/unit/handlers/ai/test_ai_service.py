@@ -5,7 +5,7 @@ from typing import cast
 
 import pytest
 
-from app.handlers import ai_service
+from app.handlers.ai import ai_service
 from app.inference.analysis import (
     AnalysisFinished,
     AnalysisStarted,

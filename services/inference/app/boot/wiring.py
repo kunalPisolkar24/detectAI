@@ -15,7 +15,7 @@ from ..models import LoadedModel, ModelArtifactManager, ModelSpecs
 from ..models.loading import OnnxModelLoader
 from ..models.pulling import HuggingFaceStore
 from ..observability import build_observability_service
-from ..runtime import Runtime, close
+from .runtime import Runtime, close
 
 logger = logging.getLogger(__name__)
 
