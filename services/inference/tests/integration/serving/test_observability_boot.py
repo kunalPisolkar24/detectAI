@@ -10,6 +10,7 @@ import logging
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 from typing import Any, cast
 
 import grpc
@@ -30,6 +31,7 @@ from app.api.router import build_server
 from app.boot.server import serve
 from app.config import Settings
 from app.observability import build_observability_service
+from app.runtime import Runtime
 from proto import ai_service_pb2 as pb
 from proto import ai_service_pb2_grpc
 
@@ -128,14 +130,16 @@ def _status_code(span) -> int:
 async def _serve(wiring, analysis):
     """The production server on an ephemeral port, carrying the interceptor."""
     stop = asyncio.Event()
-    bundle = build_server(
-        0,
-        api_key=_BOOT_KEY,
-        analysis=analysis,
-        max_inflight_requests=8,
-        server_interceptor=wiring.server_interceptor,
-        observability=wiring.observability,
+    settings = Settings.model_validate(
+        {"api_key": _BOOT_KEY, "max_inflight_requests": 8}
     )
+    runtime = SimpleNamespace(
+        settings=settings,
+        plane="prod",
+        analysis=analysis,
+        wiring=wiring,
+    )
+    bundle = build_server(cast(Runtime, cast(object, runtime)))
     serving = asyncio.create_task(serve(bundle.server, bundle.health, stop, analysis))
     try:
         yield bundle.port

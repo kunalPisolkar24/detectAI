@@ -6,6 +6,7 @@ reflection answers the schema without a key.
 
 import asyncio
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from typing import Any, cast
 
 import grpc
@@ -17,7 +18,10 @@ from grpc_reflection.v1alpha import reflection, reflection_pb2
 
 from app.api.router import build_server
 from app.boot.server import serve
+from app.config import Settings
 from app.inference.analysis import DocumentAnalysis
+from app.observability import NullObservability
+from app.runtime import Runtime
 from proto import ai_service_pb2 as pb
 from proto import ai_service_pb2_grpc
 
@@ -28,6 +32,24 @@ _MAX_INFLIGHT_REQUESTS = 8
 _REFLECTION_METHOD = f"/{reflection.SERVICE_NAME}/ServerReflectionInfo"
 
 
+def _runtime(
+    analysis: DocumentAnalysis,
+    max_inflight_requests: int,
+    enable_reflection: bool,
+) -> Runtime:
+    settings = Settings.model_validate(
+        {"api_key": _BOOT_KEY, "max_inflight_requests": max_inflight_requests}
+    )
+    wiring = SimpleNamespace(observability=NullObservability(), server_interceptor=None)
+    bundle = SimpleNamespace(
+        settings=settings,
+        plane="dev" if enable_reflection else "prod",
+        analysis=analysis,
+        wiring=wiring,
+    )
+    return cast(Runtime, cast(object, bundle))
+
+
 async def _booted(
     analysis: DocumentAnalysis,
     max_inflight_requests: int = _MAX_INFLIGHT_REQUESTS,
@@ -35,13 +57,7 @@ async def _booted(
 ) -> AsyncIterator[tuple[int, asyncio.Task[None], health_aio.HealthServicer]]:
     """The server on an ephemeral port, stopped whatever the probe does."""
     stop = asyncio.Event()
-    bundle = build_server(
-        0,
-        api_key=_BOOT_KEY,
-        analysis=analysis,
-        max_inflight_requests=max_inflight_requests,
-        enable_reflection=enable_reflection,
-    )
+    bundle = build_server(_runtime(analysis, max_inflight_requests, enable_reflection))
     serving = asyncio.create_task(serve(bundle.server, bundle.health, stop, analysis))
     try:
         yield bundle.port, serving, bundle.health

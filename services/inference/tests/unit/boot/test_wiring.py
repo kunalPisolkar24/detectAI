@@ -11,6 +11,7 @@ import pytest
 from app.boot import wiring
 from app.config import Settings
 from app.config.provider import ConfigProvider
+from app.inference.analysis import DocumentAnalysis
 from app.inference.engine import Engine, EngineError, OnnxEngine
 from app.inference.preprocessing import DocumentPreprocessor, Tokenizer
 from app.inference.runtime import ModelRuntime
@@ -234,16 +235,52 @@ def test_runtimes_are_built_in_a_stable_order_with_the_settings_knobs() -> None:
         assert runtime.preprocessor.window_tokens == 512
 
 
-def test_close_walks_the_runtimes_in_a_stable_order() -> None:
-    calls: list[str] = []
-    runtimes = {
-        key: SimpleNamespace(close=lambda key=key: calls.append(key))
-        for key in ("spark", "flare")
-    }
+def _patch_build(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> dict[str, Any]:
+    loaded = {"spark": _loaded("spark")}
+    artifacts = {"spark": Path("/cache/spark")}
+    runtimes = {"spark": SimpleNamespace(max_inflight=2, close=lambda: None)}
+    obs = SimpleNamespace(shutdown=lambda: None)
+    wiring_obs = SimpleNamespace(observability=obs, server_interceptor=None)
+    monkeypatch.setattr(wiring, "resolve_plane", lambda: "dev")
+    monkeypatch.setattr(wiring, "resolve_settings", lambda flick: settings)
+    monkeypatch.setattr(wiring, "build_observability_service", lambda s, f: wiring_obs)
+    monkeypatch.setattr(wiring, "ensure_model_artifacts", lambda s: artifacts)
+    monkeypatch.setattr(wiring, "load_models", lambda s, a: loaded)
+    monkeypatch.setattr(wiring, "build_runtimes", lambda s, l: runtimes)
+    return {"runtimes": runtimes, "obs": obs}
 
-    wiring.close_runtimes(cast(dict[str, ModelRuntime], runtimes))
 
-    assert calls == ["flare", "spark"]
+def test_build_assembles_a_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings()
+    parts = _patch_build(monkeypatch, settings)
+    monkeypatch.setattr(wiring, "warm_runtimes", lambda r: None)
+
+    runtime = wiring.build()
+
+    assert runtime.settings is settings
+    assert runtime.plane == "dev"
+    assert runtime.runtimes is parts["runtimes"]
+    assert isinstance(runtime.analysis, DocumentAnalysis)
+
+
+def test_a_build_failure_closes_the_runtimes(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings()
+    parts = _patch_build(monkeypatch, settings)
+    closed: list[str] = []
+    parts["runtimes"]["spark"] = SimpleNamespace(close=lambda: closed.append("spark"))
+    shutdowns: list[str] = []
+    parts["obs"].shutdown = lambda: shutdowns.append("shutdown")
+
+    def failing_warm(runtimes: Any) -> None:
+        raise EngineError("the session run failed")
+
+    monkeypatch.setattr(wiring, "warm_runtimes", failing_warm)
+
+    with pytest.raises(EngineError, match="the session run failed"):
+        wiring.build()
+
+    assert closed == ["spark"]
+    assert shutdowns == ["shutdown"]
 
 
 def test_the_plane_is_announced_after_the_log_level_lands(

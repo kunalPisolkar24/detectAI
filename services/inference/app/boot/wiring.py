@@ -1,5 +1,4 @@
-"""Boot-time wiring: resolve the plane, pull the artifacts, load the models, and
-build the runtimes the server serves from."""
+"""Boot-time composition: resolve the plane and assemble a Runtime."""
 
 import logging
 import time
@@ -8,27 +7,49 @@ from pathlib import Path
 from typing import Literal
 
 from ..config import ConfigFactory, Settings, deployment_flick
+from ..inference.analysis import DocumentAnalysis
 from ..inference.engine import OnnxEngine
 from ..inference.preprocessing import DocumentPreprocessor, FastTokenizer
 from ..inference.runtime import ModelRuntime, build_runtime
 from ..models import LoadedModel, ModelArtifactManager, ModelSpecs
 from ..models.loading import OnnxModelLoader
 from ..models.pulling import HuggingFaceStore
+from ..observability import build_observability_service
+from ..runtime import Runtime, close
 
 logger = logging.getLogger(__name__)
 
 
+def build() -> Runtime:
+    """Resolve, pull, load, warm, and assemble; a failure closes what was built."""
+    plane = resolve_plane()
+    settings = resolve_settings(plane)
+
+    wiring = build_observability_service(settings, plane)
+    logger.info("observability: %s", type(wiring.observability).__name__)
+
+    runtimes: Mapping[str, ModelRuntime] = {}
+    try:
+        artifacts = ensure_model_artifacts(settings)
+        loaded = load_models(settings, artifacts)
+        runtimes = build_runtimes(settings, loaded)
+        warm_runtimes(runtimes)
+        analysis = DocumentAnalysis(
+            runtimes,
+            threshold=settings.ai_detection_threshold,
+            observability=wiring.observability,
+        )
+        return Runtime(settings, plane, analysis, wiring, runtimes)
+    except Exception:
+        close(runtimes, wiring)
+        raise
+
+
 def resolve_plane() -> Literal["dev", "prod"]:
-    """The plane the boot runs on: the process env decides, never a file."""
     return deployment_flick()
 
 
 def resolve_settings(flick: Literal["dev", "prod"]) -> Settings:
-    """Read the settings for the resolved plane; a bad key or pin dies here.
-
-    The seeded log level lands before the plane is announced, so a plane that
-    asks for quiet stays quiet.
-    """
     provider = ConfigFactory.create(flick)
     settings = Settings.from_provider(provider)
     logging.getLogger().setLevel(settings.log_level)
@@ -37,13 +58,11 @@ def resolve_settings(flick: Literal["dev", "prod"]) -> Settings:
 
 
 def ensure_model_artifacts(settings: Settings) -> Mapping[str, Path]:
-    """Pull before serving: a missing or unpullable artifact kills the boot."""
     store = HuggingFaceStore(root=Path(settings.model_cache_dir), token=settings.hf_token)
     return ModelArtifactManager(ModelSpecs.from_settings(settings), store).ensure_all()
 
 
 def load_models(settings: Settings, artifacts: Mapping[str, Path]) -> Mapping[str, LoadedModel]:
-    """Load after pull, before serving: a bad build kills the boot."""
     loader = OnnxModelLoader(
         providers=settings.inference_providers,
         ceilings=settings.max_sequence_lengths(),
@@ -55,7 +74,6 @@ def load_models(settings: Settings, artifacts: Mapping[str, Path]) -> Mapping[st
 def build_runtimes(
     settings: Settings, loaded: Mapping[str, LoadedModel]
 ) -> Mapping[str, ModelRuntime]:
-    """Build after load, before serving: one runtime per model, walking sorted."""
     runtimes: dict[str, ModelRuntime] = {}
     for key, model in sorted(loaded.items()):
         tokenizer = FastTokenizer(model.tokenizer)
@@ -93,14 +111,7 @@ def build_runtimes(
 
 
 def warm_runtimes(runtimes: Mapping[str, ModelRuntime]) -> None:
-    """Warm after build, before serving: a model that cannot score kills the boot."""
     for key, runtime in sorted(runtimes.items()):
         started = time.perf_counter()
         runtime.engine.warmup(runtime.preprocessor.window_tokens)
         logger.info("%s: warmed up in %.1fs", key, time.perf_counter() - started)
-
-
-def close_runtimes(runtimes: Mapping[str, ModelRuntime]) -> None:
-    """Close the pools the runtimes opened, once the server has stopped."""
-    for key in sorted(runtimes):
-        runtimes[key].close()

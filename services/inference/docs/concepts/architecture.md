@@ -49,7 +49,7 @@ classDiagram
     note for Observability "NullObservability when the OTLP endpoint is unset"
 ```
 
-**What the boot wires.** `boot.run()` drives the stages in this order.
+**What the boot wires.** `boot.build()` assembles a `Runtime`; `boot.run()` serves it.
 
 ```mermaid
 classDiagram
@@ -59,12 +59,18 @@ classDiagram
     class boot {
         <<package>>
         +run()
-        +build_runtimes()
+        +build()
         +serve()
     }
     class api {
         <<package>>
-        +build_server()
+        +build_server(runtime)
+    }
+    class Runtime {
+        +settings
+        +plane
+        +analysis
+        +close()
     }
     class config {
         <<package>>
@@ -78,8 +84,9 @@ classDiagram
     main --> boot : delegates the whole boot
     boot --> config : the plane decides the source
     boot --> models : pull, then load
+    boot --> Runtime : owns the built service
     boot --> api : build and bind before serving
-    note for boot "shutdown: close pools, then drain telemetry"
+    note for Runtime "close(): close pools, then drain telemetry"
 ```
 
 **What a `model_id` resolves to.** One runtime owns its own preprocessor, engine, batch width, and two pools.
@@ -136,19 +143,20 @@ sequenceDiagram
     alt artifact missing or wrong revision
         H--xB: typed ArtifactError — boot dies
     end
-    B->>B: load_models, build_runtimes, warm
+    B->>B: load, build, warm, assemble Runtime
     alt provider not effective or session cannot score
         B--xM: typed error — boot dies
     end
-    B->>S: build_server(...), then serve until signal
+    B->>S: build_server(runtime), then serve until signal
     S-->>B: SIGTERM/SIGINT — drain and return
 ```
 
 ## Where things live
 
 - `app/main.py` — the process entry point.
-- `app/boot/run.py` — the sequence above and its shutdown order.
-- `app/boot/wiring.py` — the stages, as plain functions.
+- `app/runtime.py` — the built service and its teardown order.
+- `app/boot/run.py` — the sequence above: build, serve, close.
+- `app/boot/wiring.py` — one `build()` over the fail-closed stages.
 - `app/boot/server.py` — stop signals, health transition, graceful drain.
 - `app/api/router.py` — interceptors, registration, and the port bind.
 - `app/handlers/` — the RPC handlers, wire mapper, and auth interceptor.

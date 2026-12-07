@@ -1,16 +1,15 @@
-"""The server assembly: interceptor order, registrations, and the bind that
-gates the boot.
-"""
+"""The server assembly: registrations, interceptor order, and the bind."""
 
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 from grpc import aio
 
 from app.api import router
+from app.config import Settings
 from app.handlers.interceptors.auth import ApiKeyAuthInterceptor
-from app.inference.analysis import DocumentAnalysis
-from app.observability.contract import Observability
+from app.runtime import Runtime
 
 
 class _FakeServer:
@@ -23,6 +22,17 @@ class _FakeServer:
     def add_insecure_port(self, address: str) -> int:
         self.address = address
         return self.bound
+
+
+def _runtime(plane: str, interceptor: Any = None) -> Runtime:
+    settings = Settings.model_validate({"api_key": "a" * 20, "max_inflight_requests": 4})
+    bundle = SimpleNamespace(
+        settings=settings,
+        plane=plane,
+        analysis=object(),
+        wiring=SimpleNamespace(observability=object(), server_interceptor=interceptor),
+    )
+    return cast(Runtime, cast(object, bundle))
 
 
 def _spy(monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple[str, object]]) -> _FakeServer:
@@ -50,19 +60,9 @@ def _spy(monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple[str, obj
 def test_build_server_registers_the_contract_and_binds(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[str, object]] = []
     fake = _spy(monkeypatch, 50051, calls)
-    analysis = cast(DocumentAnalysis, object())
-    interceptor = cast(aio.ServerInterceptor, object())
-    observability = cast(Observability, object())
+    interceptor = cast(aio.ServerInterceptor, cast(object, object()))
 
-    bundle = router.build_server(
-        50051,
-        "a" * 20,
-        analysis,
-        4,
-        enable_reflection=True,
-        server_interceptor=interceptor,
-        observability=observability,
-    )
+    bundle = router.build_server(_runtime("dev", interceptor))
 
     assert bundle.server is fake
     assert bundle.health is calls[1][1]
@@ -75,18 +75,11 @@ def test_build_server_registers_the_contract_and_binds(monkeypatch: pytest.Monke
     assert calls[3] == ("reflection", [router.SERVICE_NAME])
 
 
-def test_reflection_stays_closed_unless_the_plane_opens_it(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_reflection_stays_closed_outside_dev(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[str, object]] = []
     _spy(monkeypatch, 50052, calls)
 
-    router.build_server(
-        0,
-        "a" * 20,
-        cast(DocumentAnalysis, object()),
-        4,
-    )
+    router.build_server(_runtime("prod"))
 
     assert [name for name, _ in calls] == ["server", "health", "ai"]
 
@@ -95,4 +88,4 @@ def test_a_port_that_cannot_bind_kills_the_boot(monkeypatch: pytest.MonkeyPatch)
     _spy(monkeypatch, 0, [])
 
     with pytest.raises(RuntimeError, match="failed to bind port 50051"):
-        router.build_server(50051, "a" * 20, cast(DocumentAnalysis, object()), 4)
+        router.build_server(_runtime("dev"))
