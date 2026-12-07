@@ -4,7 +4,10 @@ package observability
 
 import (
 	"context"
+	"strings"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 // Telemetry is the app-facing seam; no OTel import reaches it.
@@ -81,3 +84,22 @@ const (
 	AuthRefusalAPIKey  = "api_key"
 	AuthRefusalSession = "session"
 )
+
+// Wire attaches the HTTP-level instrumentation (route spans) to the engine
+// when the telemetry implementation provides it.
+func Wire(t Telemetry, engine *gin.Engine) {
+	if instrumenter, ok := t.(engineInstrumenter); ok {
+		instrumenter.instrumentEngine(engine)
+	}
+}
+
+type engineInstrumenter interface {
+	instrumentEngine(*gin.Engine)
+}
+
+func methodOf(procedure string) string {
+	if index := strings.LastIndex(procedure, "/"); index >= 0 {
+		return procedure[index+1:]
+	}
+	return procedure
+}

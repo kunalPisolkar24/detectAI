@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
+	otelobs "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability/otel"
 )
 
 type datastoreCall struct {
@@ -60,7 +61,7 @@ func TestPgTracerLabelsOperations(t *testing.T) {
 }
 
 func TestBootWithoutEndpointIsNull(t *testing.T) {
-	telemetry, err := observability.Boot(observability.Config{})
+	telemetry, err := otelobs.Boot(otelobs.Config{})
 	if err != nil {
 		t.Fatalf("Boot: %v", err)
 	}

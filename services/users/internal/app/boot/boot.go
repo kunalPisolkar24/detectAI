@@ -8,7 +8,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
+	otelobs "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability/otel"
 )
 
 const (
@@ -26,7 +26,7 @@ func Run() error {
 	lifecycle := newLifecycle()
 	defer lifecycle.drain()
 
-	telemetry, err := observability.Boot(observability.Config{
+	telemetry, err := otelobs.Boot(otelobs.Config{
 		Endpoint:       cfg.OTelEndpoint,
 		LicenseKey:     cfg.NewRelicKey,
 		ServiceName:    cfg.OTelName,
