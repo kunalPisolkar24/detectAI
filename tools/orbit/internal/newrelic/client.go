@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -20,6 +21,8 @@ const boardQuery = `query {
   } }
 }`
 
+const accountQuery = `query($id: Int!) { actor { account(id: $id) { id name } } }`
+
 type Doer interface {
 	Do(req *http.Request) (*http.Response, error)
 }
@@ -30,7 +33,23 @@ type Client struct {
 }
 
 func New() *Client {
-	return &Client{HTTP: &http.Client{Timeout: 30 * time.Second}, Endpoint: DefaultEndpoint}
+	return &Client{HTTP: &http.Client{Timeout: 30 * time.Second}}
+}
+
+func (c *Client) endpoint(region string) (string, error) {
+	if c.Endpoint != "" {
+		return c.Endpoint, nil
+	}
+	switch strings.ToUpper(region) {
+	case "", "EU":
+		return DefaultEndpoint, nil
+	case "US":
+		return "https://api.newrelic.com/graphql", nil
+	case "JP":
+		return "https://api.jp.newrelic.com/graphql", nil
+	default:
+		return "", fmt.Errorf("unsupported New Relic region %q", region)
+	}
 }
 
 type boardEntity struct {
@@ -40,14 +59,17 @@ type boardEntity struct {
 	} `json:"account"`
 }
 
-func (c *Client) LiveBoardNames(ctx context.Context, apiKey, accountID string) ([]string, error) {
-	payload, err := json.Marshal(map[string]string{"query": boardQuery})
+func (c *Client) do(ctx context.Context, apiKey, region, query string, variables map[string]any) ([]byte, error) {
+	payload, err := json.Marshal(struct {
+		Query     string         `json:"query"`
+		Variables map[string]any `json:"variables,omitempty"`
+	}{Query: query, Variables: variables})
 	if err != nil {
 		return nil, fmt.Errorf("encode New Relic query: %w", err)
 	}
-	endpoint := c.Endpoint
-	if endpoint == "" {
-		endpoint = DefaultEndpoint
+	endpoint, err := c.endpoint(region)
+	if err != nil {
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
@@ -62,18 +84,72 @@ func (c *Client) LiveBoardNames(ctx context.Context, apiKey, accountID string) (
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("query New Relic boards: %w", err)
+		return nil, fmt.Errorf("query New Relic: %w", err)
 	}
 	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read New Relic response: %w", err)
+	}
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return nil, fmt.Errorf("New Relic returned %s: %s", resp.Status, strings.TrimSpace(string(body)))
 	}
-
-	var result struct {
+	var probe struct {
 		Errors []struct {
 			Message string `json:"message"`
 		} `json:"errors"`
+	}
+	if err := json.Unmarshal(body, &probe); err == nil && len(probe.Errors) > 0 {
+		return nil, fmt.Errorf("New Relic query: %s", probe.Errors[0].Message)
+	}
+	return body, nil
+}
+
+func (c *Client) ResolveAccount(ctx context.Context, apiKey, region, accountID string) (string, string, error) {
+	if accountID == "" {
+		accountID = "123456"
+	}
+	id, err := strconv.Atoi(accountID)
+	if err != nil {
+		return "", "", fmt.Errorf("NEW_RELIC_ACCOUNT_ID %q must be numeric", accountID)
+	}
+	body, err := c.do(ctx, apiKey, region, accountQuery, map[string]any{"id": id})
+	if err != nil {
+		return "", "", err
+	}
+	var result struct {
+		Data struct {
+			Actor struct {
+				Account *struct {
+					ID   json.Number `json:"id"`
+					Name string      `json:"name"`
+				} `json:"account"`
+			} `json:"actor"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return "", "", fmt.Errorf("decode New Relic response: %w", err)
+	}
+	account := result.Data.Actor.Account
+	if account == nil {
+		return "", "", fmt.Errorf("account %s is not visible to this API key; check NEW_RELIC_ACCOUNT_ID", accountID)
+	}
+	if account.Name == "" {
+		return "", "", fmt.Errorf("New Relic account response has no account name")
+	}
+	if account.ID.String() == "" {
+		return "", "", fmt.Errorf("New Relic account response has no account id")
+	}
+	return account.ID.String(), account.Name, nil
+}
+
+func (c *Client) LiveBoardNames(ctx context.Context, apiKey, accountID string) ([]string, error) {
+	body, err := c.do(ctx, apiKey, "", boardQuery, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	var result struct {
 		Data struct {
 			Actor struct {
 				EntitySearch struct {
@@ -85,11 +161,8 @@ func (c *Client) LiveBoardNames(ctx context.Context, apiKey, accountID string) (
 			} `json:"actor"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("decode New Relic response: %w", err)
-	}
-	if len(result.Errors) > 0 {
-		return nil, fmt.Errorf("New Relic entity search: %s", result.Errors[0].Message)
 	}
 	search := result.Data.Actor.EntitySearch
 	if len(search.Results.Entities) != search.Count {

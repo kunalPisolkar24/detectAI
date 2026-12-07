@@ -99,6 +99,34 @@ func (f *fakeCarrier) Prepare(_ context.Context, stacks []manifest.Stack, plane,
 	return f.prepareErr
 }
 
+type fakePreflight struct {
+	notes []string
+	err   error
+	calls []string
+}
+
+func (f *fakePreflight) Check(_ context.Context, stacks []manifest.Stack, plane string) ([]string, error) {
+	for _, stack := range stacks {
+		f.calls = append(f.calls, plane+"/"+stack.Name)
+	}
+	return f.notes, f.err
+}
+
+type fakeApproval struct {
+	needs        bool
+	confirmed    bool
+	confirmCalls int
+}
+
+func (f *fakeApproval) NeedsConfirmation(_ string, _ manifest.Stack) bool {
+	return f.needs
+}
+
+func (f *fakeApproval) Confirm() {
+	f.confirmed = true
+	f.confirmCalls++
+}
+
 func loadCatalogContent(t *testing.T, content string) *manifest.Manifest {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "orbit.yaml")

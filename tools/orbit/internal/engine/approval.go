@@ -7,11 +7,25 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
 
-type FlociAutoApprove struct{}
+type Approval struct {
+	confirmed bool
+}
 
-func (FlociAutoApprove) Approve(_ context.Context, plane string, _ manifest.Stack) error {
-	if plane == "floci" {
-		return nil
+func NewApproval() *Approval {
+	return &Approval{}
+}
+
+func (a *Approval) Approve(_ context.Context, plane string, stack manifest.Stack) error {
+	if a.NeedsConfirmation(plane, stack) && !a.confirmed {
+		return fmt.Errorf("apply on plane %q for stack %q requires confirmation", plane, stack.Name)
 	}
-	return fmt.Errorf("apply on plane %q requires confirmation (TUI approval step not wired yet)", plane)
+	return nil
+}
+
+func (a *Approval) NeedsConfirmation(plane string, stack manifest.Stack) bool {
+	return plane == "aws" || stack.Slug == "observability"
+}
+
+func (a *Approval) Confirm() {
+	a.confirmed = true
 }

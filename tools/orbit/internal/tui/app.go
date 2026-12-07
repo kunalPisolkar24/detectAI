@@ -28,20 +28,24 @@ type runItem struct {
 	layer  string
 	status string
 	detail string
+	notes  []string
 }
 
 type checkMsg struct {
 	account    string
 	serial     string
 	needsToken bool
+	notes      []string
 	err        error
 }
 
 type Model struct {
-	manifest *manifest.Manifest
-	runner   Runner
-	carrier  Carrier
-	graph    *component.Graph
+	manifest  *manifest.Manifest
+	runner    Runner
+	carrier   Carrier
+	preflight Preflight
+	approval  Approval
+	graph     *component.Graph
 
 	screen   screen
 	cursor   int
@@ -51,13 +55,15 @@ type Model struct {
 	manual   map[string]bool
 	visible  []manifest.Component
 
-	account  string
-	serial   string
-	token    string
-	form     *huh.Form
-	confirm  *huh.Form
-	quit     bool
-	previous screen
+	account        string
+	serial         string
+	token          string
+	preflightNotes []string
+	form           *huh.Form
+	confirm        *huh.Form
+	quit           bool
+	applyConfirmed bool
+	previous       screen
 
 	running  bool
 	finished bool
@@ -87,6 +93,14 @@ func (m *Model) SetProgress(events chan engine.Event) {
 	m.events = events
 }
 
+func (m *Model) SetPreflight(preflight Preflight) {
+	m.preflight = preflight
+}
+
+func (m *Model) SetApproval(approval Approval) {
+	m.approval = approval
+}
+
 func (m *Model) Init() tea.Cmd {
 	return nil
 }
@@ -101,7 +115,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.running = false
 		m.finished = true
 		for _, result := range message.results {
+			m.setStatus(result.Component, resultStatus(result))
 			m.setDetail(result.Component, result.Detail)
+			m.setNotes(result.Component, result.Notes)
 		}
 		return m, nil
 	case engine.Event:
@@ -124,6 +140,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m.updateConfirm(message)
 		}
+		if m.screen == screenApplyConfirm && m.confirm != nil && message.String() != "ctrl+c" {
+			if message.Key().Code == tea.KeyEsc {
+				m.cancelApplyConfirm()
+				return m, nil
+			}
+			return m.updateApplyConfirm(message)
+		}
 		if m.screen == screenMFA && m.form != nil && !isGlobalKey(message) {
 			return m.updateForm(message)
 		}
@@ -136,6 +159,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.screen == screenQuit && m.confirm != nil {
 			return m.updateConfirm(msg)
+		}
+		if m.screen == screenApplyConfirm && m.confirm != nil {
+			return m.updateApplyConfirm(msg)
 		}
 		if m.screen == screenMFA && m.form != nil {
 			return m.updateForm(msg)
@@ -200,6 +226,70 @@ func (m *Model) cancelQuit() {
 	m.quit = false
 }
 
+func (m *Model) needsApplyConfirmation() bool {
+	if m.approval == nil {
+		return false
+	}
+	plane := planes[m.plane]
+	for _, stack := range m.selectedStacks() {
+		if m.approval.NeedsConfirmation(plane, stack) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Model) openApplyConfirm() tea.Cmd {
+	m.previous = m.screen
+	m.applyConfirmed = false
+	m.confirm = huh.NewForm(huh.NewGroup(
+		huh.NewConfirm().
+			Title("Apply changes on " + planes[m.plane] + "?").
+			Affirmative("Apply").
+			Negative("Cancel").
+			Value(&m.applyConfirmed),
+	)).WithShowHelp(false)
+	m.screen = screenApplyConfirm
+	return m.confirm.Init()
+}
+
+func (m *Model) updateApplyConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
+	updated, cmd := m.confirm.Update(msg)
+	if form, ok := updated.(*huh.Form); ok {
+		m.confirm = form
+	}
+	switch m.confirm.State {
+	case huh.StateCompleted:
+		if m.applyConfirmed {
+			if m.approval != nil {
+				m.approval.Confirm()
+			}
+			m.confirm = nil
+			m.applyConfirmed = false
+			return m, m.startRun()
+		}
+		m.cancelApplyConfirm()
+	case huh.StateAborted:
+		m.cancelApplyConfirm()
+	}
+	return m, cmd
+}
+
+func (m *Model) cancelApplyConfirm() {
+	m.screen = screenVerb
+	m.cursor = m.verb
+	m.confirm = nil
+	m.applyConfirmed = false
+}
+
+func (m *Model) startRun() tea.Cmd {
+	m.running = true
+	m.finished = false
+	m.prepareRun()
+	m.screen = screenRun
+	return tea.Batch(m.spin.Tick, m.waitForEvent(), m.runCmd())
+}
+
 func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 	if message.err != nil {
 		m.runErr = message.err
@@ -209,6 +299,7 @@ func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 	}
 	m.account = message.account
 	m.serial = message.serial
+	m.preflightNotes = message.notes
 	if message.needsToken {
 		m.token = ""
 		m.form = huh.NewForm(huh.NewGroup(
@@ -248,6 +339,8 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.move(1, len(planes))
 		case tea.KeyEnter:
 			m.plane = m.cursor
+			m.selected = map[string]bool{}
+			m.manual = map[string]bool{}
 			m.screen = screenStacks
 			m.cursor = 0
 			m.refreshVisible()
@@ -277,11 +370,10 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.move(1, len(verbs))
 		case tea.KeyEnter:
 			m.verb = m.cursor
-			m.running = true
-			m.finished = false
-			m.prepareRun()
-			m.screen = screenRun
-			return m, tea.Batch(m.spin.Tick, m.waitForEvent(), m.runCmd())
+			if verbs[m.verb] == "apply" && m.needsApplyConfirmation() {
+				return m, m.openApplyConfirm()
+			}
+			return m, m.startRun()
 		}
 	case screenRun:
 		if m.finished && key == tea.KeyEnter {
@@ -331,6 +423,8 @@ func (m *Model) back() {
 	switch m.screen {
 	case screenStacks:
 		m.screen = screenPlane
+	case screenApplyConfirm:
+		m.cancelApplyConfirm()
 	case screenCheck, screenMFA, screenVerb, screenRun:
 		m.screen = screenStacks
 		m.cursor = 0
@@ -373,10 +467,21 @@ func (m *Model) selectedStacks() []manifest.Stack {
 }
 
 func (m *Model) checkCmd() tea.Cmd {
-	stacks, plane, carrier := m.selectedStacks(), planes[m.plane], m.carrier
+	stacks, plane, carrier, preflight := m.selectedStacks(), planes[m.plane], m.carrier, m.preflight
 	return func() tea.Msg {
-		account, serial, needsToken, err := carrier.Check(context.Background(), stacks, plane)
-		return checkMsg{account: account, serial: serial, needsToken: needsToken, err: err}
+		ctx := context.Background()
+		account, serial, needsToken, err := carrier.Check(ctx, stacks, plane)
+		if err != nil {
+			return checkMsg{err: err}
+		}
+		var notes []string
+		if preflight != nil {
+			notes, err = preflight.Check(ctx, stacks, plane)
+			if err != nil {
+				return checkMsg{err: err}
+			}
+		}
+		return checkMsg{account: account, serial: serial, needsToken: needsToken, notes: notes}
 	}
 }
 
@@ -420,16 +525,9 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		}
 		return m, m.waitForEvent()
 	case "done":
-		if event.Result.Status == "skipped" {
-			m.removeItem(event.Result.Component)
-		} else {
-			status := "done"
-			if event.Result.Status == "failed" || event.Result.Driver.ExitCode != 0 || event.Result.Err != nil {
-				status = "failed"
-			}
-			m.setStatus(event.Result.Component, status)
-			m.setDetail(event.Result.Component, event.Result.Detail)
-		}
+		m.setStatus(event.Result.Component, resultStatus(event.Result))
+		m.setDetail(event.Result.Component, event.Result.Detail)
+		m.setNotes(event.Result.Component, event.Result.Notes)
 		m.done++
 		return m, tea.Batch(m.waitForEvent(), m.bar.SetPercent(float64(m.done)/float64(m.total)))
 	case "complete":
@@ -458,14 +556,22 @@ func (m *Model) setDetail(id, detail string) {
 	}
 }
 
-func (m *Model) removeItem(id string) {
-	kept := m.runItems[:0]
-	for _, item := range m.runItems {
-		if item.id != id {
-			kept = append(kept, item)
+func (m *Model) setNotes(id string, notes []string) {
+	for i := range m.runItems {
+		if m.runItems[i].id == id {
+			m.runItems[i].notes = append([]string(nil), notes...)
 		}
 	}
-	m.runItems = kept
+}
+
+func resultStatus(result engine.Result) string {
+	if result.Status == "failed" || result.Err != nil || result.Driver.ExitCode != 0 {
+		return "failed"
+	}
+	if result.Status == "skipped" {
+		return "skipped"
+	}
+	return "done"
 }
 
 func (m *Model) runCmd() tea.Cmd {
@@ -540,6 +646,12 @@ func (m *Model) View() tea.View {
 		}
 	case screenVerb:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select action"))
+		for _, note := range m.preflightNotes {
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(note))
+		}
+		if len(m.preflightNotes) > 0 {
+			b.WriteString("\n")
+		}
 		for i, verb := range verbs {
 			cursor := "  "
 			if i == m.cursor {
@@ -567,12 +679,17 @@ func (m *Model) View() tea.View {
 				indicator = selectedStyle.Render("✓")
 			case "failed":
 				indicator = errorStyle.Render("✗")
+			case "skipped":
+				indicator = mutedStyle.Render("⊘")
 			}
 			text := item.status
 			if item.detail != "" {
 				text = item.detail
 			}
 			fmt.Fprintf(&b, "%s %-24s %s\n", indicator, item.label, text)
+			for _, note := range item.notes {
+				fmt.Fprintf(&b, "      %s\n", mutedStyle.Render(note))
+			}
 		}
 		fmt.Fprintf(&b, "\n%s  %d/%d\n", m.bar.View(), m.done, m.total)
 		if m.finished {
@@ -594,6 +711,12 @@ func (m *Model) View() tea.View {
 				}
 			}
 		}
+	case screenApplyConfirm:
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Confirm apply"))
+		if m.confirm != nil {
+			b.WriteString(m.confirm.View())
+			b.WriteString("\n")
+		}
 	case screenQuit:
 		if m.confirm != nil {
 			b.WriteString(m.confirm.View())
@@ -601,7 +724,7 @@ func (m *Model) View() tea.View {
 		}
 	}
 	footer := "↑/↓ move · space select · enter continue · esc back · q quit"
-	if m.screen == screenQuit {
+	if m.screen == screenQuit || m.screen == screenApplyConfirm {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	} else if m.screen == screenRun && m.finished {
 		footer = "enter continue · ctrl+c quit"

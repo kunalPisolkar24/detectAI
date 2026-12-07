@@ -883,13 +883,37 @@ func TestPlanFailureStopsApply(t *testing.T) {
 	}
 }
 
-func TestFlociAutoApprove(t *testing.T) {
-	approver := engine.FlociAutoApprove{}
-	if err := approver.Approve(context.Background(), "floci", manifest.Stack{}); err != nil {
-		t.Errorf("floci approval = %v", err)
+func TestApprovalGate(t *testing.T) {
+	approval := engine.NewApproval()
+	plain := manifest.Stack{Name: "infra", Slug: "infra"}
+	observability := manifest.Stack{Name: "observability", Slug: "observability"}
+
+	if approval.NeedsConfirmation("floci", plain) {
+		t.Error("floci plain stack should not need confirmation")
 	}
-	err := approver.Approve(context.Background(), "aws", manifest.Stack{})
+	if !approval.NeedsConfirmation("aws", plain) {
+		t.Error("aws plain stack should need confirmation")
+	}
+	if !approval.NeedsConfirmation("floci", observability) {
+		t.Error("observability on floci publishes to real New Relic and should need confirmation")
+	}
+
+	if err := approval.Approve(context.Background(), "floci", plain); err != nil {
+		t.Errorf("floci plain approve = %v", err)
+	}
+	err := approval.Approve(context.Background(), "aws", plain)
 	if err == nil || !strings.Contains(err.Error(), "requires confirmation") {
-		t.Errorf("aws approval = %v, want confirmation error", err)
+		t.Errorf("aws approve = %v, want confirmation error", err)
+	}
+	if err := approval.Approve(context.Background(), "floci", observability); err == nil {
+		t.Error("unconfirmed observability approve should fail")
+	}
+
+	approval.Confirm()
+	if err := approval.Approve(context.Background(), "aws", plain); err != nil {
+		t.Errorf("confirmed aws approve = %v", err)
+	}
+	if err := approval.Approve(context.Background(), "floci", observability); err != nil {
+		t.Errorf("confirmed observability approve = %v", err)
 	}
 }

@@ -117,7 +117,7 @@ func TestRunRowShowsStateDetail(t *testing.T) {
 	}
 }
 
-func TestProgressHidesNoOpApplyRow(t *testing.T) {
+func TestProgressShowsSkippedRow(t *testing.T) {
 	events := make(chan engine.Event, 8)
 	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
 	app.SetProgress(events)
@@ -132,11 +132,11 @@ func TestProgressHidesNoOpApplyRow(t *testing.T) {
 	}})
 
 	view := app.View().Content
-	if strings.Contains(view, "first running — no action") {
-		t.Errorf("no-op row should be hidden: %q", view)
+	if !strings.Contains(view, "first running — no action") {
+		t.Errorf("skipped row should stay visible: %q", view)
 	}
 	if !strings.Contains(view, "1/1") {
-		t.Errorf("progress count did not advance on no-op: %q", view)
+		t.Errorf("progress count did not advance on skip: %q", view)
 	}
 }
 
@@ -363,7 +363,7 @@ func TestProgressViewTracksEvents(t *testing.T) {
 	}
 }
 
-func TestProgressViewGroupsByLayerAndOmitsSkipped(t *testing.T) {
+func TestProgressViewGroupsByLayerAndShowsSkipped(t *testing.T) {
 	events := make(chan engine.Event, 8)
 	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
 	app.SetProgress(events)
@@ -377,15 +377,15 @@ func TestProgressViewGroupsByLayerAndOmitsSkipped(t *testing.T) {
 	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
 	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "skipped"}})
 	view := app.View().Content
-	if strings.Contains(view, "skipped") {
-		t.Errorf("progress view shows a skipped component: %q", view)
+	if !strings.Contains(view, "skipped") {
+		t.Errorf("progress view should show a skipped component: %q", view)
 	}
 	if !strings.Contains(view, "1/2") {
 		t.Errorf("progress count did not advance on skip: %q", view)
 	}
 }
 
-func TestCompletionOmitsSkipped(t *testing.T) {
+func TestCompletionShowsSkipped(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{
 		{Component: "first", Status: "applied"},
 		{Component: "second", Status: "skipped"},
@@ -393,13 +393,15 @@ func TestCompletionOmitsSkipped(t *testing.T) {
 	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
 	app = runCheck(t, app)
 	app, cmd := press(t, app, key(tea.KeyEnter))
 	app = drainCmd(t, app, cmd)
 
 	view := app.View().Content
-	if strings.Contains(view, "skipped") {
-		t.Errorf("run view shows a skipped component: %q", view)
+	if !strings.Contains(view, "skipped") {
+		t.Errorf("run view should show a skipped component: %q", view)
 	}
 	if !strings.Contains(view, "plan completed successfully") {
 		t.Errorf("run view does not show completion: %q", view)
@@ -495,5 +497,143 @@ func TestStacksViewShowsCatalog(t *testing.T) {
 		if !strings.Contains(view, name) {
 			t.Errorf("view does not show %q: %q", name, view)
 		}
+	}
+}
+
+func TestRunShowsNotes(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{
+		Component: "first", Status: "applied",
+		Notes: []string{"note: state ledger restored", "note: plan guard cleared — no live board would be duplicated"},
+	}}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	view := app.View().Content
+	for _, note := range []string{"note: state ledger restored", "plan guard cleared"} {
+		if !strings.Contains(view, note) {
+			t.Errorf("run view does not show note %q: %q", note, view)
+		}
+	}
+}
+
+func TestPlaneSwitchClearsSelection(t *testing.T) {
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	if len(app.Selection()) != 1 {
+		t.Fatalf("selection = %v, want one component", app.Selection())
+	}
+	app, _ = press(t, app, key(tea.KeyEsc))
+	if app.Screen() != "plane" {
+		t.Fatalf("screen after esc = %q, want plane", app.Screen())
+	}
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+
+	if app.Plane() != "aws" {
+		t.Errorf("plane = %q, want aws", app.Plane())
+	}
+	if len(app.Selection()) != 0 {
+		t.Errorf("selection should be cleared on plane switch: %v", app.Selection())
+	}
+}
+
+func TestApplyConfirmationGatesRun(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "applied"}}}
+	approval := &fakeApproval{needs: true}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app.SetApproval(approval)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after choosing apply = %q, want confirm", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "Apply changes on floci?") {
+		t.Errorf("confirm view does not describe the apply: %q", view)
+	}
+	if len(runner.components) != 0 {
+		t.Fatalf("runner should not run before confirmation: %v", runner.components)
+	}
+
+	app, cmd := press(t, app, textKey('y'))
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "run" {
+		t.Fatalf("screen after confirming = %q, want run", app.Screen())
+	}
+	if !approval.confirmed || approval.confirmCalls != 1 {
+		t.Errorf("approval confirmed = %v, calls = %d", approval.confirmed, approval.confirmCalls)
+	}
+	if runner.verb != "apply" {
+		t.Errorf("runner verb = %q, want apply", runner.verb)
+	}
+}
+
+func TestApplyConfirmationCancelReturnsToVerb(t *testing.T) {
+	runner := &fakeRunner{}
+	approval := &fakeApproval{needs: true}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app.SetApproval(approval)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after choosing apply = %q, want confirm", app.Screen())
+	}
+
+	app, cmd := press(t, app, textKey('n'))
+	app, _ = drainConfirm(t, app, cmd)
+	if app.Screen() != "verb" {
+		t.Errorf("screen after cancelling = %q, want verb", app.Screen())
+	}
+	if approval.confirmed {
+		t.Error("approval should not be confirmed after cancel")
+	}
+	if len(runner.components) != 0 {
+		t.Errorf("runner should not run after cancel: %v", runner.components)
+	}
+}
+
+func TestPreflightFailureBlocksVerbSelection(t *testing.T) {
+	preflight := &fakePreflight{err: errors.New("NEW_RELIC_API_KEY must be a New Relic user API key (NRAK-...)")}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetPreflight(preflight)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+
+	if app.Screen() != "run" {
+		t.Errorf("screen = %q, want run (error surface)", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "NRAK-") {
+		t.Errorf("run view does not show the preflight failure: %q", view)
+	}
+	if len(preflight.calls) != 1 {
+		t.Errorf("preflight calls = %v", preflight.calls)
+	}
+}
+
+func TestPreflightNotesShownOnVerbScreen(t *testing.T) {
+	preflight := &fakePreflight{notes: []string{"newrelic: account 123456 (detectai-eu)"}}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetPreflight(preflight)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+
+	if app.Screen() != "verb" {
+		t.Fatalf("screen = %q, want verb", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "newrelic: account 123456 (detectai-eu)") {
+		t.Errorf("verb view does not show the preflight note: %q", view)
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/newrelic"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/outputs"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/preflight"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/tui"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
@@ -71,6 +72,8 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	nrClient := newrelic.New()
+	approval := engine.NewApproval()
 	events := make(chan engine.Event, 128)
 	runner := &engine.Runner{
 		Manifest: m,
@@ -83,12 +86,14 @@ func main() {
 		Credentials: assumer,
 		Ensurer:     state.NewS3(),
 		Store:       store,
-		Approver:    engine.FlociAutoApprove{},
-		Guard:       &guard.PlanGuard{Boards: newrelic.New()},
+		Approver:    approval,
+		Guard:       &guard.PlanGuard{Boards: nrClient},
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)
 	app.SetProgress(events)
+	app.SetPreflight(&preflight.Checker{Client: nrClient, Root: m.Dir})
+	app.SetApproval(approval)
 	if _, err := tea.NewProgram(app).Run(); err != nil {
 		fail(err)
 	}

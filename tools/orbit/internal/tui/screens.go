@@ -8,18 +8,20 @@ const (
 	screenCheck
 	screenMFA
 	screenVerb
+	screenApplyConfirm
 	screenRun
 	screenQuit
 )
 
 var screenNames = map[screen]string{
-	screenPlane:  "plane",
-	screenStacks: "stacks",
-	screenCheck:  "check",
-	screenMFA:    "mfa",
-	screenVerb:   "verb",
-	screenRun:    "run",
-	screenQuit:   "quit",
+	screenPlane:        "plane",
+	screenStacks:       "stacks",
+	screenCheck:        "check",
+	screenMFA:          "mfa",
+	screenVerb:         "verb",
+	screenApplyConfirm: "confirm",
+	screenRun:          "run",
+	screenQuit:         "quit",
 }
 
 var planes = []string{"floci", "aws", "dev"}

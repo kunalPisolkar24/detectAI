@@ -89,6 +89,65 @@ func TestGraphqlErrorsAndTruncationFail(t *testing.T) {
 	}
 }
 
+func TestResolveAccount(t *testing.T) {
+	doer := &fakeDoer{status: http.StatusOK, body: `{"data":{"actor":{"account":{"id":123456,"name":"detectai-eu"}}}}`}
+	client := &newrelic.Client{HTTP: doer}
+	id, name, err := client.ResolveAccount(context.Background(), "NRAK-key", "EU", "123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id != "123456" || name != "detectai-eu" {
+		t.Fatalf("account = %q / %q", id, name)
+	}
+	if doer.req.Header.Get("API-Key") != "NRAK-key" {
+		t.Errorf("API-Key = %q", doer.req.Header.Get("API-Key"))
+	}
+	if doer.req.URL.String() != newrelic.DefaultEndpoint {
+		t.Errorf("url = %s, want EU endpoint", doer.req.URL)
+	}
+	if !strings.Contains(doer.sent, "account(id: $id)") || !strings.Contains(doer.sent, `"id":123456`) {
+		t.Errorf("query = %s, want the account id passed as a variable", doer.sent)
+	}
+}
+
+func TestResolveAccountRegionEndpoint(t *testing.T) {
+	doer := &fakeDoer{status: http.StatusOK, body: `{"data":{"actor":{"account":{"id":123456,"name":"us-acct"}}}}`}
+	client := &newrelic.Client{HTTP: doer}
+	if _, _, err := client.ResolveAccount(context.Background(), "NRAK-key", "US", "123456"); err != nil {
+		t.Fatal(err)
+	}
+	if doer.req.URL.String() != "https://api.newrelic.com/graphql" {
+		t.Errorf("url = %s, want US endpoint", doer.req.URL)
+	}
+}
+
+func TestResolveAccountFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		body      string
+		accountID string
+		want      string
+	}{
+		{"graphql error", `{"errors":[{"message":"bad key"}],"data":{}}`, "123456", "bad key"},
+		{"account not visible", `{"data":{"actor":{"account":null}}}`, "123456", "not visible"},
+		{"missing name", `{"data":{"actor":{"account":{"id":123456}}}}`, "123456", "no account name"},
+		{"missing id", `{"data":{"actor":{"account":{"name":"detectai-eu"}}}}`, "123456", "no account id"},
+		{"non-numeric id", ``, "abc", "must be numeric"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doer := &fakeDoer{status: http.StatusOK, body: tc.body}
+			client := &newrelic.Client{HTTP: doer}
+			_, _, err := client.ResolveAccount(context.Background(), "NRAK-key", "EU", tc.accountID)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+			if tc.name == "non-numeric id" && doer.sent != "" {
+				t.Errorf("no request should be sent for a non-numeric id: %s", doer.sent)
+			}
+		})
+	}
+}
+
 func TestBadStatusFails(t *testing.T) {
 	client := &newrelic.Client{
 		HTTP:     &fakeDoer{status: http.StatusUnauthorized, body: "denied"},

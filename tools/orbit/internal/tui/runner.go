@@ -15,3 +15,12 @@ type Carrier interface {
 	Check(ctx context.Context, stacks []manifest.Stack, plane string) (account, serial string, needsToken bool, err error)
 	Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error
 }
+
+type Preflight interface {
+	Check(ctx context.Context, stacks []manifest.Stack, plane string) ([]string, error)
+}
+
+type Approval interface {
+	NeedsConfirmation(plane string, stack manifest.Stack) bool
+	Confirm()
+}
