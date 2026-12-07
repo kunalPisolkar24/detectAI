@@ -22,14 +22,14 @@ Four ways to verify a change, from pure logic to a containerised load run.
 
 `tests/unit/` mirrors `app/`: config resolution, boot wiring and serving, gRPC assembly, handlers, preprocessing, engine, aggregation, model pull/load, and observability. Tests use fake tokenizers, sessions, and stores — no model artifacts and no network. The generated stubs in `proto/` are excluded from coverage.
 
-The contract pin is worth knowing: `tests/unit/api/test_contract.py` asserts the descriptor's package, both RPCs' message types, the field sets, and the event order. A proto change that is not reflected in the docs fails here.
+The contract pin is worth knowing: `tests/unit/handlers/ai/test_contract.py` asserts the descriptor's package, both RPCs' message types, the field sets, and the event order. A proto change that is not reflected in the docs fails here.
 
 ## Integration tests
 
 `tests/integration/` boots the real server on a gRPC channel:
 
 - config: dev plane from dotenv, prod plane through the floci emulator (skipped when the emulator is down);
-- serving: auth, health, reflection (dev only), load shedding, and graceful shutdown with stub engine and tokenizer;
+- boot: auth, health, reflection (dev only), load shedding, and graceful shutdown with stub engine and tokenizer;
 - observability: the null seam and the wired seam.
 
 These assert the edges a unit test cannot: interceptor order, port binding, and health registration.
