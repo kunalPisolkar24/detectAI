@@ -23,7 +23,16 @@ func Load(path string) (*Manifest, error) {
 	if errs := Validate(m); len(errs) > 0 {
 		return nil, &errs
 	}
-	m.Dir = filepath.Dir(path)
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s: %w", path, err)
+	}
+	m.Dir = filepath.Dir(abs)
+	for i := range m.Stacks {
+		if root := m.Stacks[i].TerraformRoot; root != "" && !filepath.IsAbs(root) {
+			m.Stacks[i].TerraformRoot = filepath.Join(m.Dir, root)
+		}
+	}
 	return m, nil
 }
 

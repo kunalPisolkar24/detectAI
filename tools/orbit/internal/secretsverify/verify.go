@@ -103,6 +103,52 @@ func (v *Verifier) Verify(ctx context.Context, plane string, stack manifest.Stac
 	return notes, nil
 }
 
+func (v *Verifier) LiveEmpty(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string) (bool, error) {
+	if v.Resources == nil {
+		return false, fmt.Errorf("secrets verification is not wired")
+	}
+	var blobs []manifest.Resource
+	var paramsList []manifest.Resource
+	for _, resource := range v.Resources(stack.Name) {
+		switch resource.Type {
+		case "secrets_blob":
+			blobs = append(blobs, resource)
+		case "ssm_parameters":
+			paramsList = append(paramsList, resource)
+		}
+	}
+	if len(blobs) == 0 && len(paramsList) == 0 {
+		return false, nil
+	}
+	for _, blob := range blobs {
+		client, err := v.NewSecrets(plane, backend, env)
+		if err != nil {
+			return false, err
+		}
+		if _, err := client.DescribeSecret(ctx, &secretsmanager.DescribeSecretInput{SecretId: aws.String(blob.Name)}); err != nil {
+			if isNotFound(err) {
+				continue
+			}
+			return false, fmt.Errorf("describe secret %s: %w", blob.Name, err)
+		}
+		return false, nil
+	}
+	for _, params := range paramsList {
+		client, err := v.NewSSM(plane, backend, env)
+		if err != nil {
+			return false, err
+		}
+		live, err := collectParameters(ctx, client, params.Name)
+		if err != nil {
+			return false, err
+		}
+		if len(live) > 0 {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 func (v *Verifier) verifySSM(ctx context.Context, plane string, backend driver.Backend, env map[string]string, resource manifest.Resource, loaded values.Values) ([]string, []string, int, error) {
 	prefix := resource.Name
 	keys := resourceKeys(resource)

@@ -45,6 +45,21 @@ func TestLoadValidFixture(t *testing.T) {
 	}
 }
 
+func TestLoadAbsolutizesTerraformRoot(t *testing.T) {
+	m := loadOrFatal(t, fixture("valid.yaml"))
+	for _, stack := range m.Stacks {
+		if stack.TerraformRoot == "" {
+			continue
+		}
+		if !filepath.IsAbs(stack.TerraformRoot) {
+			t.Errorf("stack %q terraform root = %q, want an absolute path", stack.Name, stack.TerraformRoot)
+		}
+		if want := filepath.Join(m.Dir, "secrets", "terraform"); stack.Name == "document-parser" && stack.TerraformRoot != want {
+			t.Errorf("document-parser terraform root = %q, want %q", stack.TerraformRoot, want)
+		}
+	}
+}
+
 func TestUnknownFieldRejected(t *testing.T) {
 	_, err := manifest.Load(fixture("unknown_field.yaml"))
 	if err == nil {

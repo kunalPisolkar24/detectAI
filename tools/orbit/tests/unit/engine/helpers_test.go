@@ -28,6 +28,7 @@ type driverCall struct {
 type fakeDriver struct {
 	calls  []driverCall
 	failOn string
+	stderr string
 	onCall func(verb string)
 }
 
@@ -39,7 +40,7 @@ func (f *fakeDriver) record(verb string, stack manifest.Stack, opts driver.Optio
 		f.onCall(verb)
 	}
 	if f.failOn == stack.Name {
-		return driver.Result{ExitCode: 1}, nil
+		return driver.Result{ExitCode: 1, Stderr: f.stderr}, nil
 	}
 	return driver.Result{Stdout: "ok"}, nil
 }
@@ -211,6 +212,9 @@ type fakeVerifier struct {
 	calls     []string
 	loadedKey string
 	loadedVal string
+	liveEmpty bool
+	liveErr   error
+	liveCalls []string
 }
 
 func (f *fakeVerifier) Verify(_ context.Context, _ string, stack manifest.Stack, _ driver.Backend, _ map[string]string, loaded values.Values) ([]string, error) {
@@ -219,6 +223,11 @@ func (f *fakeVerifier) Verify(_ context.Context, _ string, stack manifest.Stack,
 		f.loadedVal = loaded[f.loadedKey]
 	}
 	return f.notes, f.err
+}
+
+func (f *fakeVerifier) LiveEmpty(_ context.Context, _ string, stack manifest.Stack, _ driver.Backend, _ map[string]string) (bool, error) {
+	f.liveCalls = append(f.liveCalls, stack.Name)
+	return f.liveEmpty, f.liveErr
 }
 
 type fakeForcer struct {

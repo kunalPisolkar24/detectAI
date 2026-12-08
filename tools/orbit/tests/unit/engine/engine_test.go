@@ -782,11 +782,85 @@ func TestDevFailureAfterSuccessfulBuildStaysGeneric(t *testing.T) {
 	if len(results) != 1 || results[0].Status != "failed" {
 		t.Fatalf("results = %+v, want one failed component", results)
 	}
-	if results[0].Err == nil || results[0].Err.Error() != "command exited 1" {
-		t.Errorf("err = %v, want the generic command exited 1", results[0].Err)
+	wantErr := "apply exited 1: Image detectai-queue:latest Built Container detectai-queue Error response from daemon: port is already allocated"
+	if results[0].Err == nil || results[0].Err.Error() != wantErr {
+		t.Errorf("err = %v, want %q", results[0].Err, wantErr)
 	}
 	if results[0].Detail == "build failed" {
 		t.Errorf("detail = %q, want no build failed label after a successful build", results[0].Detail)
+	}
+}
+
+func storeVerb(store *fakeStore, verb string) bool {
+	for _, call := range store.calls {
+		if call.verb == verb {
+			return true
+		}
+	}
+	return false
+}
+
+func TestPlanSkipsRestoreWhenLivePlaneEmpty(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{restoreNotes: []string{"note: state ledger is empty after emulator restart; restoring /tmp/latest.tfstate"}}
+	verifier := &fakeVerifier{liveEmpty: true}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = store
+	r.Verifier = verifier
+	results, err := r.Run(context.Background(), selectComponents(t, m, "api-secrets"), "floci", "plan", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "planned" {
+		t.Fatalf("results = %+v, want one planned component", results)
+	}
+	if storeVerb(store, "restore") {
+		t.Errorf("store calls = %+v, want no restore against an empty live plane", store.calls)
+	}
+	if joined := strings.Join(results[0].Notes, "\n"); !strings.Contains(joined, "starting from fresh state") {
+		t.Errorf("notes = %v, want a fresh-start note", results[0].Notes)
+	}
+}
+
+func TestPlanRestoresWhenLivePlaneNotEmpty(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{restoreNotes: []string{"note: state ledger is empty after emulator restart; restoring /tmp/latest.tfstate"}}
+	verifier := &fakeVerifier{liveEmpty: false}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = store
+	r.Verifier = verifier
+	results, err := r.Run(context.Background(), selectComponents(t, m, "api-secrets"), "floci", "plan", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "planned" {
+		t.Fatalf("results = %+v, want one planned component", results)
+	}
+	if !storeVerb(store, "restore") {
+		t.Errorf("store calls = %+v, want a restore against a non-empty live plane", store.calls)
+	}
+}
+
+func TestPlanFailureShowsStderrTail(t *testing.T) {
+	m := loadManifest(t, catalog)
+	d := &fakeDriver{
+		failOn: "api",
+		stderr: "Initializing the backend...\n" +
+			"Error: reading Secrets Manager Secret (detectai/api/secrets): ResourceNotFoundException\n" +
+			"provider error detail\n",
+	}
+	results, err := runner(m, values.SourceFunc(emptySource), d).Run(
+		context.Background(), selectComponents(t, m, "api-secrets"), "floci", "plan", "123",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("results = %+v, want one failed component", results)
+	}
+	wantErr := "plan exited 1: Error: reading Secrets Manager Secret (detectai/api/secrets): ResourceNotFoundException provider error detail"
+	if results[0].Err == nil || results[0].Err.Error() != wantErr {
+		t.Errorf("err = %v, want %q", results[0].Err, wantErr)
 	}
 }
 

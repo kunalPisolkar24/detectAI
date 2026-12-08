@@ -50,6 +50,7 @@ type Auditor interface {
 
 type SecretsVerifier interface {
 	Verify(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string, loaded values.Values) ([]string, error)
+	LiveEmpty(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string) (bool, error)
 }
 
 type SeederDropper interface {
@@ -398,12 +399,25 @@ func (r *Runner) runWork(
 		result.Err = err
 		return result
 	}
-	notes, err := r.Store.Restore(ctx, plane, stack.Slug, backend, env)
-	result.Notes = append(result.Notes, notes...)
-	if err != nil {
-		result.Status = "failed"
-		result.Err = err
-		return result
+	skipRestore := false
+	if backend.Endpoint != "" && r.Verifier != nil && hasSecretsResources(r.Manifest, stack) {
+		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil && !status.LedgerPresent {
+			if empty, perr := r.Verifier.LiveEmpty(ctx, plane, stack, backend, env); perr == nil && empty {
+				skipRestore = true
+				result.Notes = append(result.Notes, "note: state ledger is empty and the live plane is empty after emulator restart; starting from fresh state")
+			}
+		}
+	}
+	var notes []string
+	if !skipRestore {
+		var err error
+		notes, err = r.Store.Restore(ctx, plane, stack.Slug, backend, env)
+		result.Notes = append(result.Notes, notes...)
+		if err != nil {
+			result.Status = "failed"
+			result.Err = err
+			return result
+		}
 	}
 	if verb == "apply" {
 		if err := r.Approver.Approve(ctx, plane, stack); err != nil {
@@ -426,7 +440,7 @@ func (r *Runner) runWork(
 		}
 		if planned.ExitCode != 0 {
 			result.Status = "failed"
-			result.Err = fmt.Errorf("plan exited %d: %s", planned.ExitCode, planned.Stderr)
+			result.Err = exitError("plan", planned)
 			return result
 		}
 		notes, err = r.Guard.Check(ctx, stack, env, planned.Stdout)
@@ -628,6 +642,26 @@ func classifyComposeFailure(executed driver.Result) string {
 	return ""
 }
 
+func exitError(verb string, executed driver.Result) error {
+	if tail := stderrTail(executed.Stderr); tail != "" {
+		return fmt.Errorf("%s exited %d: %s", verb, executed.ExitCode, tail)
+	}
+	return fmt.Errorf("%s exited %d", verb, executed.ExitCode)
+}
+
+func stderrTail(s string) string {
+	var lines []string
+	for line := range strings.SplitSeq(s, "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			lines = append(lines, trimmed)
+		}
+	}
+	if len(lines) > 2 {
+		lines = lines[len(lines)-2:]
+	}
+	return strings.Join(lines, " ")
+}
+
 func finish(result Result, executed driver.Result, err error, verb string) Result {
 	result.Driver = executed
 	if err != nil {
@@ -637,7 +671,7 @@ func finish(result Result, executed driver.Result, err error, verb string) Resul
 	}
 	if executed.ExitCode != 0 {
 		result.Status = "failed"
-		result.Err = fmt.Errorf("command exited %d", executed.ExitCode)
+		result.Err = exitError(verb, executed)
 		return result
 	}
 	result.Status = statusFor(verb)

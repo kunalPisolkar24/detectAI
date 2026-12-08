@@ -270,6 +270,57 @@ func TestForceDelete(t *testing.T) {
 	}
 }
 
+func TestLiveEmptyAfterEmulatorRestart(t *testing.T) {
+	smClient := &fakeSecrets{describeErr: &smithy.GenericAPIError{Code: "ResourceNotFoundException", Message: "not found"}}
+	verifier := fixtureVerifier(&fakeSSM{}, smClient)
+	backend := driver.Backend{Region: "ap-southeast-2"}
+
+	empty, err := verifier.LiveEmpty(context.Background(), "floci", manifest.Stack{Name: "chats"}, backend, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !empty {
+		t.Errorf("LiveEmpty = false, want true when the secret is missing and no parameters exist")
+	}
+}
+
+func TestLiveNotEmptyWhenSecretExists(t *testing.T) {
+	verifier := fixtureVerifier(&fakeSSM{}, &fakeSecrets{})
+	backend := driver.Backend{Region: "ap-southeast-2"}
+
+	empty, err := verifier.LiveEmpty(context.Background(), "floci", manifest.Stack{Name: "chats"}, backend, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty {
+		t.Errorf("LiveEmpty = true, want false when the secret exists")
+	}
+}
+
+func TestLiveNotEmptyWhenParametersExist(t *testing.T) {
+	smClient := &fakeSecrets{describeErr: &smithy.GenericAPIError{Code: "ResourceNotFoundException", Message: "not found"}}
+	verifier := fixtureVerifier(cleanSSM(), smClient)
+	backend := driver.Backend{Region: "ap-southeast-2"}
+
+	empty, err := verifier.LiveEmpty(context.Background(), "floci", manifest.Stack{Name: "chats"}, backend, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty {
+		t.Errorf("LiveEmpty = true, want false when parameters exist even if the secret is missing")
+	}
+}
+
+func TestLiveEmptySurfacesProbeErrors(t *testing.T) {
+	smClient := &fakeSecrets{describeErr: &smithy.GenericAPIError{Code: "InternalError", Message: "boom"}}
+	verifier := fixtureVerifier(&fakeSSM{}, smClient)
+	backend := driver.Backend{Region: "ap-southeast-2"}
+
+	if _, err := verifier.LiveEmpty(context.Background(), "floci", manifest.Stack{Name: "chats"}, backend, nil); err == nil {
+		t.Fatalf("LiveEmpty error = nil, want the describe failure")
+	}
+}
+
 func TestForceDeleteToleratesMissingSecret(t *testing.T) {
 	smClient := &fakeSecrets{deleteErr: &smithy.GenericAPIError{Code: "ResourceNotFoundException", Message: "gone"}}
 	verifier := fixtureVerifier(cleanSSM(), smClient)
