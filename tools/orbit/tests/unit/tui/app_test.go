@@ -790,6 +790,32 @@ func TestStateDropSeederFlow(t *testing.T) {
 	}
 }
 
+func TestStateDropSeederOnDevDoesNothing(t *testing.T) {
+	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first"}}}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	if view := app.View().Content; strings.Contains(view, "d drop seeder") {
+		t.Errorf("state footer on the dev plane should not offer drop seeder: %q", view)
+	}
+	app, cmd := press(t, app, key('d'))
+	if cmd != nil {
+		t.Errorf("pressing d on the dev plane should not start a drop")
+	}
+	if app.Screen() != "state" {
+		t.Fatalf("screen after d on dev = %q, want state", app.Screen())
+	}
+	if len(state.dropCalls) != 0 {
+		t.Fatalf("drop should not run on the dev plane: %v", state.dropCalls)
+	}
+}
+
 func TestStateImportRecoverFlow(t *testing.T) {
 	state := &fakeState{
 		view:         []engine.StackState{{Stack: "first", Slug: "first"}},
@@ -870,6 +896,33 @@ func TestDestroyOptionsFlow(t *testing.T) {
 	}
 	if runner.runOpts.Destroy.DropSeeder {
 		t.Errorf("drop seeder should stay off: %+v", runner.runOpts.Destroy)
+	}
+}
+
+func TestDestroyOnDevSkipsOptions(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "destroyed"}}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	if app.Screen() == "destroy-options" {
+		t.Fatalf("destroy on the dev plane should not ask for destroy options")
+	}
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "run" {
+		t.Fatalf("screen after choosing destroy on dev = %q, want run", app.Screen())
+	}
+	if runner.plane != "dev" || runner.verb != "destroy" {
+		t.Errorf("runner got plane=%q verb=%q, want dev/destroy", runner.plane, runner.verb)
+	}
+	if runner.runOpts.Destroy != (engine.DestroyOptions{}) {
+		t.Errorf("destroy options = %+v, want none on the dev plane", runner.runOpts.Destroy)
 	}
 }
 

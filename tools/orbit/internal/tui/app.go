@@ -535,6 +535,9 @@ func (m *Model) refreshStateCmd() tea.Cmd {
 }
 
 func (m *Model) needsDestroyOptions() bool {
+	if plane := planes[m.plane]; plane != "floci" && plane != "aws" {
+		return false
+	}
 	for _, stack := range m.selectedStacks() {
 		if stack.Driver == "terraform" {
 			return true
@@ -771,6 +774,9 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case 'v':
 			return m, m.verifyStateCmd()
 		case 'd':
+			if planes[m.plane] == "dev" {
+				return m, nil
+			}
 			return m, m.openDropConfirm()
 		case 'c':
 			return m, m.clearStateCmd()
@@ -1196,6 +1202,9 @@ func (m *Model) View() tea.View {
 		footer = "↑/↓ move · enter continue · s state · esc back · q quit"
 	} else if m.screen == screenState {
 		footer = "↑/↓ snapshot · b backup · r restore · i import recover · v verify · d drop seeder · c clear session · f refresh session · esc back · q quit"
+		if planes[m.plane] == "dev" {
+			footer = "↑/↓ snapshot · b backup · r restore · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
+		}
 	} else if m.screen == screenQuit || m.screen == screenApplyConfirm || m.screen == screenStateConfirm {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	} else if m.screen == screenRun && m.finished {
