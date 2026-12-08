@@ -51,26 +51,6 @@ The [Quick Start](../getting-started/quickstart.md) walks the main line step by 
 | `make coverage-html` | write `coverage.html` from the combined run | browsing uncovered lines |
 | `make coverage-check` | fail when combined coverage is below 95% | the local quality gate |
 
-## Secrets — `mk/secrets.mk`
-
-Every target delegates to the tfctl driver (`poetry -C ../../tools/tfctl run tfctl --service chats`). Switches: `PLANE=floci|aws` (default `floci`), `DRY_RUN=0|1`, `FORCE=0|1` (session-refresh-all), `FORCE_DELETE=0|1` (destroy).
-
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make secrets-check` | validate `infra/environments/.env`, preview the plane and vars — no terraform | before anything else, always |
-| `make secrets-plan` | terraform plan against the selected plane | reading what would change |
-| `make secrets-apply` | terraform apply — auto on floci, interactive confirm on real AWS | making it real |
-| `make secrets-auto-apply` | check → plan → apply → verify, stopping at the first failure | one-shot seeding |
-| `make secrets-verify` | read the live plane and match it against `infra/environments/.env` (fingerprints only) | after apply, or when "is the seed right?" nags |
-| `make secrets-drop-seeder` | detach the seeder policy and delete the role | leaving an account clean |
-| `make secrets-clean` | destroy the secrets blob, keep the state bucket and ledger | wiping resources, keeping your place |
-| `make secrets-destroy` | destroy, purge the state bucket, drop the seeder role | leaving no trace |
-| `make secrets-session-clear` | drop the cached seeder session for this service | after a stale/failed MFA window |
-| `make secrets-session-clear-all` · `-refresh-all` | drop (or mint fresh) seeder sessions across ready services | juggling several services per MFA code |
-| `make secrets-test` | run the tfctl engine test suite | the driver changed |
-
-Where the values go and how they rotate is the [Secrets guide](../guides/secrets.md)'s subject — this page only lists the levers.
-
 ## Load — `mk/load.mk`
 
 One `infra/environments/.env.load` configures everything, the file's `SCENARIO` line included (`smoke` or `load`) — there are no CLI overrides, so: edit the file, rerun.

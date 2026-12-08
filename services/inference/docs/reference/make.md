@@ -38,23 +38,6 @@
 | `up` | start the selected Compose stack |
 | `down` | stop it |
 
-## Secrets — `mk/secrets.mk`
-
-| Target | Action |
-| --- | --- |
-| `secrets-check` | validate `infra/environments/.env`, preview the plane without terraform |
-| `secrets-plan` | terraform plan |
-| `secrets-apply` | apply; interactive confirmation on AWS |
-| `secrets-auto-apply` | validate → plan → apply → verify, stopping at the first failure |
-| `secrets-verify` | compare the live plane against `infra/environments/.env` by fingerprint |
-| `secrets-clean` | destroy the secrets blob, keep state |
-| `secrets-destroy` | full teardown, including state and seeder role |
-| `secrets-drop-seeder` | detach and delete the seeder role |
-| `secrets-session-clear` | drop the cached seeder session |
-| `secrets-session-clear-all` | drop every cached seeder session |
-| `secrets-session-refresh-all` | mint fresh sessions for every ready service |
-| `secrets-test` | run the tfctl engine test suite |
-
 ## Load — `mk/load.mk`
 
 | Target | Action |

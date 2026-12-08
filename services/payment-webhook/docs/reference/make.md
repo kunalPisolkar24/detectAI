@@ -62,24 +62,6 @@ One `infra/environments/.env.load` configures everything, the file's `SCENARIO` 
 | `make load-e2e` | k6 alone, against whatever the file's `API_URL` names | a specific target — `make run`, a docker stack, a Lambda URL, prod |
 | `make load-down` | removes the rig and any e2e-run leftovers | cleaning up after either run |
 
-## Secrets — `mk/secrets.mk`
-
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make secrets-check` | validates `infra/environments/.env` and previews the plane/vars — no terraform | before anything else, always |
-| `make secrets-plan` | terraform plan against the selected plane | reading what would change |
-| `make secrets-apply` | terraform apply — auto on the emulator, interactive confirm on real AWS | making it real |
-| `make secrets-auto-apply` | validate + plan, apply, verify — stops at the first failure | one-shot seeding |
-| `make secrets-verify` | reads the live plane and matches it against `infra/environments/.env`; values as lengths and fingerprints only | after apply, or whenever "is the seed actually right?" nags |
-| `make secrets-drop-seeder` | detaches the seeder policy and deletes the role | leaving an account clean |
-| `make secrets-clean` | terraform destroy — keeps the state bucket and ledger | wiping resources, keeping your place |
-| `make secrets-destroy` | destroy, purge the state bucket, drop the seeder role | leaving no trace |
-| `make secrets-session-clear` | drops the cached seeder session for this service | after a stale/failed MFA window |
-| `make secrets-session-clear-all` · `-refresh-all` | drops (or mints fresh) seeder sessions across ready services | juggling several services per MFA code |
-| `make secrets-test` | runs the `tools/tfctl` engine test suite | the tfctl driver changed |
-
-Every target takes `PLANE=floci|aws` (default floci), plus `DRY_RUN=1` to preview any verb; `FORCE=1` applies to session-refresh-all and `FORCE_DELETE=1` to destroy. Where the values go and how they rotate is the [secrets guide](../guides/secrets.md)'s subject — this page only lists the levers.
-
 ## Targets make calls for you
 
 `load-check` (rejects a missing `infra/environments/.env.load`, a missing `infra/environments/.env`, or an unknown `SCENARIO` before compose runs) fires as an order-only prerequisite of `load-test` and `load-e2e`; `load-down-remote` is the child cleanup verb `load-down` delegates to first. Neither needs to be invoked by hand — they are listed so the index matches `mk/` completely.

@@ -52,7 +52,7 @@ services/payment-webhook/
     integration/config/  # the prod planes through the seeded floci emulator, skips when down
     load/              # the k6 rig: lib/, scenarios/{smoke,load}.js, README
   Makefile             # help aggregates the per-file targets
-  mk/                  # local.mk · docker.mk · tests.mk · secrets.mk · load.mk
+  mk/                  # local.mk · docker.mk · tests.mk · load.mk
 ```
 
 ## The ingress face and the seams
