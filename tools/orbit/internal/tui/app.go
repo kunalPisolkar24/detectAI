@@ -69,6 +69,9 @@ type Model struct {
 	stateView        []engine.StackState
 	stateNotes       []string
 	stateErr         string
+	stateCursor      int
+	restorePath      string
+	restoreStack     string
 	destroyOptions   engine.DestroyOptions
 	destroySelection []string
 	refreshPending   bool
@@ -341,8 +344,26 @@ func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
 	m.stateNotes = message.notes
 	if message.view != nil {
 		m.stateView = message.view
+		if refs := m.snapshotRefs(); m.stateCursor >= len(refs) {
+			m.stateCursor = max(0, len(refs)-1)
+		}
 	}
 	return m, nil
+}
+
+type snapshotRef struct {
+	stack string
+	path  string
+}
+
+func (m *Model) snapshotRefs() []snapshotRef {
+	var refs []snapshotRef
+	for _, view := range m.stateView {
+		for _, snapshot := range view.Snapshots {
+			refs = append(refs, snapshotRef{stack: view.Stack, path: snapshot.Path})
+		}
+	}
+	return refs
 }
 
 func (m *Model) prepareCarrier(ctx context.Context, carrier Carrier, stacks []manifest.Stack, plane string) error {
@@ -392,6 +413,7 @@ func (m *Model) backupStateCmd() tea.Cmd {
 
 func (m *Model) restoreStateCmd() tea.Cmd {
 	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	stackName, path := m.restoreStack, m.restorePath
 	return func() tea.Msg {
 		ctx := context.Background()
 		if stateOps == nil {
@@ -400,16 +422,31 @@ func (m *Model) restoreStateCmd() tea.Cmd {
 		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
 			return stateMsg{err: err}
 		}
-		var notes []string
-		for _, stack := range stacks {
-			ran, err := stateOps.RestoreState(ctx, plane, account, stack.Name, true)
-			notes = append(notes, ran...)
-			if err != nil {
-				return stateMsg{err: err}
-			}
+		notes, err := stateOps.RestoreState(ctx, plane, account, stackName, path, true)
+		if err != nil {
+			return stateMsg{notes: notes, err: err}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
 		return stateMsg{view: view, notes: notes, err: err}
+	}
+}
+
+func (m *Model) dropStateCmd() tea.Cmd {
+	stacks, plane, account, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.state
+	return func() tea.Msg {
+		ctx := context.Background()
+		if stateOps == nil {
+			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+		}
+		var notes []string
+		for _, stack := range stacks {
+			ran, err := stateOps.DropSeederState(ctx, plane, account, stack.Name)
+			notes = append(notes, ran...)
+			if err != nil {
+				return stateMsg{notes: notes, err: err}
+			}
+		}
+		return stateMsg{notes: notes}
 	}
 }
 
@@ -515,6 +552,7 @@ func (m *Model) openDestroyOptions() tea.Cmd {
 			Options(
 				huh.NewOption("Purge state bucket", "purge"),
 				huh.NewOption("Drop seeder role", "drop-seeder"),
+				huh.NewOption("Force-delete secret (skip recovery window)", "force-delete"),
 			).
 			Value(&m.destroySelection),
 	)).WithShowHelp(false)
@@ -530,8 +568,9 @@ func (m *Model) updateDestroyOptions(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m.form.State {
 	case huh.StateCompleted:
 		m.destroyOptions = engine.DestroyOptions{
-			PurgeState: slices.Contains(m.destroySelection, "purge"),
-			DropSeeder: slices.Contains(m.destroySelection, "drop-seeder"),
+			PurgeState:  slices.Contains(m.destroySelection, "purge"),
+			DropSeeder:  slices.Contains(m.destroySelection, "drop-seeder"),
+			ForceDelete: slices.Contains(m.destroySelection, "force-delete"),
 		}
 		m.form = nil
 		return m, m.startRun()
@@ -544,7 +583,21 @@ func (m *Model) updateDestroyOptions(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) openStateRestoreConfirm() tea.Cmd {
-	return m.openStateConfirm("restore", "Restore latest snapshots? Existing ledgers will be overwritten.", "Restore")
+	refs := m.snapshotRefs()
+	if len(refs) == 0 {
+		return nil
+	}
+	if m.stateCursor >= len(refs) {
+		m.stateCursor = len(refs) - 1
+	}
+	ref := refs[m.stateCursor]
+	m.restoreStack = ref.stack
+	m.restorePath = ref.path
+	return m.openStateConfirm("restore", "Restore "+ref.path+"? Existing ledger will be overwritten.", "Restore")
+}
+
+func (m *Model) openDropConfirm() tea.Cmd {
+	return m.openStateConfirm("drop-seeder", "Drop seeder roles for the selected stacks?", "Drop")
 }
 
 func (m *Model) openRecoverConfirm() tea.Cmd {
@@ -582,6 +635,9 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if action == "recover" {
 				return m, m.recoverStateCmd()
 			}
+			if action == "drop-seeder" {
+				return m, m.dropStateCmd()
+			}
 			return m, m.restoreStateCmd()
 		}
 		m.cancelStateConfirm()
@@ -596,6 +652,8 @@ func (m *Model) cancelStateConfirm() {
 	m.confirm = nil
 	m.stateRestore = false
 	m.confirmAction = ""
+	m.restorePath = ""
+	m.restoreStack = ""
 }
 
 func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
@@ -696,6 +754,14 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case screenState:
 		switch key {
+		case tea.KeyUp:
+			if refs := m.snapshotRefs(); len(refs) > 0 {
+				m.stateCursor = (m.stateCursor - 1 + len(refs)) % len(refs)
+			}
+		case tea.KeyDown:
+			if refs := m.snapshotRefs(); len(refs) > 0 {
+				m.stateCursor = (m.stateCursor + 1) % len(refs)
+			}
 		case 'b':
 			return m, m.backupStateCmd()
 		case 'r':
@@ -704,6 +770,8 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.openRecoverConfirm()
 		case 'v':
 			return m, m.verifyStateCmd()
+		case 'd':
+			return m, m.openDropConfirm()
 		case 'c':
 			return m, m.clearStateCmd()
 		case 'f':
@@ -1069,6 +1137,7 @@ func (m *Model) View() tea.View {
 		if len(m.stateView) == 0 && m.stateErr == "" {
 			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("loading..."))
 		}
+		refIndex := 0
 		for _, view := range m.stateView {
 			ledger := errorStyle.Render("EMPTY")
 			if view.LedgerPresent {
@@ -1079,15 +1148,17 @@ func (m *Model) View() tea.View {
 			if len(view.Snapshots) == 0 {
 				fmt.Fprintf(&b, "  %s\n", mutedStyle.Render("snapshots: none"))
 			}
-			for i, snapshot := range view.Snapshots {
-				if i >= 3 {
-					break
-				}
+			for _, snapshot := range view.Snapshots {
 				marker := ""
 				if snapshot.Latest {
 					marker = " [latest]"
 				}
-				fmt.Fprintf(&b, "  snapshot: %s (serial %d, saved %s)%s\n", snapshot.Path, snapshot.Serial, snapshot.SavedAt, marker)
+				cursor := "  "
+				if refIndex == m.stateCursor {
+					cursor = cursorStyle.Render("> ")
+				}
+				refIndex++
+				fmt.Fprintf(&b, "%s snapshot: %s (serial %d, saved %s)%s\n", cursor, snapshot.Path, snapshot.Serial, snapshot.SavedAt, marker)
 			}
 		}
 		if m.stateErr != "" {
@@ -1124,7 +1195,7 @@ func (m *Model) View() tea.View {
 	if m.screen == screenVerb {
 		footer = "↑/↓ move · enter continue · s state · esc back · q quit"
 	} else if m.screen == screenState {
-		footer = "b backup · r restore latest · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
+		footer = "↑/↓ snapshot · b backup · r restore · i import recover · v verify · d drop seeder · c clear session · f refresh session · esc back · q quit"
 	} else if m.screen == screenQuit || m.screen == screenApplyConfirm || m.screen == screenStateConfirm {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	} else if m.screen == screenRun && m.finished {

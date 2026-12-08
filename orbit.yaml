@@ -257,6 +257,7 @@ layers:
     defaults:
       recovery_window: 30
       inject:
+        - {var: TF_VAR_emulator_endpoint, manifest: plane_endpoint, planes: [floci]}
         - {var: TF_VAR_secret_recovery_window, manifest: recovery_window}
         - {var: TF_VAR_secret_recovery_window, value: "0", planes: [floci]}
         - {var: TF_VAR_secret_recovery_window, values: SECRET_RECOVERY_WINDOW, planes: [aws]}
@@ -267,7 +268,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/chats/infra/environments/.env
-        terraform: secrets/terraform
+        terraform: tools/tfctl/app/kinds/secrets/stack
         tags: [service]
 
       - name: document-parser
@@ -276,7 +277,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/document-parser/infra/environments/.env
-        terraform: secrets/terraform
+        terraform: tools/tfctl/app/kinds/secrets/stack
         tags: [service]
 
       - name: inference
@@ -285,7 +286,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/inference/infra/environments/.env
-        terraform: secrets/terraform
+        terraform: tools/tfctl/app/kinds/secrets/stack
         tags: [service]
 
       - name: payment-webhook
@@ -294,7 +295,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/payment-webhook/infra/environments/.env
-        terraform: secrets/terraform
+        terraform: tools/tfctl/app/kinds/secrets/stack
         tags: [service]
 
       - name: users

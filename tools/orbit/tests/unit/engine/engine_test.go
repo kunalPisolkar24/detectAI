@@ -971,7 +971,7 @@ func TestBackupAndRestoreState(t *testing.T) {
 		t.Fatalf("backup notes = %v", notes)
 	}
 
-	notes, err = r.RestoreState(context.Background(), "floci", "000000000000", "infra", true)
+	notes, err = r.RestoreState(context.Background(), "floci", "000000000000", "infra", "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1357,6 +1357,79 @@ func TestVerifySkippedForNonSecretsStack(t *testing.T) {
 	}
 	if len(verifier.calls) != 0 {
 		t.Errorf("verifier should not run for stacks without secrets resources: %v", verifier.calls)
+	}
+}
+
+func TestDestroyForceDeleteRunsBeforePurge(t *testing.T) {
+	m := loadManifest(t, secretsCatalog)
+	store := &fakeStore{purgeNotes: []string{"purged state bucket"}}
+	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role"}}
+	forcer := &fakeForcer{notes: []string{"force-deleted secret detectai/chats/secrets (no recovery window)"}}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = store
+	r.Credentials = creds
+	r.Forcer = forcer
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "chats-secrets"), "aws", "destroy", "123456789012",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true, ForceDelete: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "destroyed" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(forcer.calls) != 1 || forcer.calls[0] != "detectai/chats/secrets" {
+		t.Errorf("forcer calls = %v", forcer.calls)
+	}
+	joined := strings.Join(results[0].Notes, "\n")
+	forceAt := strings.Index(joined, "force-deleted secret")
+	purgeAt := strings.Index(joined, "purged state bucket")
+	dropAt := strings.Index(joined, "dropped seeder role")
+	if forceAt < 0 || purgeAt < 0 || dropAt < 0 || !(forceAt < purgeAt && purgeAt < dropAt) {
+		t.Errorf("notes should order force-delete, purge, drop: %v", results[0].Notes)
+	}
+}
+
+func TestDestroyForceDeleteSkippedOnFloci(t *testing.T) {
+	m := loadManifest(t, secretsCatalog)
+	forcer := &fakeForcer{}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Forcer = forcer
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "chats-secrets"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{ForceDelete: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "destroyed" {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(forcer.calls) != 0 {
+		t.Errorf("forcer should not run on the emulator plane: %v", forcer.calls)
+	}
+	if !strings.Contains(strings.Join(results[0].Notes, "\n"), "no effect on the emulator") {
+		t.Errorf("notes = %v", results[0].Notes)
+	}
+}
+
+func TestDropSeederState(t *testing.T) {
+	m := loadManifest(t, catalog)
+	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-infra-seeder"}}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Credentials = creds
+
+	notes, err := r.DropSeederState(context.Background(), "aws", "123456789012", "infra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "dropped seeder role") {
+		t.Fatalf("notes = %v", notes)
+	}
+	if len(creds.dropCalls) != 1 || creds.dropCalls[0] != "aws/infra" {
+		t.Errorf("drop calls = %v", creds.dropCalls)
+	}
+	if _, err := r.DropSeederState(context.Background(), "aws", "123456789012", "nope"); err == nil || !strings.Contains(err.Error(), "unknown stack") {
+		t.Errorf("unknown stack err = %v", err)
 	}
 }
 

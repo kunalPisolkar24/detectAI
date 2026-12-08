@@ -50,6 +50,9 @@ type fakeSecrets struct {
 	blob        string
 	hasBlob     bool
 	blobErr     error
+	deleted     []string
+	deleteErr   error
+	forced      []bool
 }
 
 func (f *fakeSecrets) DescribeSecret(_ context.Context, _ *secretsmanager.DescribeSecretInput, _ ...func(*secretsmanager.Options)) (*secretsmanager.DescribeSecretOutput, error) {
@@ -71,6 +74,12 @@ func (f *fakeSecrets) GetSecretValue(_ context.Context, _ *secretsmanager.GetSec
 		output.SecretString = &f.blob
 	}
 	return output, nil
+}
+
+func (f *fakeSecrets) DeleteSecret(_ context.Context, params *secretsmanager.DeleteSecretInput, _ ...func(*secretsmanager.Options)) (*secretsmanager.DeleteSecretOutput, error) {
+	f.deleted = append(f.deleted, aws.ToString(params.SecretId))
+	f.forced = append(f.forced, aws.ToBool(params.ForceDeleteWithoutRecovery))
+	return &secretsmanager.DeleteSecretOutput{}, f.deleteErr
 }
 
 func fixtureResources(string) []manifest.Resource {
@@ -241,5 +250,36 @@ func TestVerifyPaginatesParameters(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(notes, "\n"), "verify: seeded plane matches values") {
 		t.Errorf("notes = %v", notes)
+	}
+}
+
+func TestForceDelete(t *testing.T) {
+	smClient := &fakeSecrets{}
+	verifier := fixtureVerifier(cleanSSM(), smClient)
+	backend := driver.Backend{Region: "ap-southeast-2"}
+
+	notes, err := verifier.ForceDelete(context.Background(), "aws", backend, nil, "detectai/chats/secrets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "force-deleted secret detectai/chats/secrets") {
+		t.Fatalf("notes = %v", notes)
+	}
+	if len(smClient.deleted) != 1 || smClient.deleted[0] != "detectai/chats/secrets" || len(smClient.forced) != 1 || !smClient.forced[0] {
+		t.Errorf("delete calls = %v forced = %v", smClient.deleted, smClient.forced)
+	}
+}
+
+func TestForceDeleteToleratesMissingSecret(t *testing.T) {
+	smClient := &fakeSecrets{deleteErr: &smithy.GenericAPIError{Code: "ResourceNotFoundException", Message: "gone"}}
+	verifier := fixtureVerifier(cleanSSM(), smClient)
+	backend := driver.Backend{Region: "ap-southeast-2"}
+
+	notes, err := verifier.ForceDelete(context.Background(), "aws", backend, nil, "detectai/chats/secrets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "already gone") {
+		t.Fatalf("notes = %v", notes)
 	}
 }

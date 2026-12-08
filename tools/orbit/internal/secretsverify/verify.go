@@ -25,6 +25,7 @@ type SSMLister interface {
 type SecretReader interface {
 	DescribeSecret(ctx context.Context, params *secretsmanager.DescribeSecretInput, optFns ...func(*secretsmanager.Options)) (*secretsmanager.DescribeSecretOutput, error)
 	GetSecretValue(ctx context.Context, params *secretsmanager.GetSecretValueInput, optFns ...func(*secretsmanager.Options)) (*secretsmanager.GetSecretValueOutput, error)
+	DeleteSecret(ctx context.Context, params *secretsmanager.DeleteSecretInput, optFns ...func(*secretsmanager.Options)) (*secretsmanager.DeleteSecretOutput, error)
 }
 
 type Verifier struct {
@@ -35,6 +36,24 @@ type Verifier struct {
 
 func New() *Verifier {
 	return &Verifier{NewSSM: newSSM, NewSecrets: newSecrets}
+}
+
+func (v *Verifier) ForceDelete(ctx context.Context, plane string, backend driver.Backend, env map[string]string, secretName string) ([]string, error) {
+	client, err := v.NewSecrets(plane, backend, env)
+	if err != nil {
+		return nil, err
+	}
+	_, err = client.DeleteSecret(ctx, &secretsmanager.DeleteSecretInput{
+		SecretId:                   aws.String(secretName),
+		ForceDeleteWithoutRecovery: aws.Bool(true),
+	})
+	if err != nil {
+		if isNotFound(err) {
+			return []string{fmt.Sprintf("note: secret %s is already gone", secretName)}, nil
+		}
+		return nil, fmt.Errorf("force-delete secret %s: %w", secretName, err)
+	}
+	return []string{fmt.Sprintf("force-deleted secret %s (no recovery window)", secretName)}, nil
 }
 
 func (v *Verifier) Verify(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string, loaded values.Values) ([]string, error) {

@@ -151,6 +151,17 @@ func (f *fakeVerifier) Verify(_ context.Context, _ string, stack manifest.Stack,
 	return f.notes, f.err
 }
 
+type fakeForcer struct {
+	notes []string
+	err   error
+	calls []string
+}
+
+func (f *fakeForcer) ForceDelete(_ context.Context, _ string, _ driver.Backend, _ map[string]string, secretName string) ([]string, error) {
+	f.calls = append(f.calls, secretName)
+	return f.notes, f.err
+}
+
 type fakeAuditor struct {
 	notes []string
 	err   error

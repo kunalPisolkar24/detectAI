@@ -44,7 +44,7 @@ func TestRepositoryLayerOrderAndStamps(t *testing.T) {
 
 func TestRepositoryLayerDefaults(t *testing.T) {
 	m := repositoryManifest(t)
-	injectCount := map[string]int{"infra": 15, "chats": 5, "observability": 5, "web": 2}
+	injectCount := map[string]int{"infra": 15, "chats": 6, "observability": 5, "web": 2}
 	for name, want := range injectCount {
 		stack, ok := m.StackNamed(name)
 		if !ok {

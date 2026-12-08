@@ -677,7 +677,10 @@ func TestStateScreenShowsStatusAndBackup(t *testing.T) {
 
 func TestStateRestoreConfirmFlow(t *testing.T) {
 	state := &fakeState{
-		view:         []engine.StackState{{Stack: "first", Slug: "first"}},
+		view: []engine.StackState{{Stack: "first", Slug: "first", Snapshots: []engine.SnapshotInfo{
+			{Path: "/tmp/first/floci/latest.tfstate", Serial: 7, SavedAt: "2026-12-06T12:00:00Z", Latest: true},
+			{Path: "/tmp/first/floci/20261205-120000.tfstate", Serial: 6, SavedAt: "2026-12-05T12:00:00Z"},
+		}}},
 		restoreNotes: []string{"note: restored latest snapshot"},
 	}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
@@ -710,11 +713,80 @@ func TestStateRestoreConfirmFlow(t *testing.T) {
 	if app.Screen() != "state" {
 		t.Fatalf("screen after confirming restore = %q, want state", app.Screen())
 	}
-	if len(state.restoreCalls) != 1 || state.restoreCalls[0].stack != "first" || !state.restoreCalls[0].force {
-		t.Fatalf("restore calls = %+v", state.restoreCalls)
+	if len(state.restoreCalls) != 1 || state.restoreCalls[0].stack != "first" || !state.restoreCalls[0].force || state.restoreCalls[0].path != "/tmp/first/floci/latest.tfstate" {
+		t.Fatalf("restore calls = %+v, want the cursor snapshot (latest)", state.restoreCalls)
 	}
 	if view := app.View().Content; !strings.Contains(view, "note: restored latest snapshot") {
 		t.Errorf("state view does not show the restore note: %q", view)
+	}
+}
+
+func TestStateSnapshotPickerRestoresCursorSnapshot(t *testing.T) {
+	state := &fakeState{
+		view: []engine.StackState{{Stack: "first", Slug: "first", Snapshots: []engine.SnapshotInfo{
+			{Path: "/tmp/first/floci/latest.tfstate", Serial: 7, Latest: true},
+			{Path: "/tmp/first/floci/20261205-120000.tfstate", Serial: 6},
+		}}},
+		restoreNotes: []string{"note: restored older snapshot"},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key('r'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after r = %q, want confirm", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "20261205-120000.tfstate") {
+		t.Errorf("confirm should name the cursor snapshot: %q", view)
+	}
+	app, cmd := press(t, app, textKey('y'))
+	app = drainCmd(t, app, cmd)
+	if len(state.restoreCalls) != 1 || state.restoreCalls[0].path != "/tmp/first/floci/20261205-120000.tfstate" {
+		t.Fatalf("restore calls = %+v, want the older snapshot", state.restoreCalls)
+	}
+}
+
+func TestStateDropSeederFlow(t *testing.T) {
+	state := &fakeState{
+		view:      []engine.StackState{{Stack: "first", Slug: "first"}},
+		dropNotes: []string{"dropped seeder role detectai-first-seeder"},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	app, _ = press(t, app, key('d'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after d = %q, want confirm", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "Drop seeder roles") {
+		t.Errorf("confirm view does not describe the drop: %q", view)
+	}
+	app, cmd := press(t, app, textKey('n'))
+	app, _ = drainConfirm(t, app, cmd)
+	if app.Screen() != "state" {
+		t.Fatalf("screen after cancelling drop = %q, want state", app.Screen())
+	}
+	if len(state.dropCalls) != 0 {
+		t.Fatalf("drop should not run after cancel: %v", state.dropCalls)
+	}
+
+	app, _ = press(t, app, key('d'))
+	app, cmd = press(t, app, textKey('y'))
+	app = drainCmd(t, app, cmd)
+	if len(state.dropCalls) != 1 || state.dropCalls[0] != "first" {
+		t.Fatalf("drop calls = %v", state.dropCalls)
+	}
+	if view := app.View().Content; !strings.Contains(view, "dropped seeder role") {
+		t.Errorf("state view does not show the drop note: %q", view)
 	}
 }
 

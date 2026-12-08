@@ -154,6 +154,12 @@ func (s *LedgerStore) Status(ctx context.Context, plane, slug string, backend dr
 		found = append(found, located{info: snapshot, mod: info.ModTime()})
 	}
 	slices.SortFunc(found, func(a, b located) int {
+		if a.info.Latest != b.info.Latest {
+			if a.info.Latest {
+				return -1
+			}
+			return 1
+		}
 		return b.mod.Compare(a.mod)
 	})
 	for _, item := range found {

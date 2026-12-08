@@ -152,10 +152,14 @@ type fakeState struct {
 	verifyNotes  []string
 	verifyErr    error
 	verifyCalls  []string
+	dropNotes    []string
+	dropErr      error
+	dropCalls    []string
 }
 
 type restoreCall struct {
 	stack string
+	path  string
 	force bool
 }
 
@@ -169,9 +173,14 @@ func (f *fakeState) BackupState(_ context.Context, _, _, stack string) ([]string
 	return f.backupNotes, f.backupErr
 }
 
-func (f *fakeState) RestoreState(_ context.Context, _, _, stack string, force bool) ([]string, error) {
-	f.restoreCalls = append(f.restoreCalls, restoreCall{stack: stack, force: force})
+func (f *fakeState) RestoreState(_ context.Context, _, _, stack, path string, force bool) ([]string, error) {
+	f.restoreCalls = append(f.restoreCalls, restoreCall{stack: stack, path: path, force: force})
 	return f.restoreNotes, f.restoreErr
+}
+
+func (f *fakeState) DropSeederState(_ context.Context, _, _, stack string) ([]string, error) {
+	f.dropCalls = append(f.dropCalls, stack)
+	return f.dropNotes, f.dropErr
 }
 
 func (f *fakeState) RecoverState(_ context.Context, _, _, stack string) ([]string, error) {

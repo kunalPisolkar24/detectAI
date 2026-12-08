@@ -53,9 +53,14 @@ type SeederDropper interface {
 	DropSeeder(ctx context.Context, plane, account string, stack manifest.Stack) ([]string, error)
 }
 
+type SecretForcer interface {
+	ForceDelete(ctx context.Context, plane string, backend driver.Backend, env map[string]string, secretName string) ([]string, error)
+}
+
 type DestroyOptions struct {
-	PurgeState bool
-	DropSeeder bool
+	PurgeState  bool
+	DropSeeder  bool
+	ForceDelete bool
 }
 
 type RunOptions struct {
@@ -76,6 +81,7 @@ type Runner struct {
 	Recoverer   ImportGenerator
 	Auditor     Auditor
 	Verifier    SecretsVerifier
+	Forcer      SecretForcer
 	Graph       *component.Graph
 	Progress    Progress
 }
@@ -343,6 +349,25 @@ func (r *Runner) runWork(
 		}
 	}
 	if verb == "destroy" && result.Status == "destroyed" {
+		if runOpts.Destroy.ForceDelete {
+			if backend.Endpoint != "" {
+				result.Notes = append(result.Notes, "note: --force-delete has no effect on the emulator (0-day recovery window)")
+			} else if r.Forcer == nil {
+				result.Status = "failed"
+				result.Err = fmt.Errorf("force-delete is not wired for stack %q", stack.Name)
+				return result
+			} else {
+				for _, name := range secretBlobNames(r.Manifest, stack) {
+					ran, err := r.Forcer.ForceDelete(ctx, plane, backend, env, name)
+					result.Notes = append(result.Notes, ran...)
+					if err != nil {
+						result.Status = "failed"
+						result.Err = err
+						return result
+					}
+				}
+			}
+		}
 		if runOpts.Destroy.PurgeState {
 			notes, err = r.Store.Purge(ctx, plane, stack.Slug, backend, env)
 			result.Notes = append(result.Notes, notes...)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/audit"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/cli"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/guard"
@@ -97,13 +98,30 @@ func main() {
 		Recoverer:   recovery.New(nrClient),
 		Auditor:     audit.New(nrClient),
 		Verifier:    verifier,
+		Forcer:      verifier,
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)
 	app.SetProgress(events)
-	app.SetPreflight(&preflight.Checker{Client: nrClient, Root: m.Dir})
+	checker := &preflight.Checker{Client: nrClient, Root: m.Dir}
+	app.SetPreflight(checker)
 	app.SetApproval(approval)
 	app.SetState(runner)
+	if len(os.Args) > 1 {
+		runner.Progress = nil
+		os.Exit(cli.Run(ctx, os.Args[1:], cli.Deps{
+			Manifest:  m,
+			Runner:    runner,
+			Carrier:   assumer,
+			Preflight: checker,
+			State:     runner,
+			Approval:  approval,
+			Stdout:    os.Stdout,
+			Stderr:    os.Stderr,
+			Stdin:     os.Stdin,
+			Env:       os.Getenv,
+		}))
+	}
 	if _, err := tea.NewProgram(app).Run(); err != nil {
 		fail(err)
 	}

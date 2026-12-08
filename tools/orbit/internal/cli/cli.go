@@ -1,0 +1,602 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+)
+
+type Runner interface {
+	Run(ctx context.Context, components []manifest.Component, plane, verb, account string, opts ...engine.RunOptions) ([]engine.Result, error)
+}
+
+type Carrier interface {
+	Check(ctx context.Context, stacks []manifest.Stack, plane string) (account, serial string, needsToken bool, err error)
+	Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error
+	Clear(ctx context.Context, stacks []manifest.Stack, plane, account string) ([]string, error)
+	Refresh(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) ([]string, error)
+}
+
+type Preflight interface {
+	Check(ctx context.Context, stacks []manifest.Stack, plane string) ([]string, error)
+}
+
+type StateOps interface {
+	StateStatus(ctx context.Context, plane, account string, stacks []manifest.Stack) ([]engine.StackState, error)
+	BackupState(ctx context.Context, plane, account, stackName string) ([]string, error)
+	RestoreState(ctx context.Context, plane, account, stackName, path string, force bool) ([]string, error)
+	RecoverState(ctx context.Context, plane, account, stackName string) ([]string, error)
+	VerifyState(ctx context.Context, plane, account, stackName string) ([]string, error)
+	DropSeederState(ctx context.Context, plane, account, stackName string) ([]string, error)
+}
+
+type Approval interface {
+	NeedsConfirmation(plane string, stack manifest.Stack) bool
+}
+
+type Deps struct {
+	Manifest  *manifest.Manifest
+	Runner    Runner
+	Carrier   Carrier
+	Preflight Preflight
+	State     StateOps
+	Approval  Approval
+	Stdout    io.Writer
+	Stderr    io.Writer
+	Stdin     io.Reader
+	Env       func(string) string
+}
+
+const usage = `orbit — headless mode (no arguments starts the TUI)
+
+verbs:
+  plan|apply|destroy [--plane floci|aws|dev] [--yes] [--purge-state] [--drop-seeder] [--force-delete] <component|stack>...
+  check [--plane floci|aws|dev]
+  verify [--plane floci|aws|dev] <component|stack>...
+  state status|backup|restore|recover [--plane floci|aws|dev] [--file path] [--force] <component|stack>...
+  session clear|refresh [--plane floci|aws|dev] <component|stack>...
+  drop-seeder [--plane floci|aws|dev] <component|stack>...
+
+apply on the aws plane (or the observability stack) requires --yes.
+destroy flags: --purge-state, --drop-seeder, --force-delete.
+MFA token: ORBIT_MFA_TOKEN env, or prompted on stdin.
+`
+
+func Run(ctx context.Context, args []string, deps Deps) int {
+	deps.defaults()
+	if len(args) == 0 {
+		fmt.Fprint(deps.Stderr, usage)
+		return 2
+	}
+	switch args[0] {
+	case "-h", "--help", "help":
+		fmt.Fprint(deps.Stdout, usage)
+		return 0
+	case "plan", "apply", "destroy":
+		return deps.runTerraformVerb(ctx, args[0], args[1:])
+	case "check":
+		return deps.runCheck(ctx, args[1:])
+	case "verify":
+		return deps.runVerify(ctx, args[1:])
+	case "state":
+		return deps.runState(ctx, args[1:])
+	case "session":
+		return deps.runSession(ctx, args[1:])
+	case "drop-seeder":
+		return deps.runDropSeeder(ctx, args[1:])
+	default:
+		fmt.Fprintf(deps.Stderr, "error: unknown verb %q\n\n%s", args[0], usage)
+		return 2
+	}
+}
+
+func (d *Deps) defaults() {
+	if d.Stdout == nil {
+		d.Stdout = os.Stdout
+	}
+	if d.Stderr == nil {
+		d.Stderr = os.Stderr
+	}
+	if d.Stdin == nil {
+		d.Stdin = os.Stdin
+	}
+	if d.Env == nil {
+		d.Env = os.Getenv
+	}
+}
+
+func (d *Deps) runTerraformVerb(ctx context.Context, verb string, args []string) int {
+	strs, bools, positional, err := splitFlags(args, []string{"plane"}, []string{"yes", "purge-state", "drop-seeder", "force-delete"})
+	if err != nil {
+		return d.usageError(err)
+	}
+	plane := planeOf(strs)
+	yes := bools["yes"]
+	purge := bools["purge-state"]
+	drop := bools["drop-seeder"]
+	forceDelete := bools["force-delete"]
+	if verb != "destroy" && (purge || drop || forceDelete) {
+		return d.usageError(fmt.Errorf("--purge-state, --drop-seeder and --force-delete are only valid for destroy"))
+	}
+	components, stacks, err := d.resolve(positional)
+	if err != nil {
+		return d.usageError(err)
+	}
+	components, stacks = filterPlane(components, stacks, plane)
+	if len(components) == 0 {
+		return d.usageError(fmt.Errorf("no selected components apply to plane %q", plane))
+	}
+	if err := d.validatePlane(plane); err != nil {
+		return d.usageError(err)
+	}
+	if verb == "apply" && !yes && d.Approval != nil {
+		for _, stack := range stacks {
+			if d.Approval.NeedsConfirmation(plane, stack) {
+				fmt.Fprintf(d.Stderr, "error: apply on plane %q requires --yes confirmation\n", plane)
+				return 2
+			}
+		}
+	}
+
+	account, code := d.authenticate(ctx, stacks, plane)
+	if code != 0 {
+		return code
+	}
+	if code := d.preflight(ctx, stacks, plane); code != 0 {
+		return code
+	}
+	opts := engine.RunOptions{Destroy: engine.DestroyOptions{
+		PurgeState:  purge,
+		DropSeeder:  drop,
+		ForceDelete: forceDelete,
+	}}
+	results, runErr := d.Runner.Run(ctx, components, plane, verb, account, opts)
+	return d.report(results, runErr)
+}
+
+func (d *Deps) runCheck(ctx context.Context, args []string) int {
+	strs, _, _, err := splitFlags(args, []string{"plane"}, nil)
+	if err != nil {
+		return d.usageError(err)
+	}
+	plane := planeOf(strs)
+	if err := d.validatePlane(plane); err != nil {
+		return d.usageError(err)
+	}
+	account, _, needsToken, err := d.Carrier.Check(ctx, d.Manifest.Stacks, plane)
+	if err != nil {
+		fmt.Fprintf(d.Stderr, "error: %v\n", err)
+		return 1
+	}
+	note := fmt.Sprintf("carrier: account %s", account)
+	if needsToken {
+		note += " (MFA required on next run)"
+	}
+	fmt.Fprintln(d.Stdout, note)
+	return d.preflight(ctx, d.Manifest.Stacks, plane)
+}
+
+func (d *Deps) runVerify(ctx context.Context, args []string) int {
+	strs, _, positional, err := splitFlags(args, []string{"plane"}, nil)
+	if err != nil {
+		return d.usageError(err)
+	}
+	plane := planeOf(strs)
+	_, stacks, err := d.resolve(positional)
+	if err != nil {
+		return d.usageError(err)
+	}
+	if err := d.validatePlane(plane); err != nil {
+		return d.usageError(err)
+	}
+	account, code := d.authenticate(ctx, stacks, plane)
+	if code != 0 {
+		return code
+	}
+	failed := false
+	for _, stack := range stacks {
+		notes, err := d.State.VerifyState(ctx, plane, account, stack.Name)
+		d.printNotes(notes)
+		if err != nil {
+			fmt.Fprintf(d.Stderr, "error: %s: %v\n", stack.Name, err)
+			failed = true
+		}
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
+func (d *Deps) runState(ctx context.Context, args []string) int {
+	if len(args) == 0 {
+		return d.usageError(fmt.Errorf("state requires a subcommand: status|backup|restore|recover"))
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "status", "backup", "restore", "recover":
+	default:
+		return d.usageError(fmt.Errorf("unknown state subcommand %q", sub))
+	}
+	strs, bools, positional, err := splitFlags(rest, []string{"plane", "file"}, []string{"force"})
+	if err != nil {
+		return d.usageError(err)
+	}
+	plane := planeOf(strs)
+	file := strs["file"]
+	force := bools["force"]
+	if sub != "restore" && (file != "" || force) {
+		return d.usageError(fmt.Errorf("--file and --force are only valid for state restore"))
+	}
+	_, stacks, err := d.resolve(positional)
+	if err != nil {
+		return d.usageError(err)
+	}
+	if err := d.validatePlane(plane); err != nil {
+		return d.usageError(err)
+	}
+	account, code := d.authenticate(ctx, stacks, plane)
+	if code != 0 {
+		return code
+	}
+
+	switch sub {
+	case "status":
+		views, err := d.State.StateStatus(ctx, plane, account, stacks)
+		if err != nil {
+			fmt.Fprintf(d.Stderr, "error: %v\n", err)
+			return 1
+		}
+		for _, view := range views {
+			ledger := "EMPTY"
+			if view.LedgerPresent {
+				ledger = "present"
+			}
+			fmt.Fprintf(d.Stdout, "%s ledger %s %s/%s\n", view.Slug, ledger, view.Bucket, view.Key)
+			for _, snapshot := range view.Snapshots {
+				marker := ""
+				if snapshot.Latest {
+					marker = " [latest]"
+				}
+				fmt.Fprintf(d.Stdout, "  snapshot: %s (serial %d, saved %s)%s\n", snapshot.Path, snapshot.Serial, snapshot.SavedAt, marker)
+			}
+		}
+		return 0
+	case "backup":
+		return d.forEachStack(stacks, func(stack manifest.Stack) ([]string, error) {
+			return d.State.BackupState(ctx, plane, account, stack.Name)
+		})
+	case "restore":
+		return d.forEachStack(stacks, func(stack manifest.Stack) ([]string, error) {
+			return d.State.RestoreState(ctx, plane, account, stack.Name, file, force)
+		})
+	case "recover":
+		return d.forEachStack(stacks, func(stack manifest.Stack) ([]string, error) {
+			return d.State.RecoverState(ctx, plane, account, stack.Name)
+		})
+	}
+	return 2
+}
+
+func (d *Deps) runSession(ctx context.Context, args []string) int {
+	if len(args) == 0 {
+		return d.usageError(fmt.Errorf("session requires a subcommand: clear|refresh"))
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "clear", "refresh":
+	default:
+		return d.usageError(fmt.Errorf("unknown session subcommand %q", sub))
+	}
+	strs, _, positional, err := splitFlags(rest, []string{"plane"}, nil)
+	if err != nil {
+		return d.usageError(err)
+	}
+	plane := planeOf(strs)
+	_, stacks, err := d.resolve(positional)
+	if err != nil {
+		return d.usageError(err)
+	}
+	if err := d.validatePlane(plane); err != nil {
+		return d.usageError(err)
+	}
+
+	if sub == "clear" {
+		account, _, _, err := d.Carrier.Check(ctx, stacks, plane)
+		if err != nil {
+			fmt.Fprintf(d.Stderr, "error: %v\n", err)
+			return 1
+		}
+		notes, err := d.Carrier.Clear(ctx, stacks, plane, account)
+		d.printNotes(notes)
+		if err != nil {
+			fmt.Fprintf(d.Stderr, "error: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	account, serial, needsToken, err := d.Carrier.Check(ctx, stacks, plane)
+	if err != nil {
+		fmt.Fprintf(d.Stderr, "error: %v\n", err)
+		return 1
+	}
+	token, code := d.tokenFor(needsToken)
+	if code != 0 {
+		return code
+	}
+	notes, err := d.Carrier.Refresh(ctx, stacks, plane, account, serial, token)
+	d.printNotes(notes)
+	if err != nil {
+		fmt.Fprintf(d.Stderr, "error: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func (d *Deps) runDropSeeder(ctx context.Context, args []string) int {
+	strs, _, positional, err := splitFlags(args, []string{"plane"}, nil)
+	if err != nil {
+		return d.usageError(err)
+	}
+	plane := planeOf(strs)
+	_, stacks, err := d.resolve(positional)
+	if err != nil {
+		return d.usageError(err)
+	}
+	if err := d.validatePlane(plane); err != nil {
+		return d.usageError(err)
+	}
+	account, code := d.authenticate(ctx, stacks, plane)
+	if code != 0 {
+		return code
+	}
+	return d.forEachStack(stacks, func(stack manifest.Stack) ([]string, error) {
+		return d.State.DropSeederState(ctx, plane, account, stack.Name)
+	})
+}
+
+func planeOf(strs map[string]string) string {
+	if plane := strs["plane"]; plane != "" {
+		return plane
+	}
+	return "floci"
+}
+
+func splitFlags(args []string, stringFlags, boolFlags []string) (map[string]string, map[string]bool, []string, error) {
+	strs := map[string]string{}
+	bools := map[string]bool{}
+	var positional []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			positional = append(positional, arg)
+			continue
+		}
+		name := strings.TrimLeft(arg, "-")
+		value := ""
+		hasValue := false
+		if eq := strings.Index(name, "="); eq >= 0 {
+			value = name[eq+1:]
+			name = name[:eq]
+			hasValue = true
+		}
+		if slices.Contains(boolFlags, name) {
+			if hasValue {
+				switch strings.ToLower(value) {
+				case "true", "1":
+					bools[name] = true
+				case "false", "0":
+					bools[name] = false
+				default:
+					return nil, nil, nil, fmt.Errorf("flag --%s expects a boolean, got %q", name, value)
+				}
+			} else {
+				bools[name] = true
+			}
+			continue
+		}
+		if slices.Contains(stringFlags, name) {
+			if !hasValue {
+				if i+1 >= len(args) {
+					return nil, nil, nil, fmt.Errorf("flag --%s requires a value", name)
+				}
+				i++
+				value = args[i]
+			}
+			strs[name] = value
+			continue
+		}
+		return nil, nil, nil, fmt.Errorf("unknown flag --%s", name)
+	}
+	return strs, bools, positional, nil
+}
+
+func (d *Deps) authenticate(ctx context.Context, stacks []manifest.Stack, plane string) (string, int) {
+	account, serial, needsToken, err := d.Carrier.Check(ctx, stacks, plane)
+	if err != nil {
+		fmt.Fprintf(d.Stderr, "error: %v\n", err)
+		return "", 1
+	}
+	token, code := d.tokenFor(needsToken)
+	if code != 0 {
+		return "", code
+	}
+	if err := d.Carrier.Prepare(ctx, stacks, plane, account, serial, token); err != nil {
+		fmt.Fprintf(d.Stderr, "error: %v\n", err)
+		return "", 1
+	}
+	return account, 0
+}
+
+func (d *Deps) tokenFor(needsToken bool) (string, int) {
+	if !needsToken {
+		return "", 0
+	}
+	if token := strings.TrimSpace(d.Env("ORBIT_MFA_TOKEN")); token != "" {
+		return token, 0
+	}
+	fmt.Fprint(d.Stderr, "MFA code: ")
+	token, err := bufio.NewReader(d.Stdin).ReadString('\n')
+	token = strings.TrimSpace(token)
+	if err != nil && token == "" {
+		fmt.Fprintf(d.Stderr, "error: MFA token required: set ORBIT_MFA_TOKEN or provide one on stdin\n")
+		return "", 2
+	}
+	if token == "" {
+		fmt.Fprintf(d.Stderr, "error: MFA token required: set ORBIT_MFA_TOKEN or provide one on stdin\n")
+		return "", 2
+	}
+	return token, 0
+}
+
+func (d *Deps) preflight(ctx context.Context, stacks []manifest.Stack, plane string) int {
+	if d.Preflight == nil {
+		return 0
+	}
+	notes, err := d.Preflight.Check(ctx, stacks, plane)
+	d.printNotes(notes)
+	if err != nil {
+		fmt.Fprintf(d.Stderr, "error: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func (d *Deps) forEachStack(stacks []manifest.Stack, op func(manifest.Stack) ([]string, error)) int {
+	failed := false
+	for _, stack := range stacks {
+		notes, err := op(stack)
+		d.printNotes(notes)
+		if err != nil {
+			fmt.Fprintf(d.Stderr, "error: %s: %v\n", stack.Name, err)
+			failed = true
+		}
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
+func (d *Deps) report(results []engine.Result, runErr error) int {
+	failed := runErr != nil
+	for _, result := range results {
+		text := result.Status
+		if result.Detail != "" {
+			text = result.Detail
+		}
+		fmt.Fprintf(d.Stdout, "%s %s\n", result.Component, text)
+		d.printNotes(result.Notes)
+		if result.Err != nil {
+			fmt.Fprintf(d.Stderr, "error: %s: %v\n", result.Component, result.Err)
+			failed = true
+		} else if result.Status == "failed" || result.Driver.ExitCode != 0 {
+			failed = true
+		}
+	}
+	if runErr != nil {
+		fmt.Fprintf(d.Stderr, "error: %v\n", runErr)
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
+func (d *Deps) printNotes(notes []string) {
+	for _, note := range notes {
+		fmt.Fprintln(d.Stdout, note)
+	}
+}
+
+func (d *Deps) usageError(err error) int {
+	fmt.Fprintf(d.Stderr, "error: %v\n\n%s", err, usage)
+	return 2
+}
+
+func (d *Deps) validatePlane(plane string) error {
+	if _, ok := d.Manifest.Planes[plane]; !ok {
+		return fmt.Errorf("unknown plane %q (known: %s)", plane, strings.Join(sortedPlaneNames(d.Manifest), ", "))
+	}
+	return nil
+}
+
+func sortedPlaneNames(m *manifest.Manifest) []string {
+	names := make([]string, 0, len(m.Planes))
+	for name := range m.Planes {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+func filterPlane(components []manifest.Component, stacks []manifest.Stack, plane string) ([]manifest.Component, []manifest.Stack) {
+	kept := make([]manifest.Component, 0, len(components))
+	used := map[string]bool{}
+	for _, component := range components {
+		if len(component.Planes) == 0 || slices.Contains(component.Planes, plane) {
+			kept = append(kept, component)
+			used[component.Stack] = true
+		}
+	}
+	var keptStacks []manifest.Stack
+	for _, stack := range stacks {
+		if used[stack.Name] {
+			keptStacks = append(keptStacks, stack)
+		}
+	}
+	return kept, keptStacks
+}
+
+func (d *Deps) resolve(names []string) ([]manifest.Component, []manifest.Stack, error) {
+	if len(names) == 0 {
+		return nil, nil, fmt.Errorf("at least one component or stack target is required")
+	}
+	componentSet := map[string]bool{}
+	for _, name := range names {
+		found := false
+		for _, component := range d.Manifest.Components {
+			if component.ID == name {
+				componentSet[component.ID] = true
+				found = true
+			}
+		}
+		for _, stack := range d.Manifest.Stacks {
+			if stack.Name == name || stack.Slug == name {
+				found = true
+				for _, component := range d.Manifest.Components {
+					if component.Stack == stack.Name {
+						componentSet[component.ID] = true
+					}
+				}
+			}
+		}
+		if !found {
+			return nil, nil, fmt.Errorf("unknown target %q", name)
+		}
+	}
+
+	var components []manifest.Component
+	usedStacks := map[string]bool{}
+	for _, component := range d.Manifest.Components {
+		if componentSet[component.ID] {
+			components = append(components, component)
+			usedStacks[component.Stack] = true
+		}
+	}
+	var stacks []manifest.Stack
+	for _, stack := range d.Manifest.Stacks {
+		if usedStacks[stack.Name] {
+			stacks = append(stacks, stack)
+		}
+	}
+	return components, stacks, nil
+}

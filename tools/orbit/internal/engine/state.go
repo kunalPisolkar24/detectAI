@@ -72,7 +72,7 @@ func (r *Runner) BackupState(ctx context.Context, plane, account, stackName stri
 	return r.Store.Backup(ctx, plane, stack.Slug, backend, env)
 }
 
-func (r *Runner) RestoreState(ctx context.Context, plane, account, stackName string, force bool) ([]string, error) {
+func (r *Runner) RestoreState(ctx context.Context, plane, account, stackName, path string, force bool) ([]string, error) {
 	stack, backend, env, _, err := r.prepareNamedStack(ctx, plane, account, stackName)
 	if err != nil {
 		return nil, err
@@ -80,7 +80,19 @@ func (r *Runner) RestoreState(ctx context.Context, plane, account, stackName str
 	if err := r.Ensurer.Ensure(ctx, plane, backend, env); err != nil {
 		return nil, err
 	}
-	return r.Store.RestoreFrom(ctx, plane, stack.Slug, backend, env, "", force)
+	return r.Store.RestoreFrom(ctx, plane, stack.Slug, backend, env, path, force)
+}
+
+func (r *Runner) DropSeederState(ctx context.Context, plane, account, stackName string) ([]string, error) {
+	stack, ok := r.stackNamed(stackName)
+	if !ok {
+		return nil, fmt.Errorf("unknown stack %q", stackName)
+	}
+	dropper, ok := r.Credentials.(SeederDropper)
+	if !ok {
+		return nil, fmt.Errorf("dropping seeder role for stack %q is not supported by the configured credentials", stackName)
+	}
+	return dropper.DropSeeder(ctx, plane, account, stack)
 }
 
 func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName string) ([]string, error) {
@@ -187,6 +199,16 @@ func (r *Runner) VerifyState(ctx context.Context, plane, account, stackName stri
 		return []string{fmt.Sprintf("note: stack %s seeds no secrets or parameters to verify", stack.Name)}, nil
 	}
 	return r.Verifier.Verify(ctx, plane, stack, backend, env, loaded)
+}
+
+func secretBlobNames(m *manifest.Manifest, stack manifest.Stack) []string {
+	var names []string
+	for _, resource := range m.ResourcesForStack(stack.Name) {
+		if resource.Type == "secrets_blob" {
+			names = append(names, resource.Name)
+		}
+	}
+	return names
 }
 
 func hasSecretsResources(m *manifest.Manifest, stack manifest.Stack) bool {
