@@ -32,7 +32,6 @@ services:
       timeout: 5s
       retries: 12
       start_period: 5s
-    ports: !override []
     deploy:
       resources:
         limits:
@@ -59,7 +58,6 @@ services:
       MODEL_CACHE_DIR: /models
     volumes:
       - ../../../inference/models:/models
-    ports: !override []
     # The image healthcheck's 300s start period would gate k6 long after the
     # models are actually SERVING; poll faster in the rig instead.
     healthcheck:

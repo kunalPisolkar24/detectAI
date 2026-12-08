@@ -8,6 +8,8 @@ services:
   users:
     container_name: users-load
     restart: "no"
+    # !override clears the included compose.yml host port on merge (Compose
+    # >= 2.24). Editor schema warnings on this line are false positives.
     ports: !override []
     environment:
       ENV_TYPE: dev
