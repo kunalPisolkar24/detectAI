@@ -37,8 +37,8 @@ func repositoryManifest(t *testing.T) *manifest.Manifest {
 
 func TestRepositoryComponentCatalog(t *testing.T) {
 	m := repositoryManifest(t)
-	if len(m.Components) != 13 {
-		t.Fatalf("components = %d, want 13", len(m.Components))
+	if len(m.Components) != 17 {
+		t.Fatalf("components = %d, want 17", len(m.Components))
 	}
 	ids := map[string]bool{}
 	layers := map[string]int{}
@@ -49,12 +49,12 @@ func TestRepositoryComponentCatalog(t *testing.T) {
 		ids[item.ID] = true
 		layers[item.Layer]++
 	}
-	for layer, want := range map[string]int{"infra": 4, "secrets": 4, "deployment": 4, "observability": 1} {
+	for layer, want := range map[string]int{"infra": 4, "secrets": 6, "deployment": 6, "observability": 1} {
 		if layers[layer] != want {
 			t.Errorf("%s components = %d, want %d", layer, layers[layer], want)
 		}
 	}
-	for _, id := range []string{"users", "web", "workers"} {
+	for _, id := range []string{"web", "workers"} {
 		if ids[id] {
 			t.Errorf("out-of-scope component %q is declared", id)
 		}

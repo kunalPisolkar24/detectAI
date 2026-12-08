@@ -135,6 +135,8 @@ func TestRepositoryDeploymentDependenciesFromComponentConsumes(t *testing.T) {
 	want := map[string][]string{
 		"chats":           {"cache", "mongo"},
 		"payment-webhook": {"queue"},
+		"users":           {"cache", "db"},
+		"scheduler":       {"users"},
 	}
 	for id, expected := range want {
 		item, ok := m.ComponentNamed(id)

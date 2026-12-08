@@ -300,9 +300,21 @@ layers:
 
       - name: users
         slug: users
+        seeder_role: detectai-users-seeder
         driver: terraform
+        seeder_policy: [service_secrets]
         values: services/users/infra/environments/.env
-        tags: [service, in-progress]
+        terraform: tools/tfctl/app/kinds/secrets/stack
+        tags: [service]
+
+      - name: scheduler
+        slug: scheduler
+        seeder_role: detectai-scheduler-seeder
+        driver: terraform
+        seeder_policy: [service_secrets]
+        values: services/scheduler/infra/environments/.env
+        terraform: tools/tfctl/app/kinds/secrets/stack
+        tags: [service]
     components:
       - id: chats-secrets
         label: Chats secrets
@@ -438,6 +450,84 @@ layers:
           - {kind: required_with, trigger: OTEL_EXPORTER_OTLP_ENDPOINT, key: NEW_RELIC_LICENSE_KEY, min_length: 16}
           - {kind: url, key: OTEL_EXPORTER_OTLP_ENDPOINT, schemes: [http, https]}
 
+      - id: users-secrets
+        label: Users secrets
+        stack: users
+        resources:
+          - type: secrets_blob
+            name: detectai/users/secrets
+            attributes:
+              keys: [API_KEY, DATABASE_URL, TOKEN_SIGNING_KEY, IPGEOLOCATION_API_KEY, CHATS_API_KEY, INFERENCE_API_KEY, NEW_RELIC_LICENSE_KEY]
+          - type: ssm_parameters
+            name: /detectai/users/
+            attributes:
+              keys:
+                - GOOGLE_CLIENT_ID
+                - PORT
+                - DRAIN_TIMEOUT
+                - REDIS_ENDPOINT
+                - ACCESS_TOKEN_TTL
+                - REFRESH_TOKEN_TTL
+                - QUERY_TIMEOUT
+                - LOCK_TTL
+                - RATE_LIMIT_READ_MAX
+                - RATE_LIMIT_WRITE_MAX
+                - GEO_TRACKING_ENABLED
+                - CHATS_URL
+                - INFERENCE_URL
+                - CHATS_TIMEOUT
+                - INFERENCE_TIMEOUT
+                - USAGE_DAILY_LIMIT
+                - OTEL_EXPORTER_OTLP_ENDPOINT
+                - OTEL_SERVICE_NAME
+                - OTEL_SERVICE_VERSION
+                - OTEL_TRACE_SAMPLE_RATIO
+        rules:
+          - {kind: min_length, key: API_KEY, value: 16}
+          - {kind: min_length, key: DATABASE_URL, value: 16}
+          - {kind: min_length, key: TOKEN_SIGNING_KEY, value: 43}
+          - {kind: min_length, key: CHATS_API_KEY, value: 16}
+          - {kind: min_length, key: INFERENCE_API_KEY, value: 16}
+          - {kind: min_length, key: NEW_RELIC_LICENSE_KEY, value: 16}
+          - {kind: url, key: OTEL_EXPORTER_OTLP_ENDPOINT, schemes: [http, https]}
+
+      - id: scheduler-secrets
+        label: Scheduler secrets
+        stack: scheduler
+        resources:
+          - type: secrets_blob
+            name: detectai/scheduler/secrets
+            attributes:
+              keys: [USERS_API_KEY, NEW_RELIC_LICENSE_KEY]
+          - type: ssm_parameters
+            name: /detectai/scheduler/
+            attributes:
+              keys:
+                - PORT
+                - DRAIN_TIMEOUT
+                - USERS_BASE_URL
+                - JOB_TIMEOUT
+                - PAYMENT_BATCH_TIMEOUT
+                - SESSION_CLEANUP_BATCH_LIMIT
+                - PAYMENT_SWEEP_BATCH_LIMIT
+                - PAYMENT_EVENTS_CLEANUP_BATCH_LIMIT
+                - PAYMENT_EVENTS_OLDER_THAN
+                - PAYMENT_BATCH_LIMIT
+                - PAYMENT_BATCH_LEASE
+                - SESSION_CLEANUP_SPEC
+                - PAYMENT_SWEEP_SPEC
+                - PAYMENT_EVENTS_CLEANUP_SPEC
+                - PAYMENT_BATCH_SPEC
+                - OTEL_EXPORTER_OTLP_ENDPOINT
+                - OTEL_SERVICE_NAME
+                - OTEL_SERVICE_VERSION
+                - OTEL_TRACE_SAMPLE_RATIO
+        rules:
+          - {kind: min_length, key: USERS_API_KEY, value: 16}
+          - {kind: min_length, key: NEW_RELIC_LICENSE_KEY, value: 16}
+          - {kind: required_with, trigger: OTEL_EXPORTER_OTLP_ENDPOINT, key: NEW_RELIC_LICENSE_KEY, min_length: 16}
+          - {kind: url, key: OTEL_EXPORTER_OTLP_ENDPOINT, schemes: [http, https]}
+
   - name: deployment
     planes: [dev]
     stacks:
@@ -477,6 +567,20 @@ layers:
         compose: services/payment-webhook/infra/compose/compose.yml
         consumes:
           - {key: QUEUE_URL, stack: infra, output: queue_urls, item: payment_events.fifo}
+
+      - id: users
+        label: Users
+        stack: users
+        compose: services/users/infra/compose/compose.yml
+        consumes:
+          - {key: DATABASE_URL, stack: infra, output: db_connection_urls, item: detectai-dev-users}
+          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: detectai-dev-cache}
+
+      - id: scheduler
+        label: Scheduler
+        stack: scheduler
+        compose: services/scheduler/infra/compose/compose.yml
+        depends_on: [users]
 
   - name: observability
     planes: [floci, aws]
