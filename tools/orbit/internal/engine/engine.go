@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sync"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/component"
@@ -152,8 +153,13 @@ func (r *Runner) Run(
 		ordered = component.Reverse(ordered)
 	}
 
+	works := groupWork(r.Manifest, ordered, plane)
+	if plane == "dev" {
+		return r.runDevLevels(ctx, graph, works, verb, account, runOpts)
+	}
+
 	results := make([]Result, 0, len(ordered))
-	for _, item := range groupWork(r.Manifest, ordered, plane) {
+	for _, item := range works {
 		ids := append([]string{item.component.ID}, item.aliases...)
 		r.emit(Event{Type: "start", Components: ids})
 		result := r.runWork(ctx, item.component, plane, verb, account, item.targets, runOpts)
@@ -170,6 +176,113 @@ func (r *Runner) Run(
 		}
 	}
 	return results, nil
+}
+
+func (r *Runner) runDevLevels(
+	ctx context.Context,
+	graph *component.Graph,
+	works []work,
+	verb, account string,
+	runOpts RunOptions,
+) ([]Result, error) {
+	levels := devLevels(graph, works)
+	if verb == "destroy" {
+		slices.Reverse(levels)
+	}
+	results := make([]Result, 0, len(works))
+	for _, level := range levels {
+		for _, index := range level {
+			ids := append([]string{works[index].component.ID}, works[index].aliases...)
+			r.emit(Event{Type: "start", Components: ids})
+		}
+		levelResults := make([]Result, len(level))
+		var wg sync.WaitGroup
+		for slot, index := range level {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				levelResults[slot] = r.runWork(ctx, works[index].component, "dev", verb, account, works[index].targets, runOpts)
+			}()
+		}
+		wg.Wait()
+		failed := false
+		for slot, index := range level {
+			result := levelResults[slot]
+			results = append(results, result)
+			r.emit(Event{Type: "done", Result: result})
+			for _, alias := range works[index].aliases {
+				copy := result
+				copy.Component = alias
+				results = append(results, copy)
+				r.emit(Event{Type: "done", Result: copy})
+			}
+			if result.Status == "failed" {
+				failed = true
+			}
+		}
+		if failed {
+			return results, nil
+		}
+	}
+	return results, nil
+}
+
+func devLevels(graph *component.Graph, works []work) [][]int {
+	byID := make(map[string]int)
+	for i := range works {
+		for _, item := range works[i].components {
+			byID[item.ID] = i
+		}
+	}
+	deps := make([][]int, len(works))
+	for i := range works {
+		seen := map[int]bool{}
+		for _, item := range works[i].components {
+			for _, depID := range graph.Dependencies(item) {
+				if j, ok := byID[depID]; ok && j != i && !seen[j] {
+					seen[j] = true
+					deps[i] = append(deps[i], j)
+				}
+			}
+		}
+	}
+	depths := make([]int, len(works))
+	state := make([]int, len(works))
+	var depth func(int) int
+	depth = func(i int) int {
+		if state[i] == 2 {
+			return depths[i]
+		}
+		if state[i] == 1 {
+			return 0
+		}
+		state[i] = 1
+		max := -1
+		for _, j := range deps[i] {
+			if d := depth(j); d > max {
+				max = d
+			}
+		}
+		state[i] = 2
+		depths[i] = max + 1
+		return depths[i]
+	}
+	buckets := map[int][]int{}
+	maxDepth := -1
+	for i := range works {
+		d := depth(i)
+		buckets[d] = append(buckets[d], i)
+		if d > maxDepth {
+			maxDepth = d
+		}
+	}
+	levels := make([][]int, 0, maxDepth+1)
+	for d := 0; d <= maxDepth; d++ {
+		if level := buckets[d]; len(level) > 0 {
+			levels = append(levels, level)
+		}
+	}
+	return levels
 }
 
 func (r *Runner) emit(event Event) {

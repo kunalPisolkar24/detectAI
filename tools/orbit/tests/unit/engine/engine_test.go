@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
@@ -82,6 +83,74 @@ layers:
         stack: webhook
         depends_on: [queue]
         compose: services/webhook/infra/compose.yml
+`
+
+const devCatalog = `version: 1
+planes:
+  aws: {}
+  floci: {endpoint: http://localhost:4566}
+  dev: {}
+defaults:
+  region: ap-southeast-2
+schema:
+  resources:
+    ssm_parameters:
+      tf_var: ssm_parameters
+      tf_var_shape: values
+      attributes:
+        keys: {type: list}
+    sqs_queue:
+      tf_module: queues
+      tf_var: queues
+      attributes:
+        name: {type: string, required: true}
+layers:
+  - name: infra
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: cache
+        label: Cache
+        stack: infra
+        provides: [cache_endpoint_urls]
+        compose: infra/docker/redis/compose.yml
+      - id: mongo
+        label: Mongo
+        stack: infra
+        provides: [mongo_urls]
+        compose: infra/docker/mongo/compose.yml
+      - id: queue
+        label: Queue
+        stack: infra
+        resources:
+          - {type: sqs_queue, name: q}
+        provides: [queue_urls]
+        compose: infra/docker/elasticmq/compose.yml
+  - name: deployment
+    planes: [dev]
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+    components:
+      - id: app
+        label: App
+        stack: svc
+        depends_on: [mongo, cache]
+        compose: services/app/compose.yml
+      - id: consumer
+        label: Consumer
+        stack: svc
+        resources:
+          - type: ssm_parameters
+            name: /svc/
+            attributes:
+              keys: [QUEUE_URL]
+        compose: services/consumer/compose.yml
+        consumes:
+          - {key: QUEUE_URL, stack: infra, output: queue_urls, item: q}
 `
 
 const ruleCatalog = `version: 1
@@ -221,6 +290,15 @@ func statusOf(results []engine.Result, component string) string {
 		}
 	}
 	return ""
+}
+
+func resultIndex(results []engine.Result, component string) int {
+	for i, result := range results {
+		if result.Component == component {
+			return i
+		}
+	}
+	return -1
 }
 
 func TestRunOrdersByLayerAndDependencies(t *testing.T) {
@@ -507,6 +585,106 @@ func TestDevDestroySkipsWhenNoContainers(t *testing.T) {
 	}
 	if len(results) != 1 || results[0].Status != "skipped" || results[0].Detail != "nothing running" {
 		t.Fatalf("results = %+v", results)
+	}
+}
+
+func TestDevApplyRunsIndependentComponentsInParallel(t *testing.T) {
+	m := loadManifest(t, devCatalog)
+	compose := &fakeCompose{delay: 100 * time.Millisecond}
+	results, err := devRunner(m, compose).Run(context.Background(), m.Components, "dev", "apply", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if compose.maxInflight < 2 {
+		t.Errorf("max in-flight compose calls = %d, want at least 2 overlapping", compose.maxInflight)
+	}
+	if compose.starts["app"] < compose.ends["mongo"] || compose.starts["app"] < compose.ends["cache"] {
+		t.Errorf("app started at %d, want after mongo (%d) and cache (%d) finished", compose.starts["app"], compose.ends["mongo"], compose.ends["cache"])
+	}
+	if compose.starts["consumer"] < compose.ends["queue"] {
+		t.Errorf("consumer started at %d, want after queue (%d) finished", compose.starts["consumer"], compose.ends["queue"])
+	}
+	for _, id := range []string{"cache", "mongo", "queue", "app", "consumer"} {
+		if statusOf(results, id) != "applied" {
+			t.Errorf("%s status = %q, want applied (results = %+v)", id, statusOf(results, id), results)
+		}
+	}
+	if resultIndex(results, "app") < resultIndex(results, "mongo") || resultIndex(results, "consumer") < resultIndex(results, "queue") {
+		t.Errorf("results should keep dependents after their dependencies: %+v", results)
+	}
+}
+
+func TestDevPlanRunsIndependentComponentsInParallel(t *testing.T) {
+	m := loadManifest(t, devCatalog)
+	compose := &fakeCompose{delay: 100 * time.Millisecond}
+	results, err := devRunner(m, compose).Run(context.Background(), m.Components, "dev", "plan", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if compose.maxInflight < 2 {
+		t.Errorf("max in-flight compose calls = %d, want at least 2 overlapping", compose.maxInflight)
+	}
+	if len(results) != 5 {
+		t.Fatalf("results = %+v, want 5 planned components", results)
+	}
+	for _, result := range results {
+		if result.Status != "planned" {
+			t.Errorf("%s status = %q, want planned", result.Component, result.Status)
+		}
+	}
+}
+
+func TestDevDestroyRunsLevelsInReverseInParallel(t *testing.T) {
+	m := loadManifest(t, devCatalog)
+	compose := &fakeCompose{
+		delay: 100 * time.Millisecond,
+		snapshot: plan.Snapshot{
+			Services: []plan.Service{{Name: "svc", Hash: "abc"}},
+			Actual:   []plan.ServiceState{{Service: "svc", State: plan.StateRunning, Hash: "abc"}},
+		},
+	}
+	results, err := devRunner(m, compose).Run(context.Background(), m.Components, "dev", "destroy", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if compose.maxInflight < 2 {
+		t.Errorf("max in-flight compose calls = %d, want at least 2 overlapping", compose.maxInflight)
+	}
+	if compose.ends["app"] > compose.starts["mongo"] || compose.ends["consumer"] > compose.starts["queue"] {
+		t.Errorf("dependents should finish destroying before their dependencies start: starts = %v ends = %v", compose.starts, compose.ends)
+	}
+	for _, id := range []string{"cache", "mongo", "queue", "app", "consumer"} {
+		if statusOf(results, id) != "destroyed" {
+			t.Errorf("%s status = %q, want destroyed (results = %+v)", id, statusOf(results, id), results)
+		}
+	}
+	if resultIndex(results, "app") > resultIndex(results, "mongo") || resultIndex(results, "consumer") > resultIndex(results, "queue") {
+		t.Errorf("destroy results should list dependents before their dependencies: %+v", results)
+	}
+}
+
+func TestDevFailureFinishesLevelThenStops(t *testing.T) {
+	m := loadManifest(t, devCatalog)
+	compose := &fakeCompose{failFor: "mongo"}
+	results, err := devRunner(m, compose).Run(context.Background(), m.Components, "dev", "apply", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "mongo") != "failed" {
+		t.Errorf("mongo status = %q, want failed (results = %+v)", statusOf(results, "mongo"), results)
+	}
+	for _, id := range []string{"cache", "queue"} {
+		if statusOf(results, id) != "applied" {
+			t.Errorf("%s status = %q, want applied: its level should finish despite the failure", id, statusOf(results, id))
+		}
+	}
+	for _, id := range []string{"app", "consumer"} {
+		if resultIndex(results, id) != -1 {
+			t.Errorf("%s should not run after a failed level started (results = %+v)", id, results)
+		}
+		if _, ran := compose.starts[id]; ran {
+			t.Errorf("%s compose started despite the failed level", id)
+		}
 	}
 }
 

@@ -2,9 +2,12 @@ package engine_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
@@ -82,32 +85,85 @@ type composeCall struct {
 }
 
 type fakeCompose struct {
-	calls    []composeCall
-	err      error
-	snapshot plan.Snapshot
+	mu          sync.Mutex
+	calls       []composeCall
+	err         error
+	failFor     string
+	snapshot    plan.Snapshot
+	delay       time.Duration
+	inflight    int
+	maxInflight int
+	seq         int
+	starts      map[string]int
+	ends        map[string]int
 }
 
-func (f *fakeCompose) record(verb string, component manifest.Component) (driver.Result, error) {
-	f.calls = append(f.calls, composeCall{verb: verb, component: component.ID})
+func (f *fakeCompose) enter(id string) {
+	f.mu.Lock()
+	f.seq++
+	if f.starts == nil {
+		f.starts = map[string]int{}
+		f.ends = map[string]int{}
+	}
+	f.starts[id] = f.seq
+	f.inflight++
+	if f.inflight > f.maxInflight {
+		f.maxInflight = f.inflight
+	}
+	delay := f.delay
+	f.mu.Unlock()
+	if delay > 0 {
+		time.Sleep(delay)
+	}
+}
+
+func (f *fakeCompose) exit(id string) {
+	f.mu.Lock()
+	f.seq++
+	f.ends[id] = f.seq
+	f.inflight--
+	f.mu.Unlock()
+}
+
+func (f *fakeCompose) failureFor(id string) error {
 	if f.err != nil {
-		return driver.Result{}, f.err
+		return f.err
+	}
+	if f.failFor == id {
+		return errors.New("compose failed for " + id)
+	}
+	return nil
+}
+
+func (f *fakeCompose) Apply(_ context.Context, component manifest.Component, _ map[string]string, opts driver.ComponentOptions) (driver.Result, error) {
+	f.enter(component.ID)
+	defer f.exit(component.ID)
+	f.mu.Lock()
+	f.calls = append(f.calls, composeCall{verb: "apply", component: component.ID, services: opts.Services, force: opts.ForceRecreate})
+	err := f.failureFor(component.ID)
+	f.mu.Unlock()
+	if err != nil {
+		return driver.Result{}, err
 	}
 	return driver.Result{Stdout: "ok"}, nil
 }
 
-func (f *fakeCompose) Apply(_ context.Context, component manifest.Component, _ map[string]string, opts driver.ComponentOptions) (driver.Result, error) {
-	result, err := f.record("apply", component)
-	last := &f.calls[len(f.calls)-1]
-	last.services = opts.Services
-	last.force = opts.ForceRecreate
-	return result, err
-}
-
 func (f *fakeCompose) Destroy(_ context.Context, component manifest.Component, _ map[string]string) (driver.Result, error) {
-	return f.record("destroy", component)
+	f.enter(component.ID)
+	defer f.exit(component.ID)
+	f.mu.Lock()
+	f.calls = append(f.calls, composeCall{verb: "destroy", component: component.ID})
+	err := f.failureFor(component.ID)
+	f.mu.Unlock()
+	if err != nil {
+		return driver.Result{}, err
+	}
+	return driver.Result{Stdout: "ok"}, nil
 }
 
-func (f *fakeCompose) Inspect(_ context.Context, _ manifest.Component, _ map[string]string) (plan.Snapshot, error) {
+func (f *fakeCompose) Inspect(_ context.Context, component manifest.Component, _ map[string]string) (plan.Snapshot, error) {
+	f.enter(component.ID)
+	defer f.exit(component.ID)
 	if f.snapshot.Services == nil {
 		return plan.Snapshot{Services: []plan.Service{{Name: "svc"}}}, nil
 	}
