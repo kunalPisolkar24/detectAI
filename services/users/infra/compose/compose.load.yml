@@ -8,16 +8,11 @@ services:
   users:
     container_name: users-load
     restart: "no"
-    # !override clears the included compose.yml host port on merge (Compose
-    # >= 2.24). Editor schema warnings on this line are false positives.
     ports: !override []
     environment:
       ENV_TYPE: dev
-      # Rig-only rate ceilings (the service .env defaults are 120/20; the
-      # write ceiling is what USERS_LOAD_WRITE_LIMIT mirrors for k6).
       RATE_LIMIT_READ_MAX: "120"
       RATE_LIMIT_WRITE_MAX: "120"
-      # Null downstream clients unless the downstream profile is active.
       CHATS_URL: ""
       CHATS_API_KEY: ""
       INFERENCE_URL: ""

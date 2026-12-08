@@ -1,8 +1,3 @@
-# Active only when DOWNSTREAM_SERVICES=true (mk/load.mk adds this file and
-# --profile downstream). The rig overrides the downstream API keys to the
-# local-dev template values from users' own .env.example so the wiring is
-# deterministic regardless of each service's local .env; the k6 runner still
-# only targets users — the facades do the downstream calling.
 services:
   chats:
     profiles:
@@ -58,8 +53,6 @@ services:
       MODEL_CACHE_DIR: /models
     volumes:
       - ../../../inference/models:/models
-    # The image healthcheck's 300s start period would gate k6 long after the
-    # models are actually SERVING; poll faster in the rig instead.
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import grpc, os; from grpc_health.v1 import health_pb2, health_pb2_grpc as h; r = h.HealthStub(grpc.insecure_channel('127.0.0.1:' + os.getenv('GRPC_PORT', '50051'))).Check(health_pb2.HealthCheckRequest(), timeout=5); raise SystemExit(0 if r.status == health_pb2.HealthCheckResponse.SERVING else 1)\""]
       interval: 5s
