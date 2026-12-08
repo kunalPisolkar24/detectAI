@@ -688,6 +688,108 @@ func TestDevFailureFinishesLevelThenStops(t *testing.T) {
 	}
 }
 
+func outputEvents(progress *recordingProgress) []engine.Event {
+	var got []engine.Event
+	for _, event := range progress.events {
+		if event.Type == "output" {
+			got = append(got, event)
+		}
+	}
+	return got
+}
+
+func TestDevApplyEmitsBuildingPhaseOnce(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{lines: []string{
+		"Image detectai-queue:latest Building",
+		"#5 [2/4] RUN go build ./...",
+		"Image detectai-queue:latest Building",
+		"Image detectai-queue:latest Built",
+	}}
+	progress := &recordingProgress{}
+	r := devRunner(m, compose)
+	r.Progress = progress
+	results, err := r.Run(context.Background(), devComponent(t, m), "dev", "apply", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "applied" {
+		t.Fatalf("results = %+v, want one applied component", results)
+	}
+	got := outputEvents(progress)
+	if len(got) != 1 || got[0].Component != "queue" || got[0].Line != "building" {
+		t.Errorf("output events = %+v, want one building event for queue", got)
+	}
+}
+
+func TestDevBuildFailureIsLabelled(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{
+		failFor: "queue",
+		stderr: "Image detectai-queue:latest Building\n" +
+			"#10 [4/4] RUN go build ./...\n" +
+			"failed to solve: process \"/bin/sh -c go build ./...\" did not complete successfully: exit code: 1\n",
+	}
+	results, err := devRunner(m, compose).Run(context.Background(), devComponent(t, m), "dev", "apply", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("results = %+v, want one failed component", results)
+	}
+	if results[0].Detail != "build failed" {
+		t.Errorf("detail = %q, want build failed", results[0].Detail)
+	}
+	if results[0].Err == nil || results[0].Err.Error() != "build failed" {
+		t.Errorf("err = %v, want build failed", results[0].Err)
+	}
+}
+
+func TestDevPullFailureIsLabelled(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{
+		failFor: "queue",
+		stderr: "Image postgres:16-alpine Pulling\n" +
+			"error pulling image configuration: download failed: connection reset by peer\n",
+	}
+	results, err := devRunner(m, compose).Run(context.Background(), devComponent(t, m), "dev", "apply", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("results = %+v, want one failed component", results)
+	}
+	if results[0].Detail != "pull failed" {
+		t.Errorf("detail = %q, want pull failed", results[0].Detail)
+	}
+	if results[0].Err == nil || results[0].Err.Error() != "pull failed" {
+		t.Errorf("err = %v, want pull failed", results[0].Err)
+	}
+}
+
+func TestDevFailureAfterSuccessfulBuildStaysGeneric(t *testing.T) {
+	m := loadManifest(t, catalog)
+	compose := &fakeCompose{
+		failFor: "queue",
+		stderr: "Image detectai-queue:latest Building\n" +
+			"Image detectai-queue:latest Built\n" +
+			"Container detectai-queue Error response from daemon: port is already allocated\n",
+	}
+	results, err := devRunner(m, compose).Run(context.Background(), devComponent(t, m), "dev", "apply", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("results = %+v, want one failed component", results)
+	}
+	if results[0].Err == nil || results[0].Err.Error() != "command exited 1" {
+		t.Errorf("err = %v, want the generic command exited 1", results[0].Err)
+	}
+	if results[0].Detail == "build failed" {
+		t.Errorf("detail = %q, want no build failed label after a successful build", results[0].Detail)
+	}
+}
+
 func TestCredentialFailureSkipsRun(t *testing.T) {
 	m := loadManifest(t, catalog)
 	d := &fakeDriver{}

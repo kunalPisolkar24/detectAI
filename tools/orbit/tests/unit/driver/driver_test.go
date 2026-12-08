@@ -198,3 +198,44 @@ func TestExecRunnerCapturesOutput(t *testing.T) {
 		t.Errorf("stdout = %q, want orbit", result.Stdout)
 	}
 }
+
+func TestExecRunnerStreamsLines(t *testing.T) {
+	path, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh not on PATH")
+	}
+	var lines []string
+	result, err := (driver.ExecRunner{}).RunStreaming(
+		context.Background(), path,
+		[]string{"-c", "printf 'one\\ntwo\\n'; printf 'err\\n' >&2; printf 'tail'; exit 3"},
+		nil,
+		func(line string) { lines = append(lines, line) },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ExitCode != 3 {
+		t.Errorf("exit code = %d, want 3", result.ExitCode)
+	}
+	if result.Stdout != "one\ntwo\ntail" {
+		t.Errorf("buffered stdout = %q, want the full output", result.Stdout)
+	}
+	if result.Stderr != "err\n" {
+		t.Errorf("buffered stderr = %q, want err", result.Stderr)
+	}
+	if len(lines) != 4 {
+		t.Fatalf("streamed lines = %v, want 4 lines", lines)
+	}
+	if lines[3] != "tail" {
+		t.Errorf("last line = %q, want the flushed partial line tail", lines[3])
+	}
+	seen := map[string]bool{}
+	for _, line := range lines {
+		seen[line] = true
+	}
+	for _, want := range []string{"one", "two", "err"} {
+		if !seen[want] {
+			t.Errorf("streamed lines = %v, missing %q", lines, want)
+		}
+	}
+}

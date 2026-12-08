@@ -29,6 +29,13 @@ type Runner interface {
 	Run(ctx context.Context, name string, args []string, env map[string]string) (Result, error)
 }
 
+type OutputFunc func(line string)
+
+type StreamingRunner interface {
+	Runner
+	RunStreaming(ctx context.Context, name string, args []string, env map[string]string, onLine OutputFunc) (Result, error)
+}
+
 type Driver interface {
 	Plan(ctx context.Context, stack manifest.Stack, opts Options) (Result, error)
 	Apply(ctx context.Context, stack manifest.Stack, opts Options) (Result, error)

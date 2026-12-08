@@ -65,6 +65,36 @@ func TestComposeApplyOptions(t *testing.T) {
 	}
 }
 
+func TestComposeApplyStreamsWhenCallbackSet(t *testing.T) {
+	runner := &fakeStreamingRunner{lines: []string{"Image app:latest Building", "#1 [internal] load", "Image app:latest Built"}}
+	d := driver.ComposeDriver{Dir: "/repo", Runner: runner}
+	var lines []string
+	if _, err := d.Apply(context.Background(), manifest.Component{ID: "app", Compose: "compose.yml"}, nil, driver.ComponentOptions{
+		OnOutput: func(line string) { lines = append(lines, line) },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.calls) != 1 {
+		t.Fatalf("calls = %v, want one streamed call", runner.calls)
+	}
+	if len(lines) != 3 || lines[0] != "Image app:latest Building" || lines[2] != "Image app:latest Built" {
+		t.Errorf("streamed lines = %v", lines)
+	}
+}
+
+func TestComposeApplyFallsBackWhenRunnerCannotStream(t *testing.T) {
+	runner := &fakeRunner{}
+	d := driver.ComposeDriver{Dir: "/repo", Runner: runner}
+	if _, err := d.Apply(context.Background(), manifest.Component{ID: "app", Compose: "compose.yml"}, nil, driver.ComponentOptions{
+		OnOutput: func(string) { t.Error("buffered runner should not stream") },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.calls) != 1 {
+		t.Fatalf("calls = %v, want one buffered call", runner.calls)
+	}
+}
+
 func TestComposeRequiresFile(t *testing.T) {
 	d := driver.ComposeDriver{Runner: &fakeRunner{}}
 	if _, err := d.Apply(context.Background(), manifest.Component{ID: "chats"}, nil, driver.ComponentOptions{}); err == nil || !strings.Contains(err.Error(), "no compose file") {

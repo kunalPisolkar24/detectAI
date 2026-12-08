@@ -14,6 +14,7 @@ import (
 type ComponentOptions struct {
 	Services      []string
 	ForceRecreate bool
+	OnOutput      OutputFunc
 }
 
 type ComponentDriver interface {
@@ -33,6 +34,11 @@ func (d ComposeDriver) Apply(ctx context.Context, component manifest.Component, 
 		args = append(args, "--force-recreate")
 	}
 	args = append(args, opts.Services...)
+	if opts.OnOutput != nil {
+		if runner, ok := d.Runner.(StreamingRunner); ok {
+			return d.runStreaming(ctx, runner, component, env, opts.OnOutput, args...)
+		}
+	}
 	return d.run(ctx, component, env, args...)
 }
 
@@ -158,4 +164,13 @@ func (d ComposeDriver) run(ctx context.Context, component manifest.Component, en
 	}
 	call := append([]string{"compose", "-f", path}, args...)
 	return d.Runner.Run(ctx, "docker", call, env)
+}
+
+func (d ComposeDriver) runStreaming(ctx context.Context, runner StreamingRunner, component manifest.Component, env map[string]string, onLine OutputFunc, args ...string) (Result, error) {
+	path, err := d.pathFor(component)
+	if err != nil {
+		return Result{}, err
+	}
+	call := append([]string{"compose", "-f", path}, args...)
+	return runner.RunStreaming(ctx, "docker", call, env, onLine)
 }

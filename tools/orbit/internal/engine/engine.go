@@ -2,9 +2,11 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
@@ -100,6 +102,8 @@ type Result struct {
 type Event struct {
 	Type       string
 	Components []string
+	Component  string
+	Line       string
 	Result     Result
 	Results    []Result
 	Err        error
@@ -561,10 +565,67 @@ func (r *Runner) runComposeWork(
 			result.Status = "skipped"
 			return result
 		}
-		opts := driver.ComponentOptions{Services: decision.Start, ForceRecreate: decision.ForceRecreate}
+		phase := &phaseTracker{runner: r, component: item.ID}
+		opts := driver.ComponentOptions{Services: decision.Start, ForceRecreate: decision.ForceRecreate, OnOutput: phase.observe}
 		executed, err := r.Compose.Apply(ctx, item, env, opts)
-		return finish(result, executed, err, verb)
+		result = finish(result, executed, err, verb)
+		if result.Status == "failed" {
+			if label := classifyComposeFailure(executed); label != "" {
+				result.Detail = label
+				result.Err = errors.New(label)
+			}
+		}
+		return result
 	}
+}
+
+type phaseTracker struct {
+	runner    *Runner
+	component string
+	mu        sync.Mutex
+	last      string
+}
+
+func (p *phaseTracker) observe(line string) {
+	word := ""
+	switch {
+	case strings.Contains(line, "Building"):
+		word = "building"
+	case strings.Contains(line, "Pulling"):
+		word = "pulling"
+	default:
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if word == p.last {
+		return
+	}
+	p.last = word
+	p.runner.emit(Event{Type: "output", Component: p.component, Line: word})
+}
+
+func classifyComposeFailure(executed driver.Result) string {
+	phase := ""
+	for line := range strings.SplitSeq(executed.Stderr+"\n"+executed.Stdout, "\n") {
+		switch {
+		case strings.Contains(line, "Building"):
+			phase = "building"
+		case strings.Contains(line, "Built"):
+			phase = ""
+		case strings.Contains(line, "Pulling"):
+			phase = "pulling"
+		case strings.Contains(line, "Pulled"):
+			phase = ""
+		}
+	}
+	switch phase {
+	case "building":
+		return "build failed"
+	case "pulling":
+		return "pull failed"
+	}
+	return ""
 }
 
 func finish(result Result, executed driver.Result, err error, verb string) Result {

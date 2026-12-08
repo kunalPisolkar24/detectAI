@@ -70,10 +70,13 @@ func loadManifest(t *testing.T, content string) *manifest.Manifest {
 }
 
 type recordingProgress struct {
+	mu     sync.Mutex
 	events []engine.Event
 }
 
 func (r *recordingProgress) Send(event engine.Event) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.events = append(r.events, event)
 }
 
@@ -89,6 +92,8 @@ type fakeCompose struct {
 	calls       []composeCall
 	err         error
 	failFor     string
+	stderr      string
+	lines       []string
 	snapshot    plan.Snapshot
 	delay       time.Duration
 	inflight    int
@@ -138,11 +143,20 @@ func (f *fakeCompose) failureFor(id string) error {
 func (f *fakeCompose) Apply(_ context.Context, component manifest.Component, _ map[string]string, opts driver.ComponentOptions) (driver.Result, error) {
 	f.enter(component.ID)
 	defer f.exit(component.ID)
+	if opts.OnOutput != nil {
+		for _, line := range f.lines {
+			opts.OnOutput(line)
+		}
+	}
 	f.mu.Lock()
 	f.calls = append(f.calls, composeCall{verb: "apply", component: component.ID, services: opts.Services, force: opts.ForceRecreate})
 	err := f.failureFor(component.ID)
+	stderr := f.stderr
 	f.mu.Unlock()
 	if err != nil {
+		if stderr != "" {
+			return driver.Result{ExitCode: 1, Stderr: stderr}, nil
+		}
 		return driver.Result{}, err
 	}
 	return driver.Result{Stdout: "ok"}, nil

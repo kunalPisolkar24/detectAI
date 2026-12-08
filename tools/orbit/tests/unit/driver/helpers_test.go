@@ -28,6 +28,25 @@ func (f *fakeRunner) Run(_ context.Context, name string, args []string, env map[
 	return result, nil
 }
 
+type fakeStreamingRunner struct {
+	calls  []call
+	lines  []string
+	result driver.Result
+}
+
+func (f *fakeStreamingRunner) Run(_ context.Context, name string, args []string, env map[string]string) (driver.Result, error) {
+	f.calls = append(f.calls, call{name: name, args: args, env: env})
+	return f.result, nil
+}
+
+func (f *fakeStreamingRunner) RunStreaming(_ context.Context, name string, args []string, env map[string]string, onLine driver.OutputFunc) (driver.Result, error) {
+	f.calls = append(f.calls, call{name: name, args: args, env: env})
+	for _, line := range f.lines {
+		onLine(line)
+	}
+	return f.result, nil
+}
+
 func assertArgs(t *testing.T, got, want []string) {
 	t.Helper()
 	if len(got) != len(want) {

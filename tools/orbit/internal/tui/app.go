@@ -28,6 +28,7 @@ type runItem struct {
 	layer  string
 	status string
 	detail string
+	line   string
 	notes  []string
 }
 
@@ -949,6 +950,9 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 			m.setStatus(id, "running")
 		}
 		return m, m.waitForEvent()
+	case "output":
+		m.setLine(event.Component, event.Line)
+		return m, m.waitForEvent()
 	case "done":
 		m.setStatus(event.Result.Component, resultStatus(event.Result))
 		m.setDetail(event.Result.Component, event.Result.Detail)
@@ -969,6 +973,14 @@ func (m *Model) setStatus(id, status string) {
 	for i := range m.runItems {
 		if m.runItems[i].id == id {
 			m.runItems[i].status = status
+		}
+	}
+}
+
+func (m *Model) setLine(id, line string) {
+	for i := range m.runItems {
+		if m.runItems[i].id == id {
+			m.runItems[i].line = line
 		}
 	}
 }
@@ -1112,6 +1124,9 @@ func (m *Model) View() tea.View {
 			text := item.status
 			if item.detail != "" {
 				text = item.detail
+			}
+			if item.status == "running" && item.line != "" {
+				text = item.line
 			}
 			fmt.Fprintf(&b, "%s %-24s %s\n", indicator, item.label, text)
 			for _, note := range item.notes {

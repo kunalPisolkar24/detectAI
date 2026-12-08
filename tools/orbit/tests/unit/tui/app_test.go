@@ -102,6 +102,29 @@ func TestRunShowsCompletion(t *testing.T) {
 	}
 }
 
+func TestRunOutputEventShowsPhaseWordWhileRunning(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "planned"}}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
+	app, _ = press(t, app, engine.Event{Type: "output", Component: "first", Line: "building"})
+	if view := app.View().Content; !strings.Contains(view, "building") {
+		t.Errorf("running view should show the phase word: %q", view)
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "planned"}})
+	if view := app.View().Content; strings.Contains(view, "building") {
+		t.Errorf("completed view should not keep the phase word: %q", view)
+	}
+}
+
 func TestRunRowShowsStateDetail(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "planned", Detail: "first running — no action"}}}
 	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
