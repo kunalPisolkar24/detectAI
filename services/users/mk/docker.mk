@@ -12,11 +12,12 @@ ENV_FILE := $(if $(wildcard infra/environments/.env),infra/environments/.env,inf
 COMPOSE := docker compose --env-file $(ENV_FILE) -f infra/compose/compose.yml
 PROJECT := detectai-users
 
-.PHONY: build up down logs ps db-up db-down cache-up cache-down clean help-docker
+.PHONY: build migrate-up-image up down logs ps db-up db-down cache-up cache-down clean help-docker
 
 help-docker:
 	@echo "Docker commands (mk/docker.mk):"
 	@echo "  build      build the Docker image ($(PROJECT))"
+	@echo "  migrate-up-image  apply migrations with the built image's migrate binary (local postgres)"
 	@echo "  up         db-up + cache-up + migrate-up, then compose up --build -d"
 	@echo "  down       compose down; the datastores keep running under their own verbs"
 	@echo "  logs       compose logs -f (users)"
@@ -30,6 +31,11 @@ help-docker:
 
 build:
 	docker build -t $(PROJECT) .
+
+migrate-up-image: build
+	@set -a; . infra/environments/.env; set +a; \
+	docker run --rm --network host -e DATABASE_URL="$$DATABASE_URL" $(PROJECT) \
+		/app/migrate -path /migrations -database "$$DATABASE_URL" up
 
 up: db-up cache-up migrate-up
 	$(COMPOSE) up --build -d

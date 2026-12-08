@@ -7,6 +7,8 @@ ENV GOTOOLCHAIN=local \
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
+# Pinned with MIGRATE_VERSION in mk/migrate.mk; static so it runs on the distroless stage.
+RUN CGO_ENABLED=0 GOBIN=/app go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1
 COPY cmd cmd
 COPY internal internal
 COPY proto proto
@@ -25,6 +27,8 @@ WORKDIR /app
 
 COPY --from=builder --chown=65532:65532 /app/users users
 COPY --from=builder --chown=65532:65532 /app/healthcheck healthcheck
+COPY --from=builder --chown=65532:65532 /app/migrate migrate
+COPY database/migrations /migrations
 
 USER 65532:65532
 

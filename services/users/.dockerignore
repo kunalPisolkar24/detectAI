@@ -6,7 +6,6 @@ Dockerfile
 infra/
 tests/
 mk/
-database/
 Makefile
 .env*
 secrets.toml
