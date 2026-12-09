@@ -206,6 +206,7 @@ func (f *fakeCompose) Inspect(_ context.Context, component manifest.Component, _
 type fakeCredentials struct {
 	calls     []string
 	err       error
+	forErr    map[string]error
 	dropNotes []string
 	dropErr   error
 	dropCalls []string
@@ -213,6 +214,9 @@ type fakeCredentials struct {
 
 func (f *fakeCredentials) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {
 	f.calls = append(f.calls, plane+"/"+stack.Name)
+	if err, ok := f.forErr[stack.Name]; ok && err != nil {
+		return nil, err
+	}
 	if f.err != nil {
 		return nil, f.err
 	}

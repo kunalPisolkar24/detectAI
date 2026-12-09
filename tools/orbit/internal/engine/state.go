@@ -29,29 +29,34 @@ type StackState struct {
 	Key           string
 	LedgerPresent bool
 	Snapshots     []SnapshotInfo
+	Err           string
 }
 
 func (r *Runner) StateStatus(ctx context.Context, plane, account string, stacks []manifest.Stack) ([]StackState, error) {
 	views := make([]StackState, 0, len(stacks))
 	for _, stack := range stacks {
-		backend, env, _, err, _ := r.prepareStack(ctx, stack, plane, account)
-		if err != nil {
-			return nil, err
+		backend := driver.BackendFor(r.Manifest, stack, plane, account)
+		view := StackState{
+			Stack:  stack.Name,
+			Slug:   stack.Slug,
+			Bucket: backend.Bucket,
+			Key:    backend.Key,
 		}
-		if err := r.probe(ctx, backend); err != nil {
-			return nil, err
+		_, env, err := r.prepareBackend(ctx, stack, plane, account)
+		if err != nil {
+			view.Err = err.Error()
+			views = append(views, view)
+			continue
 		}
 		status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env)
 		if err != nil {
-			return nil, err
+			view.Err = err.Error()
+			views = append(views, view)
+			continue
 		}
-		view := StackState{
-			Stack:         stack.Name,
-			Slug:          stack.Slug,
-			Bucket:        status.Bucket,
-			Key:           status.Key,
-			LedgerPresent: status.LedgerPresent,
-		}
+		view.Bucket = status.Bucket
+		view.Key = status.Key
+		view.LedgerPresent = status.LedgerPresent
 		for _, snapshot := range status.Snapshots {
 			view.Snapshots = append(view.Snapshots, SnapshotInfo{
 				Path:    snapshot.Path,
@@ -66,7 +71,7 @@ func (r *Runner) StateStatus(ctx context.Context, plane, account string, stacks 
 }
 
 func (r *Runner) BackupState(ctx context.Context, plane, account, stackName string) ([]string, error) {
-	stack, backend, env, _, err := r.prepareNamedStack(ctx, plane, account, stackName)
+	stack, backend, env, err := r.prepareNamedBackend(ctx, plane, account, stackName)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +79,7 @@ func (r *Runner) BackupState(ctx context.Context, plane, account, stackName stri
 }
 
 func (r *Runner) RestoreState(ctx context.Context, plane, account, stackName, path string, force bool) ([]string, error) {
-	stack, backend, env, _, err := r.prepareNamedStack(ctx, plane, account, stackName)
+	stack, backend, env, err := r.prepareNamedBackend(ctx, plane, account, stackName)
 	if err != nil {
 		return nil, err
 	}
@@ -171,6 +176,18 @@ func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName str
 		}
 	}
 	return notes, nil
+}
+
+func (r *Runner) prepareNamedBackend(ctx context.Context, plane, account, stackName string) (manifest.Stack, driver.Backend, map[string]string, error) {
+	stack, ok := r.stackNamed(stackName)
+	if !ok {
+		return manifest.Stack{}, driver.Backend{}, nil, fmt.Errorf("unknown stack %q", stackName)
+	}
+	backend, env, err := r.prepareBackend(ctx, stack, plane, account)
+	if err != nil {
+		return manifest.Stack{}, driver.Backend{}, nil, err
+	}
+	return stack, backend, env, nil
 }
 
 func (r *Runner) prepareNamedStack(ctx context.Context, plane, account, stackName string) (manifest.Stack, driver.Backend, map[string]string, values.Values, error) {

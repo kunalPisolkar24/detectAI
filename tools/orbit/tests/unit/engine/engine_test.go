@@ -1498,6 +1498,83 @@ func TestBackupAndRestoreState(t *testing.T) {
 	}
 }
 
+func TestStateStatusIgnoresBrokenValues(t *testing.T) {
+	m := loadManifest(t, catalog)
+	infra, _ := m.StackNamed("infra")
+	api, _ := m.StackNamed("api")
+	store := &fakeStore{status: state.Status{
+		Bucket: "b", Key: "k", LedgerPresent: true,
+		Snapshots: []state.SnapshotInfo{{Path: "/tmp/latest.tfstate", Serial: 7, Latest: true}},
+	}}
+	broken := values.SourceFunc(func(context.Context, manifest.Stack, values.LoadContext) (values.Values, error) {
+		return nil, errors.New("env file broken")
+	})
+	r := runner(m, broken, &fakeDriver{})
+	r.Store = store
+
+	views, err := r.StateStatus(context.Background(), "floci", "000000000000", []manifest.Stack{infra, api})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 2 {
+		t.Fatalf("views = %+v, want both stacks listed despite broken values", views)
+	}
+	for _, view := range views {
+		if view.Err != "" || !view.LedgerPresent {
+			t.Errorf("view = %+v, want a healthy ledger view", view)
+		}
+	}
+
+	r.Verifier = &fakeVerifier{}
+	if _, _, err := r.VerifyReports(context.Background(), "floci", "000000000000", "api"); err == nil || !strings.Contains(err.Error(), "env file broken") {
+		t.Errorf("verify err = %v, want the values error to still surface there", err)
+	}
+}
+
+func TestStateStatusPerStackError(t *testing.T) {
+	m := loadManifest(t, catalog)
+	infra, _ := m.StackNamed("infra")
+	api, _ := m.StackNamed("api")
+	store := &fakeStore{status: state.Status{Bucket: "b", Key: "k", LedgerPresent: true}}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = store
+	r.Credentials = &fakeCredentials{forErr: map[string]error{"api": errors.New("no session for api")}}
+
+	views, err := r.StateStatus(context.Background(), "floci", "000000000000", []manifest.Stack{infra, api})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 2 || views[0].Err != "" || !views[0].LedgerPresent {
+		t.Fatalf("healthy view = %+v", views)
+	}
+	if !strings.Contains(views[1].Err, "no session for api") {
+		t.Errorf("bad view err = %q, want the credential failure", views[1].Err)
+	}
+	if views[1].Bucket != "detectai-api-tfstate-000000000000" {
+		t.Errorf("bad view bucket = %q, want derived bucket for display", views[1].Bucket)
+	}
+}
+
+func TestBackupRestoreIgnoreBrokenValues(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{
+		backupNotes: []string{"note: saved"},
+		restoreFrom: []string{"note: restored"},
+	}
+	broken := values.SourceFunc(func(context.Context, manifest.Stack, values.LoadContext) (values.Values, error) {
+		return nil, errors.New("env file broken")
+	})
+	r := runner(m, broken, &fakeDriver{})
+	r.Store = store
+
+	if notes, err := r.BackupState(context.Background(), "floci", "000000000000", "infra"); err != nil || len(notes) != 1 {
+		t.Fatalf("backup = %v, %v", notes, err)
+	}
+	if notes, err := r.RestoreState(context.Background(), "floci", "000000000000", "infra", "", true); err != nil || len(notes) != 1 {
+		t.Fatalf("restore = %v, %v", notes, err)
+	}
+}
+
 const recoverCatalog = `version: 1
 planes:
   aws: {}

@@ -363,6 +363,23 @@ func TestStateStatusAndBackup(t *testing.T) {
 	}
 }
 
+func TestStateStatusPerStackError(t *testing.T) {
+	h := newHarness(t)
+	h.state.view = []engine.StackState{
+		{Stack: "infra", Slug: "infra", Bucket: "b", Key: "infra/floci/terraform.tfstate", LedgerPresent: true},
+		{Stack: "bad", Slug: "bad", Bucket: "detectai-bad-tfstate-000000000000", Key: "bad/floci/terraform.tfstate", Err: "no session for bad\nsecond line"},
+	}
+	if code := h.run("state", "status", "db"); code != 1 {
+		t.Fatalf("code = %d, want 1 when a stack view carries an error (stderr = %s)", code, h.stderr.String())
+	}
+	out := h.stdout.String()
+	for _, want := range []string{"infra ledger present", "bad error: no session for bad", "second line"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout missing %q: %q", want, out)
+		}
+	}
+}
+
 func TestSessionRefreshUsesToken(t *testing.T) {
 	h := newHarness(t)
 	h.carrier.needsToken = true

@@ -1119,6 +1119,33 @@ func TestStateCursorCrossesStacks(t *testing.T) {
 	}
 }
 
+func TestStateScreenShowsPerStackError(t *testing.T) {
+	state := &fakeState{
+		view: []engine.StackState{
+			{Stack: "first", Slug: "first", LedgerPresent: true, Snapshots: []engine.SnapshotInfo{
+				{Path: "/tmp/first/floci/latest.tfstate", Serial: 7, SavedAt: "2026-12-06T12:00:00Z", Latest: true},
+			}},
+			{Stack: "second", Slug: "second", Err: "error: CHATS_API_KEY: missing or shorter than 16 chars\nerror: API_KEY: missing or shorter than 16 chars"},
+		},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	view := app.View().Content
+	for _, want := range []string{"╭", "latest.tfstate", "second", "✗ CHATS_API_KEY: missing or shorter than 16 chars", "✗ API_KEY: missing or shorter than 16 chars"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("state view should show %q: %q", want, view)
+		}
+	}
+	if strings.Contains(view, "error: CHATS_API_KEY") {
+		t.Errorf("error prefixes should be stripped in the per-stack list: %q", view)
+	}
+}
+
 func TestStateVerifyFlow(t *testing.T) {
 	state := &fakeState{
 		view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true}},

@@ -31,6 +31,13 @@ func displaySnapshots(snapshots []engine.SnapshotInfo) []engine.SnapshotInfo {
 
 func renderStackSnapshots(view engine.StackState, cursor, refStart int) (string, int) {
 	var b strings.Builder
+	if view.Err != "" {
+		fmt.Fprintf(&b, "%s\n", view.Slug)
+		for _, line := range errorLines(view.Err) {
+			fmt.Fprintf(&b, "  %s\n", errorStyle.Render("✗ "+line))
+		}
+		return b.String(), refStart
+	}
 	ledger := errorStyle.Render("EMPTY")
 	if view.LedgerPresent {
 		ledger = selectedStyle.Render("present")

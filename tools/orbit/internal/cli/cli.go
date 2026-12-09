@@ -254,7 +254,13 @@ func (d *Deps) runState(ctx context.Context, args []string) int {
 			fmt.Fprintf(d.Stderr, "error: %v\n", err)
 			return 1
 		}
+		failed := false
 		for _, view := range views {
+			if view.Err != "" {
+				failed = true
+				fmt.Fprintf(d.Stdout, "%s error: %s\n", view.Slug, strings.ReplaceAll(view.Err, "\n", "\n  "))
+				continue
+			}
 			ledger := "EMPTY"
 			if view.LedgerPresent {
 				ledger = "present"
@@ -267,6 +273,9 @@ func (d *Deps) runState(ctx context.Context, args []string) int {
 				}
 				fmt.Fprintf(d.Stdout, "  snapshot: %s (serial %d, saved %s)%s\n", snapshot.Path, snapshot.Serial, snapshot.SavedAt, marker)
 			}
+		}
+		if failed {
+			return 1
 		}
 		return 0
 	case "backup":

@@ -1253,7 +1253,10 @@ func (m *Model) View() tea.View {
 			}
 		}
 		if m.stateErr != "" {
-			fmt.Fprintf(&b, "\n%s\n", errorStyle.Render(m.stateErr))
+			b.WriteString("\n")
+			for _, line := range errorLines(m.stateErr) {
+				fmt.Fprintf(&b, "%s\n", errorStyle.Render("✗ "+line))
+			}
 		}
 		for _, note := range m.stateNotes {
 			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(note))

@@ -534,16 +534,35 @@ func (r *Runner) prepareStack(ctx context.Context, stack manifest.Stack, plane, 
 	if errs := values.ValidateValues(loaded, r.Manifest.RulesForStack(stack.Name)); len(errs) > 0 {
 		return driver.Backend{}, nil, nil, &errs, true
 	}
-	built, err := inject.Build(r.Manifest, stack, loaded, plane, account)
+	backend, env, err := r.buildBackendEnv(ctx, stack, plane, account, loaded)
 	if err != nil {
 		return driver.Backend{}, nil, nil, err, false
+	}
+	return backend, env, loaded, nil, false
+}
+
+func (r *Runner) prepareBackend(ctx context.Context, stack manifest.Stack, plane, account string) (driver.Backend, map[string]string, error) {
+	backend, env, err := r.buildBackendEnv(ctx, stack, plane, account, values.Values{})
+	if err != nil {
+		return backend, env, err
+	}
+	if err := r.probe(ctx, backend); err != nil {
+		return backend, env, err
+	}
+	return backend, env, nil
+}
+
+func (r *Runner) buildBackendEnv(ctx context.Context, stack manifest.Stack, plane, account string, loaded values.Values) (driver.Backend, map[string]string, error) {
+	built, err := inject.Build(r.Manifest, stack, loaded, plane, account)
+	if err != nil {
+		return driver.Backend{}, nil, err
 	}
 	overlay, err := r.Credentials.For(ctx, plane, stack)
 	if err != nil {
-		return driver.Backend{}, nil, nil, err, false
+		return built.Backend, built.Env, err
 	}
 	maps.Copy(built.Env, overlay)
-	return built.Backend, built.Env, loaded, nil, false
+	return built.Backend, built.Env, nil
 }
 
 func (r *Runner) runComposeWork(
