@@ -52,7 +52,7 @@ type fixedProvider struct {
 	found bool
 }
 
-func (p fixedProvider) Lookup(context.Context, string, string, string, string) (string, bool, error) {
+func (p fixedProvider) Lookup(context.Context, string, string, string, string, string) (string, bool, error) {
 	return p.value, p.found, nil
 }
 

@@ -27,19 +27,36 @@ type driverCall struct {
 }
 
 type fakeDriver struct {
-	calls  []driverCall
-	failOn string
-	stderr string
-	onCall func(verb string)
+	mu          sync.Mutex
+	calls       []driverCall
+	failOn      string
+	stderr      string
+	delay       time.Duration
+	inflight    int
+	maxInflight int
+	onCall      func(verb string)
 }
 
 func (f *fakeDriver) record(verb string, stack manifest.Stack, opts driver.Options) (driver.Result, error) {
+	f.mu.Lock()
 	f.calls = append(f.calls, driverCall{
 		verb: verb, stack: stack.Name, backend: opts.Backend, env: opts.Env, targets: opts.Targets,
 	})
+	f.inflight++
+	if f.inflight > f.maxInflight {
+		f.maxInflight = f.inflight
+	}
+	delay := f.delay
+	f.mu.Unlock()
 	if f.onCall != nil {
 		f.onCall(verb)
 	}
+	if delay > 0 {
+		time.Sleep(delay)
+	}
+	f.mu.Lock()
+	f.inflight--
+	f.mu.Unlock()
 	if f.failOn == stack.Name {
 		return driver.Result{ExitCode: 1, Stderr: f.stderr}, nil
 	}
@@ -208,6 +225,7 @@ func (f *fakeCredentials) DropSeeder(_ context.Context, plane, _ string, stack m
 }
 
 type fakeVerifier struct {
+	mu         sync.Mutex
 	notes      []string
 	err        error
 	calls      []string
@@ -229,6 +247,8 @@ func (f *fakeVerifier) Verify(_ context.Context, _ string, stack manifest.Stack,
 }
 
 func (f *fakeVerifier) VerifyReport(_ context.Context, _ string, stack manifest.Stack, _ driver.Backend, _ map[string]string, loaded values.Values) ([]secretsverify.Row, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, stack.Name)
 	if f.loadedKey != "" {
 		f.loadedVal = loaded[f.loadedKey]
@@ -237,6 +257,8 @@ func (f *fakeVerifier) VerifyReport(_ context.Context, _ string, stack manifest.
 }
 
 func (f *fakeVerifier) LiveEmpty(_ context.Context, _ string, stack manifest.Stack, _ driver.Backend, _ map[string]string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.liveCalls = append(f.liveCalls, stack.Name)
 	return f.liveEmpty, f.liveErr
 }
@@ -270,11 +292,14 @@ type ensureCall struct {
 }
 
 type fakeEnsurer struct {
+	mu    sync.Mutex
 	calls []ensureCall
 	err   error
 }
 
 func (f *fakeEnsurer) Ensure(_ context.Context, plane string, backend driver.Backend, env map[string]string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, ensureCall{plane: plane, backend: backend, env: env})
 	return f.err
 }
@@ -286,6 +311,7 @@ type storeCall struct {
 }
 
 type fakeStore struct {
+	mu             sync.Mutex
 	calls          []storeCall
 	restoreNotes   []string
 	snapshotNotes  []string
@@ -304,26 +330,36 @@ type fakeStore struct {
 }
 
 func (f *fakeStore) Restore(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "restore"})
 	return f.restoreNotes, f.restoreErr
 }
 
 func (f *fakeStore) Snapshot(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "snapshot"})
 	return f.snapshotNotes, f.snapshotErr
 }
 
 func (f *fakeStore) Status(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) (state.Status, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "status"})
 	return f.status, f.statusErr
 }
 
 func (f *fakeStore) Backup(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "backup"})
 	return f.backupNotes, f.backupErr
 }
 
 func (f *fakeStore) RestoreFrom(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string, path string, force bool) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "restore-from"})
 	f.pathSeen = path
 	f.forceSeen = &force
@@ -331,6 +367,8 @@ func (f *fakeStore) RestoreFrom(_ context.Context, plane, slug string, _ driver.
 }
 
 func (f *fakeStore) Purge(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "purge"})
 	return f.purgeNotes, f.purgeErr
 }

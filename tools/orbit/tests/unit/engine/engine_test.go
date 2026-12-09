@@ -154,6 +154,90 @@ layers:
           - {key: QUEUE_URL, stack: infra, output: queue_urls, item: q}
 `
 
+const parallelCatalog = `version: 1
+planes:
+  aws: {}
+  floci: {endpoint: http://localhost:4566}
+  dev: {}
+defaults:
+  region: ap-southeast-2
+schema:
+  resources:
+    ssm_parameters:
+      tf_var: ssm_parameters
+      tf_var_shape: values
+      attributes:
+        keys: {type: list}
+    sqs_queue:
+      tf_module: queues
+      tf_var: queues
+      attributes:
+        name: {type: string, required: true}
+layers:
+  - name: infra
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: queue
+        label: Queue
+        stack: infra
+        resources:
+          - {type: sqs_queue, name: q}
+        provides: [queue_urls]
+  - name: secrets
+    stacks:
+      - name: svc-a
+        slug: svc-a
+        driver: terraform
+      - name: svc-b
+        slug: svc-b
+        driver: terraform
+      - name: svc-c
+        slug: svc-c
+        driver: terraform
+    components:
+      - id: a-secrets
+        label: A secrets
+        stack: svc-a
+        resources:
+          - type: ssm_parameters
+            name: /svc-a/
+            attributes:
+              keys: [PORT]
+      - id: b-secrets
+        label: B secrets
+        stack: svc-b
+        resources:
+          - type: ssm_parameters
+            name: /svc-b/
+            attributes:
+              keys: [PORT]
+      - id: c-secrets
+        label: C secrets
+        stack: svc-c
+        resources:
+          - type: ssm_parameters
+            name: /svc-c/
+            attributes:
+              keys: [PORT]
+  - name: observability
+    stacks:
+      - name: observability
+        slug: observability
+        driver: terraform
+    components:
+      - id: obs
+        label: Observability
+        stack: observability
+        resources:
+          - type: ssm_parameters
+            name: /obs/
+            attributes:
+              keys: [PORT]
+`
+
 const ruleCatalog = `version: 1
 planes:
   aws: {}
@@ -862,6 +946,71 @@ func TestPlanFailureShowsStderrTail(t *testing.T) {
 	wantErr := "plan exited 1: Error: reading Secrets Manager Secret (detectai/api/secrets): ResourceNotFoundException provider error detail"
 	if results[0].Err == nil || results[0].Err.Error() != wantErr {
 		t.Errorf("err = %v, want %q", results[0].Err, wantErr)
+	}
+}
+
+func TestFlociSecretsRunInParallel(t *testing.T) {
+	m := loadManifest(t, parallelCatalog)
+	d := &fakeDriver{delay: 100 * time.Millisecond}
+	results, err := runner(m, values.SourceFunc(emptySource), d).Run(context.Background(), m.Components, "floci", "plan", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.maxInflight < 2 {
+		t.Errorf("max in-flight driver calls = %d, want at least 2 overlapping", d.maxInflight)
+	}
+	calls := calledStacks(d)
+	if len(calls) != 5 || calls[0] != "infra" {
+		t.Fatalf("driver calls = %v, want infra first then the secrets stacks", calls)
+	}
+	for _, result := range results {
+		if result.Status != "planned" {
+			t.Errorf("%s status = %q, want planned (results = %+v)", result.Component, result.Status, results)
+		}
+	}
+	wantOrder := []string{"queue", "a-secrets", "b-secrets", "c-secrets", "obs"}
+	for i := 1; i < len(wantOrder); i++ {
+		if resultIndex(results, wantOrder[i]) < resultIndex(results, wantOrder[i-1]) {
+			t.Errorf("results should keep layer order %v: %+v", wantOrder, results)
+		}
+	}
+}
+
+func TestFlociFailureFinishesSecretsLevel(t *testing.T) {
+	m := loadManifest(t, parallelCatalog)
+	d := &fakeDriver{failOn: "svc-b", delay: 20 * time.Millisecond}
+	results, err := runner(m, values.SourceFunc(emptySource), d).Run(context.Background(), m.Components, "floci", "plan", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "b-secrets") != "failed" {
+		t.Errorf("b-secrets status = %q, want failed (results = %+v)", statusOf(results, "b-secrets"), results)
+	}
+	for _, id := range []string{"queue", "a-secrets", "c-secrets"} {
+		if statusOf(results, id) != "planned" {
+			t.Errorf("%s status = %q, want planned: its level should finish despite the failure", id, statusOf(results, id))
+		}
+	}
+	if resultIndex(results, "obs") != -1 {
+		t.Errorf("obs should not run after a failed level started (results = %+v)", results)
+	}
+}
+
+func TestFlociDestroyRunsLevelsInReverse(t *testing.T) {
+	m := loadManifest(t, parallelCatalog)
+	d := &fakeDriver{delay: 50 * time.Millisecond}
+	results, err := runner(m, values.SourceFunc(emptySource), d).Run(context.Background(), m.Components, "floci", "destroy", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := calledStacks(d)
+	if len(calls) != 5 || calls[0] != "observability" || calls[4] != "infra" {
+		t.Fatalf("driver calls = %v, want observability first and infra last", calls)
+	}
+	for _, result := range results {
+		if result.Status != "destroyed" {
+			t.Errorf("%s status = %q, want destroyed (results = %+v)", result.Component, result.Status, results)
+		}
 	}
 }
 

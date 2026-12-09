@@ -162,38 +162,17 @@ func (r *Runner) Run(
 	}
 
 	works := groupWork(r.Manifest, ordered, plane)
-	if plane == "dev" {
-		return r.runDevLevels(ctx, graph, works, verb, account, runOpts)
-	}
-
-	results := make([]Result, 0, len(ordered))
-	for _, item := range works {
-		ids := append([]string{item.component.ID}, item.aliases...)
-		r.emit(Event{Type: "start", Components: ids})
-		result := r.runWork(ctx, item.component, plane, verb, account, item.targets, runOpts)
-		results = append(results, result)
-		r.emit(Event{Type: "done", Result: result})
-		for _, alias := range item.aliases {
-			copy := result
-			copy.Component = alias
-			results = append(results, copy)
-			r.emit(Event{Type: "done", Result: copy})
-		}
-		if result.Status == "failed" {
-			return results, nil
-		}
-	}
-	return results, nil
+	return r.runLevels(ctx, graph, works, plane, verb, account, runOpts)
 }
 
-func (r *Runner) runDevLevels(
+func (r *Runner) runLevels(
 	ctx context.Context,
 	graph *component.Graph,
 	works []work,
-	verb, account string,
+	plane, verb, account string,
 	runOpts RunOptions,
 ) ([]Result, error) {
-	levels := devLevels(graph, works)
+	levels := workLevels(graph, works, plane != "dev")
 	if verb == "destroy" {
 		slices.Reverse(levels)
 	}
@@ -209,7 +188,7 @@ func (r *Runner) runDevLevels(
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				levelResults[slot] = r.runWork(ctx, works[index].component, "dev", verb, account, works[index].targets, runOpts)
+				levelResults[slot] = r.runWork(ctx, works[index].component, plane, verb, account, works[index].targets, runOpts)
 			}()
 		}
 		wg.Wait()
@@ -235,7 +214,7 @@ func (r *Runner) runDevLevels(
 	return results, nil
 }
 
-func devLevels(graph *component.Graph, works []work) [][]int {
+func workLevels(graph *component.Graph, works []work, useLayers bool) [][]int {
 	byID := make(map[string]int)
 	for i := range works {
 		for _, item := range works[i].components {
@@ -248,6 +227,15 @@ func devLevels(graph *component.Graph, works []work) [][]int {
 		for _, item := range works[i].components {
 			for _, depID := range graph.Dependencies(item) {
 				if j, ok := byID[depID]; ok && j != i && !seen[j] {
+					seen[j] = true
+					deps[i] = append(deps[i], j)
+				}
+			}
+		}
+		if useLayers {
+			rank := component.LayerRank(works[i].component.Layer)
+			for j := range works {
+				if j != i && component.LayerRank(works[j].component.Layer) < rank && !seen[j] {
 					seen[j] = true
 					deps[i] = append(deps[i], j)
 				}
@@ -539,7 +527,7 @@ func (r *Runner) runWork(
 }
 
 func (r *Runner) prepareStack(ctx context.Context, stack manifest.Stack, plane, account string) (driver.Backend, map[string]string, values.Values, error, bool) {
-	loaded, err := r.Resolver.Resolve(ctx, stack, values.LoadContext{Root: r.Manifest.Dir, Plane: plane})
+	loaded, err := r.Resolver.Resolve(ctx, stack, values.LoadContext{Root: r.Manifest.Dir, Plane: plane, Account: account})
 	if err != nil {
 		return driver.Backend{}, nil, nil, err, true
 	}

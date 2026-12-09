@@ -5,35 +5,23 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
 
 func testCatalog() *manifest.Manifest {
 	return &manifest.Manifest{
-		Planes: map[string]manifest.PlaneConfig{"dev": {}},
+		Planes: map[string]manifest.PlaneConfig{
+			"dev":   {},
+			"floci": {Endpoint: "http://localhost:4566"},
+			"aws":   {},
+		},
+		Defaults: manifest.Defaults{Region: "ap-southeast-2"},
 		Stacks: []manifest.Stack{
-			{Name: "infra", TerraformRoot: "infra/terraform"},
-			{Name: "other", TerraformRoot: "other/terraform"},
+			{Name: "infra", Slug: "infra", TerraformRoot: "infra/terraform"},
+			{Name: "other", Slug: "other", TerraformRoot: "other/terraform"},
 			{Name: "web"},
 		},
 	}
-}
-
-type recordingRunner struct {
-	calls  []string
-	stdout string
-	stderr string
-	exit   int
-	err    error
-}
-
-func (r *recordingRunner) Run(_ context.Context, name string, args []string, _ map[string]string) (driver.Result, error) {
-	r.calls = append(r.calls, strings.Join(append([]string{name}, args...), " "))
-	if r.err != nil {
-		return driver.Result{}, r.err
-	}
-	return driver.Result{Stdout: r.stdout, Stderr: r.stderr, ExitCode: r.exit}, nil
 }
 
 type fakeProvider struct {
@@ -43,8 +31,8 @@ type fakeProvider struct {
 	calls []string
 }
 
-func (f *fakeProvider) Lookup(_ context.Context, plane, stack, output, item string) (string, bool, error) {
-	f.calls = append(f.calls, strings.Join([]string{plane, stack, output, item}, "/"))
+func (f *fakeProvider) Lookup(_ context.Context, plane, account, stack, output, item string) (string, bool, error) {
+	f.calls = append(f.calls, strings.Join([]string{plane, account, stack, output, item}, "/"))
 	return f.value, f.found, f.err
 }
 

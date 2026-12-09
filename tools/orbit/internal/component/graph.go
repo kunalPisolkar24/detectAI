@@ -10,6 +10,10 @@ import (
 
 var layerRank = map[string]int{"infra": 0, "secrets": 1, "deployment": 2, "observability": 3}
 
+func LayerRank(layer string) int {
+	return layerRank[layer]
+}
+
 type Graph struct {
 	components map[string]manifest.Component
 }

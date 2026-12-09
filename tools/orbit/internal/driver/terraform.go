@@ -3,12 +3,17 @@ package driver
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
 
 type TerraformDriver struct {
 	Runner Runner
+
+	initMu sync.Mutex
 }
 
 func NewTerraform(runner Runner) *TerraformDriver {
@@ -34,13 +39,31 @@ func (d *TerraformDriver) run(
 	verb string,
 	verbArgs []string,
 ) (Result, error) {
+	env := opts.Env
+	if stack.TerraformRoot != "" {
+		dataDir, err := os.MkdirTemp("", "orbit-tfdata-*")
+		if err != nil {
+			return Result{}, fmt.Errorf("create terraform data dir: %w", err)
+		}
+		defer os.RemoveAll(dataDir)
+		env = cloneEnv(opts.Env)
+		env["TF_DATA_DIR"] = dataDir
+		if _, ok := env["TF_PLUGIN_CACHE_DIR"]; !ok {
+			if cacheDir, err := pluginCacheDir(); err == nil {
+				env["TF_PLUGIN_CACHE_DIR"] = cacheDir
+			}
+		}
+	}
+
 	args := []string{"init", "-reconfigure"}
 	args = append(args, backendFlags(opts.Backend)...)
 	if stack.TerraformRoot != "" {
 		args = append([]string{fmt.Sprintf("-chdir=%s", stack.TerraformRoot)}, args...)
 	}
 
-	init, err := d.Runner.Run(ctx, "terraform", args, opts.Env)
+	d.initMu.Lock()
+	init, err := d.Runner.Run(ctx, "terraform", args, env)
+	d.initMu.Unlock()
 	if err != nil {
 		return Result{}, err
 	}
@@ -55,7 +78,27 @@ func (d *TerraformDriver) run(
 	if stack.TerraformRoot != "" {
 		verbCall = append([]string{fmt.Sprintf("-chdir=%s", stack.TerraformRoot)}, verbCall...)
 	}
-	return d.Runner.Run(ctx, "terraform", verbCall, opts.Env)
+	return d.Runner.Run(ctx, "terraform", verbCall, env)
+}
+
+func cloneEnv(env map[string]string) map[string]string {
+	out := make(map[string]string, len(env)+2)
+	for key, value := range env {
+		out[key] = value
+	}
+	return out
+}
+
+func pluginCacheDir() (string, error) {
+	root, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(root, "orbit", "terraform-plugin-cache")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 func backendFlags(backend Backend) []string {

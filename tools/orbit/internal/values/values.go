@@ -15,8 +15,9 @@ var ErrMissingValues = errors.New("values file is missing")
 type Values map[string]string
 
 type LoadContext struct {
-	Root  string
-	Plane string
+	Root    string
+	Plane   string
+	Account string
 }
 
 type ValueSource interface {

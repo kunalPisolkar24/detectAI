@@ -71,7 +71,7 @@ func main() {
 		Cache:    cache,
 	}
 
-	provider := &outputs.Terraform{Manifest: m, Runner: driver.ExecRunner{}}
+	provider := &outputs.StateProvider{Manifest: m}
 	store, err := state.NewLedgerStore()
 	if err != nil {
 		fail(err)

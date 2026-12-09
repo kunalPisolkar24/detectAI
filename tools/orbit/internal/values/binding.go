@@ -20,7 +20,7 @@ func (b BindingSource) Load(ctx context.Context, stack manifest.Stack, lc LoadCo
 	}
 	resolved := Values{}
 	for _, binding := range b.Manifest.BindingsForStack(stack.Name) {
-		value, found, err := b.Provider.Lookup(ctx, lc.Plane, binding.Stack, binding.Output, binding.Item)
+		value, found, err := b.Provider.Lookup(ctx, lc.Plane, lc.Account, binding.Stack, binding.Output, binding.Item)
 		if err != nil {
 			return nil, fmt.Errorf("binding %s: %w", binding.Key, err)
 		}

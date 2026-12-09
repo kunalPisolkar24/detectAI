@@ -19,8 +19,8 @@ type bindingProvider struct {
 	calls []string
 }
 
-func (p *bindingProvider) Lookup(_ context.Context, plane, stack, output, item string) (string, bool, error) {
-	p.calls = append(p.calls, strings.Join([]string{plane, stack, output, item}, "/"))
+func (p *bindingProvider) Lookup(_ context.Context, plane, account, stack, output, item string) (string, bool, error) {
+	p.calls = append(p.calls, strings.Join([]string{plane, account, stack, output, item}, "/"))
 	return p.value, p.found, p.err
 }
 
@@ -43,14 +43,14 @@ func TestBindingSourceLoads(t *testing.T) {
 	m, stack := consumingCatalog()
 	source := values.BindingSource{Manifest: m, Provider: provider}
 
-	got, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "aws"})
+	got, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "aws", Account: "123456789012"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got["MONGO_URI"] != "mongodb+srv://example" {
 		t.Fatalf("values = %v", got)
 	}
-	want := []string{"aws/infra/atlas_connection_uris/detectai-dev-mongo"}
+	want := []string{"aws/123456789012/infra/atlas_connection_uris/detectai-dev-mongo"}
 	if len(provider.calls) != 1 || provider.calls[0] != want[0] {
 		t.Errorf("calls = %v, want %v", provider.calls, want)
 	}

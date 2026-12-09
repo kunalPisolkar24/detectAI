@@ -17,5 +17,5 @@ func Build(m *manifest.Manifest, stack manifest.Stack, vals values.Values, plane
 	if err := appendLedgers(env, m, stack, vals, plane); err != nil {
 		return Result{}, err
 	}
-	return Result{Env: env, Backend: backendFor(m, stack, plane, account)}, nil
+	return Result{Env: env, Backend: driver.BackendFor(m, stack, plane, account)}, nil
 }

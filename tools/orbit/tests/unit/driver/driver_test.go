@@ -2,9 +2,12 @@ package driver_test
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
@@ -237,5 +240,119 @@ func TestExecRunnerStreamsLines(t *testing.T) {
 		if !seen[want] {
 			t.Errorf("streamed lines = %v, missing %q", lines, want)
 		}
+	}
+}
+
+func TestTerraformDriverIsolatesDataDirs(t *testing.T) {
+	runner := &fakeRunner{results: []driver.Result{{}, {}, {}, {}}}
+	d := driver.NewTerraform(runner)
+	stack := manifest.Stack{Name: "svc", TerraformRoot: "secrets/terraform"}
+	env := map[string]string{"TF_VAR_blob": "{}"}
+
+	for range 2 {
+		if _, err := d.Plan(context.Background(), stack, driver.Options{Backend: testBackend(), Env: env}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(runner.calls) != 4 {
+		t.Fatalf("calls = %d, want 4", len(runner.calls))
+	}
+	dirs := map[string]bool{}
+	for i := 0; i < 4; i += 2 {
+		initDir := runner.calls[i].env["TF_DATA_DIR"]
+		planDir := runner.calls[i+1].env["TF_DATA_DIR"]
+		if initDir == "" || initDir != planDir {
+			t.Errorf("call pair %d data dirs = %q/%q, want one shared isolated dir", i, initDir, planDir)
+		}
+		if _, err := os.Stat(initDir); !os.IsNotExist(err) {
+			t.Errorf("data dir %q should be removed after the run (stat err = %v)", initDir, err)
+		}
+		dirs[initDir] = true
+		if cache := runner.calls[i].env["TF_PLUGIN_CACHE_DIR"]; !strings.HasSuffix(cache, "terraform-plugin-cache") {
+			t.Errorf("plugin cache dir = %q, want the shared default", cache)
+		}
+	}
+	if len(dirs) != 2 {
+		t.Errorf("data dirs = %v, want a distinct dir per run", dirs)
+	}
+	if _, ok := env["TF_DATA_DIR"]; ok {
+		t.Error("caller env map must not be mutated")
+	}
+}
+
+type gateRunner struct {
+	mu        sync.Mutex
+	initNow   int
+	initMax   int
+	verbNow   int
+	verbMax   int
+	verbSeen  int
+	releaseCh chan struct{}
+	released  bool
+}
+
+func (g *gateRunner) Run(_ context.Context, _ string, args []string, _ map[string]string) (driver.Result, error) {
+	verb := ""
+	for _, arg := range args {
+		if arg == "init" || arg == "plan" {
+			verb = arg
+			break
+		}
+	}
+	g.mu.Lock()
+	if verb == "init" {
+		g.initNow++
+		if g.initNow > g.initMax {
+			g.initMax = g.initNow
+		}
+		g.mu.Unlock()
+		time.Sleep(30 * time.Millisecond)
+		g.mu.Lock()
+		g.initNow--
+		g.mu.Unlock()
+		return driver.Result{}, nil
+	}
+	g.verbNow++
+	if g.verbNow > g.verbMax {
+		g.verbMax = g.verbNow
+	}
+	g.verbSeen++
+	if g.verbSeen >= 2 && !g.released {
+		g.released = true
+		close(g.releaseCh)
+	}
+	release := g.releaseCh
+	g.mu.Unlock()
+	select {
+	case <-release:
+	case <-time.After(2 * time.Second):
+	}
+	g.mu.Lock()
+	g.verbNow--
+	g.mu.Unlock()
+	return driver.Result{Stdout: "ok"}, nil
+}
+
+func TestTerraformDriverSerializesInitNotVerbs(t *testing.T) {
+	runner := &gateRunner{releaseCh: make(chan struct{})}
+	d := driver.NewTerraform(runner)
+	stack := manifest.Stack{Name: "svc", TerraformRoot: "secrets/terraform"}
+
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := d.Plan(context.Background(), stack, driver.Options{Backend: testBackend()}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if runner.initMax != 1 {
+		t.Errorf("max concurrent inits = %d, want 1", runner.initMax)
+	}
+	if runner.verbMax < 2 {
+		t.Errorf("max concurrent verbs = %d, want at least 2 overlapping", runner.verbMax)
 	}
 }
