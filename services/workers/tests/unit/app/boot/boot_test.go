@@ -167,6 +167,17 @@ func TestRunServesUntilTermination(t *testing.T) {
 	}
 }
 
+func TestIsLambdaEnvironment(t *testing.T) {
+	t.Setenv("AWS_LAMBDA_RUNTIME_API", "127.0.0.1:9001")
+	if !boot.IsLambdaEnvironment() {
+		t.Fatal("a set AWS_LAMBDA_RUNTIME_API must select Lambda mode")
+	}
+	t.Setenv("AWS_LAMBDA_RUNTIME_API", "")
+	if boot.IsLambdaEnvironment() {
+		t.Fatal("an empty AWS_LAMBDA_RUNTIME_API must select service mode")
+	}
+}
+
 func TestLifecycleDrainsInOrder(t *testing.T) {
 	lifecycle := boot.NewLifecycle()
 	var order []string

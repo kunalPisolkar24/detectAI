@@ -7,7 +7,7 @@ RUN go mod download
 COPY cmd cmd
 COPY internal internal
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -trimpath -buildvcs=false -ldflags="-s -w" -o workers ./cmd/api
+    go build -trimpath -buildvcs=false -ldflags="-s -w" -o workers ./cmd/workers
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -buildvcs=false -ldflags="-s -w" -o healthcheck ./cmd/healthcheck
 
@@ -18,4 +18,4 @@ COPY --from=builder --chown=65532:65532 /app/workers workers
 COPY --from=builder --chown=65532:65532 /app/healthcheck healthcheck
 USER 65532:65532
 EXPOSE 8096
-CMD ["/app/workers"]
+ENTRYPOINT ["/app/workers"]

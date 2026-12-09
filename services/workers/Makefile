@@ -3,7 +3,6 @@
 include mk/local.mk
 include mk/docker.mk
 include mk/tests.mk
-include mk/lambda.mk
 
 .PHONY: help
-help: help-local help-docker help-tests help-lambda
+help: help-local help-docker help-tests

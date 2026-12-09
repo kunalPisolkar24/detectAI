@@ -23,26 +23,26 @@ from this service's plane (`dev` → `sandbox`, `prod` → `production`).
 Secrets Manager blob `detectai/workers/secrets` and the SSM tree
 `/detectai/workers/`. Register the plane with `make env` before running.
 
-## Dev runtime
+## Runtimes
 
-`cmd/api` boots a persistent Gin server with `/api/v1/health` and
+One binary, one amd64 image. `cmd/workers` picks the mode from the
+environment: Lambda injects `AWS_LAMBDA_RUNTIME_API`, which selects the
+`aws-lambda-go` handler; everywhere else the service mode runs.
+
+The service mode boots a persistent Gin server with `/api/v1/health` and
 `/api/v1/ready`, plus one long-poll goroutine per configured queue. A batch
 is processed sequentially in delivery order; only successful messages are
 deleted. Failed messages are left untouched — they reappear after the queue
 visibility timeout and redrive to the DLQ after the queue's receive budget.
-Provisioning (Lambda, role, event source mappings, alarms) is intentionally
-outside this service; the dev container expects the ElasticMQ twin for SQS.
+The dev container expects the ElasticMQ twin for SQS.
 
-## Prod runtime
-
-`cmd/lambda` is a plain `aws-lambda-go` handler. One SQS event source
-mapping per queue invokes it; the handler routes on the records' queue ARN
+In Lambda the same image runs via its entrypoint: one SQS event source
+mapping per queue invokes it, the handler routes on the records' queue ARN
 and returns partial batch failures, so successes are deleted by the mapping
 and failures stay for redelivery. Telemetry is flushed after every
-invocation because the container stays warm.
-
-`make build-lambda` cross-compiles the handler to a `bootstrap` binary and
-zips it for the `provided.al2023` custom runtime.
+invocation because the container stays warm. Provisioning (ECR, Lambda
+function, role, event source mappings, alarms) is intentionally outside
+this service.
 
 ## Adding a worker
 
@@ -61,5 +61,4 @@ go vet ./...
 make test
 make coverage-check
 docker build -f Dockerfile .
-make build-lambda
 ```

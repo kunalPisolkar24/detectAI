@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	awsload "github.com/aws/aws-sdk-go-v2/config"
@@ -15,6 +16,12 @@ import (
 )
 
 const bootBudget = 10 * time.Second
+
+// IsLambdaEnvironment reports whether the Lambda runtime injected its
+// Runtime API endpoint — present only inside a Lambda execution environment.
+func IsLambdaEnvironment() bool {
+	return os.Getenv("AWS_LAMBDA_RUNTIME_API") != ""
+}
 
 // Run boots the persistent dev service: one poller per configured queue
 // alongside the probe surface. The poller context is cancelled when the
