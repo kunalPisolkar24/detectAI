@@ -21,3 +21,27 @@ The Docker image ships the pinned migrate binary (`/app/migrate`, v4.20.1 — ke
 `DATABASE_URL` comes from the service secrets plane; the command is identical locally (`make migrate-up-image` runs it against the local Postgres stack).
 
 Rules for prod-bound migrations: expand/contract only — additive changes first, code tolerates old and new schema during rollout, destructive changes in a later release. Down files are for local/staging resets, not prod rollback.
+
+## Payment events stuck or ignored
+
+Ingest rejects structurally invalid payloads before insert (those events stay in SQS and reach `payment_events_dlq.fifo`). Events already in `payment_events` that fail processing stay in the DB: `failed`/`orphan` retry with backoff, then `ignored` is terminal. `users_payment_events_total{outcome}` counts every processed event.
+
+Inspect stuck rows:
+
+```sql
+SELECT event_id, event_type, status, attempts, last_error, created_at
+FROM payment_events
+WHERE status IN ('received', 'orphan', 'failed', 'ignored')
+ORDER BY created_at;
+```
+
+Replay one event after fixing the cause:
+
+```sql
+UPDATE payment_events
+SET status = 'received', attempts = 0, next_attempt_at = now(),
+    claimed_at = NULL, last_error = ''
+WHERE event_id = '<event_id>';
+```
+
+`ignored` rows are kept at least 14 days before cleanup deletes them, matching the DLQ retention.

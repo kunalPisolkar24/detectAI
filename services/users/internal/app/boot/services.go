@@ -33,7 +33,7 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	authService := newAuthService(cfg, deps, cachedUsers, cachedSessions, policy)
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 	oauthService := newOAuthService(deps, cachedUsers, cachedSessions)
-	paymentService := payments.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers)
+	paymentService := payments.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers, deps.telemetry)
 	chatsService := chatsservice.NewService(deps.chatsClient)
 	usageService := usageservice.NewService(deps.repo, deps.repo, cfg.UsageDailyLimit, deps.telemetry)
 	inferenceService := inferenceservice.NewService(deps.inferenceClient, usageService)

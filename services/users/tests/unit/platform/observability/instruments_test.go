@@ -90,6 +90,7 @@ func TestInstrumentsExportToReceiver(t *testing.T) {
 	telemetry.RecordAuthRefusal(observability.AuthRefusalAPIKey)
 	telemetry.RecordDownstream(observability.DownstreamChats, "ListChats", "ok", time.Millisecond)
 	telemetry.RecordUsageRefusal()
+	telemetry.RecordPaymentEventOutcome("ignored")
 	telemetry.RecordUsageCharge(true)
 	telemetry.RecordUsageCharge(false)
 	slog.Default().With("component", "instruments-test").Info("instruments test marker")
@@ -106,7 +107,7 @@ func TestInstrumentsExportToReceiver(t *testing.T) {
 		"users_datastore_operations_total", "users_datastore_operation_duration_seconds",
 		"users_rate_limit_refusals_total", "users_auth_refusals_total",
 		"users_downstream_requests_total", "users_downstream_duration_seconds",
-		"users_usage_limit_refusals_total", "users_usage_charges_total",
+		"users_usage_limit_refusals_total", "users_usage_charges_total", "users_payment_events_total",
 	} {
 		if !strings.Contains(metrics, name) {
 			t.Errorf("metrics payload missing %s", name)

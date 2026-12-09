@@ -18,6 +18,9 @@ const (
 )
 
 type paddleEvent struct {
+	EventID              string
+	EventType            string
+	OccurredAt           string
 	Status               string
 	CustomerID           string
 	SubscriptionID       string
@@ -44,6 +47,10 @@ type paddleItem struct {
 }
 
 type paddlePayload struct {
+	EventID    string `json:"event_id"`
+	EventType  string `json:"event_type"`
+	OccurredAt string `json:"occurred_at"`
+
 	Data struct {
 		ID                   string       `json:"id"`
 		SubscriptionID       string       `json:"subscription_id"`
@@ -82,6 +89,9 @@ func parsePaddleEvent(payload []byte) (paddleEvent, error) {
 	}
 	data := raw.Data
 	event := paddleEvent{
+		EventID:         strings.TrimSpace(raw.EventID),
+		EventType:       strings.TrimSpace(raw.EventType),
+		OccurredAt:      strings.TrimSpace(raw.OccurredAt),
 		Status:          strings.ToLower(strings.TrimSpace(data.Status)),
 		CustomerID:      firstNonEmpty(data.CustomerID, prefixedID(data.ID, "ctm_")),
 		TransactionID:   firstNonEmpty(data.TransactionID, prefixedID(data.ID, "txn_")),

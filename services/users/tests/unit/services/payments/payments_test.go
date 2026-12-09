@@ -14,6 +14,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
@@ -337,8 +338,23 @@ type fakeInvalidator struct {
 
 func (f *fakeInvalidator) Invalidate(context.Context, uuid.UUID) error { f.calls++; return f.err }
 
+type fakeOutcomeTelemetry struct {
+	outcomes map[string]int
+}
+
+func (f *fakeOutcomeTelemetry) RecordPaymentEventOutcome(outcome string) {
+	if f.outcomes == nil {
+		f.outcomes = map[string]int{}
+	}
+	f.outcomes[outcome]++
+}
+
 func newService(repo *fakeRepo, invalidator *fakeInvalidator) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(repo, repo, repo, invalidator)
+	return paymentsvc.NewPaymentService(repo, repo, repo, invalidator, observability.NullTelemetry{})
+}
+
+func newServiceWithTelemetry(repo *fakeRepo, invalidator *fakeInvalidator, telemetry *fakeOutcomeTelemetry) *paymentsvc.PaymentService {
+	return paymentsvc.NewPaymentService(repo, repo, repo, invalidator, telemetry)
 }
 
 func eventWithPayload(userID *uuid.UUID, eventType, payload string) paymentmodels.PaymentEvent {
@@ -347,6 +363,14 @@ func eventWithPayload(userID *uuid.UUID, eventType, payload string) paymentmodel
 		EventType: eventType, OccurredAt: time.Now().UTC(),
 		UserID: userID, Payload: []byte(payload),
 	}
+}
+
+// seedEvent stores a row directly, bypassing ingest validation, for
+// ProcessBatch cases that predate the ingest gate (legacy rows).
+func seedEvent(repo *fakeRepo, event paymentmodels.PaymentEvent) {
+	event.Status = "received"
+	repo.events[event.EventID] = event
+	repo.eventOrder = append(repo.eventOrder, event.EventID)
 }
 
 func TestIngestEventStatuses(t *testing.T) {
@@ -375,6 +399,106 @@ func TestIngestEventStatuses(t *testing.T) {
 	}
 	if got := repo.events[orphan.EventID]; got.Status != "orphan" {
 		t.Fatalf("orphan status = %q, want orphan", got.Status)
+	}
+}
+
+func TestIngestEventStructuralValidation(t *testing.T) {
+	userID := uuid.New()
+	occurred := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	validSubscription := `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`
+
+	cases := []struct {
+		name    string
+		payload string
+		event   func(paymentmodels.PaymentEvent) paymentmodels.PaymentEvent
+		reject  bool
+	}{
+		{name: "valid subscription accepted", payload: validSubscription},
+		{name: "malformed handled payload rejected", payload: `not json`, reject: true},
+		{name: "missing subscription id rejected", payload: `{"data":{"status":"active"}}`, reject: true},
+		{name: "missing status rejected", payload: `{"data":{"id":"sub_1"}}`, reject: true},
+		{name: "canceled without status accepted", payload: `{"data":{"id":"sub_1"}}`, event: func(e paymentmodels.PaymentEvent) paymentmodels.PaymentEvent {
+			e.EventType = "subscription.canceled"
+			return e
+		}},
+		{name: "envelope subscription id accepted", payload: `{"data":{"status":"active"}}`, event: func(e paymentmodels.PaymentEvent) paymentmodels.PaymentEvent {
+			e.SubscriptionID = sql.NullString{String: "sub_env", Valid: true}
+			return e
+		}},
+		{name: "transaction missing currency rejected", payload: `{"data":{"id":"txn_1","status":"completed"}}`, event: func(e paymentmodels.PaymentEvent) paymentmodels.PaymentEvent {
+			e.EventType = "transaction.completed"
+			return e
+		}, reject: true},
+		{name: "transaction valid accepted", payload: `{"data":{"id":"txn_1","status":"completed","currency_code":"usd"}}`, event: func(e paymentmodels.PaymentEvent) paymentmodels.PaymentEvent {
+			e.EventType = "transaction.completed"
+			return e
+		}},
+		{name: "customer missing id rejected", payload: `{"data":{"email":"a@example.com"}}`, event: func(e paymentmodels.PaymentEvent) paymentmodels.PaymentEvent {
+			e.EventType = "customer.created"
+			return e
+		}, reject: true},
+		{name: "customer valid accepted", payload: `{"data":{"id":"ctm_1","email":"a@example.com"}}`, event: func(e paymentmodels.PaymentEvent) paymentmodels.PaymentEvent {
+			e.EventType = "customer.created"
+			return e
+		}},
+		{name: "unknown type incomplete accepted", payload: `{}`, event: func(e paymentmodels.PaymentEvent) paymentmodels.PaymentEvent {
+			e.EventType = "ping"
+			return e
+		}},
+		{name: "unknown type malformed rejected", payload: `not json`, event: func(e paymentmodels.PaymentEvent) paymentmodels.PaymentEvent {
+			e.EventType = "ping"
+			return e
+		}, reject: true},
+		{name: "envelope id mismatch rejected", payload: `{"event_id":"other","data":{"id":"sub_1","status":"active"}}`, reject: true},
+		{name: "envelope type mismatch rejected", payload: `{"event_type":"subscription.updated","data":{"id":"sub_1","status":"active"}}`, reject: true},
+		{name: "envelope occurred mismatch rejected", payload: `{"occurred_at":"2026-12-07T11:00:00Z","data":{"id":"sub_1","status":"active"}}`, reject: true},
+		{name: "envelope occurred unparseable rejected", payload: `{"occurred_at":"soon","data":{"id":"sub_1","status":"active"}}`, reject: true},
+		{name: "envelope matching accepted", payload: "", event: func(e paymentmodels.PaymentEvent) paymentmodels.PaymentEvent {
+			e.OccurredAt = occurred
+			e.Payload = []byte(fmt.Sprintf(`{"event_id":%q,"event_type":%q,"occurred_at":%q,"data":{"id":"sub_1","status":"active"}}`, e.EventID, e.EventType, occurred.Format(time.RFC3339)))
+			return e
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakeRepo()
+			svc := newService(repo, &fakeInvalidator{})
+			event := eventWithPayload(&userID, "subscription.created", tc.payload)
+			if tc.event != nil {
+				event = tc.event(event)
+			}
+			inserted, err := svc.IngestEvent(context.Background(), event)
+			if tc.reject {
+				if !errors.Is(err, services.ErrInvalidInput) {
+					t.Fatalf("IngestEvent error = %v, want ErrInvalidInput", err)
+				}
+				if len(repo.events) != 0 {
+					t.Fatalf("rejected event was stored: %+v", repo.events)
+				}
+				return
+			}
+			if err != nil || !inserted {
+				t.Fatalf("IngestEvent = (%v, %v), want inserted", inserted, err)
+			}
+		})
+	}
+}
+
+func TestProcessBatchRecordsOutcomes(t *testing.T) {
+	repo := newFakeRepo()
+	recorder := &fakeOutcomeTelemetry{}
+	svc := newServiceWithTelemetry(repo, &fakeInvalidator{}, recorder)
+	ctx := context.Background()
+	userID := uuid.New()
+
+	_, _ = svc.IngestEvent(ctx, eventWithPayload(&userID, "ping", `{}`))
+	_, _ = svc.IngestEvent(ctx, eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_1","status":"active"}}`))
+	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	if err != nil || result.Applied != 1 || result.Ignored != 1 {
+		t.Fatalf("result = (%+v, %v), want 1 applied 1 ignored", result, err)
+	}
+	if recorder.outcomes["applied"] != 1 || recorder.outcomes["ignored"] != 1 || len(recorder.outcomes) != 2 {
+		t.Fatalf("outcomes = %+v, want applied=1 ignored=1", recorder.outcomes)
 	}
 }
 
@@ -463,7 +587,7 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		repo := newFakeRepo()
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `not json`)
-		_, _ = svc.IngestEvent(ctx, event)
+		seedEvent(repo, event)
 		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
@@ -478,7 +602,7 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `{}`)
 		event.Attempts = 5
-		_, _ = svc.IngestEvent(ctx, event)
+		seedEvent(repo, event)
 		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
 		if err != nil || result.Ignored != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 ignored", result, err)
@@ -659,7 +783,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		repo := newFakeRepo()
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `{"data":{"status":"active"}}`)
-		_, _ = svc.IngestEvent(ctx, event)
+		seedEvent(repo, event)
 		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
@@ -670,7 +794,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		repo := newFakeRepo()
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "transaction.completed", `{"data":{"id":"txn_1","status":"completed"}}`)
-		_, _ = svc.IngestEvent(ctx, event)
+		seedEvent(repo, event)
 		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried (missing currency)", result, err)
@@ -681,7 +805,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		repo := newFakeRepo()
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "customer.created", `{"data":{"email":"a@example.com"}}`)
-		_, _ = svc.IngestEvent(ctx, event)
+		seedEvent(repo, event)
 		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried (missing customer id)", result, err)
@@ -910,7 +1034,7 @@ func TestProcessBatchErrorBranches(t *testing.T) {
 		repo.markFailedErr = boom
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `not json`)
-		_, _ = svc.IngestEvent(ctx, event)
+		seedEvent(repo, event)
 		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
 			t.Fatal("ProcessBatch succeeded, want mark-failed error")
 		}
@@ -971,7 +1095,7 @@ func TestProcessBatchRemainingErrorBranches(t *testing.T) {
 		repo.markFailedErr = boom
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `not json`)
-		_, _ = svc.IngestEvent(ctx, event)
+		seedEvent(repo, event)
 		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
 			t.Fatal("ProcessBatch succeeded, want mark-failed error")
 		}

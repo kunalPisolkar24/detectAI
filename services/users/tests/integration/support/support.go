@@ -306,7 +306,7 @@ func NewStack(t testing.TB) *Stack {
 	authService := auth.NewAuthService(cachedUsers, cachedSessions, password.New(), access, refresh, 15*time.Minute, rd.Plane.Locker, policy, locator)
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 	oauthService := auth.NewOAuthService(cachedUsers, repo, cachedSessions, verifier, refresh, locator)
-	paymentService := payments.NewPaymentService(repo, repo, repo, cachedUsers)
+	paymentService := payments.NewPaymentService(repo, repo, repo, cachedUsers, telemetry)
 	usageService := usageservice.NewService(repo, repo, 100, telemetry)
 	chatsService := chatsservice.NewService(chatsclient.Null{})
 	inferenceService := inferenceservice.NewService(inferenceclient.Null{}, usageService)

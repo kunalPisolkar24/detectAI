@@ -3,11 +3,14 @@ package payments_test
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
@@ -170,4 +173,46 @@ func TestEventLifecycle(t *testing.T) {
 		t.Fatalf("CleanupPaymentEvents: %v", err)
 	}
 	_ = deleted
+}
+
+func TestCleanupRetentionKeepsYoungIgnoredRows(t *testing.T) {
+	fixture := support.Postgres(t)
+	support.ResetPostgres(t, fixture.Pool)
+	repo := repository.New(sqlc.New(fixture.Pool), fixture.Pool)
+	ctx := context.Background()
+
+	seed := func(eventID, status string, ageDays int) {
+		t.Helper()
+		event := paymentmodels.PaymentEvent{
+			Environment: "production", EventID: eventID, EventType: "ping",
+			OccurredAt: time.Now(), Payload: []byte(`{}`), Status: status,
+		}
+		if _, err := repo.CreatePaymentEvent(ctx, event); err != nil {
+			t.Fatalf("CreatePaymentEvent %s: %v", eventID, err)
+		}
+		age := fmt.Sprintf("interval '%d days'", ageDays)
+		if _, err := fixture.Pool.Exec(ctx, "UPDATE payment_events SET created_at = now() - "+age+" WHERE event_id = $1", eventID); err != nil {
+			t.Fatalf("age %s: %v", eventID, err)
+		}
+	}
+	seed("evt-applied-8", "applied", 8)
+	seed("evt-ignored-8", "ignored", 8)
+	seed("evt-ignored-15", "ignored", 15)
+
+	deleted, err := repo.CleanupPaymentEvents(ctx, 7*24*time.Hour, 10)
+	if err != nil {
+		t.Fatalf("CleanupPaymentEvents: %v", err)
+	}
+	if deleted != 2 {
+		t.Fatalf("deleted = %d, want 2 (8d applied + 15d ignored)", deleted)
+	}
+	if _, err := repo.GetPaymentEvent(ctx, "evt-applied-8"); !errors.Is(err, models.ErrNotFound) {
+		t.Fatalf("8d applied error = %v, want ErrNotFound", err)
+	}
+	if _, err := repo.GetPaymentEvent(ctx, "evt-ignored-8"); err != nil {
+		t.Fatalf("8d ignored should be retained: %v", err)
+	}
+	if _, err := repo.GetPaymentEvent(ctx, "evt-ignored-15"); !errors.Is(err, models.ErrNotFound) {
+		t.Fatalf("15d ignored error = %v, want ErrNotFound", err)
+	}
 }

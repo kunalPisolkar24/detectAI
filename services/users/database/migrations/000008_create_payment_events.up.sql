@@ -191,8 +191,8 @@ RETURNS integer LANGUAGE sql AS $$
     WITH stale AS (
         SELECT e.event_id
         FROM payment_events e
-        WHERE e.status IN ('applied', 'stale', 'ignored')
-          AND e.created_at < now() - p_older_than
+        WHERE (e.status IN ('applied', 'stale') AND e.created_at < now() - p_older_than)
+           OR (e.status = 'ignored' AND e.created_at < now() - GREATEST(p_older_than, interval '14 days'))
         ORDER BY e.created_at
         LIMIT LEAST(GREATEST(p_limit, 1), 10000)
         FOR UPDATE OF e SKIP LOCKED

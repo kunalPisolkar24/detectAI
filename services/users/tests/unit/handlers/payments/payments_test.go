@@ -13,6 +13,7 @@ import (
 
 	paymenthandlers "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/payments"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
@@ -80,7 +81,7 @@ func newHandler(events *fakeEvents) *paymenthandlers.Payment {
 
 func newHandlerWith(events *fakeEvents, subs fakeSubscriptions) *paymenthandlers.Payment {
 	tx := fakeTx{repos: repository.Repositories{Events: events, Subscriptions: subs}}
-	return paymenthandlers.NewPayment(paymentsvc.NewPaymentService(tx, events, subs, fakeInvalidator{}))
+	return paymenthandlers.NewPayment(paymentsvc.NewPaymentService(tx, events, subs, fakeInvalidator{}, observability.NullTelemetry{}))
 }
 
 func TestIngestEventMapping(t *testing.T) {
@@ -94,7 +95,7 @@ func TestIngestEventMapping(t *testing.T) {
 		EventId: "evt-1", Environment: "production", EventType: "subscription.created",
 		OccurredAt: timestamppb.New(occurred), UserId: userID.String(),
 		CustomerId: "ctm_1", SubscriptionId: "sub_1", TransactionId: "txn_1",
-		Payload: []byte(`{}`),
+		Payload: []byte(`{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`),
 	})
 	resp, err := handler.IngestEvent(ctx, req)
 	if err != nil || !resp.Msg.GetInserted() {
@@ -123,6 +124,8 @@ func TestIngestEventValidation(t *testing.T) {
 		{EventId: "e1", EventType: "ping", Environment: "production", Payload: []byte(`{}`)},
 		{EventId: "e1", EventType: "ping", Environment: "production", OccurredAt: timestamppb.Now()},
 		{EventId: "e1", EventType: "ping", Environment: "production", OccurredAt: timestamppb.Now(), Payload: []byte(`{}`), UserId: "not-uuid"},
+		{EventId: "e1", EventType: "subscription.created", Environment: "production", OccurredAt: timestamppb.Now(), Payload: []byte(`not json`)},
+		{EventId: "e1", EventType: "subscription.created", Environment: "production", OccurredAt: timestamppb.Now(), Payload: []byte(`{"data":{"status":"active"}}`)},
 	}
 	for i, msg := range cases {
 		if _, err := handler.IngestEvent(ctx, connect.NewRequest(msg)); connect.CodeOf(err) != connect.CodeInvalidArgument {

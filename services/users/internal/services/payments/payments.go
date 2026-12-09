@@ -51,9 +51,14 @@ type PaymentService struct {
 	events        repository.PaymentEventRepository
 	subscriptions repository.PaymentSubscriptionRepository
 	cache         services.UserCacheInvalidator
+	telemetry     outcomeRecorder
 }
 
 func (s *PaymentService) IngestEvent(ctx context.Context, event paymentmodels.PaymentEvent) (bool, error) {
+	if reason := validateIngestPayload(event); reason != "" {
+		slog.Warn("services: ingest payment event rejected", "event_id", event.EventID, "event_type", event.EventType, "reason", reason)
+		return false, services.ErrInvalidInput
+	}
 	if event.UserID == nil {
 		event.Status = statusOrphan
 	} else {
@@ -73,6 +78,7 @@ func (s *PaymentService) ProcessBatch(ctx context.Context, batchLimit int, lease
 	}
 	for range batchLimit {
 		var userID *uuid.UUID
+		var outcome string
 		err := s.tx.WithTx(ctx, func(tx repository.Repositories) error {
 			claimed, err := tx.Events.ClaimPaymentEvents(ctx, 1, lease)
 			if err != nil {
@@ -81,7 +87,8 @@ func (s *PaymentService) ProcessBatch(ctx context.Context, batchLimit int, lease
 			if len(claimed) == 0 {
 				return errNoMoreEvents
 			}
-			outcome, resolved, err := s.processEvent(ctx, tx, claimed[0])
+			var resolved *uuid.UUID
+			outcome, resolved, err = s.processEvent(ctx, tx, claimed[0])
 			userID = resolved
 			if err != nil {
 				return err
@@ -109,8 +116,15 @@ func (s *PaymentService) ProcessBatch(ctx context.Context, batchLimit int, lease
 		if userID != nil {
 			s.invalidate(ctx, *userID)
 		}
+		s.recordOutcome(outcome)
 	}
 	return result, nil
+}
+
+func (s *PaymentService) recordOutcome(outcome string) {
+	if s.telemetry != nil && outcome != "" {
+		s.telemetry.RecordPaymentEventOutcome(outcome)
+	}
 }
 
 func (s *PaymentService) Sweep(ctx context.Context, environment string, batchLimit int, sweepTime time.Time) (int, error) {
