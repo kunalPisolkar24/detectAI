@@ -680,10 +680,13 @@ func TestStateScreenShowsStatusAndBackup(t *testing.T) {
 	app = openStateScreen(t, app)
 
 	view := app.View().Content
-	for _, want := range []string{"first", "present", "serial 7", "[latest]"} {
+	for _, want := range []string{"first", "present", "SERIAL", "2026-12-06 12:00 UTC", "latest.tfstate", "[latest]", "╭"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("state view does not show %q: %q", want, view)
 		}
+	}
+	if strings.Contains(view, "/tmp/latest.tfstate") {
+		t.Errorf("state view should show snapshot basenames, not full paths: %q", view)
 	}
 
 	app, cmd := press(t, app, key('b'))
@@ -1009,6 +1012,80 @@ func TestStateRefreshFlow(t *testing.T) {
 	}
 	if view := app.View().Content; !strings.Contains(view, "refreshed session for detectai-first-seeder") {
 		t.Errorf("state view does not show the refresh note: %q", view)
+	}
+}
+
+func TestStateScreenMergesLatestDuplicate(t *testing.T) {
+	state := &fakeState{
+		view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true, Snapshots: []engine.SnapshotInfo{
+			{Path: "/tmp/first/floci/latest.tfstate", Serial: 5, SavedAt: "2026-12-09T07:07:01Z", Latest: true},
+			{Path: "/tmp/first/floci/20261209-070701.tfstate", Serial: 5, SavedAt: "2026-12-09T07:07:01Z"},
+			{Path: "/tmp/first/floci/20261208-155155.tfstate", Serial: 3, SavedAt: "2026-12-08T15:51:55Z"},
+		}}},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	view := app.View().Content
+	if got := strings.Count(view, "latest.tfstate"); got != 1 {
+		t.Errorf("latest.tfstate appears %d times, want the merged row only: %q", got, view)
+	}
+	if strings.Contains(view, "20261209-070701.tfstate") {
+		t.Errorf("duplicate timestamped twin should be hidden: %q", view)
+	}
+
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key('r'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after r = %q, want confirm", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "20261208-155155.tfstate") {
+		t.Errorf("confirm should name the older snapshot after one Down: %q", view)
+	}
+}
+
+func TestStateCursorCrossesStacks(t *testing.T) {
+	state := &fakeState{
+		view: []engine.StackState{
+			{Stack: "first", Slug: "first", LedgerPresent: true, Snapshots: []engine.SnapshotInfo{
+				{Path: "/tmp/first/floci/latest.tfstate", Serial: 7, SavedAt: "2026-12-06T12:00:00Z", Latest: true},
+			}},
+			{Stack: "second", Slug: "second", LedgerPresent: true, Snapshots: []engine.SnapshotInfo{
+				{Path: "/tmp/second/floci/latest.tfstate", Serial: 2, SavedAt: "2026-12-06T11:00:00Z", Latest: true},
+				{Path: "/tmp/second/floci/20261205-090000.tfstate", Serial: 1, SavedAt: "2026-12-05T09:00:00Z"},
+			}},
+			{Stack: "third", Slug: "third", LedgerPresent: false},
+		},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	view := app.View().Content
+	if got := strings.Count(view, "╭"); got != 2 {
+		t.Errorf("table borders = %d, want one table per stack with snapshots: %q", got, view)
+	}
+	for _, want := range []string{"third", "EMPTY", "snapshots: none"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("state view does not show %q: %q", want, view)
+		}
+	}
+
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key('r'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after r = %q, want confirm", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "20261205-090000.tfstate") {
+		t.Errorf("confirm should name the second stack's older snapshot after two Downs: %q", view)
 	}
 }
 

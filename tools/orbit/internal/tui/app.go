@@ -366,7 +366,7 @@ type snapshotRef struct {
 func (m *Model) snapshotRefs() []snapshotRef {
 	var refs []snapshotRef
 	for _, view := range m.stateView {
-		for _, snapshot := range view.Snapshots {
+		for _, snapshot := range displaySnapshots(view.Snapshots) {
 			refs = append(refs, snapshotRef{stack: view.Stack, path: snapshot.Path})
 		}
 	}
@@ -1182,27 +1182,9 @@ func (m *Model) View() tea.View {
 		}
 		refIndex := 0
 		for _, view := range m.stateView {
-			ledger := errorStyle.Render("EMPTY")
-			if view.LedgerPresent {
-				ledger = selectedStyle.Render("present")
-			}
-			fmt.Fprintf(&b, "%s  ledger %s\n", view.Slug, ledger)
-			fmt.Fprintf(&b, "  %s\n", mutedStyle.Render(view.Bucket+"/"+view.Key))
-			if len(view.Snapshots) == 0 {
-				fmt.Fprintf(&b, "  %s\n", mutedStyle.Render("snapshots: none"))
-			}
-			for _, snapshot := range view.Snapshots {
-				marker := ""
-				if snapshot.Latest {
-					marker = " [latest]"
-				}
-				cursor := "  "
-				if refIndex == m.stateCursor {
-					cursor = cursorStyle.Render("> ")
-				}
-				refIndex++
-				fmt.Fprintf(&b, "%s snapshot: %s (serial %d, saved %s)%s\n", cursor, snapshot.Path, snapshot.Serial, snapshot.SavedAt, marker)
-			}
+			var rendered string
+			rendered, refIndex = renderStackSnapshots(view, m.stateCursor, refIndex)
+			b.WriteString(rendered)
 			if rows := m.stateVerify[view.Stack]; len(rows) > 0 {
 				b.WriteString(renderVerifyTables(rows, "  "))
 			}
