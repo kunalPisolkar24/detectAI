@@ -97,6 +97,8 @@ type Model struct {
 	events   chan engine.Event
 	runItems []runItem
 	spin     spinner.Model
+	busy     bool
+	busyText string
 	bar      progress.Model
 	done     int
 	total    int
@@ -110,6 +112,7 @@ func New(m *manifest.Manifest, runner Runner, carrier Carrier) *Model {
 		graph:    component.New(m),
 		selected: map[string]bool{},
 		manual:   map[string]bool{},
+		spin:     spinner.New(spinner.WithSpinner(spinner.Dot)),
 	}
 }
 
@@ -133,6 +136,24 @@ func (m *Model) Init() tea.Cmd {
 	return nil
 }
 
+func (m *Model) withBusy(label string, cmd tea.Cmd) tea.Cmd {
+	m.busy = true
+	m.busyText = label
+	return tea.Batch(m.spin.Tick, cmd)
+}
+
+func (m *Model) clearBusy() {
+	m.busy = false
+	m.busyText = ""
+}
+
+func (m *Model) busyLine() string {
+	if m.busyText == "" {
+		return m.spin.View() + " " + mutedStyle.Render("working…") + "\n"
+	}
+	return m.spin.View() + " " + mutedStyle.Render(m.busyText+"…") + "\n"
+}
+
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch message := msg.(type) {
 	case checkMsg:
@@ -140,6 +161,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case stateMsg:
 		return m.updateState(message)
 	case runResultMsg:
+		m.clearBusy()
 		m.results = message.results
 		m.runErr = message.err
 		m.running = false
@@ -154,7 +176,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case engine.Event:
 		return m.updateProgress(message)
 	case spinner.TickMsg:
-		if m.screen != screenRun || m.finished {
+		if !m.busy && (m.screen != screenRun || m.finished) {
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -231,7 +253,7 @@ func (m *Model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.refreshPending {
 			m.refreshPending = false
 			m.screen = screenState
-			return m, m.refreshStateCmd()
+			return m, m.withBusy("refreshing session", m.refreshStateCmd())
 		}
 		m.screen = screenVerb
 		m.cursor = 0
@@ -337,12 +359,15 @@ func (m *Model) cancelApplyConfirm() {
 func (m *Model) startRun() tea.Cmd {
 	m.running = true
 	m.finished = false
+	m.busy = true
+	m.busyText = ""
 	m.prepareRun()
 	m.screen = screenRun
 	return tea.Batch(m.spin.Tick, m.waitForEvent(), m.runCmd())
 }
 
 func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
+	m.clearBusy()
 	m.stateErr = ""
 	if message.err != nil {
 		m.stateErr = message.err.Error()
@@ -647,12 +672,12 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.confirmAction = ""
 			m.screen = screenState
 			if action == "recover" {
-				return m, m.recoverStateCmd()
+				return m, m.withBusy("recovering state", m.recoverStateCmd())
 			}
 			if action == "drop-seeder" {
-				return m, m.dropStateCmd()
+				return m, m.withBusy("dropping seeder", m.dropStateCmd())
 			}
-			return m, m.restoreStateCmd()
+			return m, m.withBusy("restoring snapshot", m.restoreStateCmd())
 		}
 		m.cancelStateConfirm()
 	case huh.StateAborted:
@@ -671,6 +696,7 @@ func (m *Model) cancelStateConfirm() {
 }
 
 func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
+	m.clearBusy()
 	if message.err != nil {
 		m.runErr = message.err
 		m.finished = true
@@ -696,7 +722,7 @@ func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 	if m.refreshPending {
 		m.refreshPending = false
 		m.screen = screenState
-		return m, m.refreshStateCmd()
+		return m, m.withBusy("refreshing session", m.refreshStateCmd())
 	}
 	m.screen = screenVerb
 	m.cursor = 0
@@ -744,14 +770,14 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case tea.KeyEnter:
 			if len(m.selected) > 0 {
 				m.screen = screenCheck
-				return m, m.checkCmd()
+				return m, m.withBusy("checking sessions", m.checkCmd())
 			}
 		}
 	case screenVerb:
 		switch key {
 		case 's':
 			m.screen = screenState
-			return m, m.stateStatusCmd()
+			return m, m.withBusy("loading state", m.stateStatusCmd())
 		case tea.KeyUp:
 			m.move(-1, len(verbs))
 		case tea.KeyDown:
@@ -767,6 +793,9 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.startRun()
 		}
 	case screenState:
+		if m.busy && key != tea.KeyUp && key != tea.KeyDown {
+			return m, nil
+		}
 		switch key {
 		case tea.KeyUp:
 			if refs := m.snapshotRefs(); len(refs) > 0 {
@@ -777,22 +806,22 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.stateCursor = (m.stateCursor + 1) % len(refs)
 			}
 		case 'b':
-			return m, m.backupStateCmd()
+			return m, m.withBusy("backing up", m.backupStateCmd())
 		case 'r':
 			return m, m.openStateRestoreConfirm()
 		case 'i':
 			return m, m.openRecoverConfirm()
 		case 'v':
-			return m, m.verifyStateCmd()
+			return m, m.withBusy("verifying", m.verifyStateCmd())
 		case 'd':
 			if planes[m.plane] == "dev" {
 				return m, nil
 			}
 			return m, m.openDropConfirm()
 		case 'c':
-			return m, m.clearStateCmd()
+			return m, m.withBusy("clearing session", m.clearStateCmd())
 		case 'f':
-			return m, m.startRefresh()
+			return m, m.withBusy("refreshing session", m.startRefresh())
 		}
 	case screenRun:
 		if m.finished && key == tea.KeyEnter {
@@ -971,6 +1000,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.done++
 		return m, tea.Batch(m.waitForEvent(), m.bar.SetPercent(float64(m.done)/float64(m.total)))
 	case "complete":
+		m.clearBusy()
 		m.results = event.Results
 		m.runErr = event.Err
 		m.running = false
@@ -1095,6 +1125,9 @@ func (m *Model) View() tea.View {
 		}
 	case screenCheck:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Checking sessions"))
+		if m.busy {
+			b.WriteString(m.busyLine())
+		}
 		fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("%d component(s) selected", len(m.selected))))
 	case screenMFA:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Enter MFA code"))
@@ -1177,7 +1210,9 @@ func (m *Model) View() tea.View {
 		}
 	case screenState:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("State on "+planes[m.plane]))
-		if len(m.stateView) == 0 && m.stateErr == "" {
+		if m.busy {
+			b.WriteString(m.busyLine())
+		} else if len(m.stateView) == 0 && m.stateErr == "" {
 			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("loading..."))
 		}
 		refIndex := 0

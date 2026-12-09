@@ -20,7 +20,7 @@ func runCheck(t *testing.T, app *tui.Model) *tui.Model {
 	if cmd == nil {
 		t.Fatal("confirming stacks should start a session check")
 	}
-	app, _ = press(t, app, cmd())
+	app = drainCmd(t, app, cmd)
 	return app
 }
 
@@ -656,7 +656,7 @@ func openStateScreen(t *testing.T, app *tui.Model) *tui.Model {
 	if cmd == nil {
 		t.Fatal("pressing s on the verb screen should load state")
 	}
-	app, _ = press(t, app, cmd())
+	app = drainCmd(t, app, cmd)
 	if app.Screen() != "state" {
 		t.Fatalf("screen = %q, want state", app.Screen())
 	}
@@ -693,7 +693,7 @@ func TestStateScreenShowsStatusAndBackup(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("pressing b should run a backup")
 	}
-	app, _ = press(t, app, cmd())
+	app = drainCmd(t, app, cmd)
 	if len(state.backupCalls) != 1 || state.backupCalls[0] != "first" {
 		t.Fatalf("backup calls = %v", state.backupCalls)
 	}
@@ -992,7 +992,7 @@ func TestStateRefreshFlow(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("pressing f should start the refresh check")
 	}
-	app, _ = press(t, app, cmd())
+	app = drainCmd(t, app, cmd)
 	if app.Screen() != "mfa" {
 		t.Fatalf("screen after refresh check = %q, want mfa (cache was cleared)", app.Screen())
 	}
@@ -1108,7 +1108,7 @@ func TestStateVerifyFlow(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("pressing v should run verification")
 	}
-	app, _ = press(t, app, cmd())
+	app = drainCmd(t, app, cmd)
 	if app.Screen() != "state" {
 		t.Fatalf("screen after verify = %q, want state", app.Screen())
 	}
@@ -1153,6 +1153,110 @@ func TestApplyRunShowsVerifyTable(t *testing.T) {
 	}
 }
 
+func TestCheckScreenBusySpinner(t *testing.T) {
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "check" {
+		t.Fatalf("screen = %q, want check", app.Screen())
+	}
+	before := app.View().Content
+	if !strings.Contains(before, "checking sessions…") {
+		t.Fatalf("check view should show the busy label: %q", before)
+	}
+	app, tickCmd := press(t, app, spinner.TickMsg{})
+	if tickCmd == nil {
+		t.Fatal("tick loop should continue while checking")
+	}
+	if after := app.View().Content; after == before {
+		t.Errorf("spinner frame should advance on tick:\nbefore %q\nafter  %q", before, after)
+	}
+
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "verb" {
+		t.Fatalf("screen after check = %q, want verb", app.Screen())
+	}
+	if view := app.View().Content; strings.Contains(view, "checking sessions…") {
+		t.Errorf("busy label should clear after the check: %q", view)
+	}
+	_, tickCmd = press(t, app, spinner.TickMsg{})
+	if tickCmd != nil {
+		t.Error("tick loop should stop once the check finishes")
+	}
+}
+
+func TestStateScreenBusyWhileLoadingAndBackup(t *testing.T) {
+	state := &fakeState{
+		view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true, Snapshots: []engine.SnapshotInfo{
+			{Path: "/tmp/first/floci/latest.tfstate", Serial: 7, SavedAt: "2026-12-06T12:00:00Z", Latest: true},
+		}}},
+		backupNotes: []string{"note: saved local state snapshot (serial 7)"},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+
+	app, cmd := press(t, app, key('s'))
+	if cmd == nil {
+		t.Fatal("pressing s should load state")
+	}
+	if view := app.View().Content; !strings.Contains(view, "loading state…") {
+		t.Fatalf("state view should show the loading label: %q", view)
+	}
+	app = drainCmd(t, app, cmd)
+	if view := app.View().Content; strings.Contains(view, "loading state…") || !strings.Contains(view, "╭") {
+		t.Fatalf("state view should clear the label and render the table: %q", view)
+	}
+
+	app, cmd = press(t, app, key('b'))
+	if cmd == nil {
+		t.Fatal("pressing b should run a backup")
+	}
+	if view := app.View().Content; !strings.Contains(view, "backing up…") || !strings.Contains(view, "╭") {
+		t.Fatalf("busy view should keep the table and show the backup label: %q", view)
+	}
+	if _, dup := press(t, app, key('b')); dup != nil {
+		t.Error("action keys should be ignored while busy")
+	}
+	if len(state.backupCalls) != 0 {
+		t.Fatalf("backup should not have run yet: %v", state.backupCalls)
+	}
+
+	app = drainCmd(t, app, cmd)
+	if len(state.backupCalls) != 1 {
+		t.Fatalf("backup calls = %v, want 1 after draining", state.backupCalls)
+	}
+	if view := app.View().Content; strings.Contains(view, "backing up…") || !strings.Contains(view, "note: saved local state snapshot") {
+		t.Errorf("busy label should clear and the note should show: %q", view)
+	}
+}
+
+func TestStateBusyClearsOnError(t *testing.T) {
+	state := &fakeState{statusErr: errors.New("emulator unreachable")}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+
+	app, cmd := press(t, app, key('s'))
+	if view := app.View().Content; !strings.Contains(view, "loading state…") {
+		t.Fatalf("state view should show the loading label: %q", view)
+	}
+	app = drainCmd(t, app, cmd)
+	view := app.View().Content
+	if strings.Contains(view, "loading state…") {
+		t.Errorf("busy label should clear on error: %q", view)
+	}
+	if !strings.Contains(view, "emulator unreachable") {
+		t.Errorf("state view should show the error: %q", view)
+	}
+}
+
 func TestStateClearSession(t *testing.T) {
 	carrier := &fakeCarrier{clearNotes: []string{"cleared cached session for detectai-first-seeder"}}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
@@ -1166,7 +1270,7 @@ func TestStateClearSession(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("pressing c should clear sessions")
 	}
-	app, _ = press(t, app, cmd())
+	app = drainCmd(t, app, cmd)
 	if len(carrier.clears) != 1 || carrier.clears[0].plane != "floci" {
 		t.Fatalf("clears = %+v", carrier.clears)
 	}
