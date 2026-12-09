@@ -29,14 +29,14 @@ func displaySnapshots(snapshots []engine.SnapshotInfo) []engine.SnapshotInfo {
 	return out
 }
 
-func renderStackSnapshots(view engine.StackState, cursor, refStart int) (string, int) {
+func renderStackSnapshots(view engine.StackState, cursor, refStart int) (string, int, int) {
 	var b strings.Builder
 	if view.Err != "" {
 		fmt.Fprintf(&b, "%s\n", view.Slug)
 		for _, line := range errorLines(view.Err) {
 			fmt.Fprintf(&b, "  %s\n", errorStyle.Render("✗ "+line))
 		}
-		return b.String(), refStart
+		return b.String(), refStart, -1
 	}
 	ledger := errorStyle.Render("EMPTY")
 	if view.LedgerPresent {
@@ -48,7 +48,7 @@ func renderStackSnapshots(view engine.StackState, cursor, refStart int) (string,
 	snapshots := displaySnapshots(view.Snapshots)
 	if len(snapshots) == 0 {
 		b.WriteString("  " + mutedStyle.Render("snapshots: none") + "\n")
-		return b.String(), refStart
+		return b.String(), refStart, -1
 	}
 
 	tbl := table.New().
@@ -83,10 +83,16 @@ func renderStackSnapshots(view engine.StackState, cursor, refStart int) (string,
 		data = append(data, []string{marker, fmt.Sprint(snapshot.Serial), formatSaved(snapshot.SavedAt), name})
 	}
 	tbl.Rows(data...)
-	for _, line := range strings.Split(tbl.Render(), "\n") {
+	tableLines := strings.Split(tbl.Render(), "\n")
+	for _, line := range tableLines {
 		b.WriteString("  " + line + "\n")
 	}
-	return b.String(), refStart + len(snapshots)
+	cursorLine := -1
+	if cursor >= refStart && cursor < refStart+len(data) {
+		firstRow := len(tableLines) - len(data) - 1
+		cursorLine = strings.Count(b.String(), "\n") - len(tableLines) + firstRow + (cursor - refStart)
+	}
+	return b.String(), refStart + len(snapshots), cursorLine
 }
 
 func formatSaved(savedAt string) string {

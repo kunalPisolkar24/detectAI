@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -1349,5 +1350,216 @@ func TestPreflightNotesShownOnVerbScreen(t *testing.T) {
 	}
 	if view := app.View().Content; !strings.Contains(view, "newrelic: account 123456 (detectai-eu)") {
 		t.Errorf("verb view does not show the preflight note: %q", view)
+	}
+}
+
+func resizeWindow(t *testing.T, app *tui.Model, width, height int) *tui.Model {
+	t.Helper()
+	app, _ = press(t, app, tea.WindowSizeMsg{Width: width, Height: height})
+	return app
+}
+
+func frameView(t *testing.T, app *tui.Model, maxLines int) string {
+	t.Helper()
+	view := app.View().Content
+	if lines := strings.Split(view, "\n"); len(lines) > maxLines {
+		t.Fatalf("frame has %d lines, want at most %d:\n%s", len(lines), maxLines, view)
+	}
+	return view
+}
+
+func numberedNotes(prefix string, n int) []string {
+	notes := make([]string, 0, n)
+	for i := 1; i <= n; i++ {
+		notes = append(notes, fmt.Sprintf("%s-%02d", prefix, i))
+	}
+	return notes
+}
+
+func manyComponentsCatalog(t *testing.T, n int) string {
+	t.Helper()
+	var b strings.Builder
+	b.WriteString(`version: 1
+planes: {floci: {}, aws: {}, dev: {}}
+layers:
+  - name: infra
+    stacks:
+      - {name: first, slug: first, driver: terraform}
+    components:
+`)
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&b, "      - {id: c%02d, label: Item%02d, stack: first}\n", i, i)
+	}
+	return b.String()
+}
+
+func TestStacksWindowFollowsCursorAndWraps(t *testing.T) {
+	app := tui.New(loadCatalogContent(t, manyComponentsCatalog(t, 20)), &fakeRunner{}, &fakeCarrier{})
+	app = resizeWindow(t, app, 80, 10)
+	app, _ = press(t, app, key(tea.KeyEnter))
+
+	view := frameView(t, app, 10)
+	if !strings.Contains(view, "Item01") || strings.Contains(view, "Item20") {
+		t.Errorf("initial stacks view should show the first items only: %q", view)
+	}
+	if lines := strings.Split(view, "\n"); !strings.Contains(lines[len(lines)-1], "pgup/pgdn scroll") {
+		t.Errorf("footer should stay pinned at the bottom: %q", view)
+	}
+
+	for i := 0; i < 10; i++ {
+		app, _ = press(t, app, key(tea.KeyDown))
+		frameView(t, app, 10)
+	}
+	if view := app.View().Content; !strings.Contains(view, "Item11") {
+		t.Errorf("view should follow the cursor to Item11: %q", view)
+	}
+
+	for i := 0; i < 10; i++ {
+		app, _ = press(t, app, key(tea.KeyDown))
+		frameView(t, app, 10)
+	}
+	if view := app.View().Content; !strings.Contains(view, "Item01") {
+		t.Errorf("view should wrap back to Item01: %q", view)
+	}
+
+	app, _ = press(t, app, tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	app, _ = press(t, app, tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	if view := frameView(t, app, 10); !strings.Contains(view, "Item10") {
+		t.Errorf("mouse wheel should scroll the window away from the cursor: %q", view)
+	}
+	if selected := app.Selection(); len(selected) != 0 {
+		t.Errorf("mouse wheel should not change the selection: %v", selected)
+	}
+	app, _ = press(t, app, key(tea.KeyDown))
+	if view := app.View().Content; !strings.Contains(view, "Item02") {
+		t.Errorf("moving the cursor should bring the cursor row back into view: %q", view)
+	}
+}
+
+func TestRunWindowFollowsTailUntilScrolledUp(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app = resizeWindow(t, app, 80, 10)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	_ = app.View()
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
+	_ = app.View()
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{
+		Component: "first", Status: "applied", Notes: numberedNotes("first-note", 12),
+	}})
+	if view := frameView(t, app, 10); !strings.Contains(view, "first-note-12") || strings.Contains(view, "Select") {
+		t.Errorf("live run view should stay pinned to the tail: %q", view)
+	}
+
+	app, _ = press(t, app, key(tea.KeyPgUp))
+	if view := frameView(t, app, 10); !strings.Contains(view, "first-note-02") {
+		t.Errorf("page up should reveal the earlier notes: %q", view)
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{
+		Component: "second", Status: "applied", Notes: numberedNotes("second-note", 12),
+	}})
+	if view := app.View().Content; !strings.Contains(view, "first-note-02") {
+		t.Errorf("new output should not yank the view back to the tail: %q", view)
+	}
+
+	for i := 0; i < 4; i++ {
+		app, _ = press(t, app, key(tea.KeyPgDown))
+	}
+	if view := frameView(t, app, 10); !strings.Contains(view, "second-note-12") || !strings.Contains(view, "2/2") {
+		t.Errorf("page down should return to the tail: %q", view)
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "complete", Results: []engine.Result{
+		{Component: "first", Status: "applied"}, {Component: "second", Status: "applied"},
+	}})
+	if view := frameView(t, app, 10); !strings.Contains(view, "plan completed successfully") {
+		t.Errorf("finished view should show the completion line at the tail: %q", view)
+	}
+}
+
+func TestStateWindowFollowsSnapshotCursor(t *testing.T) {
+	var stacks []engine.StackState
+	for _, name := range []string{"first", "second", "third"} {
+		v := engine.StackState{Stack: name, Slug: name, LedgerPresent: true}
+		for i := 0; i < 4; i++ {
+			v.Snapshots = append(v.Snapshots, engine.SnapshotInfo{
+				Path: fmt.Sprintf("/tmp/%s/%s-snap%d.tfstate", name, name, i), Serial: i + 1,
+			})
+		}
+		stacks = append(stacks, v)
+	}
+	state := &fakeState{view: stacks}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app = resizeWindow(t, app, 80, 10)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	if view := frameView(t, app, 10); !strings.Contains(view, "first-snap0.tfstate") {
+		t.Errorf("initial state view should show the first snapshot: %q", view)
+	}
+	for i := 0; i < 8; i++ {
+		app, _ = press(t, app, key(tea.KeyDown))
+		frameView(t, app, 10)
+	}
+	if view := app.View().Content; !strings.Contains(view, "third-snap0.tfstate") {
+		t.Errorf("state view should follow the cursor into the third stack: %q", view)
+	}
+}
+
+func TestVerbWindowFollowsCursorPastNotes(t *testing.T) {
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetPreflight(&fakePreflight{notes: numberedNotes("notebook", 12)})
+	app = resizeWindow(t, app, 80, 8)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+
+	if view := frameView(t, app, 8); !strings.Contains(view, "plan") {
+		t.Errorf("verb view should show the cursor verb below the notes: %q", view)
+	}
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	if view := frameView(t, app, 8); !strings.Contains(view, "destroy") {
+		t.Errorf("verb view should follow the cursor to destroy: %q", view)
+	}
+}
+
+func TestMFAFormSurvivesResize(t *testing.T) {
+	carrier := &fakeCarrier{
+		account:    "123456789012",
+		serial:     "arn:aws:iam::123456789012:mfa/alice",
+		needsToken: true,
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
+	app = resizeWindow(t, app, 80, 6)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	if app.Screen() != "mfa" {
+		t.Fatalf("screen = %q, want mfa", app.Screen())
+	}
+	app = resizeWindow(t, app, 80, 6)
+	frameView(t, app, 6)
+	for _, digit := range "123456" {
+		app, _ = press(t, app, textKey(rune(digit)))
+	}
+	app, submit := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, submit)
+	if app.Screen() != "verb" || app.Token() != "123456" {
+		t.Errorf("screen = %q token = %q, want verb with the submitted token", app.Screen(), app.Token())
 	}
 }

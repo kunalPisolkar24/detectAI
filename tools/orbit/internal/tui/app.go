@@ -7,16 +7,21 @@ import (
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/component"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 )
+
+const footerLines = 2
 
 type runResultMsg struct {
 	results []engine.Result
@@ -103,9 +108,21 @@ type Model struct {
 	bar      progress.Model
 	done     int
 	total    int
+
+	height       int
+	vp           viewport.Model
+	viewScreen   screen
+	hasSynced    bool
+	followCursor bool
 }
 
 func New(m *manifest.Manifest, runner Runner, carrier Carrier) *Model {
+	vp := viewport.New(viewport.WithWidth(80), viewport.WithHeight(24))
+	vp.SoftWrap = true
+	vp.KeyMap = viewport.KeyMap{
+		PageDown: key.NewBinding(key.WithKeys("pgdown")),
+		PageUp:   key.NewBinding(key.WithKeys("pgup")),
+	}
 	return &Model{
 		manifest: m,
 		runner:   runner,
@@ -114,6 +131,7 @@ func New(m *manifest.Manifest, runner Runner, carrier Carrier) *Model {
 		selected: map[string]bool{},
 		manual:   map[string]bool{},
 		spin:     spinner.New(spinner.WithSpinner(spinner.Dot)),
+		vp:       vp,
 	}
 }
 
@@ -157,6 +175,15 @@ func (m *Model) busyLine() string {
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch message := msg.(type) {
+	case tea.WindowSizeMsg:
+		return m.resize(message)
+	case tea.MouseWheelMsg:
+		if m.height == 0 {
+			return m, nil
+		}
+		var cmd tea.Cmd
+		m.vp, cmd = m.vp.Update(message)
+		return m, cmd
 	case checkMsg:
 		return m.updateCheck(message)
 	case stateMsg:
@@ -188,6 +215,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmd, m.spin.Tick)
 	case tea.KeyPressMsg:
+		if m.height > 0 {
+			switch message.Key().Code {
+			case tea.KeyPgUp:
+				m.vp.PageUp()
+				return m, nil
+			case tea.KeyPgDown:
+				m.vp.PageDown()
+				return m, nil
+			}
+		}
 		if m.screen == screenQuit && m.confirm != nil && message.String() != "ctrl+c" {
 			if message.Key().Code == tea.KeyEsc {
 				m.cancelQuit()
@@ -239,6 +276,35 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+func (m *Model) resize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
+	m.height = msg.Height
+	m.vp.SetWidth(msg.Width)
+	m.vp.SetHeight(max(1, msg.Height-footerLines))
+	var cmds []tea.Cmd
+	if m.form != nil {
+		updated, cmd := m.form.Update(msg)
+		if form, ok := updated.(*huh.Form); ok {
+			m.form = form
+		}
+		if cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	}
+	if m.confirm != nil {
+		updated, cmd := m.confirm.Update(msg)
+		if form, ok := updated.(*huh.Form); ok {
+			m.confirm = form
+		}
+		if cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	}
+	if len(cmds) == 0 {
+		return m, nil
+	}
+	return m, tea.Batch(cmds...)
 }
 
 func isGlobalKey(msg tea.KeyPressMsg) bool {
@@ -380,6 +446,7 @@ func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
 		m.stateView = message.view
 		if refs := m.snapshotRefs(); m.stateCursor >= len(refs) {
 			m.stateCursor = max(0, len(refs)-1)
+			m.followCursor = true
 		}
 	}
 	return m, nil
@@ -802,10 +869,12 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case tea.KeyUp:
 			if refs := m.snapshotRefs(); len(refs) > 0 {
 				m.stateCursor = (m.stateCursor - 1 + len(refs)) % len(refs)
+				m.followCursor = true
 			}
 		case tea.KeyDown:
 			if refs := m.snapshotRefs(); len(refs) > 0 {
 				m.stateCursor = (m.stateCursor + 1) % len(refs)
+				m.followCursor = true
 			}
 		case 'b':
 			return m, m.withBusy("backing up", m.backupStateCmd())
@@ -826,9 +895,16 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.withBusy("refreshing session", m.startRefresh())
 		}
 	case screenRun:
-		if m.finished && key == tea.KeyEnter {
-			m.screen = screenStacks
-			m.cursor = 0
+		switch key {
+		case tea.KeyUp:
+			m.vp.ScrollUp(1)
+		case tea.KeyDown:
+			m.vp.ScrollDown(1)
+		case tea.KeyEnter:
+			if m.finished {
+				m.screen = screenStacks
+				m.cursor = 0
+			}
 		}
 	}
 	return m, nil
@@ -867,6 +943,7 @@ func (m *Model) move(delta, size int) {
 		return
 	}
 	m.cursor = (m.cursor + delta + size) % size
+	m.followCursor = true
 }
 
 func (m *Model) back() {
@@ -1112,6 +1189,7 @@ func (m *Model) runCmd() tea.Cmd {
 
 func (m *Model) View() tea.View {
 	var b strings.Builder
+	cursorLine := -1
 	switch m.screen {
 	case screenPlane:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select plane"))
@@ -1119,6 +1197,7 @@ func (m *Model) View() tea.View {
 			cursor := "  "
 			if i == m.cursor {
 				cursor = cursorStyle.Render("> ")
+				cursorLine = 2 + i
 			}
 			marker := ""
 			if i == m.plane {
@@ -1129,15 +1208,19 @@ func (m *Model) View() tea.View {
 	case screenStacks:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select components"))
 		lastLayer := ""
+		lineIdx := 2
 		for i, item := range m.visible {
 			if item.Layer != lastLayer {
 				fmt.Fprintf(&b, "%s\n", mutedStyle.Render(strings.ToUpper(item.Layer)))
 				lastLayer = item.Layer
+				lineIdx++
 			}
 			cursor := "  "
 			if i == m.cursor {
 				cursor = cursorStyle.Render("> ")
+				cursorLine = lineIdx
 			}
+			lineIdx++
 			box := "[ ]"
 			if m.selected[item.ID] {
 				box = selectedStyle.Render("[x]")
@@ -1172,6 +1255,10 @@ func (m *Model) View() tea.View {
 			cursor := "  "
 			if i == m.cursor {
 				cursor = cursorStyle.Render("> ")
+				cursorLine = 2 + len(m.preflightNotes) + i
+				if len(m.preflightNotes) > 0 {
+					cursorLine++
+				}
 			}
 			fmt.Fprintf(&b, "%s%s\n", cursor, verb)
 		}
@@ -1238,18 +1325,29 @@ func (m *Model) View() tea.View {
 		}
 	case screenState:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("State on "+planes[m.plane]))
+		headerLines := 2
 		if m.busy {
 			b.WriteString(m.busyLine())
+			headerLines++
 		} else if len(m.stateView) == 0 && m.stateErr == "" {
 			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("loading..."))
+			headerLines++
 		}
 		refIndex := 0
+		lineIdx := headerLines
 		for _, view := range m.stateView {
 			var rendered string
-			rendered, refIndex = renderStackSnapshots(view, m.stateCursor, refIndex)
+			var localCursor int
+			rendered, refIndex, localCursor = renderStackSnapshots(view, m.stateCursor, refIndex)
+			if localCursor >= 0 {
+				cursorLine = lineIdx + localCursor
+			}
 			b.WriteString(rendered)
+			lineIdx += strings.Count(rendered, "\n")
 			if rows := m.stateVerify[view.Stack]; len(rows) > 0 {
-				b.WriteString(renderVerifyTables(rows, "  "))
+				tables := renderVerifyTables(rows, "  ")
+				b.WriteString(tables)
+				lineIdx += strings.Count(tables, "\n")
 			}
 		}
 		if m.stateErr != "" {
@@ -1285,21 +1383,80 @@ func (m *Model) View() tea.View {
 			b.WriteString("\n")
 		}
 	}
-	footer := "↑/↓ move · space select · enter continue · esc back · q quit"
+	footer := "↑/↓ move · pgup/pgdn scroll · space select · enter continue · esc back · q quit"
 	if m.screen == screenVerb {
-		footer = "↑/↓ move · enter continue · s state · esc back · q quit"
+		footer = "↑/↓ move · pgup/pgdn scroll · enter continue · s state · esc back · q quit"
 	} else if m.screen == screenState {
-		footer = "↑/↓ snapshot · b backup · r restore · i import recover · v verify · d drop seeder · c clear session · f refresh session · esc back · q quit"
+		footer = "↑/↓ snapshot · pgup/pgdn scroll · b backup · r restore · i import recover · v verify · d drop seeder · c clear session · f refresh session · esc back · q quit"
 		if planes[m.plane] == "dev" {
-			footer = "↑/↓ snapshot · b backup · r restore · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
+			footer = "↑/↓ snapshot · pgup/pgdn scroll · b backup · r restore · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
 		}
 	} else if m.screen == screenQuit || m.screen == screenApplyConfirm || m.screen == screenStateConfirm {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
-	} else if m.screen == screenRun && m.finished {
-		footer = "enter continue · ctrl+c quit"
+	} else if m.screen == screenRun {
+		if m.finished {
+			footer = "↑/↓ pgup/pgdn scroll · enter continue · esc back · q quit"
+		} else {
+			footer = "↑/↓ pgup/pgdn scroll · esc back · q quit"
+		}
 	}
-	fmt.Fprintf(&b, "\n%s", mutedStyle.Render(footer))
-	return tea.NewView(b.String())
+	if m.height == 0 {
+		fmt.Fprintf(&b, "\n%s", mutedStyle.Render(footer))
+		return tea.NewView(b.String())
+	}
+	m.syncViewport(b.String(), cursorLine)
+	view := tea.NewView(m.vp.View() + "\n" + mutedStyle.Render(footer))
+	view.MouseMode = tea.MouseModeCellMotion
+	return view
+}
+
+func (m *Model) syncViewport(body string, cursorLine int) {
+	wasBottom := m.vp.AtBottom()
+	changed := !m.hasSynced || m.viewScreen != m.screen
+	m.vp.SetContent(body)
+	switch {
+	case changed && m.screen == screenRun:
+		m.vp.GotoBottom()
+	case changed:
+		m.vp.GotoTop()
+		if cursorLine >= 0 {
+			m.ensureCursorVisible(body, cursorLine)
+		}
+	case m.followCursor && cursorLine >= 0:
+		m.ensureCursorVisible(body, cursorLine)
+	case wasBottom:
+		m.vp.GotoBottom()
+	}
+	m.followCursor = false
+	m.viewScreen = m.screen
+	m.hasSynced = true
+}
+
+func (m *Model) ensureCursorVisible(body string, logical int) {
+	visual := visualLine(strings.Split(body, "\n"), logical, m.vp.Width())
+	height := m.vp.Height()
+	if height <= 0 {
+		return
+	}
+	offset := m.vp.YOffset()
+	switch {
+	case visual < offset:
+		m.vp.SetYOffset(visual)
+	case visual >= offset+height:
+		m.vp.SetYOffset(visual - height + 1)
+	}
+}
+
+func visualLine(lines []string, logical, width int) int {
+	if width <= 0 || logical < 0 {
+		return logical
+	}
+	offset := 0
+	for i := 0; i < logical && i < len(lines); i++ {
+		rows := (lipgloss.Width(lines[i]) + width - 1) / width
+		offset += max(1, rows)
+	}
+	return offset
 }
 
 func statusError(result engine.Result) string {
