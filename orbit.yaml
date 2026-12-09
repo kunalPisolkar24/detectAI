@@ -548,8 +548,8 @@ layers:
         stack: chats
         compose: services/chats/infra/compose/compose.yml
         consumes:
-          - {key: MONGO_URI, stack: infra, output: atlas_connection_uris, item: detectai-dev-mongo}
-          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: detectai-dev-cache}
+          - {key: MONGO_URI, stack: infra, output: atlas_connection_uris, item: detectai-dev-mongo, optional: true}
+          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: detectai-dev-cache, optional: true}
 
       - id: document-parser
         label: Document parser
@@ -566,15 +566,15 @@ layers:
         stack: payment-webhook
         compose: services/payment-webhook/infra/compose/compose.yml
         consumes:
-          - {key: QUEUE_URL, stack: infra, output: queue_urls, item: payment_events.fifo}
+          - {key: QUEUE_URL, stack: infra, output: queue_urls, item: payment_events.fifo, optional: true}
 
       - id: users
         label: Users
         stack: users
         compose: services/users/infra/compose/compose.yml
         consumes:
-          - {key: DATABASE_URL, stack: infra, output: db_connection_urls, item: detectai-dev-users}
-          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: detectai-dev-cache}
+          - {key: DATABASE_URL, stack: infra, output: db_connection_urls, item: detectai-dev-users, optional: true}
+          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: detectai-dev-cache, optional: true}
 
       - id: scheduler
         label: Scheduler

@@ -113,8 +113,9 @@ type Rule struct {
 }
 
 type Binding struct {
-	Key    string `yaml:"key"`
-	Stack  string `yaml:"stack"`
-	Output string `yaml:"output"`
-	Item   string `yaml:"item"`
+	Key      string `yaml:"key"`
+	Stack    string `yaml:"stack"`
+	Output   string `yaml:"output"`
+	Item     string `yaml:"item"`
+	Optional bool   `yaml:"optional,omitempty"`
 }

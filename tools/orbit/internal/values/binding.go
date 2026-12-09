@@ -25,6 +25,17 @@ func (b BindingSource) Load(ctx context.Context, stack manifest.Stack, lc LoadCo
 			return nil, fmt.Errorf("binding %s: %w", binding.Key, err)
 		}
 		if !found {
+			if binding.Optional {
+				envValues, envErr := EnvFileSource{}.Load(ctx, stack, lc)
+				if envErr == nil && envValues[binding.Key] != "" {
+					resolved[binding.Key] = envValues[binding.Key]
+					continue
+				}
+				return nil, fmt.Errorf(
+					"binding %s: output %s.%s from %s is unavailable and no value is set in the env file — apply %s first or set %s in the env file",
+					binding.Key, binding.Output, binding.Item, binding.Stack, binding.Stack, binding.Key,
+				)
+			}
 			return nil, fmt.Errorf(
 				"binding %s: output %s.%s from %s is unavailable — apply %s first",
 				binding.Key, binding.Output, binding.Item, binding.Stack, binding.Stack,

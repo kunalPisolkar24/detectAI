@@ -2,6 +2,7 @@ package driver
 
 import (
 	"context"
+	"strings"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
@@ -17,6 +18,19 @@ type Result struct {
 	Stdout   string
 	Stderr   string
 	ExitCode int
+}
+
+func StderrTail(s string) string {
+	var lines []string
+	for line := range strings.SplitSeq(s, "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			lines = append(lines, trimmed)
+		}
+	}
+	if len(lines) > 2 {
+		lines = lines[len(lines)-2:]
+	}
+	return strings.Join(lines, " ")
 }
 
 type Options struct {

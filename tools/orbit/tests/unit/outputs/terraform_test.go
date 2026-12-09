@@ -82,6 +82,41 @@ func TestTerraformMissingOutputAndItem(t *testing.T) {
 	}
 }
 
+func TestTerraformMissingStateBucketIsUnavailable(t *testing.T) {
+	runner := &recordingRunner{
+		exit:   1,
+		stderr: "╷\n│ Error: Failed to load state: S3 bucket \"detectai-infra-tfstate-000000000000\" does not exist.\n│\n│ Error: operation error S3: ListObjectsV2, https response error StatusCode: 404\n╵\n",
+	}
+	provider := &outputs.Terraform{Manifest: testCatalog(), Runner: runner}
+
+	_, found, err := provider.Lookup(context.Background(), "floci", "infra", "atlas_connection_uris", "detectai-dev-mongo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found {
+		t.Error("lookup should be unavailable when the state bucket is missing")
+	}
+}
+
+func TestTerraformFailureShowsStderrTailOnly(t *testing.T) {
+	runner := &recordingRunner{
+		exit:   1,
+		stderr: "a very long first line that should not reach the UI at all\nError: something broke badly\ndetail line here\n",
+	}
+	provider := &outputs.Terraform{Manifest: testCatalog(), Runner: runner}
+
+	_, _, err := provider.Lookup(context.Background(), "aws", "infra", "queue_urls", "payment_events.fifo")
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if !strings.Contains(err.Error(), "terraform exited 1: Error: something broke badly detail line here") {
+		t.Errorf("err = %q, want the stderr tail", err)
+	}
+	if strings.Contains(err.Error(), "a very long first line") {
+		t.Errorf("err = %q, want the head of stderr trimmed", err)
+	}
+}
+
 func TestTerraformLookupErrors(t *testing.T) {
 	want := errors.New("boom")
 	for _, tc := range []struct {

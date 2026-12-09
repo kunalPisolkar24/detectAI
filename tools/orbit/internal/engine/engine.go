@@ -661,16 +661,7 @@ func exitError(verb string, executed driver.Result) error {
 }
 
 func stderrTail(s string) string {
-	var lines []string
-	for line := range strings.SplitSeq(s, "\n") {
-		if trimmed := strings.TrimSpace(line); trimmed != "" {
-			lines = append(lines, trimmed)
-		}
-	}
-	if len(lines) > 2 {
-		lines = lines[len(lines)-2:]
-	}
-	return strings.Join(lines, " ")
+	return driver.StderrTail(s)
 }
 
 func finish(result Result, executed driver.Result, err error, verb string) Result {

@@ -3,6 +3,8 @@ package values_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -63,6 +65,61 @@ func TestBindingSourceMissing(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 	for _, want := range []string{"MONGO_URI", "atlas_connection_uris.detectai-dev-mongo", "apply infra first"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to contain %q", err, want)
+		}
+	}
+}
+
+func optionalCatalog(t *testing.T, envContent string) (*manifest.Manifest, manifest.Stack) {
+	t.Helper()
+	m, stack := consumingCatalog()
+	m.Components[0].Consumes[0].Optional = true
+	dir := t.TempDir()
+	path := filepath.Join(dir, "chats.env")
+	if err := os.WriteFile(path, []byte(envContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stack.ValuesFile = path
+	return m, stack
+}
+
+func TestBindingSourceOptionalFallsBackToEnv(t *testing.T) {
+	m, stack := optionalCatalog(t, "MONGO_URI=mongodb://from-env\nOTHER=kept\n")
+	source := values.BindingSource{Manifest: m, Provider: &bindingProvider{}}
+
+	got, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "floci"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["MONGO_URI"] != "mongodb://from-env" {
+		t.Errorf("MONGO_URI = %q, want the env file fallback", got["MONGO_URI"])
+	}
+}
+
+func TestBindingSourceOptionalInfraWins(t *testing.T) {
+	m, stack := optionalCatalog(t, "MONGO_URI=mongodb://from-env\n")
+	provider := &bindingProvider{value: "mongodb+srv://from-infra", found: true}
+	source := values.BindingSource{Manifest: m, Provider: provider}
+
+	got, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "aws"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["MONGO_URI"] != "mongodb+srv://from-infra" {
+		t.Errorf("MONGO_URI = %q, want the infra output to win", got["MONGO_URI"])
+	}
+}
+
+func TestBindingSourceOptionalMissingEverywhere(t *testing.T) {
+	m, stack := optionalCatalog(t, "OTHER=kept\n")
+	source := values.BindingSource{Manifest: m, Provider: &bindingProvider{}}
+
+	_, err := source.Load(context.Background(), stack, values.LoadContext{Plane: "floci"})
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	for _, want := range []string{"binding MONGO_URI", "unavailable and no value is set in the env file", "apply infra first or set MONGO_URI in the env file"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %q, want it to contain %q", err, want)
 		}

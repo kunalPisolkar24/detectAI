@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
@@ -55,7 +56,13 @@ func (t *Terraform) outputs(ctx context.Context, stack string) (map[string]map[s
 		return nil, fmt.Errorf("read outputs for %s: %w", stack, err)
 	}
 	if result.ExitCode != 0 {
-		return nil, fmt.Errorf("read outputs for %s: terraform exited %d: %s", stack, result.ExitCode, result.Stderr)
+		if missingState(result.Stderr) {
+			return nil, nil
+		}
+		if tail := driver.StderrTail(result.Stderr); tail != "" {
+			return nil, fmt.Errorf("read outputs for %s: terraform exited %d: %s", stack, result.ExitCode, tail)
+		}
+		return nil, fmt.Errorf("read outputs for %s: terraform exited %d", stack, result.ExitCode)
 	}
 
 	var decoded map[string]terraformOutput
@@ -71,6 +78,13 @@ func (t *Terraform) outputs(ctx context.Context, stack string) (map[string]map[s
 	}
 	t.cache[stack] = all
 	return all, nil
+}
+
+func missingState(stderr string) bool {
+	if strings.Contains(stderr, "Failed to load state") {
+		return true
+	}
+	return strings.Contains(stderr, "S3 bucket") && strings.Contains(stderr, "does not exist")
 }
 
 func (t *Terraform) rootFor(name string) (string, bool) {
