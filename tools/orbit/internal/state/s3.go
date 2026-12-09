@@ -47,7 +47,7 @@ func (e *S3Ensurer) Ensure(ctx context.Context, plane string, backend driver.Bac
 	}
 	if !isNotFound(err) {
 		if plane == "floci" {
-			return fmt.Errorf("check that the emulator is reachable at %s (e.g. docker start floci): %w", backend.Endpoint, err)
+			return emulatorUnreachable(backend.Endpoint, err)
 		}
 		return fmt.Errorf("head state bucket %s: %w", backend.Bucket, err)
 	}

@@ -3,6 +3,7 @@ package state_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -249,8 +250,14 @@ func TestProbe(t *testing.T) {
 	deadURL := dead.URL
 	dead.Close()
 	err := state.Probe(context.Background(), deadURL)
-	if err == nil || !strings.Contains(err.Error(), "docker start floci") {
-		t.Fatalf("err = %v, want the floci hint", err)
+	if !errors.Is(err, state.ErrEmulatorUnreachable) {
+		t.Fatalf("err = %v, want emulator unreachable", err)
+	}
+	if want := "emulator unreachable at " + deadURL + " (docker start floci)"; err.Error() != want {
+		t.Errorf("err = %q, want %q", err.Error(), want)
+	}
+	if errors.Unwrap(err) == nil {
+		t.Error("the dial cause should stay in the error chain")
 	}
 }
 
