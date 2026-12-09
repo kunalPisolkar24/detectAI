@@ -31,6 +31,7 @@ type runItem struct {
 	detail       string
 	line         string
 	notes        []string
+	errText      string
 	verification []secretsverify.Row
 }
 
@@ -171,6 +172,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setDetail(result.Component, result.Detail)
 			m.setNotes(result.Component, result.Notes)
 			m.setVerification(result.Component, result.Verification)
+			m.setError(result.Component, result)
 		}
 		return m, nil
 	case engine.Event:
@@ -997,6 +999,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.setDetail(event.Result.Component, event.Result.Detail)
 		m.setNotes(event.Result.Component, event.Result.Notes)
 		m.setVerification(event.Result.Component, event.Result.Verification)
+		m.setError(event.Result.Component, event.Result)
 		m.done++
 		return m, tea.Batch(m.waitForEvent(), m.bar.SetPercent(float64(m.done)/float64(m.total)))
 	case "complete":
@@ -1032,6 +1035,28 @@ func (m *Model) setDetail(id, detail string) {
 			m.runItems[i].detail = detail
 		}
 	}
+}
+
+func (m *Model) setError(id string, result engine.Result) {
+	if resultStatus(result) != "failed" {
+		return
+	}
+	for i := range m.runItems {
+		if m.runItems[i].id == id {
+			m.runItems[i].errText = statusError(result)
+		}
+	}
+}
+
+func errorLines(text string) []string {
+	var lines []string
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "error: "))
+		if line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines
 }
 
 func (m *Model) setVerification(id string, rows []secretsverify.Row) {
@@ -1181,6 +1206,9 @@ func (m *Model) View() tea.View {
 				text = item.line
 			}
 			fmt.Fprintf(&b, "%s %-24s %s\n", indicator, item.label, text)
+			for _, line := range errorLines(item.errText) {
+				fmt.Fprintf(&b, "      %s\n", errorStyle.Render("✗ "+line))
+			}
 			for _, note := range item.notes {
 				fmt.Fprintf(&b, "      %s\n", mutedStyle.Render(note))
 			}
@@ -1198,7 +1226,7 @@ func (m *Model) View() tea.View {
 				for _, result := range m.results {
 					if result.Status == "failed" || result.Err != nil || result.Driver.ExitCode != 0 {
 						failed = true
-						fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("  "+result.Component+": "+statusError(result)))
+						break
 					}
 				}
 				if !failed {

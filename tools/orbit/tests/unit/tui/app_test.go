@@ -126,6 +126,36 @@ func TestRunOutputEventShowsPhaseWordWhileRunning(t *testing.T) {
 	}
 }
 
+func TestRunShowsErrorListUnderFailedRow(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{
+		Component: "first", Status: "failed",
+		Err: errors.New("error: NEW_RELIC_LICENSE_KEY: missing or shorter than 16 chars\nerror: API_KEY: missing or shorter than 16 chars"),
+	}}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+
+	_, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+	view := app.View().Content
+	for _, want := range []string{
+		"✗ NEW_RELIC_LICENSE_KEY: missing or shorter than 16 chars",
+		"✗ API_KEY: missing or shorter than 16 chars",
+		"Done — plan finished with errors.",
+	} {
+		if !strings.Contains(view, want) {
+			t.Errorf("run view should list %q under the failed row: %q", want, view)
+		}
+	}
+	if strings.Contains(view, "error: NEW_RELIC_LICENSE_KEY") {
+		t.Errorf("validation prefixes should be stripped in the error list: %q", view)
+	}
+	if strings.Contains(view, "first: NEW_RELIC_LICENSE_KEY") {
+		t.Errorf("finished summary should not duplicate per-component errors: %q", view)
+	}
+}
+
 func TestRunRowShowsStateDetail(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "planned", Detail: "first running — no action"}}}
 	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})

@@ -15,11 +15,11 @@ type Terraform struct {
 	Runner   driver.Runner
 	Env      map[string]string
 
-	cache map[string]map[string]map[string]string
+	cache map[string]map[string]json.RawMessage
 }
 
 type terraformOutput struct {
-	Value map[string]string `json:"value"`
+	Value json.RawMessage `json:"value"`
 }
 
 func (t *Terraform) Lookup(ctx context.Context, _ string, stack, output, item string) (string, bool, error) {
@@ -27,8 +27,12 @@ func (t *Terraform) Lookup(ctx context.Context, _ string, stack, output, item st
 	if err != nil {
 		return "", false, err
 	}
-	values, ok := all[output]
+	raw, ok := all[output]
 	if !ok {
+		return "", false, nil
+	}
+	var values map[string]string
+	if err := json.Unmarshal(raw, &values); err != nil {
 		return "", false, nil
 	}
 	value, ok := values[item]
@@ -38,7 +42,7 @@ func (t *Terraform) Lookup(ctx context.Context, _ string, stack, output, item st
 	return value, true, nil
 }
 
-func (t *Terraform) outputs(ctx context.Context, stack string) (map[string]map[string]string, error) {
+func (t *Terraform) outputs(ctx context.Context, stack string) (map[string]json.RawMessage, error) {
 	if cached, ok := t.cache[stack]; ok {
 		return cached, nil
 	}
@@ -69,12 +73,15 @@ func (t *Terraform) outputs(ctx context.Context, stack string) (map[string]map[s
 	if err := json.Unmarshal([]byte(result.Stdout), &decoded); err != nil {
 		return nil, fmt.Errorf("decode outputs for %s: %w", stack, err)
 	}
-	all := make(map[string]map[string]string, len(decoded))
+	all := make(map[string]json.RawMessage, len(decoded))
 	for name, value := range decoded {
+		if len(value.Value) == 0 {
+			value.Value = json.RawMessage("null")
+		}
 		all[name] = value.Value
 	}
 	if t.cache == nil {
-		t.cache = map[string]map[string]map[string]string{}
+		t.cache = map[string]map[string]json.RawMessage{}
 	}
 	t.cache[stack] = all
 	return all, nil

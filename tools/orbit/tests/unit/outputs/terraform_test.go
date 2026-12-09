@@ -117,6 +117,50 @@ func TestTerraformFailureShowsStderrTailOnly(t *testing.T) {
 	}
 }
 
+const fabricJSON = `{
+  "queue_urls": {
+    "sensitive": false,
+    "type": ["map", "string"],
+    "value": {"payment_events.fifo": "http://localhost:9324/queue"}
+  },
+  "cache_fabric": {
+    "sensitive": false,
+    "type": ["map", ["object", {"name": "string", "max_data_storage_gb": "number"}]],
+    "value": {"detectai-dev-cache": {"name": "detectai-dev-cache", "max_data_storage_gb": 5}}
+  },
+  "db_ports": {
+    "sensitive": false,
+    "type": ["map", "number"],
+    "value": {"detectai-dev-users": 5432}
+  }
+}`
+
+func TestTerraformLookupToleratesFabricOutputs(t *testing.T) {
+	runner := &recordingRunner{stdout: fabricJSON}
+	provider := &outputs.Terraform{Manifest: testCatalog(), Runner: runner}
+	ctx := context.Background()
+
+	value, found, err := provider.Lookup(ctx, "floci", "infra", "queue_urls", "payment_events.fifo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || value != "http://localhost:9324/queue" {
+		t.Fatalf("lookup = %q, %t, want the queue url despite fabric outputs", value, found)
+	}
+	for _, tc := range []struct{ output, item string }{
+		{"cache_fabric", "detectai-dev-cache"},
+		{"db_ports", "detectai-dev-users"},
+	} {
+		_, found, err := provider.Lookup(ctx, "floci", "infra", tc.output, tc.item)
+		if err != nil {
+			t.Fatalf("%s: err = %v, want unavailable", tc.output, err)
+		}
+		if found {
+			t.Errorf("%s lookup should be unavailable (non-string output)", tc.output)
+		}
+	}
+}
+
 func TestTerraformLookupErrors(t *testing.T) {
 	want := errors.New("boom")
 	for _, tc := range []struct {
