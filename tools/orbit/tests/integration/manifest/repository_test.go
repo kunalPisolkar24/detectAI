@@ -38,7 +38,7 @@ func TestRepositoryManifestLoads(t *testing.T) {
 
 	want := []string{
 		"infra", "observability", "chats", "document-parser", "inference",
-		"payment-webhook", "users", "scheduler", "web", "workers",
+		"payment-webhook", "users", "scheduler", "workers",
 	}
 	got := make(map[string]bool, len(m.Stacks))
 	for _, stack := range m.Stacks {
@@ -88,9 +88,9 @@ func TestRepositoryCatalogDetails(t *testing.T) {
 	}
 
 	for _, component := range m.Components {
-		if component.ID == "scheduler" {
+		if component.ID == "scheduler" || component.ID == "workers" {
 			if len(component.DependsOn) != 1 || component.DependsOn[0] != "users" {
-				t.Errorf("scheduler depends_on = %v, want [users]", component.DependsOn)
+				t.Errorf("%s depends_on = %v, want [users]", component.ID, component.DependsOn)
 			}
 			continue
 		}
@@ -99,27 +99,17 @@ func TestRepositoryCatalogDetails(t *testing.T) {
 		}
 	}
 
-	for _, name := range []string{"web", "workers"} {
-		if got := len(m.ResourcesForStack(name)); got != 0 {
-			t.Errorf("in-progress stack %q already declares resources", name)
-		}
-	}
-	for _, name := range []string{"chats", "document-parser", "inference", "payment-webhook", "users", "scheduler"} {
+	for _, name := range []string{"chats", "document-parser", "inference", "payment-webhook", "users", "scheduler", "workers"} {
 		if got := len(m.ResourcesForStack(name)); got != 2 {
 			t.Errorf("service %q has %d resources, want 2", name, got)
 		}
 	}
 	for _, name := range []string{
-		"infra", "observability", "chats", "document-parser", "inference", "payment-webhook", "users", "scheduler",
+		"infra", "observability", "chats", "document-parser", "inference", "payment-webhook", "users", "scheduler", "workers",
 	} {
 		want := "detectai-" + name + "-seeder"
 		if got := stacks[name].SeederRole; got != want {
 			t.Errorf("%s seeder_role = %q, want %q", name, got, want)
-		}
-	}
-	for _, name := range []string{"web", "workers"} {
-		if stacks[name].SeederRole != "" {
-			t.Errorf("in-progress stack %q declares a seeder role", name)
 		}
 	}
 }
@@ -140,12 +130,12 @@ func TestRepositorySeederPolicies(t *testing.T) {
 	if got := stacks["infra"].SeederPolicy; len(got) != 1 || got[0] != "infra_fabric" {
 		t.Errorf("infra seeder policy = %v, want [infra_fabric]", got)
 	}
-	for _, name := range []string{"chats", "document-parser", "inference", "payment-webhook", "users", "scheduler"} {
+	for _, name := range []string{"chats", "document-parser", "inference", "payment-webhook", "users", "scheduler", "workers"} {
 		if got := stacks[name].SeederPolicy; len(got) != 1 || got[0] != "service_secrets" {
 			t.Errorf("%s seeder policy = %v, want [service_secrets]", name, got)
 		}
 	}
-	for _, name := range []string{"observability", "web", "workers"} {
+	for _, name := range []string{"observability"} {
 		if len(stacks[name].SeederPolicy) != 0 {
 			t.Errorf("%s should not name a seeder policy", name)
 		}

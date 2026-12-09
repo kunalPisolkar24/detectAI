@@ -315,6 +315,15 @@ layers:
         values: services/scheduler/infra/environments/.env
         terraform: tools/tfctl/app/kinds/secrets/stack
         tags: [service]
+
+      - name: workers
+        slug: workers
+        seeder_role: detectai-workers-seeder
+        driver: terraform
+        seeder_policy: [service_secrets]
+        values: services/workers/infra/environments/.env
+        terraform: tools/tfctl/app/kinds/secrets/stack
+        tags: [service]
     components:
       - id: chats-secrets
         label: Chats secrets
@@ -514,10 +523,36 @@ layers:
                 - PAYMENT_EVENTS_OLDER_THAN
                 - PAYMENT_BATCH_LIMIT
                 - PAYMENT_BATCH_LEASE
-                - SESSION_CLEANUP_SPEC
-                - PAYMENT_SWEEP_SPEC
-                - PAYMENT_EVENTS_CLEANUP_SPEC
-                - PAYMENT_BATCH_SPEC
+                - OTEL_EXPORTER_OTLP_ENDPOINT
+                - OTEL_SERVICE_NAME
+                - OTEL_SERVICE_VERSION
+                - OTEL_TRACE_SAMPLE_RATIO
+        rules:
+          - {kind: min_length, key: USERS_API_KEY, value: 16}
+          - {kind: min_length, key: NEW_RELIC_LICENSE_KEY, value: 16}
+          - {kind: required_with, trigger: OTEL_EXPORTER_OTLP_ENDPOINT, key: NEW_RELIC_LICENSE_KEY, min_length: 16}
+          - {kind: url, key: OTEL_EXPORTER_OTLP_ENDPOINT, schemes: [http, https]}
+
+      - id: workers-secrets
+        label: Workers secrets
+        stack: workers
+        resources:
+          - type: secrets_blob
+            name: detectai/workers/secrets
+            attributes:
+              keys: [USERS_API_KEY, NEW_RELIC_LICENSE_KEY]
+          - type: ssm_parameters
+            name: /detectai/workers/
+            attributes:
+              keys:
+                - PORT
+                - DRAIN_TIMEOUT
+                - USERS_BASE_URL
+                - PAYMENTS_QUEUE_URL
+                - PAYMENTS_QUEUE_ARN
+                - POLL_WAIT
+                - POLL_BATCH_SIZE
+                - INGEST_TIMEOUT
                 - OTEL_EXPORTER_OTLP_ENDPOINT
                 - OTEL_SERVICE_NAME
                 - OTEL_SERVICE_VERSION
@@ -530,18 +565,6 @@ layers:
 
   - name: deployment
     planes: [dev]
-    stacks:
-      - name: web
-        slug: web
-        driver: terraform
-        values: services/web/slop/.env
-        tags: [service, in-progress]
-
-      - name: workers
-        slug: workers
-        driver: terraform
-        values: services/workers/infra/.env
-        tags: [service, in-progress]
     components:
       - id: chats
         label: Chats
@@ -580,6 +603,14 @@ layers:
         label: Scheduler
         stack: scheduler
         compose: services/scheduler/infra/compose/compose.yml
+        depends_on: [users]
+
+      - id: workers
+        label: Workers
+        stack: workers
+        compose: services/workers/infra/compose/compose.yml
+        consumes:
+          - {key: PAYMENTS_QUEUE_URL, stack: infra, output: queue_urls, item: payment_events.fifo, optional: true}
         depends_on: [users]
 
   - name: observability
