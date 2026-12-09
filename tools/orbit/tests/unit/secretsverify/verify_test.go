@@ -321,6 +321,62 @@ func TestLiveEmptySurfacesProbeErrors(t *testing.T) {
 	}
 }
 
+func reportAgainst(t *testing.T, ssmClient *fakeSSM, smClient *fakeSecrets) ([]secretsverify.Row, error) {
+	t.Helper()
+	stack := manifest.Stack{Name: "chats", Slug: "chats"}
+	backend := driver.Backend{Region: "ap-southeast-2"}
+	return fixtureVerifier(ssmClient, smClient).VerifyReport(context.Background(), "aws", stack, backend, nil, fixtureLoaded())
+}
+
+func rowStatus(t *testing.T, rows []secretsverify.Row, kind, key string) string {
+	t.Helper()
+	for _, row := range rows {
+		if row.Kind == kind && row.Key == key {
+			return row.Status
+		}
+	}
+	t.Fatalf("no %s row for key %q in %+v", kind, key, rows)
+	return ""
+}
+
+func TestVerifyReportRows(t *testing.T) {
+	smClient := &fakeSecrets{hasBlob: true, blob: cleanBlob()}
+	rows, err := reportAgainst(t, cleanSSM(), smClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ kind, key, want string }{
+		{"ssm", "EXTRA", "extra"},
+		{"ssm", "PORT", "matched"},
+		{"ssm", "OTEL_SERVICE_NAME", "matched"},
+		{"ssm", "UNSET_KEY", "not seeded"},
+		{"secret", "EXTRA_BLOB", "extra"},
+		{"secret", "API_KEY", "matched"},
+		{"secret", "MONGO_URI", "matched"},
+	} {
+		if got := rowStatus(t, rows, tc.kind, tc.key); got != tc.want {
+			t.Errorf("%s %s status = %q, want %q", tc.kind, tc.key, got, tc.want)
+		}
+	}
+}
+
+func TestVerifyReportMissingSecretRows(t *testing.T) {
+	smClient := &fakeSecrets{describeErr: &smithy.GenericAPIError{Code: "ResourceNotFoundException", Message: "not found"}}
+	rows, err := reportAgainst(t, &fakeSSM{}, smClient)
+	if err == nil || !strings.Contains(err.Error(), "does not exist on this plane") {
+		t.Fatalf("err = %v, want the missing-secret finding", err)
+	}
+	for _, tc := range []struct{ kind, key string }{
+		{"secret", "API_KEY"},
+		{"secret", "MONGO_URI"},
+		{"ssm", "PORT"},
+	} {
+		if got := rowStatus(t, rows, tc.kind, tc.key); got != "missing" {
+			t.Errorf("%s %s status = %q, want missing", tc.kind, tc.key, got)
+		}
+	}
+}
+
 func TestForceDeleteToleratesMissingSecret(t *testing.T) {
 	smClient := &fakeSecrets{deleteErr: &smithy.GenericAPIError{Code: "ResourceNotFoundException", Message: "gone"}}
 	verifier := fixtureVerifier(cleanSSM(), smClient)

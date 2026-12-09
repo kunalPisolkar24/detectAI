@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/tui"
 )
 
@@ -1013,8 +1014,11 @@ func TestStateRefreshFlow(t *testing.T) {
 
 func TestStateVerifyFlow(t *testing.T) {
 	state := &fakeState{
-		view:        []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true}},
-		verifyNotes: []string{"verify: seeded plane matches values (4 keys matched)"},
+		view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true}},
+		verifyRows: []secretsverify.Row{
+			{Kind: "secret", Key: "API_KEY", Name: "API_KEY", Status: "matched"},
+			{Kind: "ssm", Key: "PORT", Name: "/detectai/first/PORT", Prefix: "/detectai/first/", Status: "mismatch"},
+		},
 	}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
 	app.SetState(state)
@@ -1034,8 +1038,41 @@ func TestStateVerifyFlow(t *testing.T) {
 	if len(state.verifyCalls) != 1 || state.verifyCalls[0] != "first" {
 		t.Fatalf("verify calls = %v", state.verifyCalls)
 	}
-	if view := app.View().Content; !strings.Contains(view, "verify: seeded plane matches values") {
-		t.Errorf("state view does not show the verify note: %q", view)
+	view := app.View().Content
+	for _, want := range []string{"SECRETS", "SSM", "API_KEY", "matched", "/detectai/first/PORT", "mismatch", "╭"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("state view should render the verify table containing %q: %q", want, view)
+		}
+	}
+	if strings.Index(view, "SECRETS") > strings.Index(view, "SSM") {
+		t.Errorf("secrets table should render before the SSM table: %q", view)
+	}
+}
+
+func TestApplyRunShowsVerifyTable(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{
+		Component: "first", Status: "applied", Detail: "verified — 2 keys matched",
+		Verification: []secretsverify.Row{
+			{Kind: "secret", Key: "API_KEY", Name: "API_KEY", Status: "matched"},
+			{Kind: "ssm", Key: "PORT", Name: "/detectai/first/PORT", Prefix: "/detectai/first/", Status: "matched"},
+		},
+	}}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	_, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+	view := app.View().Content
+	for _, want := range []string{"SECRETS", "SSM", "API_KEY", "/detectai/first/PORT", "verified — 2 keys matched", "╭"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("apply run view should render the verify table containing %q: %q", want, view)
+		}
+	}
+	if strings.Index(view, "SECRETS") > strings.Index(view, "SSM") {
+		t.Errorf("secrets table should render before the SSM table: %q", view)
 	}
 }
 

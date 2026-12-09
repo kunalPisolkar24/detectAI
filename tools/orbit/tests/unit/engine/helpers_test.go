@@ -13,6 +13,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
@@ -207,14 +208,16 @@ func (f *fakeCredentials) DropSeeder(_ context.Context, plane, _ string, stack m
 }
 
 type fakeVerifier struct {
-	notes     []string
-	err       error
-	calls     []string
-	loadedKey string
-	loadedVal string
-	liveEmpty bool
-	liveErr   error
-	liveCalls []string
+	notes      []string
+	err        error
+	calls      []string
+	loadedKey  string
+	loadedVal  string
+	liveEmpty  bool
+	liveErr    error
+	liveCalls  []string
+	reportRows []secretsverify.Row
+	reportErr  error
 }
 
 func (f *fakeVerifier) Verify(_ context.Context, _ string, stack manifest.Stack, _ driver.Backend, _ map[string]string, loaded values.Values) ([]string, error) {
@@ -223,6 +226,14 @@ func (f *fakeVerifier) Verify(_ context.Context, _ string, stack manifest.Stack,
 		f.loadedVal = loaded[f.loadedKey]
 	}
 	return f.notes, f.err
+}
+
+func (f *fakeVerifier) VerifyReport(_ context.Context, _ string, stack manifest.Stack, _ driver.Backend, _ map[string]string, loaded values.Values) ([]secretsverify.Row, error) {
+	f.calls = append(f.calls, stack.Name)
+	if f.loadedKey != "" {
+		f.loadedVal = loaded[f.loadedKey]
+	}
+	return f.reportRows, f.reportErr
 }
 
 func (f *fakeVerifier) LiveEmpty(_ context.Context, _ string, stack manifest.Stack, _ driver.Backend, _ map[string]string) (bool, error) {

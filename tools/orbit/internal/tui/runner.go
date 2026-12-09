@@ -5,6 +5,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 )
 
 type Runner interface {
@@ -23,7 +24,7 @@ type State interface {
 	BackupState(ctx context.Context, plane, account, stackName string) ([]string, error)
 	RestoreState(ctx context.Context, plane, account, stackName, path string, force bool) ([]string, error)
 	RecoverState(ctx context.Context, plane, account, stackName string) ([]string, error)
-	VerifyState(ctx context.Context, plane, account, stackName string) ([]string, error)
+	VerifyReports(ctx context.Context, plane, account, stackName string) ([]secretsverify.Row, []string, error)
 	DropSeederState(ctx context.Context, plane, account, stackName string) ([]string, error)
 }
 

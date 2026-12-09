@@ -15,6 +15,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/component"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 )
 
 type runResultMsg struct {
@@ -23,13 +24,14 @@ type runResultMsg struct {
 }
 
 type runItem struct {
-	id     string
-	label  string
-	layer  string
-	status string
-	detail string
-	line   string
-	notes  []string
+	id           string
+	label        string
+	layer        string
+	status       string
+	detail       string
+	line         string
+	notes        []string
+	verification []secretsverify.Row
 }
 
 type checkMsg struct {
@@ -41,9 +43,10 @@ type checkMsg struct {
 }
 
 type stateMsg struct {
-	view  []engine.StackState
-	notes []string
-	err   error
+	view    []engine.StackState
+	notes   []string
+	reports map[string][]secretsverify.Row
+	err     error
 }
 
 type Model struct {
@@ -69,6 +72,7 @@ type Model struct {
 	preflightNotes   []string
 	stateView        []engine.StackState
 	stateNotes       []string
+	stateVerify      map[string][]secretsverify.Row
 	stateErr         string
 	stateCursor      int
 	restorePath      string
@@ -144,6 +148,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setStatus(result.Component, resultStatus(result))
 			m.setDetail(result.Component, result.Detail)
 			m.setNotes(result.Component, result.Notes)
+			m.setVerification(result.Component, result.Verification)
 		}
 		return m, nil
 	case engine.Event:
@@ -343,6 +348,7 @@ func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
 		m.stateErr = message.err.Error()
 	}
 	m.stateNotes = message.notes
+	m.stateVerify = message.reports
 	if message.view != nil {
 		m.stateView = message.view
 		if refs := m.snapshotRefs(); m.stateCursor >= len(refs) {
@@ -485,15 +491,19 @@ func (m *Model) verifyStateCmd() tea.Cmd {
 			return stateMsg{err: err}
 		}
 		var notes []string
+		reports := map[string][]secretsverify.Row{}
 		for _, stack := range stacks {
-			ran, err := stateOps.VerifyState(ctx, plane, account, stack.Name)
+			rows, ran, err := stateOps.VerifyReports(ctx, plane, account, stack.Name)
+			if len(rows) > 0 {
+				reports[stack.Name] = rows
+			}
 			notes = append(notes, ran...)
 			if err != nil {
-				return stateMsg{notes: notes, err: err}
+				return stateMsg{notes: notes, reports: reports, err: err}
 			}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
-		return stateMsg{view: view, notes: notes, err: err}
+		return stateMsg{view: view, notes: notes, reports: reports, err: err}
 	}
 }
 
@@ -957,6 +967,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.setStatus(event.Result.Component, resultStatus(event.Result))
 		m.setDetail(event.Result.Component, event.Result.Detail)
 		m.setNotes(event.Result.Component, event.Result.Notes)
+		m.setVerification(event.Result.Component, event.Result.Verification)
 		m.done++
 		return m, tea.Batch(m.waitForEvent(), m.bar.SetPercent(float64(m.done)/float64(m.total)))
 	case "complete":
@@ -989,6 +1000,14 @@ func (m *Model) setDetail(id, detail string) {
 	for i := range m.runItems {
 		if m.runItems[i].id == id {
 			m.runItems[i].detail = detail
+		}
+	}
+}
+
+func (m *Model) setVerification(id string, rows []secretsverify.Row) {
+	for i := range m.runItems {
+		if m.runItems[i].id == id {
+			m.runItems[i].verification = rows
 		}
 	}
 }
@@ -1132,6 +1151,9 @@ func (m *Model) View() tea.View {
 			for _, note := range item.notes {
 				fmt.Fprintf(&b, "      %s\n", mutedStyle.Render(note))
 			}
+			if len(item.verification) > 0 {
+				b.WriteString(renderVerifyTables(item.verification, "      "))
+			}
 		}
 		fmt.Fprintf(&b, "\n%s  %d/%d\n", m.bar.View(), m.done, m.total)
 		if m.finished {
@@ -1180,6 +1202,9 @@ func (m *Model) View() tea.View {
 				}
 				refIndex++
 				fmt.Fprintf(&b, "%s snapshot: %s (serial %d, saved %s)%s\n", cursor, snapshot.Path, snapshot.Serial, snapshot.SavedAt, marker)
+			}
+			if rows := m.stateVerify[view.Stack]; len(rows) > 0 {
+				b.WriteString(renderVerifyTables(rows, "  "))
 			}
 		}
 		if m.stateErr != "" {

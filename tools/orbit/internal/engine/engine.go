@@ -15,6 +15,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/inject"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
@@ -50,6 +51,7 @@ type Auditor interface {
 
 type SecretsVerifier interface {
 	Verify(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string, loaded values.Values) ([]string, error)
+	VerifyReport(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string, loaded values.Values) ([]secretsverify.Row, error)
 	LiveEmpty(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string) (bool, error)
 }
 
@@ -91,13 +93,14 @@ type Runner struct {
 }
 
 type Result struct {
-	Component string
-	Stack     string
-	Status    string
-	Detail    string
-	Notes     []string
-	Driver    driver.Result
-	Err       error
+	Component    string
+	Stack        string
+	Status       string
+	Detail       string
+	Notes        []string
+	Verification []secretsverify.Row
+	Driver       driver.Result
+	Err          error
 }
 
 type Event struct {
@@ -472,11 +475,19 @@ func (r *Runner) runWork(
 		}
 	}
 	if result.Status == "applied" && r.Verifier != nil && hasSecretsResources(r.Manifest, stack) {
-		notes, err = r.Verifier.Verify(ctx, plane, stack, backend, env, loaded)
-		result.Notes = append(result.Notes, notes...)
-		if err != nil {
+		rows, verr := r.Verifier.VerifyReport(ctx, plane, stack, backend, env, loaded)
+		result.Verification = rows
+		if verr != nil {
 			result.Status = "failed"
-			result.Err = err
+			result.Err = verr
+		} else {
+			matched := 0
+			for _, row := range rows {
+				if row.Status == "matched" {
+					matched++
+				}
+			}
+			result.Detail = fmt.Sprintf("verified — %d keys matched", matched)
 		}
 	}
 	if verb == "destroy" && result.Status == "destroyed" {

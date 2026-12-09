@@ -11,6 +11,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/tui"
 )
 
@@ -149,6 +150,7 @@ type fakeState struct {
 	recoverNotes []string
 	recoverErr   error
 	recoverCalls []string
+	verifyRows   []secretsverify.Row
 	verifyNotes  []string
 	verifyErr    error
 	verifyCalls  []string
@@ -188,9 +190,9 @@ func (f *fakeState) RecoverState(_ context.Context, _, _, stack string) ([]strin
 	return f.recoverNotes, f.recoverErr
 }
 
-func (f *fakeState) VerifyState(_ context.Context, _, _, stack string) ([]string, error) {
+func (f *fakeState) VerifyReports(_ context.Context, _, _, stack string) ([]secretsverify.Row, []string, error) {
 	f.verifyCalls = append(f.verifyCalls, stack)
-	return f.verifyNotes, f.verifyErr
+	return f.verifyRows, f.verifyNotes, f.verifyErr
 }
 
 func (f *fakeCarrier) Clear(_ context.Context, stacks []manifest.Stack, plane, account string) ([]string, error) {

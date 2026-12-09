@@ -56,7 +56,56 @@ func (v *Verifier) ForceDelete(ctx context.Context, plane string, backend driver
 	return []string{fmt.Sprintf("force-deleted secret %s (no recovery window)", secretName)}, nil
 }
 
+type Row struct {
+	Kind    string
+	Key     string
+	Name    string
+	Prefix  string
+	Status  string
+	LiveLen int
+	LiveFP  string
+	Detail  string
+}
+
 func (v *Verifier) Verify(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string, loaded values.Values) ([]string, error) {
+	rows, err := v.VerifyReport(ctx, plane, stack, backend, env, loaded)
+	if rows == nil {
+		return nil, err
+	}
+	notes := FormatNotes(rows)
+	if err != nil {
+		return notes, err
+	}
+	matched := 0
+	for _, row := range rows {
+		if row.Status == "matched" {
+			matched++
+		}
+	}
+	notes = append(notes, fmt.Sprintf("verify: seeded plane matches values (%d keys matched)", matched))
+	return notes, nil
+}
+
+func FormatNotes(rows []Row) []string {
+	var notes []string
+	for _, row := range rows {
+		switch {
+		case row.Status == "matched" && row.Kind == "ssm":
+			notes = append(notes, fmt.Sprintf("ssm %s len %d fp %s", row.Name, row.LiveLen, row.LiveFP))
+		case row.Status == "matched":
+			notes = append(notes, fmt.Sprintf("secret %s len %d fp %s", row.Key, row.LiveLen, row.LiveFP))
+		case row.Status == "extra" && row.Kind == "ssm":
+			notes = append(notes, fmt.Sprintf("warning: extra ssm parameter %s", row.Name))
+		case row.Status == "extra":
+			notes = append(notes, fmt.Sprintf("warning: extra blob key %s in %s", row.Key, row.Prefix))
+		case row.Status == "not seeded" && row.Kind == "ssm":
+			notes = append(notes, fmt.Sprintf("note: %s declared but has no value; not seeded", row.Name))
+		}
+	}
+	return notes
+}
+
+func (v *Verifier) VerifyReport(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string, loaded values.Values) ([]Row, error) {
 	var blob *manifest.Resource
 	var params *manifest.Resource
 	for _, resource := range v.Resources(stack.Name) {
@@ -73,34 +122,26 @@ func (v *Verifier) Verify(ctx context.Context, plane string, stack manifest.Stac
 		return nil, nil
 	}
 
-	var notes []string
+	var rows []Row
 	var findings []string
-	matched := 0
-
 	if params != nil {
-		rows, found, count, err := v.verifySSM(ctx, plane, backend, env, *params, loaded)
-		notes = append(notes, rows...)
+		found, err := v.reportSSM(ctx, plane, backend, env, *params, loaded, &rows)
 		findings = append(findings, found...)
-		matched += count
 		if err != nil {
-			return notes, err
+			return rows, err
 		}
 	}
 	if blob != nil {
-		rows, found, count, err := v.verifyBlob(ctx, plane, backend, env, *blob, loaded)
-		notes = append(notes, rows...)
+		found, err := v.reportBlob(ctx, plane, backend, env, *blob, loaded, &rows)
 		findings = append(findings, found...)
-		matched += count
 		if err != nil {
-			return notes, err
+			return rows, err
 		}
 	}
-
 	if len(findings) > 0 {
-		return notes, fmt.Errorf("verify failed: %s", strings.Join(findings, "; "))
+		return rows, fmt.Errorf("verify failed: %s", strings.Join(findings, "; "))
 	}
-	notes = append(notes, fmt.Sprintf("verify: seeded plane matches values (%d keys matched)", matched))
-	return notes, nil
+	return rows, nil
 }
 
 func (v *Verifier) LiveEmpty(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string) (bool, error) {
@@ -149,63 +190,73 @@ func (v *Verifier) LiveEmpty(ctx context.Context, plane string, stack manifest.S
 	return true, nil
 }
 
-func (v *Verifier) verifySSM(ctx context.Context, plane string, backend driver.Backend, env map[string]string, resource manifest.Resource, loaded values.Values) ([]string, []string, int, error) {
+func (v *Verifier) reportSSM(ctx context.Context, plane string, backend driver.Backend, env map[string]string, resource manifest.Resource, loaded values.Values, rows *[]Row) ([]string, error) {
 	prefix := resource.Name
 	keys := resourceKeys(resource)
 	expected := expectedSeeds(keys, loaded)
 
 	client, err := v.NewSSM(plane, backend, env)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, err
 	}
 	live, err := collectParameters(ctx, client, prefix)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, err
 	}
 
-	var notes []string
 	for _, leaf := range sortedKeys(live) {
 		if _, ok := expected[leaf]; !ok {
-			notes = append(notes, fmt.Sprintf("warning: extra ssm parameter %s%s", prefix, leaf))
+			*rows = append(*rows, Row{
+				Kind: "ssm", Prefix: prefix, Key: leaf, Name: prefix + leaf,
+				Status: "extra", LiveLen: len(live[leaf]), LiveFP: values.Fingerprint(live[leaf]),
+			})
 		}
 	}
-	findings, rows := compareSeeds(expected, live, func(key, value string) string {
-		return fmt.Sprintf("ssm %s%s len %d fp %s", prefix, key, len(value), values.Fingerprint(value))
-	})
-	notes = append(notes, rows...)
+	findings := compareRows("ssm", prefix, expected, live, rows)
 	for _, key := range keys {
 		if _, ok := expected[key]; !ok {
-			notes = append(notes, fmt.Sprintf("note: %s%s declared but has no value; not seeded", prefix, key))
+			*rows = append(*rows, Row{
+				Kind: "ssm", Prefix: prefix, Key: key, Name: prefix + key, Status: "not seeded",
+			})
 		}
 	}
-	return notes, findings, len(rows), nil
+	return findings, nil
 }
 
-func (v *Verifier) verifyBlob(ctx context.Context, plane string, backend driver.Backend, env map[string]string, resource manifest.Resource, loaded values.Values) ([]string, []string, int, error) {
+func (v *Verifier) reportBlob(ctx context.Context, plane string, backend driver.Backend, env map[string]string, resource manifest.Resource, loaded values.Values, rows *[]Row) ([]string, error) {
 	keys := resourceKeys(resource)
 	expected := expectedSeeds(keys, loaded)
 
 	client, err := v.NewSecrets(plane, backend, env)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, err
 	}
 	described, err := client.DescribeSecret(ctx, &secretsmanager.DescribeSecretInput{SecretId: aws.String(resource.Name)})
 	if err != nil {
 		if isNotFound(err) {
-			return nil, []string{fmt.Sprintf("secret %s does not exist on this plane", resource.Name)}, 0, nil
+			for _, key := range sortedKeys(expected) {
+				*rows = append(*rows, Row{
+					Kind: "secret", Prefix: resource.Name, Key: key, Name: key, Status: "missing",
+				})
+			}
+			return []string{fmt.Sprintf("secret %s does not exist on this plane", resource.Name)}, nil
 		}
-		return nil, nil, 0, fmt.Errorf("describe secret %s: %w", resource.Name, err)
+		return nil, fmt.Errorf("describe secret %s: %w", resource.Name, err)
 	}
 
 	var findings []string
-	var notes []string
 	if described.DeletedDate != nil {
-		findings = append(findings, fmt.Sprintf("secret %s is scheduled for deletion (deleted %s)", resource.Name, described.DeletedDate.Format("2006-01-02")))
+		date := described.DeletedDate.Format("2006-01-02")
+		findings = append(findings, fmt.Sprintf("secret %s is scheduled for deletion (deleted %s)", resource.Name, date))
+		*rows = append(*rows, Row{
+			Kind: "secret", Prefix: resource.Name, Key: resource.Name, Name: resource.Name,
+			Status: "scheduled deletion", Detail: date,
+		})
 	}
 
 	stored, err := collectBlob(ctx, client, resource.Name)
 	if err != nil {
-		return notes, findings, 0, err
+		return findings, err
 	}
 	if stored == nil {
 		if len(expected) > 0 {
@@ -215,21 +266,66 @@ func (v *Verifier) verifyBlob(ctx context.Context, plane string, backend driver.
 			}
 			slices.Sort(names)
 			findings = append(findings, fmt.Sprintf("the blob for %s holds no version while values expect %s", resource.Name, strings.Join(names, ", ")))
+			for _, key := range names {
+				*rows = append(*rows, Row{
+					Kind: "secret", Prefix: resource.Name, Key: key, Name: key, Status: "missing",
+				})
+			}
 		}
-		return notes, findings, 0, nil
+		appendNotSeeded(rows, "secret", resource.Name, keys, expected)
+		return findings, nil
 	}
 
 	for _, key := range sortedKeys(stored) {
 		if _, ok := expected[key]; !ok {
-			notes = append(notes, fmt.Sprintf("warning: extra blob key %s in %s", key, resource.Name))
+			*rows = append(*rows, Row{
+				Kind: "secret", Prefix: resource.Name, Key: key, Name: key,
+				Status: "extra", LiveLen: len(stored[key]), LiveFP: values.Fingerprint(stored[key]),
+			})
 		}
 	}
-	blobFindings, rows := compareSeeds(expected, stored, func(key, value string) string {
-		return fmt.Sprintf("secret %s len %d fp %s", key, len(value), values.Fingerprint(value))
-	})
-	notes = append(notes, rows...)
-	findings = append(findings, blobFindings...)
-	return notes, findings, len(rows), nil
+	findings = append(findings, compareRows("secret", resource.Name, expected, stored, rows)...)
+	appendNotSeeded(rows, "secret", resource.Name, keys, expected)
+	return findings, nil
+}
+
+func appendNotSeeded(rows *[]Row, kind, prefix string, keys []string, expected map[string]string) {
+	for _, key := range keys {
+		if _, ok := expected[key]; !ok {
+			name := key
+			if kind == "ssm" {
+				name = prefix + key
+			}
+			*rows = append(*rows, Row{Kind: kind, Prefix: prefix, Key: key, Name: name, Status: "not seeded"})
+		}
+	}
+}
+
+func compareRows(kind, prefix string, expected, live map[string]string, rows *[]Row) []string {
+	var findings []string
+	for _, key := range sortedKeys(expected) {
+		row := Row{Kind: kind, Prefix: prefix, Key: key, Name: key}
+		if kind == "ssm" {
+			row.Name = prefix + key
+		}
+		liveValue, ok := live[key]
+		switch {
+		case !ok:
+			row.Status = "missing"
+			findings = append(findings, fmt.Sprintf("%s is missing from the live plane", key))
+		case values.Fingerprint(liveValue) != values.Fingerprint(expected[key]):
+			row.Status = "mismatch"
+			row.LiveLen = len(liveValue)
+			row.LiveFP = values.Fingerprint(liveValue)
+			findings = append(findings, fmt.Sprintf("%s does not match values (expected fp %s)", key, values.Fingerprint(expected[key])))
+		default:
+			row.Status = "matched"
+			row.LiveLen = len(liveValue)
+			row.LiveFP = values.Fingerprint(liveValue)
+		}
+		*rows = append(*rows, row)
+	}
+	return findings
 }
 
 func collectParameters(ctx context.Context, client SSMLister, prefix string) (map[string]string, error) {
@@ -272,24 +368,6 @@ func collectBlob(ctx context.Context, client SecretReader, secretName string) (m
 		return nil, fmt.Errorf("stored blob of %s is not JSON {key: value}: %w", secretName, err)
 	}
 	return blob, nil
-}
-
-func compareSeeds(expected, live map[string]string, row func(key, value string) string) ([]string, []string) {
-	var findings []string
-	var rows []string
-	for _, key := range sortedKeys(expected) {
-		liveValue, ok := live[key]
-		if !ok {
-			findings = append(findings, fmt.Sprintf("%s is missing from the live plane", key))
-			continue
-		}
-		if values.Fingerprint(liveValue) != values.Fingerprint(expected[key]) {
-			findings = append(findings, fmt.Sprintf("%s does not match values (expected fp %s)", key, values.Fingerprint(expected[key])))
-			continue
-		}
-		rows = append(rows, row(key, liveValue))
-	}
-	return findings, rows
 }
 
 func expectedSeeds(keys []string, loaded values.Values) map[string]string {

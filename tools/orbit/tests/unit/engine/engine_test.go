@@ -16,6 +16,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/plan"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
@@ -1644,7 +1645,10 @@ layers:
 func TestVerifyRunsAfterApply(t *testing.T) {
 	m := loadManifest(t, secretsCatalog)
 	verifier := &fakeVerifier{
-		notes:     []string{"verify: seeded plane matches values (2 keys matched)"},
+		reportRows: []secretsverify.Row{
+			{Kind: "secret", Key: "API_KEY", Name: "API_KEY", Status: "matched", LiveLen: 10, LiveFP: "abc123abc123"},
+			{Kind: "ssm", Key: "PORT", Name: "/detectai/chats/PORT", Prefix: "/detectai/chats/", Status: "matched", LiveLen: 4, LiveFP: "def456def456"},
+		},
 		loadedKey: "API_KEY",
 	}
 	store := &fakeStore{}
@@ -1676,8 +1680,14 @@ func TestVerifyRunsAfterApply(t *testing.T) {
 	if !snapped {
 		t.Errorf("snapshot should run before verification: %+v", store.calls)
 	}
-	if !strings.Contains(strings.Join(results[0].Notes, "\n"), "verify: seeded plane matches") {
-		t.Errorf("notes = %v", results[0].Notes)
+	if len(results[0].Verification) != 2 {
+		t.Errorf("verification rows = %+v, want the report rows", results[0].Verification)
+	}
+	if results[0].Detail != "verified — 2 keys matched" {
+		t.Errorf("detail = %q, want verified summary", results[0].Detail)
+	}
+	if strings.Contains(strings.Join(results[0].Notes, "\n"), "verify: seeded plane matches") {
+		t.Errorf("notes = %v, want no verify note lines (rows render as a table)", results[0].Notes)
 	}
 }
 
@@ -1685,7 +1695,7 @@ func TestVerifyFailureFailsApply(t *testing.T) {
 	m := loadManifest(t, secretsCatalog)
 	want := errors.New("verify failed: PORT does not match values")
 	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
-	r.Verifier = &fakeVerifier{err: want}
+	r.Verifier = &fakeVerifier{reportErr: want}
 
 	results, err := r.Run(context.Background(), selectComponents(t, m, "chats-secrets"), "floci", "apply", "000000000000")
 	if err != nil {

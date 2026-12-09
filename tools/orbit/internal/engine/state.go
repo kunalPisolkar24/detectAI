@@ -9,6 +9,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
 
@@ -185,6 +186,21 @@ func (r *Runner) prepareNamedStack(ctx context.Context, plane, account, stackNam
 		return manifest.Stack{}, driver.Backend{}, nil, nil, err
 	}
 	return stack, backend, env, loaded, nil
+}
+
+func (r *Runner) VerifyReports(ctx context.Context, plane, account, stackName string) ([]secretsverify.Row, []string, error) {
+	if r.Verifier == nil {
+		return nil, nil, fmt.Errorf("secrets verification is not wired")
+	}
+	stack, backend, env, loaded, err := r.prepareNamedStack(ctx, plane, account, stackName)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !hasSecretsResources(r.Manifest, stack) {
+		return nil, []string{fmt.Sprintf("note: stack %s seeds no secrets or parameters to verify", stack.Name)}, nil
+	}
+	rows, err := r.Verifier.VerifyReport(ctx, plane, stack, backend, env, loaded)
+	return rows, nil, err
 }
 
 func (r *Runner) VerifyState(ctx context.Context, plane, account, stackName string) ([]string, error) {
