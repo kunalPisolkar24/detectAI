@@ -818,7 +818,7 @@ func TestPlanSkipsRestoreWhenLivePlaneEmpty(t *testing.T) {
 	if storeVerb(store, "restore") {
 		t.Errorf("store calls = %+v, want no restore against an empty live plane", store.calls)
 	}
-	if joined := strings.Join(results[0].Notes, "\n"); !strings.Contains(joined, "starting from fresh state") {
+	if joined := strings.Join(results[0].Notes, "\n"); !strings.Contains(joined, "note: starting fresh after emulator restart") {
 		t.Errorf("notes = %v, want a fresh-start note", results[0].Notes)
 	}
 }

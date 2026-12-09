@@ -407,7 +407,7 @@ func (r *Runner) runWork(
 		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil && !status.LedgerPresent {
 			if empty, perr := r.Verifier.LiveEmpty(ctx, plane, stack, backend, env); perr == nil && empty {
 				skipRestore = true
-				result.Notes = append(result.Notes, "note: state ledger is empty and the live plane is empty after emulator restart; starting from fresh state")
+				result.Notes = append(result.Notes, "note: starting fresh after emulator restart")
 			}
 		}
 	}
