@@ -6,8 +6,6 @@
 *.dylib
 /scheduler
 /healthcheck
-/bootstrap
-/function.zip
 
 # Coverage and build artifacts
 *.test

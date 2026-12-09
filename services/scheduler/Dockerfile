@@ -7,7 +7,7 @@ RUN go mod download
 COPY cmd cmd
 COPY internal internal
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -trimpath -buildvcs=false -ldflags="-s -w" -o scheduler ./cmd/api
+    go build -trimpath -buildvcs=false -ldflags="-s -w" -o scheduler ./cmd/scheduler
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -buildvcs=false -ldflags="-s -w" -o healthcheck ./cmd/healthcheck
 
@@ -18,4 +18,4 @@ COPY --from=builder --chown=65532:65532 /app/scheduler scheduler
 COPY --from=builder --chown=65532:65532 /app/healthcheck healthcheck
 USER 65532:65532
 EXPOSE 8095
-CMD ["/app/scheduler"]
+ENTRYPOINT ["/app/scheduler"]

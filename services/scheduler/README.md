@@ -19,15 +19,13 @@ Every call carries `x-api-key` and the Connect JSON protocol header. The `schedu
 
 Register the plane with `make env`, then `make secrets-plan` / `make secrets-apply`. `make run` starts the dev process locally; `make docker-up` runs the distroless container.
 
-## Dev runtime
+## Runtimes
 
-`cmd/api` boots a persistent Gin server with `/api/v1/health` and `/api/v1/ready`, plus `robfig/cron`. A job is scheduled only when its `*_SPEC` key is set; unset jobs remain callable through the shared runner but are not fired. Schedules are deliberately unset here — choose them before enabling a job.
+One binary, one amd64 image. `cmd/scheduler` picks the mode from the environment: Lambda injects `AWS_LAMBDA_RUNTIME_API`, which selects the `aws-lambda-go` handler; everywhere else the service mode runs.
 
-## Prod runtime
+The service mode boots a persistent Gin server with `/api/v1/health` and `/api/v1/ready`, plus `robfig/cron`. A job is scheduled only when its `*_SPEC` key is set; unset jobs remain callable through the shared runner but are not fired. Schedules are deliberately unset here — choose them before enabling a job.
 
-`cmd/lambda` is a plain `aws-lambda-go` handler. EventBridge Scheduler targets it with constant JSON input such as `{"job":"payment-events-process"}`, one rule per job. The handler returns an error on failure so the invocation, retries, and dead-letter handling stay with EventBridge. Telemetry is flushed after every invocation because the container stays warm.
-
-`make build-lambda` cross-compiles the handler to a `bootstrap` binary and zips it for the `provided.al2023` custom runtime. The function execution role needs Secrets Manager and SSM read access plus CloudWatch Logs writes, and network reachability to the users service. Provisioning the Lambda, its role, and the schedules is intentionally outside this service.
+In Lambda the same image runs via its entrypoint. EventBridge Scheduler targets it with constant JSON input such as `{"job":"payment-events-process"}`, one rule per job. The handler returns an error on failure so the invocation, retries, and dead-letter handling stay with EventBridge. Telemetry is flushed after every invocation because the container stays warm. The function execution role needs Secrets Manager and SSM read access plus CloudWatch Logs writes, and network reachability to the users service. Provisioning the Lambda, its role, and the schedules is intentionally outside this service.
 
 ## Verification
 

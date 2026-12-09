@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/app/server"
@@ -11,6 +12,12 @@ import (
 )
 
 const bootBudget = 10 * time.Second
+
+// IsLambdaEnvironment reports whether the Lambda runtime injected its
+// Runtime API endpoint — present only inside a Lambda execution environment.
+func IsLambdaEnvironment() bool {
+	return os.Getenv("AWS_LAMBDA_RUNTIME_API") != ""
+}
 
 // Run boots the persistent dev scheduler and its probe surface.
 func Run() error {
