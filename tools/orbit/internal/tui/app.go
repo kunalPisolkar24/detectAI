@@ -32,12 +32,23 @@ type runItem struct {
 	id           string
 	label        string
 	layer        string
+	stack        string
 	status       string
 	detail       string
 	line         string
 	notes        []string
 	errText      string
 	verification []secretsverify.Row
+}
+
+type stackPhase struct {
+	stack        string
+	slug         string
+	role         string
+	seeder       string
+	seederDetail string
+	state        string
+	stateDetail  string
 }
 
 type checkMsg struct {
@@ -100,14 +111,17 @@ type Model struct {
 	results  []engine.Result
 	runErr   error
 
-	events   chan engine.Event
-	runItems []runItem
-	spin     spinner.Model
-	busy     bool
-	busyText string
-	bar      progress.Model
-	done     int
-	total    int
+	events     chan engine.Event
+	runItems   []runItem
+	phases     []stackPhase
+	phaseDrop  bool
+	phasePurge bool
+	spin       spinner.Model
+	busy       bool
+	busyText   string
+	bar        progress.Model
+	done       int
+	total      int
 
 	height       int
 	vp           viewport.Model
@@ -200,7 +214,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setNotes(result.Component, result.Notes)
 			m.setVerification(result.Component, result.Verification)
 			m.setError(result.Component, result)
+			m.applyPhaseDone(result)
 		}
+		m.failOpenPhases()
 		return m, nil
 	case engine.Event:
 		return m.updateProgress(message)
@@ -532,25 +548,6 @@ func (m *Model) restoreStateCmd() tea.Cmd {
 	}
 }
 
-func (m *Model) dropStateCmd() tea.Cmd {
-	stacks, plane, account, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.state
-	return func() tea.Msg {
-		ctx := context.Background()
-		if stateOps == nil {
-			return stateMsg{err: fmt.Errorf("state operations are not wired")}
-		}
-		var notes []string
-		for _, stack := range stacks {
-			ran, err := stateOps.DropSeederState(ctx, plane, account, stack.Name)
-			notes = append(notes, ran...)
-			if err != nil {
-				return stateMsg{notes: notes, err: err}
-			}
-		}
-		return stateMsg{notes: notes}
-	}
-}
-
 func (m *Model) recoverStateCmd() tea.Cmd {
 	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
 	return func() tea.Msg {
@@ -704,10 +701,6 @@ func (m *Model) openStateRestoreConfirm() tea.Cmd {
 	return m.openStateConfirm("restore", "Restore "+ref.path+"? Existing ledger will be overwritten.", "Restore")
 }
 
-func (m *Model) openDropConfirm() tea.Cmd {
-	return m.openStateConfirm("drop-seeder", "Drop seeder roles for the selected stacks?", "Drop")
-}
-
 func (m *Model) openRecoverConfirm() tea.Cmd {
 	return m.openStateConfirm("recover", "Recover state by importing live New Relic resources?", "Recover")
 }
@@ -742,9 +735,6 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.screen = screenState
 			if action == "recover" {
 				return m, m.withBusy("recovering state", m.recoverStateCmd())
-			}
-			if action == "drop-seeder" {
-				return m, m.withBusy("dropping seeder", m.dropStateCmd())
 			}
 			return m, m.withBusy("restoring snapshot", m.restoreStateCmd())
 		}
@@ -884,11 +874,6 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.openRecoverConfirm()
 		case 'v':
 			return m, m.withBusy("verifying", m.verifyStateCmd())
-		case 'd':
-			if planes[m.plane] == "dev" {
-				return m, nil
-			}
-			return m, m.openDropConfirm()
 		case 'c':
 			return m, m.withBusy("clearing session", m.clearStateCmd())
 		case 'f':
@@ -927,6 +912,15 @@ func (m *Model) toggle(id string) {
 			m.manual[dependency] = false
 		}
 	}
+}
+
+func (m *Model) stackByName(name string) (manifest.Stack, bool) {
+	for _, stack := range m.manifest.Stacks {
+		if stack.Name == name {
+			return stack, true
+		}
+	}
+	return manifest.Stack{}, false
 }
 
 func (m *Model) component(id string) (manifest.Component, bool) {
@@ -1037,8 +1031,24 @@ func (m *Model) prepareRun() {
 			continue
 		}
 		m.runItems = append(m.runItems, runItem{
-			id: component.ID, label: component.Label, layer: component.Layer, status: "pending",
+			id: component.ID, label: component.Label, layer: component.Layer, stack: component.Stack, status: "pending",
 		})
+	}
+	m.phases = nil
+	m.phaseDrop = m.destroyOptions.DropSeeder
+	m.phasePurge = m.destroyOptions.PurgeState
+	seen := map[string]bool{}
+	for _, item := range m.runItems {
+		if seen[item.stack] {
+			continue
+		}
+		seen[item.stack] = true
+		phase := stackPhase{stack: item.stack, slug: item.stack, seeder: "pending", state: "pending"}
+		if st, ok := m.stackByName(item.stack); ok {
+			phase.slug = st.Slug
+			phase.role = st.SeederRole
+		}
+		m.phases = append(m.phases, phase)
 	}
 	m.done = 0
 	m.total = len(m.runItems)
@@ -1061,11 +1071,181 @@ func (m *Model) waitForEvent() tea.Cmd {
 	return func() tea.Msg { return <-m.events }
 }
 
+func (m *Model) phaseForComponent(id string) *stackPhase {
+	for _, item := range m.runItems {
+		if item.id != id {
+			continue
+		}
+		for i := range m.phases {
+			if m.phases[i].stack == item.stack {
+				return &m.phases[i]
+			}
+		}
+	}
+	return nil
+}
+
+func (m *Model) phaseStart(id string) {
+	p := m.phaseForComponent(id)
+	if p == nil {
+		return
+	}
+	verb := verbs[m.verb]
+	if verb == "destroy" {
+		if m.phaseDrop {
+			p.seeder = "running"
+			p.seederDetail = "dropping…"
+		}
+	} else {
+		p.seeder = "done"
+		p.seederDetail = "session ready"
+	}
+	p.state = "running"
+	switch {
+	case verb == "destroy" && m.phasePurge:
+		p.stateDetail = "purging…"
+	case verb == "destroy":
+		p.stateDetail = "working…"
+	case verb == "apply":
+		p.stateDetail = "snapshotting…"
+	default:
+		p.stateDetail = "checking ledger…"
+	}
+}
+
+func (m *Model) applyPhaseDone(result engine.Result) {
+	p := m.phaseForComponent(result.Component)
+	if p == nil {
+		return
+	}
+	status := resultStatus(result)
+	verb := verbs[m.verb]
+	if verb == "destroy" {
+		if m.phaseDrop {
+			if status == "failed" {
+				p.seeder = "failed"
+				p.seederDetail = "drop failed"
+			} else {
+				p.seeder = "done"
+				p.seederDetail = "dropped"
+			}
+		} else {
+			p.seeder = "skipped"
+			p.seederDetail = "kept"
+		}
+	} else {
+		p.seeder = "done"
+		p.seederDetail = "session ready"
+	}
+	switch {
+	case verb == "destroy":
+		if m.phasePurge {
+			if status == "failed" {
+				p.state = "failed"
+				p.stateDetail = "not purged"
+			} else {
+				p.state = "done"
+				p.stateDetail = "purged"
+			}
+		} else {
+			p.state = "skipped"
+			p.stateDetail = "kept"
+		}
+	case verb == "apply":
+		switch status {
+		case "failed":
+			p.state = "failed"
+			p.stateDetail = "not saved"
+		case "skipped":
+			p.state = "skipped"
+			p.stateDetail = "skipped"
+		default:
+			p.state = "done"
+			p.stateDetail = "snapshot saved"
+		}
+	default:
+		switch status {
+		case "failed":
+			p.state = "failed"
+			p.stateDetail = "check failed"
+		case "skipped":
+			p.state = "skipped"
+			p.stateDetail = "skipped"
+		default:
+			p.state = "done"
+			p.stateDetail = "ledger checked"
+		}
+	}
+}
+
+func (m *Model) failOpenPhases() {
+	for i := range m.phases {
+		if m.phases[i].seeder == "pending" || m.phases[i].seeder == "running" {
+			m.phases[i].seeder = "failed"
+			m.phases[i].seederDetail = "failed"
+		}
+		if m.phases[i].state == "pending" || m.phases[i].state == "running" {
+			m.phases[i].state = "failed"
+			m.phases[i].stateDetail = "failed"
+		}
+	}
+}
+
+func (m *Model) phaseIndicator(status string) string {
+	switch status {
+	case "running":
+		return m.spin.View()
+	case "done":
+		return selectedStyle.Render("✓")
+	case "failed":
+		return errorStyle.Render("✗")
+	case "skipped":
+		return mutedStyle.Render("⊘")
+	}
+	return "  "
+}
+
+func (m *Model) renderPhases() string {
+	var b strings.Builder
+	hasSeeders := false
+	for _, p := range m.phases {
+		if p.role != "" {
+			hasSeeders = true
+			break
+		}
+	}
+	if hasSeeders {
+		fmt.Fprintf(&b, "%s\n", mutedStyle.Render("SEEDERS"))
+		for _, p := range m.phases {
+			if p.role == "" {
+				continue
+			}
+			detail := p.seederDetail
+			if detail == "" {
+				detail = p.seeder
+			}
+			fmt.Fprintf(&b, "%s %-24s %s\n", m.phaseIndicator(p.seeder), p.role, detail)
+		}
+	}
+	if len(m.phases) > 0 {
+		fmt.Fprintf(&b, "%s\n", mutedStyle.Render("STATES"))
+		for _, p := range m.phases {
+			detail := p.stateDetail
+			if detail == "" {
+				detail = p.state
+			}
+			fmt.Fprintf(&b, "%s %-24s %s\n", m.phaseIndicator(p.state), p.slug, detail)
+		}
+	}
+	return b.String()
+}
+
 func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 	switch event.Type {
 	case "start":
 		for _, id := range event.Components {
 			m.setStatus(id, "running")
+			m.phaseStart(id)
 		}
 		return m, m.waitForEvent()
 	case "output":
@@ -1077,6 +1257,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.setNotes(event.Result.Component, event.Result.Notes)
 		m.setVerification(event.Result.Component, event.Result.Verification)
 		m.setError(event.Result.Component, event.Result)
+		m.applyPhaseDone(event.Result)
 		m.done++
 		return m, tea.Batch(m.waitForEvent(), m.bar.SetPercent(float64(m.done)/float64(m.total)))
 	case "complete":
@@ -1085,6 +1266,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.runErr = event.Err
 		m.running = false
 		m.finished = true
+		m.failOpenPhases()
 		return m, nil
 	}
 	return m, m.waitForEvent()
@@ -1274,17 +1456,7 @@ func (m *Model) View() tea.View {
 				fmt.Fprintf(&b, "%s\n", mutedStyle.Render(strings.ToUpper(item.layer)))
 				lastLayer = item.layer
 			}
-			indicator := "  "
-			switch item.status {
-			case "running":
-				indicator = m.spin.View()
-			case "done":
-				indicator = selectedStyle.Render("✓")
-			case "failed":
-				indicator = errorStyle.Render("✗")
-			case "skipped":
-				indicator = mutedStyle.Render("⊘")
-			}
+			indicator := m.phaseIndicator(item.status)
 			text := item.status
 			if item.detail != "" {
 				text = item.detail
@@ -1302,6 +1474,9 @@ func (m *Model) View() tea.View {
 			if len(item.verification) > 0 {
 				b.WriteString(renderVerifyTables(item.verification, "      "))
 			}
+		}
+		if planes[m.plane] != "dev" {
+			b.WriteString(m.renderPhases())
 		}
 		fmt.Fprintf(&b, "\n%s  %d/%d\n", m.bar.View(), m.done, m.total)
 		if m.finished {
@@ -1350,6 +1525,31 @@ func (m *Model) View() tea.View {
 				lineIdx += strings.Count(tables, "\n")
 			}
 		}
+		if planes[m.plane] != "dev" {
+			hasSeeders := false
+			for _, view := range m.stateView {
+				if view.SeederRole != "" {
+					hasSeeders = true
+					break
+				}
+			}
+			if hasSeeders {
+				b.WriteString("\n")
+				fmt.Fprintf(&b, "%s\n", mutedStyle.Render("SEEDERS"))
+				for _, view := range m.stateView {
+					if view.SeederRole == "" {
+						continue
+					}
+					indicator := mutedStyle.Render("⊘")
+					text := "no session"
+					if view.SessionCached {
+						indicator = selectedStyle.Render("✓")
+						text = "session cached"
+					}
+					fmt.Fprintf(&b, "  %s %-24s %s\n", indicator, view.SeederRole, text)
+				}
+			}
+		}
 		if m.stateErr != "" {
 			b.WriteString("\n")
 			for _, line := range errorLines(m.stateErr) {
@@ -1387,10 +1587,7 @@ func (m *Model) View() tea.View {
 	if m.screen == screenVerb {
 		footer = "↑/↓ move · pgup/pgdn scroll · enter continue · s state · esc back · q quit"
 	} else if m.screen == screenState {
-		footer = "↑/↓ snapshot · pgup/pgdn scroll · b backup · r restore · i import recover · v verify · d drop seeder · c clear session · f refresh session · esc back · q quit"
-		if planes[m.plane] == "dev" {
-			footer = "↑/↓ snapshot · pgup/pgdn scroll · b backup · r restore · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
-		}
+		footer = "↑/↓ snapshot · pgup/pgdn scroll · b backup · r restore · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
 	} else if m.screen == screenQuit || m.screen == screenApplyConfirm || m.screen == screenStateConfirm {
 		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	} else if m.screen == screenRun {

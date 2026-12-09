@@ -210,6 +210,27 @@ func TestDropSeederOnAWS(t *testing.T) {
 	}
 }
 
+func TestSeederStatusReportsCachedSession(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	arn := "arn:aws:iam::123456789012:role/detectai-chats-seeder"
+	assumer := testAssumer(dir, &fakeSTS{}, &fakeAssume{})
+	stack := stacksWithRoles("chats")[0]
+
+	if role, cached := assumer.SeederStatus("aws", "123456789012", stack); role != "detectai-chats-seeder" || cached {
+		t.Errorf("status before save = %q, %v, want role with no session", role, cached)
+	}
+	if err := cache.Save(validSession(arn)); err != nil {
+		t.Fatal(err)
+	}
+	if role, cached := assumer.SeederStatus("aws", "123456789012", stack); role != "detectai-chats-seeder" || !cached {
+		t.Errorf("status after save = %q, %v, want role with cached session", role, cached)
+	}
+	if role, cached := assumer.SeederStatus("floci", "000000000000", stack); role != "detectai-chats-seeder" || cached {
+		t.Errorf("floci status = %q, %v, want role without a cached session", role, cached)
+	}
+}
+
 func TestDropSeederFlociIsNoop(t *testing.T) {
 	iamClient := &fakeIAM{}
 	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})

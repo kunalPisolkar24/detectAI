@@ -1458,6 +1458,35 @@ func TestStateStatusProbesAndReadsStore(t *testing.T) {
 	}
 }
 
+func TestStateStatusPopulatesSeeder(t *testing.T) {
+	m := loadManifest(t, catalog)
+	stack, ok := m.StackNamed("infra")
+	if !ok {
+		t.Fatal("infra stack missing from catalog")
+	}
+	stack.SeederRole = "detectai-infra-seeder"
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = &fakeStore{status: state.Status{Bucket: "detectai-infra-tfstate-000000000000", Key: "infra/floci/terraform.tfstate"}}
+	r.Credentials = &fakeCredentials{seederCached: true}
+
+	views, err := r.StateStatus(context.Background(), "aws", "123456789012", []manifest.Stack{stack})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 1 || views[0].SeederRole != "detectai-infra-seeder" || !views[0].SessionCached {
+		t.Errorf("views = %+v, want the seeder role with a cached session", views)
+	}
+
+	r.Credentials = carrier.Basic{}
+	views, err = r.StateStatus(context.Background(), "aws", "123456789012", []manifest.Stack{stack})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 1 || views[0].SeederRole != "" || views[0].SessionCached {
+		t.Errorf("views = %+v, want no seeder status from basic credentials", views)
+	}
+}
+
 func TestBackupAndRestoreState(t *testing.T) {
 	m := loadManifest(t, catalog)
 	store := &fakeStore{

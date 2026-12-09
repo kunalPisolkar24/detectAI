@@ -809,68 +809,27 @@ func TestStateSnapshotPickerRestoresCursorSnapshot(t *testing.T) {
 	}
 }
 
-func TestStateDropSeederFlow(t *testing.T) {
-	state := &fakeState{
-		view:      []engine.StackState{{Stack: "first", Slug: "first"}},
-		dropNotes: []string{"dropped seeder role detectai-first-seeder"},
-	}
+func TestStateDropKeyDoesNothing(t *testing.T) {
+	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first", SeederRole: "detectai-first-seeder", SessionCached: true}}}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
 	app.SetState(state)
-	app, _ = press(t, app, key(tea.KeyEnter))
-	app, _ = press(t, app, key(tea.KeySpace))
-	app = runCheck(t, app)
-	app = openStateScreen(t, app)
-
-	app, _ = press(t, app, key('d'))
-	if app.Screen() != "confirm" {
-		t.Fatalf("screen after d = %q, want confirm", app.Screen())
-	}
-	if view := app.View().Content; !strings.Contains(view, "Drop seeder roles") {
-		t.Errorf("confirm view does not describe the drop: %q", view)
-	}
-	app, cmd := press(t, app, textKey('n'))
-	app, _ = drainConfirm(t, app, cmd)
-	if app.Screen() != "state" {
-		t.Fatalf("screen after cancelling drop = %q, want state", app.Screen())
-	}
-	if len(state.dropCalls) != 0 {
-		t.Fatalf("drop should not run after cancel: %v", state.dropCalls)
-	}
-
-	app, _ = press(t, app, key('d'))
-	app, cmd = press(t, app, textKey('y'))
-	app = drainCmd(t, app, cmd)
-	if len(state.dropCalls) != 1 || state.dropCalls[0] != "first" {
-		t.Fatalf("drop calls = %v", state.dropCalls)
-	}
-	if view := app.View().Content; !strings.Contains(view, "dropped seeder role") {
-		t.Errorf("state view does not show the drop note: %q", view)
-	}
-}
-
-func TestStateDropSeederOnDevDoesNothing(t *testing.T) {
-	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first"}}}
-	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
-	app.SetState(state)
-	app, _ = press(t, app, key(tea.KeyDown))
-	app, _ = press(t, app, key(tea.KeyDown))
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
 	app = runCheck(t, app)
 	app = openStateScreen(t, app)
 
 	if view := app.View().Content; strings.Contains(view, "d drop seeder") {
-		t.Errorf("state footer on the dev plane should not offer drop seeder: %q", view)
+		t.Errorf("state footer should not offer drop seeder: %q", view)
 	}
 	app, cmd := press(t, app, key('d'))
 	if cmd != nil {
-		t.Errorf("pressing d on the dev plane should not start a drop")
+		t.Errorf("pressing d on the state screen should not start a drop")
 	}
 	if app.Screen() != "state" {
-		t.Fatalf("screen after d on dev = %q, want state", app.Screen())
+		t.Fatalf("screen after d = %q, want state", app.Screen())
 	}
 	if len(state.dropCalls) != 0 {
-		t.Fatalf("drop should not run on the dev plane: %v", state.dropCalls)
+		t.Fatalf("drop should not run from the state screen: %v", state.dropCalls)
 	}
 }
 
@@ -1457,19 +1416,19 @@ func TestRunWindowFollowsTailUntilScrolledUp(t *testing.T) {
 	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{
 		Component: "first", Status: "applied", Notes: numberedNotes("first-note", 12),
 	}})
-	if view := frameView(t, app, 10); !strings.Contains(view, "first-note-12") || strings.Contains(view, "Select") {
+	if view := frameView(t, app, 10); !strings.Contains(view, "ledger checked") || !strings.Contains(view, "1/2") {
 		t.Errorf("live run view should stay pinned to the tail: %q", view)
 	}
 
 	app, _ = press(t, app, key(tea.KeyPgUp))
-	if view := frameView(t, app, 10); !strings.Contains(view, "first-note-02") {
+	if view := frameView(t, app, 10); !strings.Contains(view, "first-note-05") {
 		t.Errorf("page up should reveal the earlier notes: %q", view)
 	}
 
 	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{
 		Component: "second", Status: "applied", Notes: numberedNotes("second-note", 12),
 	}})
-	if view := app.View().Content; !strings.Contains(view, "first-note-02") {
+	if view := app.View().Content; !strings.Contains(view, "first-note-05") {
 		t.Errorf("new output should not yank the view back to the tail: %q", view)
 	}
 
@@ -1561,5 +1520,113 @@ func TestMFAFormSurvivesResize(t *testing.T) {
 	app = drainCmd(t, app, submit)
 	if app.Screen() != "verb" || app.Token() != "123456" {
 		t.Errorf("screen = %q token = %q, want verb with the submitted token", app.Screen(), app.Token())
+	}
+}
+
+const seederCatalog = `version: 1
+planes: {floci: {}, aws: {}, dev: {}}
+layers:
+  - name: infra
+    stacks:
+      - {name: first, slug: first, driver: terraform, seeder_role: detectai-first-seeder}
+    components:
+      - {id: first, label: First, stack: first}
+  - name: secrets
+    stacks:
+      - {name: second, slug: second, driver: terraform, seeder_role: detectai-second-seeder}
+    components:
+      - {id: second, label: Second, stack: second}
+`
+
+func TestRunShowsSeederAndStateSections(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
+	view := app.View().Content
+	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session ready", "STATES", "checking ledger…"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("running view should show %q in the seeder/state sections: %q", want, view)
+		}
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "planned"}})
+	if view := app.View().Content; !strings.Contains(view, "ledger checked") {
+		t.Errorf("finished stack should show its state checked: %q", view)
+	}
+}
+
+func TestRunDestroySectionsShowPurgeAndDrop(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "destroyed"}}}
+	app := tui.New(loadCatalogContent(t, seederCatalog), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "destroy-options" {
+		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
+	}
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	if !runner.runOpts.Destroy.PurgeState || !runner.runOpts.Destroy.DropSeeder {
+		t.Fatalf("destroy options = %+v, want purge and drop seeder", runner.runOpts.Destroy)
+	}
+	view := app.View().Content
+	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "dropped", "STATES", "purged"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("destroy view should show %q: %q", want, view)
+		}
+	}
+}
+
+func TestRunDevPlaneHidesSeederAndStateSections(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "planned"}})
+	if view := app.View().Content; strings.Contains(view, "SEEDERS") || strings.Contains(view, "STATES") {
+		t.Errorf("dev run view should not show seeder/state sections: %q", view)
+	}
+}
+
+func TestStateScreenShowsSeeders(t *testing.T) {
+	state := &fakeState{view: []engine.StackState{
+		{Stack: "first", Slug: "first", LedgerPresent: true, SeederRole: "detectai-first-seeder", SessionCached: true},
+		{Stack: "second", Slug: "second", LedgerPresent: false, SeederRole: "detectai-second-seeder"},
+	}}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	view := app.View().Content
+	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session cached", "detectai-second-seeder", "no session"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("state view should show %q in the seeders section: %q", want, view)
+		}
 	}
 }

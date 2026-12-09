@@ -204,12 +204,17 @@ func (f *fakeCompose) Inspect(_ context.Context, component manifest.Component, _
 }
 
 type fakeCredentials struct {
-	calls     []string
-	err       error
-	forErr    map[string]error
-	dropNotes []string
-	dropErr   error
-	dropCalls []string
+	calls        []string
+	err          error
+	forErr       map[string]error
+	dropNotes    []string
+	dropErr      error
+	dropCalls    []string
+	seederCached bool
+}
+
+func (f *fakeCredentials) SeederStatus(_, _ string, stack manifest.Stack) (string, bool) {
+	return stack.SeederRole, f.seederCached
 }
 
 func (f *fakeCredentials) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {

@@ -139,6 +139,17 @@ func (a *Assumer) Refresh(ctx context.Context, stacks []manifest.Stack, plane, a
 	return notes, nil
 }
 
+func (a *Assumer) SeederStatus(plane, account string, stack manifest.Stack) (string, bool) {
+	if stack.SeederRole == "" {
+		return "", false
+	}
+	if plane != "aws" {
+		return stack.SeederRole, false
+	}
+	_, ok := a.Cache.Load(roleARN(account, stack.SeederRole))
+	return stack.SeederRole, ok
+}
+
 func (a *Assumer) DropSeeder(ctx context.Context, plane, account string, stack manifest.Stack) ([]string, error) {
 	if stack.SeederRole == "" {
 		return []string{fmt.Sprintf("note: stack %s has no seeder role to drop", stack.Name)}, nil

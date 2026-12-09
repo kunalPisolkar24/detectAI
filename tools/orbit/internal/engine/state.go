@@ -30,6 +30,12 @@ type StackState struct {
 	LedgerPresent bool
 	Snapshots     []SnapshotInfo
 	Err           string
+	SeederRole    string
+	SessionCached bool
+}
+
+type seederStater interface {
+	SeederStatus(plane, account string, stack manifest.Stack) (string, bool)
 }
 
 func (r *Runner) StateStatus(ctx context.Context, plane, account string, stacks []manifest.Stack) ([]StackState, error) {
@@ -41,6 +47,9 @@ func (r *Runner) StateStatus(ctx context.Context, plane, account string, stacks 
 			Slug:   stack.Slug,
 			Bucket: backend.Bucket,
 			Key:    backend.Key,
+		}
+		if stater, ok := r.Credentials.(seederStater); ok {
+			view.SeederRole, view.SessionCached = stater.SeederStatus(plane, account, stack)
 		}
 		_, env, err := r.prepareBackend(ctx, stack, plane, account)
 		if err != nil {
