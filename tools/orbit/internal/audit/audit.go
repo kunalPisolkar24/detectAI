@@ -12,7 +12,7 @@ import (
 )
 
 type BoardLister interface {
-	LiveBoards(ctx context.Context, apiKey, accountID string) ([]newrelic.Board, error)
+	LiveBoards(ctx context.Context, apiKey, region, accountID string) ([]newrelic.Board, error)
 }
 
 type Auditor struct {
@@ -40,7 +40,14 @@ func (a *Auditor) Check(ctx context.Context, stack manifest.Stack, env map[strin
 	if apiKey == "" {
 		return nil, fmt.Errorf("NEW_RELIC_API_KEY is required to audit boards")
 	}
-	live, err := a.Boards.LiveBoards(ctx, apiKey, env["TF_VAR_newrelic_account_id"])
+	accountID := env["TF_VAR_newrelic_account_id"]
+	if accountID == "" {
+		return nil, fmt.Errorf("NEW_RELIC_ACCOUNT_ID is required to audit boards")
+	}
+	if a.Boards == nil {
+		return nil, fmt.Errorf("live New Relic board listing is not wired")
+	}
+	live, err := a.Boards.LiveBoards(ctx, apiKey, env["TF_VAR_newrelic_region"], accountID)
 	if err != nil {
 		return nil, fmt.Errorf("list live boards for audit: %w", err)
 	}

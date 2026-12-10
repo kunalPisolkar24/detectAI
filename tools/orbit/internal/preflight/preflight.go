@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,10 @@ type AccountResolver interface {
 type Checker struct {
 	Client AccountResolver
 	Root   string
+	// Sources, when set, loads values through the same resolver
+	// composition the engine uses (env file + bindings) instead of the
+	// env file alone.
+	Sources values.ValueSource
 }
 
 func credential(key string, vals values.Values) string {
@@ -27,13 +32,33 @@ func credential(key string, vals values.Values) string {
 	return vals[key]
 }
 
+func isObservabilityStack(stack manifest.Stack) bool {
+	return stack.Slug == "observability" || stack.Name == "observability" || slices.Contains(stack.Tags, "observability")
+}
+
+func sameAccount(a, b string) bool {
+	ai, aErr := strconv.Atoi(a)
+	bi, bErr := strconv.Atoi(b)
+	if aErr == nil && bErr == nil {
+		return ai == bi
+	}
+	return a == b
+}
+
 func (c *Checker) Check(ctx context.Context, stacks []manifest.Stack, plane string) ([]string, error) {
 	var notes []string
 	for _, stack := range stacks {
-		if stack.Slug != "observability" && stack.Name != "observability" {
+		if !isObservabilityStack(stack) {
 			continue
 		}
-		vals, err := values.EnvFileSource{}.Load(ctx, stack, values.LoadContext{Root: c.Root, Plane: plane})
+		if c.Client == nil {
+			return nil, fmt.Errorf("New Relic account resolver is not wired")
+		}
+		source := c.Sources
+		if source == nil {
+			source = values.EnvFileSource{}
+		}
+		vals, err := source.Load(ctx, stack, values.LoadContext{Root: c.Root, Plane: plane})
 		if err != nil {
 			return nil, fmt.Errorf("load values for stack %s: %w", stack.Name, err)
 		}
@@ -53,16 +78,17 @@ func (c *Checker) Check(ctx context.Context, stacks []manifest.Stack, plane stri
 			}
 		}
 		accountID := credential("NEW_RELIC_ACCOUNT_ID", vals)
-		if accountID != "" {
-			if _, err := strconv.Atoi(accountID); err != nil {
-				return nil, fmt.Errorf("NEW_RELIC_ACCOUNT_ID must be numeric, got %q", accountID)
-			}
+		if accountID == "" {
+			return nil, fmt.Errorf("NEW_RELIC_ACCOUNT_ID is required for stack %s", stack.Name)
+		}
+		if _, err := strconv.Atoi(accountID); err != nil {
+			return nil, fmt.Errorf("NEW_RELIC_ACCOUNT_ID must be numeric, got %q", accountID)
 		}
 		resolvedID, accountName, err := c.Client.ResolveAccount(ctx, apiKey, region, accountID)
 		if err != nil {
 			return nil, fmt.Errorf("validate New Relic credentials for stack %s: %w", stack.Name, err)
 		}
-		if accountID != "" && accountID != resolvedID {
+		if !sameAccount(accountID, resolvedID) {
 			return nil, fmt.Errorf("NEW_RELIC_ACCOUNT_ID %s does not match the account resolved from the API key (%s)", accountID, resolvedID)
 		}
 		notes = append(notes, fmt.Sprintf("newrelic: account %s (%s)", resolvedID, accountName))

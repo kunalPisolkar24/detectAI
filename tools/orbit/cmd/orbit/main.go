@@ -108,7 +108,7 @@ func main() {
 	app := tui.New(m, runner, assumer)
 	app.SetContext(ctx)
 	app.SetProgress(events)
-	checker := &preflight.Checker{Client: nrClient, Root: m.Dir}
+	checker := &preflight.Checker{Client: nrClient, Root: m.Dir, Sources: runner.Resolver}
 	app.SetPreflight(checker)
 	app.SetApproval(approval)
 	app.SetState(runner)

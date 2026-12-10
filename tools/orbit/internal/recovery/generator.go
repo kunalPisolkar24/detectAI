@@ -23,10 +23,10 @@ var conditionAliases = map[string]string{
 
 var (
 	areaPoliciesRE   = regexp.MustCompile(`(?s)area_policies\s*=\s*\{(.*?)\n\s*\}`)
-	areaPairRE       = regexp.MustCompile(`(\w+)\s*=\s*"([^"]+)"`)
-	moduleHeaderRE   = regexp.MustCompile(`module\s+"(\w+)"\s*\{`)
-	resourceHeaderRE = regexp.MustCompile(`resource\s+"(\w+)"\s+"(\w+)"\s*\{`)
-	nameValueRE      = regexp.MustCompile(`name\s*=\s*"([^"]+)"`)
+	areaPairRE       = regexp.MustCompile(`([\w-]+)\s*=\s*"([^"]+)"`)
+	moduleHeaderRE   = regexp.MustCompile(`module\s+"([\w-]+)"\s*\{`)
+	resourceHeaderRE = regexp.MustCompile(`resource\s+"([\w-]+)"\s+"([\w-]+)"\s*\{`)
+	nameValueRE      = regexp.MustCompile(`(?m)^\s*name\s*=\s*"([^"]+)"`)
 )
 
 type blockMatch struct {
@@ -52,7 +52,7 @@ func blockMatches(data []byte, header *regexp.Regexp) []blockMatch {
 }
 
 type Live interface {
-	LiveBoards(ctx context.Context, apiKey, accountID string) ([]newrelic.Board, error)
+	LiveBoards(ctx context.Context, apiKey, region, accountID string) ([]newrelic.Board, error)
 	AccountAlerts(ctx context.Context, apiKey, region, accountID string) (newrelic.Alerts, error)
 }
 
@@ -65,6 +65,9 @@ func New(live Live) *Generator {
 }
 
 func (g *Generator) Generate(ctx context.Context, stack manifest.Stack, env map[string]string) (string, int, error) {
+	if g.Live == nil {
+		return "", 0, fmt.Errorf("live New Relic listing is not wired")
+	}
 	apiKey := env["TF_VAR_newrelic_api_key"]
 	if apiKey == "" {
 		return "", 0, fmt.Errorf("NEW_RELIC_API_KEY is required to recover state by import")
@@ -96,7 +99,7 @@ func (g *Generator) Generate(ctx context.Context, stack manifest.Stack, env map[
 		return "", 0, err
 	}
 
-	boards, err := g.Live.LiveBoards(ctx, apiKey, accountID)
+	boards, err := g.Live.LiveBoards(ctx, apiKey, region, accountID)
 	if err != nil {
 		return "", 0, fmt.Errorf("list live boards: %w", err)
 	}
@@ -107,26 +110,47 @@ func (g *Generator) Generate(ctx context.Context, stack manifest.Stack, env map[
 
 	liveBoards := map[string]string{}
 	for _, board := range boards {
+		if prev, dup := liveBoards[board.Name]; dup {
+			return "", 0, fmt.Errorf("duplicate live board %q (%s, %s); refusing to pick one arbitrarily", board.Name, prev, board.ID)
+		}
 		liveBoards[board.Name] = board.ID
 	}
 	livePolicies := map[string]string{}
 	for _, policy := range alerts.Policies {
+		if prev, dup := livePolicies[policy.Name]; dup {
+			return "", 0, fmt.Errorf("duplicate live policy %q (%s, %s); refusing to pick one arbitrarily", policy.Name, prev, policy.ID)
+		}
 		livePolicies[policy.Name] = policy.ID
 	}
 	liveConditions := map[string]newrelic.Condition{}
 	for _, condition := range alerts.Conditions {
+		if prev, dup := liveConditions[condition.Name]; dup {
+			return "", 0, fmt.Errorf("duplicate live condition %q (%s, %s); refusing to pick one arbitrarily", condition.Name, prev.ID, condition.ID)
+		}
 		liveConditions[condition.Name] = condition
 	}
-	liveNamed := func(items []newrelic.Policy) map[string]string {
+	liveNamed := func(kind string, items []newrelic.Policy) (map[string]string, error) {
 		byName := map[string]string{}
 		for _, item := range items {
+			if prev, dup := byName[item.Name]; dup {
+				return nil, fmt.Errorf("duplicate live %s %q (%s, %s); refusing to pick one arbitrarily", kind, item.Name, prev, item.ID)
+			}
 			byName[item.Name] = item.ID
 		}
-		return byName
+		return byName, nil
 	}
-	destinations := liveNamed(alerts.Destinations)
-	channels := liveNamed(alerts.Channels)
-	workflows := liveNamed(alerts.Workflows)
+	destinations, err := liveNamed("destination", alerts.Destinations)
+	if err != nil {
+		return "", 0, err
+	}
+	channels, err := liveNamed("channel", alerts.Channels)
+	if err != nil {
+		return "", 0, err
+	}
+	workflows, err := liveNamed("workflow", alerts.Workflows)
+	if err != nil {
+		return "", 0, err
+	}
 
 	var missing []string
 	var lines []string
@@ -180,6 +204,8 @@ func (g *Generator) Generate(ctx context.Context, stack manifest.Stack, env map[
 			if address == target.address {
 				if _, ok := target.source[name]; ok {
 					names = append(names, name)
+				} else {
+					missing = append(missing, fmt.Sprintf("%s %q", target.address, name))
 				}
 			}
 		}
@@ -197,6 +223,9 @@ func (g *Generator) Generate(ctx context.Context, stack manifest.Stack, env map[
 		if line == "import {" {
 			count++
 		}
+	}
+	if count == 0 {
+		return "", 0, fmt.Errorf("generated no import blocks from the declared boards, policies, conditions, and notifications; refusing to write an empty recovery file")
 	}
 	return strings.Join(lines, "\n"), count, nil
 }
@@ -241,7 +270,7 @@ func conditionModules(alertsDir string) (map[string]string, error) {
 		for _, match := range blockMatches(data, moduleHeaderRE) {
 			name := nameValueRE.FindSubmatch(match.body)
 			if name == nil {
-				continue
+				return nil, fmt.Errorf("module %q in %s has no name attribute; cannot recover it", string(match.groups[1]), path)
 			}
 			modules[string(match.groups[1])] = string(name[1])
 		}
@@ -258,7 +287,7 @@ func notificationNames(path string) (map[string]string, error) {
 	for _, match := range blockMatches(data, resourceHeaderRE) {
 		name := nameValueRE.FindSubmatch(match.body)
 		if name == nil {
-			continue
+			return nil, fmt.Errorf("resource %s.%s in %s has no name attribute; cannot recover it", string(match.groups[1]), string(match.groups[2]), path)
 		}
 		address := "module.alerts." + string(match.groups[1]) + "." + string(match.groups[2])
 		names[address] = strings.ReplaceAll(string(name[1]), "${var.environment}", "prod")

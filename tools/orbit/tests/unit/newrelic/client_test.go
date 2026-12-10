@@ -49,7 +49,7 @@ func TestLiveBoardNamesFiltersAccountAndPageEntities(t *testing.T) {
 		`, 4),
 	}
 	client := &newrelic.Client{HTTP: doer, Endpoint: newrelic.DefaultEndpoint}
-	names, err := client.LiveBoardNames(context.Background(), "NRAK-key", "123456")
+	names, err := client.LiveBoardNames(context.Background(), "NRAK-key", "", "123456")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestGraphqlErrorsAndTruncationFail(t *testing.T) {
 				HTTP:     &fakeDoer{status: http.StatusOK, body: tc.body},
 				Endpoint: newrelic.DefaultEndpoint,
 			}
-			_, err := client.LiveBoardNames(context.Background(), "NRAK-key", "123456")
+			_, err := client.LiveBoardNames(context.Background(), "NRAK-key", "", "123456")
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
@@ -158,7 +158,7 @@ func TestLiveBoardsReturnsGUIDs(t *testing.T) {
 		]}}}}}`,
 	}
 	client := &newrelic.Client{HTTP: doer, Endpoint: newrelic.DefaultEndpoint}
-	boards, err := client.LiveBoards(context.Background(), "NRAK-key", "123456")
+	boards, err := client.LiveBoards(context.Background(), "NRAK-key", "", "123456")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestBadStatusFails(t *testing.T) {
 		HTTP:     &fakeDoer{status: http.StatusUnauthorized, body: "denied"},
 		Endpoint: newrelic.DefaultEndpoint,
 	}
-	_, err := client.LiveBoardNames(context.Background(), "NRAK-key", "123456")
+	_, err := client.LiveBoardNames(context.Background(), "NRAK-key", "", "123456")
 	if err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("err = %v", err)
 	}
@@ -232,7 +232,7 @@ func TestClientUsesConfiguredEndpoint(t *testing.T) {
 	client := newrelic.New()
 	client.Endpoint = server.URL
 	client.HTTP = server.Client()
-	names, err := client.LiveBoardNames(context.Background(), "NRAK-key", "123456")
+	names, err := client.LiveBoardNames(context.Background(), "NRAK-key", "", "123456")
 	if err != nil {
 		t.Fatal(err)
 	}

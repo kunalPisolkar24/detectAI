@@ -20,7 +20,7 @@ type fakeBoards struct {
 	account string
 }
 
-func (f *fakeBoards) LiveBoardNames(_ context.Context, apiKey, accountID string) ([]string, error) {
+func (f *fakeBoards) LiveBoardNames(_ context.Context, apiKey, region, accountID string) ([]string, error) {
 	f.calls++
 	f.apiKey = apiKey
 	f.account = accountID

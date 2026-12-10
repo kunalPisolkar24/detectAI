@@ -38,11 +38,23 @@ func ResolveIdentity(ctx context.Context, client STSAPI) (Identity, error) {
 	if strings.HasSuffix(identity.ARN, ":root") {
 		return Identity{}, fmt.Errorf("the ambient AWS identity is the account root (%s); use an IAM user or role", identity.ARN)
 	}
-	if strings.Contains(identity.ARN, ":assumed-role/") && strings.Contains(identity.ARN, "-seeder/") {
+	if isSeederSession(identity.ARN) {
 		return Identity{}, fmt.Errorf(
 			"the ambient AWS identity is already a seeder session (%s); unset the exported AWS session variables and rerun",
 			identity.ARN,
 		)
 	}
 	return identity, nil
+}
+
+// isSeederSession reports whether an assumed-role ARN's role name ends in
+// -seeder (orbit's seeder roles are named detectai-<slug>-seeder).
+func isSeederSession(arn string) bool {
+	idx := strings.Index(arn, ":assumed-role/")
+	if idx < 0 {
+		return false
+	}
+	rest := arn[idx+len(":assumed-role/"):]
+	roleName, _, _ := strings.Cut(rest, "/")
+	return strings.HasSuffix(roleName, "-seeder")
 }

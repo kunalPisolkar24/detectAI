@@ -39,6 +39,9 @@ func New() *Verifier {
 }
 
 func (v *Verifier) ForceDelete(ctx context.Context, plane string, backend driver.Backend, env map[string]string, secretName string) ([]string, error) {
+	if v.NewSecrets == nil {
+		return nil, fmt.Errorf("secrets client factory is not wired")
+	}
 	client, err := v.NewSecrets(plane, backend, env)
 	if err != nil {
 		return nil, err
@@ -91,48 +94,50 @@ func FormatNotes(rows []Row) []string {
 	for _, row := range rows {
 		switch {
 		case row.Status == "matched" && row.Kind == "ssm":
-			notes = append(notes, fmt.Sprintf("ssm %s len %d fp %s", row.Name, row.LiveLen, row.LiveFP))
+			notes = append(notes, fmt.Sprintf("ssm %s fp %s", row.Name, row.LiveFP))
 		case row.Status == "matched":
-			notes = append(notes, fmt.Sprintf("secret %s len %d fp %s", row.Key, row.LiveLen, row.LiveFP))
+			notes = append(notes, fmt.Sprintf("secret %s fp %s", row.Key, row.LiveFP))
 		case row.Status == "extra" && row.Kind == "ssm":
 			notes = append(notes, fmt.Sprintf("warning: extra ssm parameter %s", row.Name))
 		case row.Status == "extra":
 			notes = append(notes, fmt.Sprintf("warning: extra blob key %s in %s", row.Key, row.Prefix))
 		case row.Status == "not seeded" && row.Kind == "ssm":
 			notes = append(notes, fmt.Sprintf("note: %s declared but has no value; not seeded", row.Name))
+		case row.Status == "not seeded":
+			notes = append(notes, fmt.Sprintf("note: %s in %s declared but has no value; not seeded", row.Key, row.Prefix))
 		}
 	}
 	return notes
 }
 
 func (v *Verifier) VerifyReport(ctx context.Context, plane string, stack manifest.Stack, backend driver.Backend, env map[string]string, loaded values.Values) ([]Row, error) {
-	var blob *manifest.Resource
-	var params *manifest.Resource
+	if v.Resources == nil {
+		return nil, fmt.Errorf("secrets verification is not wired")
+	}
+	var blobs, paramsList []manifest.Resource
 	for _, resource := range v.Resources(stack.Name) {
 		switch resource.Type {
 		case "secrets_blob":
-			copy := resource
-			blob = &copy
+			blobs = append(blobs, resource)
 		case "ssm_parameters":
-			copy := resource
-			params = &copy
+			paramsList = append(paramsList, resource)
 		}
 	}
-	if blob == nil && params == nil {
+	if len(blobs) == 0 && len(paramsList) == 0 {
 		return nil, nil
 	}
 
 	var rows []Row
 	var findings []string
-	if params != nil {
-		found, err := v.reportSSM(ctx, plane, backend, env, *params, loaded, &rows)
+	for _, params := range paramsList {
+		found, err := v.reportSSM(ctx, plane, backend, env, params, loaded, &rows)
 		findings = append(findings, found...)
 		if err != nil {
 			return rows, err
 		}
 	}
-	if blob != nil {
-		found, err := v.reportBlob(ctx, plane, backend, env, *blob, loaded, &rows)
+	for _, blob := range blobs {
+		found, err := v.reportBlob(ctx, plane, backend, env, blob, loaded, &rows)
 		findings = append(findings, found...)
 		if err != nil {
 			return rows, err
@@ -192,8 +197,19 @@ func (v *Verifier) LiveEmpty(ctx context.Context, plane string, stack manifest.S
 
 func (v *Verifier) reportSSM(ctx context.Context, plane string, backend driver.Backend, env map[string]string, resource manifest.Resource, loaded values.Values, rows *[]Row) ([]string, error) {
 	prefix := resource.Name
-	keys := resourceKeys(resource)
+	required, optional, err := manifest.ResourceKeys(resource)
+	if err != nil {
+		return nil, err
+	}
+	keys := append(append([]string{}, required...), optional...)
+	requiredSet := map[string]bool{}
+	for _, key := range required {
+		requiredSet[key] = true
+	}
 	expected := expectedSeeds(keys, loaded)
+	if v.NewSSM == nil {
+		return nil, fmt.Errorf("SSM client factory is not wired")
+	}
 
 	client, err := v.NewSSM(plane, backend, env)
 	if err != nil {
@@ -218,14 +234,28 @@ func (v *Verifier) reportSSM(ctx context.Context, plane string, backend driver.B
 			*rows = append(*rows, Row{
 				Kind: "ssm", Prefix: prefix, Key: key, Name: prefix + key, Status: "not seeded",
 			})
+			if requiredSet[key] {
+				findings = append(findings, fmt.Sprintf("%s is declared but has no value in the values file (required)", prefix+key))
+			}
 		}
 	}
 	return findings, nil
 }
 
 func (v *Verifier) reportBlob(ctx context.Context, plane string, backend driver.Backend, env map[string]string, resource manifest.Resource, loaded values.Values, rows *[]Row) ([]string, error) {
-	keys := resourceKeys(resource)
+	required, optional, err := manifest.ResourceKeys(resource)
+	if err != nil {
+		return nil, err
+	}
+	keys := append(append([]string{}, required...), optional...)
+	requiredSet := map[string]bool{}
+	for _, key := range required {
+		requiredSet[key] = true
+	}
 	expected := expectedSeeds(keys, loaded)
+	if v.NewSecrets == nil {
+		return nil, fmt.Errorf("secrets client factory is not wired")
+	}
 
 	client, err := v.NewSecrets(plane, backend, env)
 	if err != nil {
@@ -239,7 +269,13 @@ func (v *Verifier) reportBlob(ctx context.Context, plane string, backend driver.
 					Kind: "secret", Prefix: resource.Name, Key: key, Name: key, Status: "missing",
 				})
 			}
-			return []string{fmt.Sprintf("secret %s does not exist on this plane", resource.Name)}, nil
+			findings := []string{fmt.Sprintf("secret %s does not exist on this plane", resource.Name)}
+			for _, key := range required {
+				if _, ok := expected[key]; !ok {
+					findings = append(findings, fmt.Sprintf("%s is declared but has no value in the values file (required)", key))
+				}
+			}
+			return findings, nil
 		}
 		return nil, fmt.Errorf("describe secret %s: %w", resource.Name, err)
 	}
@@ -272,7 +308,7 @@ func (v *Verifier) reportBlob(ctx context.Context, plane string, backend driver.
 				})
 			}
 		}
-		appendNotSeeded(rows, "secret", resource.Name, keys, expected)
+		findings = append(findings, appendNotSeeded(rows, "secret", resource.Name, keys, requiredSet, expected)...)
 		return findings, nil
 	}
 
@@ -282,14 +318,16 @@ func (v *Verifier) reportBlob(ctx context.Context, plane string, backend driver.
 				Kind: "secret", Prefix: resource.Name, Key: key, Name: key,
 				Status: "extra", LiveLen: len(stored[key]), LiveFP: values.Fingerprint(stored[key]),
 			})
+			findings = append(findings, fmt.Sprintf("extra key %s is live in blob %s but not in values (stale credential?)", key, resource.Name))
 		}
 	}
 	findings = append(findings, compareRows("secret", resource.Name, expected, stored, rows)...)
-	appendNotSeeded(rows, "secret", resource.Name, keys, expected)
+	findings = append(findings, appendNotSeeded(rows, "secret", resource.Name, keys, requiredSet, expected)...)
 	return findings, nil
 }
 
-func appendNotSeeded(rows *[]Row, kind, prefix string, keys []string, expected map[string]string) {
+func appendNotSeeded(rows *[]Row, kind, prefix string, keys []string, requiredSet map[string]bool, expected map[string]string) []string {
+	var findings []string
 	for _, key := range keys {
 		if _, ok := expected[key]; !ok {
 			name := key
@@ -297,8 +335,12 @@ func appendNotSeeded(rows *[]Row, kind, prefix string, keys []string, expected m
 				name = prefix + key
 			}
 			*rows = append(*rows, Row{Kind: kind, Prefix: prefix, Key: key, Name: name, Status: "not seeded"})
+			if requiredSet[key] {
+				findings = append(findings, fmt.Sprintf("%s is declared but has no value in the values file (required)", name))
+			}
 		}
 	}
+	return findings
 }
 
 func compareRows(kind, prefix string, expected, live map[string]string, rows *[]Row) []string {
@@ -335,6 +377,7 @@ func collectParameters(ctx context.Context, client SSMLister, prefix string) (ma
 		output, err := client.GetParametersByPath(ctx, &ssm.GetParametersByPathInput{
 			Path:           aws.String(prefix),
 			WithDecryption: aws.Bool(true),
+			Recursive:      aws.Bool(true),
 			NextToken:      nextToken,
 		})
 		if err != nil {
@@ -378,24 +421,6 @@ func expectedSeeds(keys []string, loaded values.Values) map[string]string {
 		}
 	}
 	return expected
-}
-
-func resourceKeys(resource manifest.Resource) []string {
-	raw, ok := resource.Attributes["keys"]
-	if !ok {
-		return nil
-	}
-	list, ok := raw.([]any)
-	if !ok {
-		return nil
-	}
-	keys := make([]string, 0, len(list))
-	for _, item := range list {
-		if key, ok := item.(string); ok {
-			keys = append(keys, key)
-		}
-	}
-	return keys
 }
 
 func sortedKeys[V any](m map[string]V) []string {

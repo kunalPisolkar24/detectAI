@@ -34,6 +34,11 @@ type Resolver struct {
 	Sources []ValueSource
 }
 
+// Load implements ValueSource by delegating to Resolve.
+func (r *Resolver) Load(ctx context.Context, stack manifest.Stack, lc LoadContext) (Values, error) {
+	return r.Resolve(ctx, stack, lc)
+}
+
 func (r *Resolver) Resolve(ctx context.Context, stack manifest.Stack, lc LoadContext) (Values, error) {
 	merged := Values{}
 	for _, source := range r.Sources {

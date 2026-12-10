@@ -19,7 +19,7 @@ type fakeBoards struct {
 	calls  int
 }
 
-func (f *fakeBoards) LiveBoards(_ context.Context, _, _ string) ([]newrelic.Board, error) {
+func (f *fakeBoards) LiveBoards(_ context.Context, _, _, _ string) ([]newrelic.Board, error) {
 	f.calls++
 	return f.boards, f.err
 }

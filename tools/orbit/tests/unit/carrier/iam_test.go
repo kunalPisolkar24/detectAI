@@ -44,7 +44,7 @@ func (f *fakeIAM) GetRole(_ context.Context, _ *iam.GetRoleInput, _ ...func(*iam
 		return nil, f.roleErr
 	}
 	if f.role == nil {
-		return nil, errors.New("NoSuchEntity")
+		return nil, &smithy.GenericAPIError{Code: "NoSuchEntity", Message: "not found"}
 	}
 	return f.role, nil
 }

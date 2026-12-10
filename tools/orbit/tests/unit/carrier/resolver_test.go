@@ -10,7 +10,7 @@ import (
 
 func TestResolverReturnsConstantForNonAWS(t *testing.T) {
 	resolver := &carrier.Resolver{}
-	for _, plane := range []string{"floci", "dev", "local"} {
+	for _, plane := range []string{"floci", "dev"} {
 		account, err := resolver.Resolve(context.Background(), plane)
 		if err != nil {
 			t.Fatal(err)
@@ -18,6 +18,9 @@ func TestResolverReturnsConstantForNonAWS(t *testing.T) {
 		if account != "000000000000" {
 			t.Errorf("%s account = %q, want 000000000000", plane, account)
 		}
+	}
+	if _, err := resolver.Resolve(context.Background(), "local"); err == nil {
+		t.Error("unknown plane should error, not resolve to the fake account")
 	}
 }
 

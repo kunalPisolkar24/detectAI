@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -53,6 +54,21 @@ func (c Cache) Save(session Session) error {
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
 		return fmt.Errorf("create session cache: %w", err)
 	}
+	// Tighten a pre-existing cache dir and sweep temp files orphaned by
+	// killed saves (they contain full credential triplets).
+	if err := os.Chmod(c.Dir, 0o700); err != nil {
+		return fmt.Errorf("tighten session cache permissions: %w", err)
+	}
+	if entries, err := os.ReadDir(c.Dir); err == nil {
+		for _, entry := range entries {
+			if !strings.HasPrefix(entry.Name(), ".session-") {
+				continue
+			}
+			if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) > time.Hour {
+				os.Remove(filepath.Join(c.Dir, entry.Name()))
+			}
+		}
+	}
 	data, err := json.MarshalIndent(session, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode session: %w", err)
@@ -84,6 +100,13 @@ func (c Cache) Save(session Session) error {
 func (c Cache) Clear(roleARN string) error {
 	if err := os.Remove(c.path(roleARN)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("clear cached session: %w", err)
+	}
+	if entries, err := os.ReadDir(c.Dir); err == nil {
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), ".session-") {
+				os.Remove(filepath.Join(c.Dir, entry.Name()))
+			}
+		}
 	}
 	return nil
 }

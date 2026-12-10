@@ -26,7 +26,7 @@ type fakeLive struct {
 	region    string
 }
 
-func (f *fakeLive) LiveBoards(_ context.Context, apiKey, accountID string) ([]newrelic.Board, error) {
+func (f *fakeLive) LiveBoards(_ context.Context, apiKey, region, accountID string) ([]newrelic.Board, error) {
 	f.calls++
 	f.key, f.account = apiKey, accountID
 	return f.boards, f.boardsErr

@@ -14,10 +14,10 @@ import (
 
 const DefaultEndpoint = "https://api.eu.newrelic.com/graphql"
 
-const boardQuery = `query {
+const boardQuery = `query($cursor: String) {
   actor { entitySearch(query: "domain = 'VIZ' AND type = 'DASHBOARD'") {
     count
-    results { entities { guid name account { id } tags { key values } } }
+    results(cursor: $cursor) { nextCursor entities { guid name account { id } tags { key values } } }
   } }
 }`
 
@@ -115,28 +115,69 @@ func (c *Client) do(ctx context.Context, apiKey, region, query string, variables
 	if err != nil {
 		return nil, err
 	}
+	httpClient := c.HTTP
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 30 * time.Second}
+	}
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		body, retryAfter, err := c.doOnce(ctx, httpClient, endpoint, apiKey, payload)
+		if err == nil {
+			return body, nil
+		}
+		lastErr = err
+		if retryAfter < 0 || attempt == 2 {
+			break
+		}
+		wait := retryAfter
+		if wait == 0 {
+			wait = time.Duration(1<<attempt) * 250 * time.Millisecond
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+	return nil, lastErr
+}
+
+// doOnce performs one attempt. retryAfter >= 0 means the failure is
+// retryable (429/5xx) and how long to wait (0 = caller's default backoff).
+func (c *Client) doOnce(ctx context.Context, httpClient Doer, endpoint, apiKey string, payload []byte) ([]byte, time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return nil, fmt.Errorf("build New Relic request: %w", err)
+		return nil, -1, fmt.Errorf("build New Relic request: %w", err)
 	}
 	req.Header.Set("API-Key", apiKey)
 	req.Header.Set("Content-Type", "application/json")
 
-	httpClient := c.HTTP
-	if httpClient == nil {
-		httpClient = http.DefaultClient
-	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("query New Relic: %w", err)
+		return nil, -1, fmt.Errorf("query New Relic: %w", err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return nil, fmt.Errorf("read New Relic response: %w", err)
+		return nil, -1, fmt.Errorf("read New Relic response: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("New Relic returned %s: %s", resp.Status, strings.TrimSpace(string(body)))
+		text := strings.TrimSpace(string(body))
+		if len(text) > 512 {
+			text = text[:512]
+		}
+		retryAfter := time.Duration(-1)
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+			retryAfter = 0
+			if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds > 0 {
+				wait := time.Duration(seconds) * time.Second
+				if wait > 5*time.Second {
+					wait = 5 * time.Second
+				}
+				retryAfter = wait
+			}
+		}
+		return nil, retryAfter, fmt.Errorf("New Relic returned %s: %s", resp.Status, text)
 	}
 	var probe struct {
 		Errors []struct {
@@ -144,14 +185,14 @@ func (c *Client) do(ctx context.Context, apiKey, region, query string, variables
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(body, &probe); err == nil && len(probe.Errors) > 0 {
-		return nil, fmt.Errorf("New Relic query: %s", probe.Errors[0].Message)
+		return nil, -1, fmt.Errorf("New Relic query: %s", probe.Errors[0].Message)
 	}
-	return body, nil
+	return body, -1, nil
 }
 
 func (c *Client) ResolveAccount(ctx context.Context, apiKey, region, accountID string) (string, string, error) {
 	if accountID == "" {
-		accountID = "123456"
+		return "", "", fmt.Errorf("NEW_RELIC_ACCOUNT_ID is required")
 	}
 	id, err := strconv.Atoi(accountID)
 	if err != nil {
@@ -187,8 +228,8 @@ func (c *Client) ResolveAccount(ctx context.Context, apiKey, region, accountID s
 	return account.ID.String(), account.Name, nil
 }
 
-func (c *Client) LiveBoardNames(ctx context.Context, apiKey, accountID string) ([]string, error) {
-	boards, err := c.LiveBoards(ctx, apiKey, accountID)
+func (c *Client) LiveBoardNames(ctx context.Context, apiKey, region, accountID string) ([]string, error) {
+	boards, err := c.LiveBoards(ctx, apiKey, region, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -199,136 +240,276 @@ func (c *Client) LiveBoardNames(ctx context.Context, apiKey, accountID string) (
 	return names, nil
 }
 
-func (c *Client) LiveBoards(ctx context.Context, apiKey, accountID string) ([]Board, error) {
-	body, err := c.do(ctx, apiKey, "", boardQuery, nil)
-	if err != nil {
-		return nil, err
+func (c *Client) LiveBoards(ctx context.Context, apiKey, region, accountID string) ([]Board, error) {
+	if accountID == "" {
+		return nil, fmt.Errorf("NEW_RELIC_ACCOUNT_ID is required")
 	}
-
-	var result struct {
-		Data struct {
-			Actor struct {
-				EntitySearch struct {
-					Count   int `json:"count"`
-					Results struct {
-						Entities []boardEntity `json:"entities"`
-					} `json:"results"`
-				} `json:"entitySearch"`
-			} `json:"actor"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("decode New Relic response: %w", err)
-	}
-	search := result.Data.Actor.EntitySearch
-	if len(search.Results.Entities) != search.Count {
-		return nil, fmt.Errorf("New Relic entity search truncated: %d of %d", len(search.Results.Entities), search.Count)
-	}
-
-	boards := make([]Board, 0, len(search.Results.Entities))
-	for _, entity := range search.Results.Entities {
-		if accountID != "" && string(entity.Account.ID) != accountID {
-			continue
+	var boards []Board
+	var cursor *string
+	count := -1
+	totalSeen := 0
+	for page := 0; page < 100; page++ {
+		body, err := c.do(ctx, apiKey, region, boardQuery, map[string]any{"cursor": cursor})
+		if err != nil {
+			return nil, err
 		}
-		if strings.Contains(entity.Name, " / ") {
-			continue
+		var result struct {
+			Data struct {
+				Actor struct {
+					EntitySearch struct {
+						Count   int `json:"count"`
+						Results struct {
+							NextCursor *string       `json:"nextCursor"`
+							Entities   []boardEntity `json:"entities"`
+						} `json:"results"`
+					} `json:"entitySearch"`
+				} `json:"actor"`
+			} `json:"data"`
 		}
-		boards = append(boards, Board{ID: entity.GUID, Name: entity.Name, TerraformManaged: entity.terraformManaged()})
+		if err := json.Unmarshal(body, &result); err != nil {
+			return nil, fmt.Errorf("decode New Relic response: %w", err)
+		}
+		search := result.Data.Actor.EntitySearch
+		count = search.Count
+		totalSeen += len(search.Results.Entities)
+		for _, entity := range search.Results.Entities {
+			if string(entity.Account.ID) != accountID {
+				continue
+			}
+			if strings.Contains(entity.Name, " / ") {
+				continue
+			}
+			boards = append(boards, Board{ID: entity.GUID, Name: entity.Name, TerraformManaged: entity.terraformManaged()})
+		}
+		cursor = search.Results.NextCursor
+		if cursor == nil || *cursor == "" {
+			break
+		}
+		if page == 99 {
+			return nil, fmt.Errorf("New Relic entity search pagination did not terminate after 100 pages")
+		}
+	}
+	if count >= 0 && totalSeen != count {
+		return nil, fmt.Errorf("New Relic entity search truncated: %d of %d", totalSeen, count)
 	}
 	return boards, nil
 }
 
-const alertsQuery = `query($id: Int!) { actor { account(id: $id) {
-  alerts {
-    policiesSearch { policies { id name } }
-    nrqlConditionsSearch { nrqlConditions { id name policyId } }
-  }
-  aiNotifications {
-    destinations { entities { id name } }
-    channels { entities { id name } }
-  }
-  aiWorkflows { workflows { entities { id name } } }
+const (
+	policiesQuery = `query($id: Int!, $cursor: String) { actor { account(id: $id) {
+  alerts { policiesSearch(cursor: $cursor) { nextCursor policies { id name } } }
 } } }`
+	conditionsQuery = `query($id: Int!, $cursor: String) { actor { account(id: $id) {
+  alerts { nrqlConditionsSearch(cursor: $cursor) { nextCursor nrqlConditions { id name policyId } } }
+} } }`
+	destinationsQuery = `query($id: Int!, $cursor: String) { actor { account(id: $id) {
+  aiNotifications { destinations(cursor: $cursor) { nextCursor entities { id name } } }
+} } }`
+	channelsQuery = `query($id: Int!, $cursor: String) { actor { account(id: $id) {
+  aiNotifications { channels(cursor: $cursor) { nextCursor entities { id name } } }
+} } }`
+	workflowsQuery = `query($id: Int!, $cursor: String) { actor { account(id: $id) {
+  aiWorkflows { workflows(cursor: $cursor) { nextCursor entities { id name } } }
+} } }`
+)
 
 func (c *Client) AccountAlerts(ctx context.Context, apiKey, region, accountID string) (Alerts, error) {
 	var alerts Alerts
 	if accountID == "" {
-		accountID = "123456"
+		return alerts, fmt.Errorf("NEW_RELIC_ACCOUNT_ID is required")
 	}
 	id, err := strconv.Atoi(accountID)
 	if err != nil {
 		return alerts, fmt.Errorf("NEW_RELIC_ACCOUNT_ID %q must be numeric", accountID)
 	}
-	body, err := c.do(ctx, apiKey, region, alertsQuery, map[string]any{"id": id})
-	if err != nil {
+	notVisible := func() error {
+		return fmt.Errorf("account %s is not visible to this API key; check NEW_RELIC_ACCOUNT_ID", accountID)
+	}
+	type named struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	fetchPolicies := func(cursor *string) ([]Policy, *string, error) {
+		body, err := c.do(ctx, apiKey, region, policiesQuery, map[string]any{"id": id, "cursor": cursor})
+		if err != nil {
+			return nil, nil, err
+		}
+		var result struct {
+			Data struct {
+				Actor struct {
+					Account *struct {
+						Alerts struct {
+							PoliciesSearch struct {
+								NextCursor *string `json:"nextCursor"`
+								Policies   []named `json:"policies"`
+							} `json:"policiesSearch"`
+						} `json:"alerts"`
+					} `json:"account"`
+				} `json:"actor"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &result); err != nil {
+			return nil, nil, fmt.Errorf("decode New Relic response: %w", err)
+		}
+		if result.Data.Actor.Account == nil {
+			return nil, nil, notVisible()
+		}
+		search := result.Data.Actor.Account.Alerts.PoliciesSearch
+		out := make([]Policy, 0, len(search.Policies))
+		for _, p := range search.Policies {
+			out = append(out, Policy{ID: p.ID, Name: p.Name})
+		}
+		return out, search.NextCursor, nil
+	}
+	fetchConditions := func(cursor *string) ([]Condition, *string, error) {
+		body, err := c.do(ctx, apiKey, region, conditionsQuery, map[string]any{"id": id, "cursor": cursor})
+		if err != nil {
+			return nil, nil, err
+		}
+		var result struct {
+			Data struct {
+				Actor struct {
+					Account *struct {
+						Alerts struct {
+							ConditionsSearch struct {
+								NextCursor *string `json:"nextCursor"`
+								Conditions []struct {
+									ID       string `json:"id"`
+									Name     string `json:"name"`
+									PolicyID string `json:"policyId"`
+								} `json:"nrqlConditions"`
+							} `json:"nrqlConditionsSearch"`
+						} `json:"alerts"`
+					} `json:"account"`
+				} `json:"actor"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &result); err != nil {
+			return nil, nil, fmt.Errorf("decode New Relic response: %w", err)
+		}
+		if result.Data.Actor.Account == nil {
+			return nil, nil, notVisible()
+		}
+		search := result.Data.Actor.Account.Alerts.ConditionsSearch
+		out := make([]Condition, 0, len(search.Conditions))
+		for _, cond := range search.Conditions {
+			out = append(out, Condition{ID: cond.ID, Name: cond.Name, PolicyID: cond.PolicyID})
+		}
+		return out, search.NextCursor, nil
+	}
+	fetchEntities := func(query, root string) func(*string) ([]Policy, *string, error) {
+		return func(cursor *string) ([]Policy, *string, error) {
+			body, err := c.do(ctx, apiKey, region, query, map[string]any{"id": id, "cursor": cursor})
+			if err != nil {
+				return nil, nil, err
+			}
+			account, next, err := decodeEntityPage(body, root)
+			if err != nil {
+				return nil, nil, err
+			}
+			if account == nil {
+				return nil, nil, notVisible()
+			}
+			out := make([]Policy, 0, len(account))
+			for _, e := range account {
+				out = append(out, Policy{ID: e.ID, Name: e.Name})
+			}
+			return out, next, nil
+		}
+	}
+
+	if alerts.Policies, err = paginate(fetchPolicies); err != nil {
 		return alerts, err
 	}
-	var result struct {
+	if alerts.Conditions, err = paginate(fetchConditions); err != nil {
+		return alerts, err
+	}
+	if alerts.Destinations, err = paginate(fetchEntities(destinationsQuery, "destinations")); err != nil {
+		return alerts, err
+	}
+	if alerts.Channels, err = paginate(fetchEntities(channelsQuery, "channels")); err != nil {
+		return alerts, err
+	}
+	if alerts.Workflows, err = paginate(fetchEntities(workflowsQuery, "workflows")); err != nil {
+		return alerts, err
+	}
+	return alerts, nil
+}
+
+func decodeEntityPage(body []byte, root string) ([]struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}, *string, error) {
+	type entity struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	type results struct {
+		NextCursor *string  `json:"nextCursor"`
+		Entities   []entity `json:"entities"`
+	}
+	var decoded struct {
 		Data struct {
 			Actor struct {
-				Account *struct {
-					Alerts struct {
-						PoliciesSearch struct {
-							Policies []struct {
-								ID   string `json:"id"`
-								Name string `json:"name"`
-							} `json:"policies"`
-						} `json:"policiesSearch"`
-						ConditionsSearch struct {
-							Conditions []struct {
-								ID       string `json:"id"`
-								Name     string `json:"name"`
-								PolicyID string `json:"policyId"`
-							} `json:"nrqlConditions"`
-						} `json:"nrqlConditionsSearch"`
-					} `json:"alerts"`
-					Notifications struct {
-						Destinations struct {
-							Entities []struct {
-								ID   string `json:"id"`
-								Name string `json:"name"`
-							} `json:"entities"`
-						} `json:"destinations"`
-						Channels struct {
-							Entities []struct {
-								ID   string `json:"id"`
-								Name string `json:"name"`
-							} `json:"entities"`
-						} `json:"channels"`
-					} `json:"aiNotifications"`
-					Workflows struct {
-						Workflows struct {
-							Entities []struct {
-								ID   string `json:"id"`
-								Name string `json:"name"`
-							} `json:"entities"`
-						} `json:"workflows"`
-					} `json:"aiWorkflows"`
-				} `json:"account"`
+				Account *map[string]json.RawMessage `json:"account"`
 			} `json:"actor"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(body, &result); err != nil {
-		return alerts, fmt.Errorf("decode New Relic response: %w", err)
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return nil, nil, fmt.Errorf("decode New Relic response: %w", err)
 	}
-	account := result.Data.Actor.Account
-	if account == nil {
-		return alerts, fmt.Errorf("account %s is not visible to this API key; check NEW_RELIC_ACCOUNT_ID", accountID)
+	if decoded.Data.Actor.Account == nil {
+		return nil, nil, nil
 	}
-	for _, policy := range account.Alerts.PoliciesSearch.Policies {
-		alerts.Policies = append(alerts.Policies, Policy{ID: policy.ID, Name: policy.Name})
+	account := *decoded.Data.Actor.Account
+	sectionName := root
+	if root == "workflows" {
+		sectionName = "aiWorkflows"
+	} else {
+		sectionName = "aiNotifications"
 	}
-	for _, condition := range account.Alerts.ConditionsSearch.Conditions {
-		alerts.Conditions = append(alerts.Conditions, Condition{ID: condition.ID, Name: condition.Name, PolicyID: condition.PolicyID})
+	sectionRaw, ok := account[sectionName]
+	if !ok {
+		return nil, nil, fmt.Errorf("decode New Relic response: missing %s", sectionName)
 	}
-	for _, entity := range account.Notifications.Destinations.Entities {
-		alerts.Destinations = append(alerts.Destinations, Policy{ID: entity.ID, Name: entity.Name})
+	var section map[string]json.RawMessage
+	if err := json.Unmarshal(sectionRaw, &section); err != nil {
+		return nil, nil, fmt.Errorf("decode New Relic response: %w", err)
 	}
-	for _, entity := range account.Notifications.Channels.Entities {
-		alerts.Channels = append(alerts.Channels, Policy{ID: entity.ID, Name: entity.Name})
+	pageRaw, ok := section[root]
+	if !ok {
+		return nil, nil, fmt.Errorf("decode New Relic response: missing %s", root)
 	}
-	for _, entity := range account.Workflows.Workflows.Entities {
-		alerts.Workflows = append(alerts.Workflows, Policy{ID: entity.ID, Name: entity.Name})
+	var page results
+	if err := json.Unmarshal(pageRaw, &page); err != nil {
+		return nil, nil, fmt.Errorf("decode New Relic response: %w", err)
 	}
-	return alerts, nil
+	out := make([]struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}, 0, len(page.Entities))
+	for _, e := range page.Entities {
+		out = append(out, struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		}{ID: e.ID, Name: e.Name})
+	}
+	return out, page.NextCursor, nil
+}
+
+func paginate[T any](fetch func(cursor *string) ([]T, *string, error)) ([]T, error) {
+	var all []T
+	var cursor *string
+	for page := 0; page < 100; page++ {
+		items, next, err := fetch(cursor)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+		cursor = next
+		if cursor == nil || *cursor == "" {
+			return all, nil
+		}
+	}
+	return nil, fmt.Errorf("New Relic pagination did not terminate after 100 pages")
 }

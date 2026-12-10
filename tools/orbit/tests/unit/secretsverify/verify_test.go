@@ -88,7 +88,8 @@ func fixtureResources(string) []manifest.Resource {
 			"keys": []any{"API_KEY", "MONGO_URI"},
 		}},
 		{Type: "ssm_parameters", Name: "/detectai/chats/", Attributes: map[string]any{
-			"keys": []any{"PORT", "OTEL_SERVICE_NAME", "UNSET_KEY"},
+			"keys":          []any{"PORT", "OTEL_SERVICE_NAME", "UNSET_KEY"},
+			"optional_keys": []any{"UNSET_KEY"},
 		}},
 	}
 }
@@ -124,9 +125,8 @@ func cleanSSM() *fakeSSM {
 
 func cleanBlob() string {
 	data, _ := json.Marshal(map[string]string{
-		"API_KEY":    "supersecretkey123",
-		"MONGO_URI":  "mongodb://example",
-		"EXTRA_BLOB": "surprise",
+		"API_KEY":   "supersecretkey123",
+		"MONGO_URI": "mongodb://example",
 	})
 	return string(data)
 }
@@ -161,10 +161,9 @@ func TestVerifyCleanWithWarnings(t *testing.T) {
 	}
 	joined := strings.Join(notes, "\n")
 	for _, want := range []string{
-		"ssm /detectai/chats/PORT len 4 fp " + values.Fingerprint("4000"),
-		"secret API_KEY len 17 fp " + values.Fingerprint("supersecretkey123"),
+		"ssm /detectai/chats/PORT fp " + values.Fingerprint("4000"),
+		"secret API_KEY fp " + values.Fingerprint("supersecretkey123"),
 		"warning: extra ssm parameter /detectai/chats/EXTRA",
-		"warning: extra blob key EXTRA_BLOB",
 		"note: /detectai/chats/UNSET_KEY declared but has no value; not seeded",
 		"verify: seeded plane matches values (4 keys matched)",
 	} {
@@ -197,7 +196,7 @@ func TestVerifyFindings(t *testing.T) {
 			t.Errorf("err = %v, want %q", err, want)
 		}
 	}
-	if !strings.Contains(strings.Join(notes, "\n"), "secret API_KEY len 17") {
+	if !strings.Contains(strings.Join(notes, "\n"), "secret API_KEY fp ") {
 		t.Errorf("matched rows should still be reported: %v", notes)
 	}
 	assertNoValuesLeaked(t, notes, err)
@@ -350,7 +349,6 @@ func TestVerifyReportRows(t *testing.T) {
 		{"ssm", "PORT", "matched"},
 		{"ssm", "OTEL_SERVICE_NAME", "matched"},
 		{"ssm", "UNSET_KEY", "not seeded"},
-		{"secret", "EXTRA_BLOB", "extra"},
 		{"secret", "API_KEY", "matched"},
 		{"secret", "MONGO_URI", "matched"},
 	} {

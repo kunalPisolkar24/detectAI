@@ -16,12 +16,40 @@ import (
 const aliceARN = "arn:aws:iam::123456789012:user/alice"
 const wantSerial = "arn:aws:iam::123456789012:mfa/alice"
 
+func testCarrierManifest() *manifest.Manifest {
+	return &manifest.Manifest{
+		Defaults: manifest.Defaults{
+			Region:       "ap-southeast-2",
+			SeederPolicy: []string{"state_bucket"},
+		},
+		Planes: map[string]manifest.PlaneConfig{
+			"aws":   {},
+			"floci": {Endpoint: "http://localhost:4566"},
+		},
+		Policies: map[string][]manifest.PolicyStatement{
+			"state_bucket": {{Sid: "StateBucket", Actions: []string{"s3:ListBucket"}, Resources: []string{"arn:aws:s3:::detectai-${slug}-tfstate-${account}"}}},
+		},
+	}
+}
+
 func testAssumer(dir string, identity *fakeSTS, assume *fakeAssume) *carrier.Assumer {
-	return &carrier.Assumer{
+	if identity.account == "" && identity.arn == "" && identity.err == nil {
+		identity.account = "123456789012"
+		identity.arn = aliceARN
+	}
+	assumer := &carrier.Assumer{
 		Identity: identity,
 		STS:      assume,
+		IAM:      &fakeIAM{},
+		Manifest: testCarrierManifest(),
 		Cache:    carrier.Cache{Dir: dir},
 	}
+	if identity.err == nil && identity.account != "" && identity.arn != "" {
+		// Establish the principal/account exactly as production flows do
+		// (Check before Prepare); ignore the result for fixture setup.
+		_, _, _, _ = assumer.Check(context.Background(), stacksWithRoles("chats"), "aws")
+	}
+	return assumer
 }
 
 func TestCheckNonAWS(t *testing.T) {

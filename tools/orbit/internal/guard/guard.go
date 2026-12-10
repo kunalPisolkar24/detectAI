@@ -24,7 +24,7 @@ func normalizeKey(key string) string {
 }
 
 type Boards interface {
-	LiveBoardNames(ctx context.Context, apiKey, accountID string) ([]string, error)
+	LiveBoardNames(ctx context.Context, apiKey, region, accountID string) ([]string, error)
 }
 
 type PlanGuard struct {
@@ -69,7 +69,7 @@ func (g *PlanGuard) Check(ctx context.Context, stack manifest.Stack, env map[str
 	if env["TF_VAR_newrelic_account_id"] == "" {
 		return nil, fmt.Errorf("NEW_RELIC_ACCOUNT_ID is required to guard an apply that would create boards")
 	}
-	live, err := g.Boards.LiveBoardNames(ctx, apiKey, env["TF_VAR_newrelic_account_id"])
+	live, err := g.Boards.LiveBoardNames(ctx, apiKey, env["TF_VAR_newrelic_region"], env["TF_VAR_newrelic_account_id"])
 	if err != nil {
 		return nil, fmt.Errorf("check live New Relic boards: %w", err)
 	}
