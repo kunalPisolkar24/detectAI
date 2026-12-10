@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -52,8 +53,26 @@ func (p *StateProvider) Lookup(ctx context.Context, plane, account, stack, outpu
 	return value, true, nil
 }
 
+// Invalidate drops cached outputs for one stack (all planes/accounts),
+// e.g. after a successful apply rewrote its state.
+func (p *StateProvider) Invalidate(stackName string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	suffix := "\x00" + stackName
+	for key := range p.cache {
+		if strings.HasSuffix(key, suffix) {
+			delete(p.cache, key)
+		}
+	}
+}
+
+func cacheKey(plane, account, stackName string) string {
+	return plane + "\x00" + account + "\x00" + stackName
+}
+
 func (p *StateProvider) outputs(ctx context.Context, plane, account, stackName string) (map[string]json.RawMessage, error) {
-	if cached, ok := p.cache[stackName]; ok {
+	key := cacheKey(plane, account, stackName)
+	if cached, ok := p.cache[key]; ok {
 		return cached, nil
 	}
 	stack, ok := p.Manifest.StackNamed(stackName)
@@ -75,8 +94,11 @@ func (p *StateProvider) outputs(ctx context.Context, plane, account, stackName s
 		}
 		return nil, fmt.Errorf("read state for %s: %w", stackName, err)
 	}
+	if output.Body == nil {
+		return nil, fmt.Errorf("read state for %s: empty response body", stackName)
+	}
 	defer output.Body.Close()
-	body, err := io.ReadAll(output.Body)
+	body, err := io.ReadAll(io.LimitReader(output.Body, 16<<20))
 	if err != nil {
 		return nil, fmt.Errorf("read state for %s: %w", stackName, err)
 	}
@@ -99,7 +121,7 @@ func (p *StateProvider) outputs(ctx context.Context, plane, account, stackName s
 	if p.cache == nil {
 		p.cache = map[string]map[string]json.RawMessage{}
 	}
-	p.cache[stackName] = all
+	p.cache[key] = all
 	return all, nil
 }
 

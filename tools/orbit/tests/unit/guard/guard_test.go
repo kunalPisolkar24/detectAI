@@ -124,22 +124,33 @@ func TestMissingApiKeyFails(t *testing.T) {
 	}
 }
 
-func TestStackWithoutDashboardsIsANoop(t *testing.T) {
+func TestStackWithoutDashboardsFailsClosedOnCreates(t *testing.T) {
 	boards := &fakeBoards{}
-	notes, err := (&guard.PlanGuard{Boards: boards}).Check(
+	if notes, err := (&guard.PlanGuard{Boards: boards}).Check(
+		context.Background(), manifest.Stack{Name: "infra"}, guardEnv(), "No changes.",
+	); err != nil || len(notes) != 0 {
+		t.Fatalf("no-create plan should be a no-op: notes = %v, err = %v", notes, err)
+	}
+	_, err := (&guard.PlanGuard{Boards: boards}).Check(
 		context.Background(), manifest.Stack{Name: "infra"}, guardEnv(), createLine("web"),
 	)
-	if err != nil || len(notes) != 0 || boards.calls != 0 {
-		t.Fatalf("notes = %v, err = %v, calls = %d", notes, err, boards.calls)
+	if err == nil || !strings.Contains(err.Error(), "no declared template") {
+		t.Fatalf("err = %v, want unaccounted-create refusal", err)
+	}
+	if boards.calls != 0 {
+		t.Errorf("live check should not run for unaccounted creates: %d calls", boards.calls)
 	}
 }
 
-func TestUnknownModuleIsIgnored(t *testing.T) {
+func TestUnknownModuleFailsClosed(t *testing.T) {
 	boards := &fakeBoards{}
-	notes, err := (&guard.PlanGuard{Boards: boards}).Check(
+	_, err := (&guard.PlanGuard{Boards: boards}).Check(
 		context.Background(), guardStack(guardRoot(t)), guardEnv(), createLine("something_else"),
 	)
-	if err != nil || len(notes) != 0 || boards.calls != 0 {
-		t.Fatalf("notes = %v, err = %v, calls = %d", notes, err, boards.calls)
+	if err == nil || !strings.Contains(err.Error(), "something_else") {
+		t.Fatalf("err = %v, want unaccounted module refused by name", err)
+	}
+	if boards.calls != 0 {
+		t.Errorf("live check should not run for unaccounted creates: %d calls", boards.calls)
 	}
 }

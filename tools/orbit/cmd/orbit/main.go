@@ -102,6 +102,7 @@ func main() {
 		Auditor:     audit.New(nrClient),
 		Verifier:    verifier,
 		Forcer:      verifier,
+		Outputs:     provider,
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)

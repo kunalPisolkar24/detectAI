@@ -152,6 +152,7 @@ schema:
       tf_var_shape: values
       attributes:
         keys: {type: list}
+        optional_keys: {type: list}
 layers:
   - name: secrets
     stacks:
@@ -165,6 +166,7 @@ layers:
           - type: novel_values
             name: config
             attributes:
+              optional_keys: [EMPTY]
               keys: [A, B, EMPTY]
 `)
 	loaded := values.Values{"A": "one", "B": "two", "EMPTY": ""}

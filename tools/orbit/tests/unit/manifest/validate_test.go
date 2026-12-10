@@ -50,7 +50,7 @@ func TestValidationErrorOrderIsStable(t *testing.T) {
 	want := "error: components[0].resources[0].type: unknown resource type \"unknown_type\"\n" +
 		"error: components[0].resources[1].attributes.engine: must be one of [redis]\n" +
 		"error: components[0].resources[1].attributes.max_gb: must be at most 5\n" +
-		"error: components[0].resources[2].name: duplicate resource name \"two\""
+		"error: components[0].resources[2].name: duplicate cache resource named \"two\" in stack \"infra\""
 	if err.Error() != want {
 		t.Errorf("errors =\n%s\nwant\n%s", err, want)
 	}
@@ -148,6 +148,7 @@ schema:
   resources:
     sqs_queue:
       tf_module: queues
+      tf_var: queues
       attributes:
         name: {type: string}
 layers:

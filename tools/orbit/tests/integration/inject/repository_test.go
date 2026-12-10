@@ -49,6 +49,10 @@ func TestRepositoryStackInjection(t *testing.T) {
 		"PADDLE_WEBHOOK_SECRET": "abcdefghijklmnop",
 		"NEW_RELIC_LICENSE_KEY": "0123456789abcdef",
 		"QUEUE_URL":             "https://sqs.example/queue",
+		"PORT":                  "8080",
+		"DRAIN_TIMEOUT":         "30s",
+		"MAX_BODY_BYTES":        "1048576",
+		"PUBLISH_BUDGET":        "5s",
 	}
 	result, err := inject.Build(m, webhook, loaded, "aws", "123456789012")
 	if err != nil {
@@ -107,7 +111,12 @@ func TestRepositoryInfraOnFlociSkipsAtlas(t *testing.T) {
 			chats = stack
 		}
 	}
-	secrets, err := inject.Build(m, chats, values.Values{}, "floci", "000000000000")
+	chatsValues := values.Values{
+		"API_KEY": "fixture", "MONGO_URI": "mongodb://example", "NEW_RELIC_LICENSE_KEY": "fixture",
+		"PORT": "8080", "DRAIN_TIMEOUT": "30s", "MONGO_DATABASE": "chats", "REDIS_ENDPOINT": "redis:6379",
+		"RATE_LIMIT_READ_MAX": "100", "RATE_LIMIT_CREATE_MAX": "10", "RATE_LIMIT_WRITE_MAX": "100", "LOCK_TTL": "30s",
+	}
+	secrets, err := inject.Build(m, chats, chatsValues, "floci", "000000000000")
 	if err != nil {
 		t.Fatal(err)
 	}

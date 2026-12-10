@@ -304,7 +304,14 @@ layers:
 `
 
 func emptySource(_ context.Context, _ manifest.Stack, _ values.LoadContext) (values.Values, error) {
-	return values.Values{}, nil
+	// Declared keys in the fixture catalogs; required keys must be
+	// present for inject completeness to pass.
+	return values.Values{
+		"QUEUE_URL": "https://sqs.example/queue",
+		"PORT":      "8080",
+		"MONGO_URI": "mongodb://example",
+		"API_KEY":   "fixture-key",
+	}, nil
 }
 
 const targetsCatalog = `version: 1

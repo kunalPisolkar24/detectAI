@@ -13,6 +13,7 @@ schema:
   resources:
     sqs_queue:
       tf_module: queues
+      tf_var: queues
       attributes:
         name: {type: string, required: true}
         dlq: {type: string, ref: sqs_queue}
@@ -29,6 +30,7 @@ schema:
         keys: {type: list, required: true}
     aurora_cluster:
       tf_module: aurora
+      tf_var: db_clusters
       attributes:
         name: {type: string, required: true}
         engine_version: {type: string}

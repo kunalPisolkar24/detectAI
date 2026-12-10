@@ -1,5 +1,53 @@
 package manifest
 
+import "fmt"
+
+// ResourceKeys extracts the declared keys of a values-shaped resource,
+// split into required keys (declared and not in optional_keys) and
+// optional keys. Malformed attributes are an error, never silently dropped.
+func ResourceKeys(resource Resource) (required, optional []string, err error) {
+	keys, err := stringAttributeList(resource, "keys")
+	if err != nil {
+		return nil, nil, err
+	}
+	optionalKeys, err := stringAttributeList(resource, "optional_keys")
+	if err != nil {
+		return nil, nil, err
+	}
+	optionalSet := map[string]bool{}
+	for _, key := range optionalKeys {
+		optionalSet[key] = true
+	}
+	for _, key := range keys {
+		if optionalSet[key] {
+			optional = append(optional, key)
+		} else {
+			required = append(required, key)
+		}
+	}
+	return required, optional, nil
+}
+
+func stringAttributeList(resource Resource, name string) ([]string, error) {
+	raw, ok := resource.Attributes[name]
+	if !ok {
+		return nil, nil
+	}
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("%s resource %q: attribute %q must be a list of strings", resource.Type, resource.Name, name)
+	}
+	out := make([]string, 0, len(items))
+	for i, item := range items {
+		text, ok := item.(string)
+		if !ok || text == "" {
+			return nil, fmt.Errorf("%s resource %q: attribute %s[%d] must be a non-empty string", resource.Type, resource.Name, name, i)
+		}
+		out = append(out, text)
+	}
+	return out, nil
+}
+
 func (m *Manifest) StackNamed(name string) (Stack, bool) {
 	for _, stack := range m.Stacks {
 		if stack.Name == name {

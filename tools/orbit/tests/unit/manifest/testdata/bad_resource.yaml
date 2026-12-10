@@ -3,6 +3,7 @@ schema:
   resources:
     cache:
       tf_module: cache
+      tf_var: caches
       attributes:
         engine: {type: string, enum: [redis]}
         max_gb: {type: int, min: 1, max: 5}

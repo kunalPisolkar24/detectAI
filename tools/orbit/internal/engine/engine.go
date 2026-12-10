@@ -60,6 +60,12 @@ type SeederDropper interface {
 	DropSeeder(ctx context.Context, plane, account string, stack manifest.Stack) ([]string, error)
 }
 
+// OutputInvalidator drops cached terraform outputs for a stack after a
+// successful apply rewrote its state. Optional.
+type OutputInvalidator interface {
+	Invalidate(stack string)
+}
+
 type SecretForcer interface {
 	ForceDelete(ctx context.Context, plane string, backend driver.Backend, env map[string]string, secretName string) ([]string, error)
 }
@@ -89,8 +95,10 @@ type Runner struct {
 	Auditor     Auditor
 	Verifier    SecretsVerifier
 	Forcer      SecretForcer
-	Graph       *component.Graph
-	Progress    Progress
+	// Outputs, when set, is invalidated per stack after a successful apply.
+	Outputs  OutputInvalidator
+	Graph    *component.Graph
+	Progress Progress
 }
 
 type Result struct {
@@ -556,6 +564,8 @@ func (r *Runner) runWork(
 		if err != nil {
 			result.Status = "failed"
 			result.Err = err
+		} else if r.Outputs != nil {
+			r.Outputs.Invalidate(stack.Name)
 		}
 	}
 	if result.Status == "applied" && r.Auditor != nil && stack.Slug == "observability" {
@@ -641,7 +651,7 @@ func (r *Runner) prepareStack(ctx context.Context, stack manifest.Stack, plane, 
 	if errs := values.ValidateValues(loaded, r.Manifest.RulesForStack(stack.Name)); len(errs) > 0 {
 		return driver.Backend{}, nil, nil, &errs, true
 	}
-	backend, env, err := r.buildBackendEnv(ctx, stack, plane, account, loaded)
+	backend, env, err := r.buildBackendEnv(ctx, stack, plane, account, loaded, true)
 	if err != nil {
 		return driver.Backend{}, nil, nil, err, false
 	}
@@ -649,7 +659,7 @@ func (r *Runner) prepareStack(ctx context.Context, stack manifest.Stack, plane, 
 }
 
 func (r *Runner) prepareBackend(ctx context.Context, stack manifest.Stack, plane, account string) (driver.Backend, map[string]string, error) {
-	backend, env, err := r.buildBackendEnv(ctx, stack, plane, account, values.Values{})
+	backend, env, err := r.buildBackendEnv(ctx, stack, plane, account, values.Values{}, false)
 	if err != nil {
 		return backend, env, err
 	}
@@ -659,8 +669,8 @@ func (r *Runner) prepareBackend(ctx context.Context, stack manifest.Stack, plane
 	return backend, env, nil
 }
 
-func (r *Runner) buildBackendEnv(ctx context.Context, stack manifest.Stack, plane, account string, loaded values.Values) (driver.Backend, map[string]string, error) {
-	built, err := inject.Build(r.Manifest, stack, loaded, plane, account)
+func (r *Runner) buildBackendEnv(ctx context.Context, stack manifest.Stack, plane, account string, loaded values.Values, complete bool) (driver.Backend, map[string]string, error) {
+	built, err := inject.BuildWithCompleteness(r.Manifest, stack, loaded, plane, account, complete)
 	if err != nil {
 		return driver.Backend{}, nil, err
 	}

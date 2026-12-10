@@ -113,15 +113,18 @@ func (g *Graph) orderIDs(ids []string) ([]string, error) {
 		ordered = append(ordered, id)
 		return nil
 	}
-	for _, id := range slices.Sorted(maps.Keys(selected)) {
+	// Visit roots in layer-rank order for determinism, but never re-sort
+	// the topological result: a post-sort by rank can invert a real
+	// depends_on edge (a low-rank component depending on a high-rank one).
+	roots := slices.Sorted(maps.Keys(selected))
+	slices.SortStableFunc(roots, func(a, b string) int {
+		return layerRank[g.components[a].Layer] - layerRank[g.components[b].Layer]
+	})
+	for _, id := range roots {
 		if err := visit(id); err != nil {
 			return nil, err
 		}
 	}
-
-	slices.SortStableFunc(ordered, func(a, b string) int {
-		return layerRank[g.components[a].Layer] - layerRank[g.components[b].Layer]
-	})
 	return ordered, nil
 }
 

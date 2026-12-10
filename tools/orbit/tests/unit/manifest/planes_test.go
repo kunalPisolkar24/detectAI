@@ -39,10 +39,12 @@ schema:
     atlas:
       planes: [aws]
       tf_module: atlas
+      tf_var: atlas_clusters
       attributes:
         name: {type: string}
     queue:
       tf_module: queues
+      tf_var: queues
       attributes:
         name: {type: string}
 layers:
@@ -81,6 +83,7 @@ schema:
   resources:
     queue:
       tf_module: queues
+      tf_var: queues
       attributes:
         name: {type: string}
 layers:

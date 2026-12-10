@@ -46,7 +46,9 @@ func resolveSource(
 		return scalar(rule.Value), true
 	case rule.Values != "":
 		value, ok := vals[rule.Values]
-		return value, ok
+		// A present-but-empty value counts as unresolved so a rule
+		// default (or a later overriding rule) is not shadowed by "".
+		return value, ok && value != ""
 	case rule.Manifest == "region":
 		if stack.Region != "" {
 			return stack.Region, true

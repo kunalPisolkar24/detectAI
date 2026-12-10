@@ -159,11 +159,13 @@ schema:
       tf_var_shape: values
       attributes:
         keys: {type: list, required: true}
+        optional_keys: {type: list}
     ssm_parameters:
       tf_var: ssm_parameters
       tf_var_shape: values
       attributes:
         keys: {type: list, required: true}
+        optional_keys: {type: list}
 
 layers:
   - name: infra
@@ -336,6 +338,7 @@ layers:
           - type: ssm_parameters
             name: /detectai/chats/
             attributes:
+              optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
                 - PORT
                 - DRAIN_TIMEOUT
@@ -363,10 +366,12 @@ layers:
           - type: secrets_blob
             name: detectai/document-parser/secrets
             attributes:
+              optional_keys: [NEW_RELIC_LICENSE_KEY]
               keys: [API_KEY, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
             name: /detectai/document-parser/
             attributes:
+              optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
                 - UPLOAD_LIMIT_BYTES
                 - MAX_PDF_PAGES
@@ -395,10 +400,12 @@ layers:
           - type: secrets_blob
             name: detectai/inference/secrets
             attributes:
+              optional_keys: [HF_TOKEN, NEW_RELIC_LICENSE_KEY]
               keys: [API_KEY, HF_TOKEN, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
             name: /detectai/inference/
             attributes:
+              optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
                 - GRPC_PORT
                 - LOG_LEVEL
@@ -443,6 +450,7 @@ layers:
           - type: ssm_parameters
             name: /detectai/payment-webhook/
             attributes:
+              optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
                 - PORT
                 - DRAIN_TIMEOUT
@@ -466,10 +474,12 @@ layers:
           - type: secrets_blob
             name: detectai/users/secrets
             attributes:
+              optional_keys: [IPGEOLOCATION_API_KEY]
               keys: [API_KEY, DATABASE_URL, TOKEN_SIGNING_KEY, IPGEOLOCATION_API_KEY, CHATS_API_KEY, INFERENCE_API_KEY, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
             name: /detectai/users/
             attributes:
+              optional_keys: [RATE_LIMIT_READ_MAX, RATE_LIMIT_WRITE_MAX, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
                 - GOOGLE_CLIENT_ID
                 - PORT
@@ -511,6 +521,7 @@ layers:
           - type: ssm_parameters
             name: /detectai/scheduler/
             attributes:
+              optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
                 - PORT
                 - DRAIN_TIMEOUT
@@ -544,6 +555,7 @@ layers:
           - type: ssm_parameters
             name: /detectai/workers/
             attributes:
+              optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
                 - PORT
                 - DRAIN_TIMEOUT
