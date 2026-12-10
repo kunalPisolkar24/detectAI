@@ -8,8 +8,7 @@ import (
 )
 
 type recordingApproval struct {
-	needsCalls int
-	confirms   []string
+	confirms []string
 }
 
 func (f *recordingApproval) NeedsConfirmation(_ string, _ manifest.Stack) bool { return false }

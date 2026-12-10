@@ -536,10 +536,10 @@ func (r *Runner) runWork(
 	case "plan":
 		executed, err = r.Driver.Plan(ctx, stack, opts)
 	case "apply":
-		planFile, err := os.CreateTemp("", "orbit-plan-*.tfplan")
-		if err != nil {
+		planFile, ferr := os.CreateTemp("", "orbit-plan-*.tfplan")
+		if ferr != nil {
 			result.Status = "failed"
-			result.Err = fmt.Errorf("create saved plan file: %w", err)
+			result.Err = fmt.Errorf("create saved plan file: %w", ferr)
 			return result
 		}
 		planPath := planFile.Name()

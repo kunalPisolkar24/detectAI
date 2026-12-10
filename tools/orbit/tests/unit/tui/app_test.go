@@ -68,11 +68,11 @@ func TestRunShowsCompletion(t *testing.T) {
 	app, _ = press(t, app, key(tea.KeyDown))
 	app, _ = press(t, app, key(tea.KeyDown))
 
-	app, cmd := press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeyEnter))
 	if app.Screen() != "destroy-options" {
 		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
 	}
-	app, cmd = press(t, app, key(tea.KeyEnter))
+	app, cmd := press(t, app, key(tea.KeyEnter))
 	if cmd == nil {
 		t.Fatal("submitting destroy options should start a run")
 	}
@@ -247,7 +247,7 @@ func TestMFAPromptFlowsIntoPrepare(t *testing.T) {
 	}
 
 	app, cmd := press(t, app, key(tea.KeyEnter))
-	app = drainCmd(t, app, cmd)
+	_ = drainCmd(t, app, cmd)
 	if len(carrier.prepares) != 1 {
 		t.Fatalf("prepares = %+v", carrier.prepares)
 	}
@@ -803,7 +803,7 @@ func TestStateSnapshotPickerRestoresCursorSnapshot(t *testing.T) {
 		t.Errorf("confirm should name the cursor snapshot: %q", view)
 	}
 	app, cmd := press(t, app, textKey('y'))
-	app = drainCmd(t, app, cmd)
+	_ = drainCmd(t, app, cmd)
 	if len(state.restoreCalls) != 1 || state.restoreCalls[0].path != "/tmp/first/floci/20261205-120000.tfstate" {
 		t.Fatalf("restore calls = %+v, want the older snapshot", state.restoreCalls)
 	}

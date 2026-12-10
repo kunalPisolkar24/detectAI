@@ -52,7 +52,7 @@ func (c *Checker) Check(ctx context.Context, stacks []manifest.Stack, plane stri
 			continue
 		}
 		if c.Client == nil {
-			return nil, fmt.Errorf("New Relic account resolver is not wired")
+			return nil, fmt.Errorf("account resolver for New Relic is not wired")
 		}
 		source := c.Sources
 		if source == nil {

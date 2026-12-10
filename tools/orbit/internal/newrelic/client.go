@@ -357,7 +357,7 @@ func (c *Client) AccountAlerts(ctx context.Context, apiKey, region, accountID st
 		search := result.Data.Actor.Account.Alerts.PoliciesSearch
 		out := make([]Policy, 0, len(search.Policies))
 		for _, p := range search.Policies {
-			out = append(out, Policy{ID: p.ID, Name: p.Name})
+			out = append(out, Policy(p))
 		}
 		return out, search.NextCursor, nil
 	}
