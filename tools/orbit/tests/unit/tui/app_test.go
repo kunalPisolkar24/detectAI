@@ -1567,6 +1567,112 @@ func TestRunShowsSeederAndStateSections(t *testing.T) {
 	}
 }
 
+func TestRunBarReachesHundredPercentOnCompleteEvent(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "planned"}})
+	if view := app.View().Content; !strings.Contains(view, "1/2") || strings.Contains(view, "100%") {
+		t.Errorf("running view should show 1/2 without 100%%: %q", view)
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "complete", Results: []engine.Result{
+		{Component: "first", Status: "planned"},
+		{Component: "second", Status: "planned"},
+	}})
+	view := app.View().Content
+	for _, want := range []string{"100%", "2/2"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("finished view should show %q: %q", want, view)
+		}
+	}
+}
+
+func TestRunBarReachesHundredPercentOnResultMessage(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{
+		{Component: "first", Status: "planned"},
+		{Component: "second", Status: "planned"},
+	}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	if cmd == nil {
+		t.Fatal("confirming verb should start a run")
+	}
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	view := app.View().Content
+	for _, want := range []string{"100%", "2/2"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("finished view should show %q: %q", want, view)
+		}
+	}
+}
+
+func TestRunBarAnimationSurvivesResize(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "planned"}})
+
+	app, cmd := press(t, app, tea.WindowSizeMsg{Width: 80, Height: 24})
+	if cmd == nil {
+		t.Fatal("resize during run should restart bar animation")
+	}
+	next := cmd
+	for range 180 {
+		if next == nil {
+			break
+		}
+		msg := next()
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			if len(batch) == 0 {
+				break
+			}
+			msg = batch[0]()
+		}
+		if msg == nil {
+			break
+		}
+		app, next = press(t, app, msg)
+		if strings.Contains(app.View().Content, "50%") {
+			break
+		}
+	}
+	if view := app.View().Content; !strings.Contains(view, "50%") || !strings.Contains(view, "1/2") {
+		t.Errorf("running view after resize should animate to 50%% and show 1/2: %q", view)
+	}
+}
+
 func TestRunDestroySectionsShowPurgeAndDrop(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{
 		Component: "first", Status: "destroyed", PurgedVersions: 2, LocalSnapshotsRemoved: 3,

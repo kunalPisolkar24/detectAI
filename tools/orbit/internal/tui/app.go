@@ -82,6 +82,22 @@ func (m *Model) newBar() progress.Model {
 	)
 }
 
+func (m *Model) progressPercent() float64 {
+	if m.total <= 0 {
+		return 0
+	}
+	return float64(m.done) / float64(m.total)
+}
+
+// Finished runs render the recounted progress directly; the animated
+// value can lag or stall behind the final count.
+func (m *Model) renderBar() string {
+	if m.finished {
+		return m.bar.ViewAs(m.progressPercent())
+	}
+	return m.bar.View()
+}
+
 type runResultMsg struct {
 	results []engine.Result
 	err     error
@@ -449,12 +465,11 @@ func (m *Model) resize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 	m.height = msg.Height
 	m.vp.SetWidth(msg.Width)
 	m.vp.SetHeight(max(1, msg.Height-m.footerReservedLines(msg.Width)))
-	if m.total > 0 {
-		pct := float64(m.done) / float64(m.total)
-		m.bar = m.newBar()
-		_ = m.bar.SetPercent(pct)
-	}
 	var cmds []tea.Cmd
+	if m.total > 0 {
+		m.bar = m.newBar()
+		cmds = append(cmds, m.bar.SetPercent(m.progressPercent()))
+	}
 	if m.form != nil {
 		updated, cmd := m.form.Update(msg)
 		if form, ok := updated.(*huh.Form); ok {
@@ -1546,7 +1561,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.setError(event.Result.Component, event.Result)
 		m.applyPhaseDone(event.Result)
 		m.done++
-		return m, tea.Batch(m.waitForEventGen(event.Gen), m.bar.SetPercent(float64(m.done)/float64(m.total)))
+		return m, tea.Batch(m.waitForEventGen(event.Gen), m.bar.SetPercent(m.progressPercent()))
 	case "complete":
 		if m.cancelRun != nil {
 			m.cancelRun()
@@ -1849,7 +1864,7 @@ func (m *Model) View() tea.View {
 		if m.planeName() != "dev" {
 			b.WriteString(m.renderPhases())
 		}
-		fmt.Fprintf(&b, "\n%s  %d/%d\n", m.bar.View(), m.done, m.total)
+		fmt.Fprintf(&b, "\n%s  %d/%d\n", m.renderBar(), m.done, m.total)
 		if m.finished {
 			verb := strings.ToLower(verbs[m.verb])
 			if m.runErr != nil {
