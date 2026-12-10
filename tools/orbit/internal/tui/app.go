@@ -17,12 +17,70 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/component"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 )
 
-const footerLines = 2
+// footerReservedLines estimates how many terminal lines the footer
+// block (separator newline + possibly wrapped footer text) occupies.
+func (m *Model) footerReservedLines(width int) int {
+	text := m.footerText()
+	if width <= 0 {
+		width = defaultTermW
+	}
+	lines := (len([]rune(text)) + width - 1) / width
+	if lines < 1 {
+		lines = 1
+	}
+	return lines + 1
+}
+
+func (m *Model) footerText() string {
+	switch m.screen {
+	case screenPlane:
+		return "↑/↓ move · enter continue · esc back · q quit"
+	case screenVerb:
+		return "↑/↓ move · pgup/pgdn scroll · enter continue · s state · esc back · q quit"
+	case screenState:
+		return "↑/↓ snapshot · pgup/pgdn scroll · b backup · r restore · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
+	case screenQuit, screenApplyConfirm, screenStateConfirm:
+		return "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
+	case screenMFA:
+		return "enter submit · esc back · ctrl+c quit"
+	case screenDestroyOptions:
+		return "tab/enter next · esc back · ctrl+c quit"
+	case screenCheck:
+		return "esc back · q quit"
+	case screenRun:
+		if m.finished {
+			return "↑/↓ pgup/pgdn scroll · enter continue · esc back · q quit"
+		}
+		return "↑/↓ pgup/pgdn scroll · esc back · q quit"
+	default:
+		return "↑/↓ move · pgup/pgdn scroll · space select · enter continue · esc back · q quit"
+	}
+}
+
+func (m *Model) newBar() progress.Model {
+	width := m.textWidth() / 3
+	if width < 10 {
+		width = 10
+	}
+	if width > 40 {
+		width = 40
+	}
+	return progress.New(
+		progress.WithFillCharacters(progress.DefaultFullCharFullBlock, progress.DefaultEmptyCharBlock),
+		progress.WithColors(
+			color.RGBA{R: 0x63, G: 0x66, B: 0xF1, A: 0xFF},
+			color.RGBA{R: 0xC0, G: 0x84, B: 0xFC, A: 0xFF},
+		),
+		progress.WithScaled(true),
+		progress.WithWidth(width),
+	)
+}
 
 type runResultMsg struct {
 	results []engine.Result
@@ -90,6 +148,7 @@ type Model struct {
 	account          string
 	serial           string
 	token            string
+	checkErr         string
 	preflightNotes   []string
 	stateView        []engine.StackState
 	stateNotes       []string
@@ -270,7 +329,7 @@ func (m *Model) busyLine() string {
 	if m.busyText == "" {
 		return m.spin.View() + " " + mutedStyle.Render("working…") + "\n"
 	}
-	return m.spin.View() + " " + mutedStyle.Render(m.busyText+"…") + "\n"
+	return m.spin.View() + " " + mutedStyle.Render(m.fit(m.busyText+"…")) + "\n"
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -389,7 +448,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) resize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 	m.height = msg.Height
 	m.vp.SetWidth(msg.Width)
-	m.vp.SetHeight(max(1, msg.Height-footerLines))
+	m.vp.SetHeight(max(1, msg.Height-m.footerReservedLines(msg.Width)))
+	if m.total > 0 {
+		pct := float64(m.done) / float64(m.total)
+		m.bar = m.newBar()
+		_ = m.bar.SetPercent(pct)
+	}
 	var cmds []tea.Cmd
 	if m.form != nil {
 		updated, cmd := m.form.Update(msg)
@@ -894,11 +958,11 @@ func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 	}
 	m.clearBusy()
 	if message.err != nil {
-		m.runErr = message.err
-		m.finished = true
-		m.screen = screenRun
+		m.checkErr = message.err.Error()
+		m.screen = screenCheck
 		return m, nil
 	}
+	m.checkErr = ""
 	m.account = message.account
 	m.serial = message.serial
 	m.preflightNotes = message.notes
@@ -906,7 +970,7 @@ func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 		m.token = ""
 		m.form = huh.NewForm(huh.NewGroup(
 			huh.NewInput().
-				Title("MFA code for " + m.serial).
+				Title("MFA code for " + mfaUser(m.serial)).
 				Prompt("> ").
 				EchoMode(huh.EchoModePassword).
 				Validate(huh.ValidateLength(6, 6)).
@@ -1166,6 +1230,7 @@ func (m *Model) selectedStacks() []manifest.Stack {
 
 func (m *Model) checkCmd() tea.Cmd {
 	m.checkGen++
+	m.checkErr = ""
 	gen := m.checkGen
 	stacks, plane, carrier, preflight := m.selectedStacks(), m.planeName(), m.carrier, m.preflight
 	account := m.account
@@ -1226,15 +1291,7 @@ func (m *Model) prepareRun() {
 	m.done = 0
 	m.total = len(m.runItems)
 	m.spin = spinner.New(spinner.WithSpinner(spinner.Dot))
-	m.bar = progress.New(
-		progress.WithFillCharacters(progress.DefaultFullCharFullBlock, progress.DefaultEmptyCharBlock),
-		progress.WithColors(
-			color.RGBA{R: 0x63, G: 0x66, B: 0xF1, A: 0xFF},
-			color.RGBA{R: 0xC0, G: 0x84, B: 0xFC, A: 0xFF},
-		),
-		progress.WithScaled(true),
-		progress.WithWidth(40),
-	)
+	m.bar = m.newBar()
 }
 
 func (m *Model) waitForEventGen(gen int) tea.Cmd {
@@ -1299,10 +1356,17 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 	verb := verbs[m.verb]
 	if verb == "destroy" {
 		if m.phaseDrop {
-			if status == "failed" {
+			switch {
+			case result.Cleanup.DropSeeder == "ok":
+				p.seeder = "done"
+				p.seederDetail = "dropped"
+			case result.Cleanup.DropSeeder != "":
+				p.seeder = "failed"
+				p.seederDetail = "drop failed: " + errorSummary(result.Cleanup.DropSeeder)
+			case status == "failed":
 				p.seeder = "failed"
 				p.seederDetail = "drop failed"
-			} else {
+			default:
 				p.seeder = "done"
 				p.seederDetail = "dropped"
 			}
@@ -1317,10 +1381,17 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 	switch {
 	case verb == "destroy":
 		if m.phasePurge {
-			if status == "failed" {
+			switch {
+			case result.Cleanup.Purge == "ok":
+				p.state = "done"
+				p.stateDetail = purgeDetail(result)
+			case result.Cleanup.Purge != "":
+				p.state = "failed"
+				p.stateDetail = "not purged: " + errorSummary(result.Cleanup.Purge)
+			case status == "failed":
 				p.state = "failed"
 				p.stateDetail = "not purged"
-			} else {
+			default:
 				p.state = "done"
 				p.stateDetail = purgeDetail(result)
 			}
@@ -1420,12 +1491,16 @@ func (m *Model) phaseIndicator(status string) string {
 func (m *Model) renderPhases() string {
 	var b strings.Builder
 	hasSeeders := false
+	var names []string
 	for _, p := range m.phases {
 		if p.role != "" {
 			hasSeeders = true
-			break
+			names = append(names, p.role)
 		}
+		names = append(names, p.slug)
 	}
+	col := m.labelCol(longestRunes(names))
+	detailBudget := max(8, m.textWidth()-col-4)
 	if hasSeeders {
 		fmt.Fprintf(&b, "%s\n", mutedStyle.Render("SEEDERS"))
 		for _, p := range m.phases {
@@ -1436,7 +1511,7 @@ func (m *Model) renderPhases() string {
 			if detail == "" {
 				detail = p.seeder
 			}
-			fmt.Fprintf(&b, "%s %-24s %s\n", m.phaseIndicator(p.seeder), p.role, detail)
+			fmt.Fprintf(&b, "%s %s %s\n", m.phaseIndicator(p.seeder), padCol(p.role, col), m.fitBudget(detail, detailBudget))
 		}
 	}
 	if len(m.phases) > 0 {
@@ -1446,7 +1521,7 @@ func (m *Model) renderPhases() string {
 			if detail == "" {
 				detail = p.state
 			}
-			fmt.Fprintf(&b, "%s %-24s %s\n", m.phaseIndicator(p.state), p.slug, detail)
+			fmt.Fprintf(&b, "%s %s %s\n", m.phaseIndicator(p.state), padCol(p.slug, col), m.fitBudget(detail, detailBudget))
 		}
 	}
 	return b.String()
@@ -1643,13 +1718,20 @@ func (m *Model) View() tea.View {
 			if i == m.plane {
 				marker = selectedStyle.Render("selected")
 			}
-			fmt.Fprintf(&b, "%s%-8s %s\n", cursor, plane, marker)
+			fmt.Fprintf(&b, "%s%s %s\n", cursor, padCol(plane, 8), marker)
 		}
 	case screenStacks:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select components"))
 		if len(m.visible) == 0 {
 			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("no components apply to plane "+m.planeName()))
 		}
+		stackCol := m.labelCol(longestRunes(func() []string {
+			labels := make([]string, 0, len(m.visible))
+			for _, item := range m.visible {
+				labels = append(labels, item.Label)
+			}
+			return labels
+		}()))
 		lastLayer := ""
 		lineIdx := 2
 		for i, item := range m.visible {
@@ -1672,12 +1754,17 @@ func (m *Model) View() tea.View {
 			if d := m.dependencyMarker(item.ID); d != "" {
 				dep = mutedStyle.Render(" " + d)
 			}
-			fmt.Fprintf(&b, "%s%s %-24s %s%s\n", cursor, box, item.Label, item.ID, dep)
+			fmt.Fprintf(&b, "%s%s %s %s%s\n", cursor, box, padCol(item.Label, stackCol), m.fitBudget(item.ID+dep, max(8, m.textWidth()-stackCol-8)), "")
 		}
 	case screenCheck:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Checking sessions"))
 		if m.busy {
 			b.WriteString(m.busyLine())
+		}
+		if m.checkErr != "" {
+			for _, line := range leanErrorLines(m.checkErr, maxErrorLines) {
+				fmt.Fprintf(&b, "%s\n", errorStyle.Render("✗ "+m.fitBudget(line, max(8, m.textWidth()-2))))
+			}
 		}
 		fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("%d component(s) selected", len(m.selected))))
 	case screenMFA:
@@ -1685,23 +1772,29 @@ func (m *Model) View() tea.View {
 		if m.form != nil {
 			b.WriteString(m.form.View())
 			b.WriteString("\n")
+		} else {
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(m.fit("No MFA prompt is available right now — esc to go back.")))
 		}
 	case screenVerb:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select action"))
-		for _, note := range m.preflightNotes {
-			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(note))
+		shownNotes, hiddenNotes := leanNotes(m.preflightNotes, maxNotesShown)
+		for _, note := range shownNotes {
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(m.fit(note)))
 		}
-		if len(m.preflightNotes) > 0 {
+		noteLines := len(shownNotes)
+		if hiddenNotes > 0 {
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("+%d more notes", hiddenNotes)))
+			noteLines++
+		}
+		if len(shownNotes) > 0 {
 			b.WriteString("\n")
+			noteLines++
 		}
 		for i, verb := range verbs {
 			cursor := "  "
 			if i == m.cursor {
 				cursor = cursorStyle.Render("> ")
-				cursorLine = 2 + len(m.preflightNotes) + i
-				if len(m.preflightNotes) > 0 {
-					cursorLine++
-				}
+				cursorLine = 2 + noteLines + i
 			}
 			fmt.Fprintf(&b, "%s%s\n", cursor, verb)
 		}
@@ -1711,6 +1804,11 @@ func (m *Model) View() tea.View {
 			verb = strings.ToUpper(verb[:1]) + verb[1:]
 		}
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render(fmt.Sprintf("%s on %s", verb, m.planeName())))
+		runLabels := make([]string, 0, len(m.runItems))
+		for _, item := range m.runItems {
+			runLabels = append(runLabels, item.label)
+		}
+		runCol := m.labelCol(longestRunes(runLabels))
 		lastLayer := ""
 		for _, item := range m.runItems {
 			if item.layer != lastLayer {
@@ -1725,18 +1823,27 @@ func (m *Model) View() tea.View {
 			if item.status == "running" && item.line != "" {
 				text = item.line
 			}
-			fmt.Fprintf(&b, "%s %-24s %s\n", indicator, item.label, text)
-			for _, line := range errorLines(item.errText) {
-				fmt.Fprintf(&b, "      %s\n", errorStyle.Render("✗ "+line))
+			textBudget := max(8, m.textWidth()-runCol-4)
+			fmt.Fprintf(&b, "%s %s %s\n", indicator, padCol(item.label, runCol), m.fitBudget(text, textBudget))
+			for _, line := range leanErrorLines(item.errText, maxErrorLines) {
+				fmt.Fprintf(&b, "      %s\n", errorStyle.Render("✗ "+m.fitBudget(line, max(8, m.textWidth()-8))))
 			}
+			var visibleNotes []string
 			for _, note := range item.notes {
 				if m.planeName() != "dev" && isPhaseNote(note) {
 					continue
 				}
-				fmt.Fprintf(&b, "      %s\n", mutedStyle.Render(note))
+				visibleNotes = append(visibleNotes, note)
+			}
+			shownNotes, hiddenNotes := leanNotes(visibleNotes, maxNotesShown)
+			for _, note := range shownNotes {
+				fmt.Fprintf(&b, "      %s\n", mutedStyle.Render(m.fitBudget(note, max(8, m.textWidth()-6))))
+			}
+			if hiddenNotes > 0 {
+				fmt.Fprintf(&b, "      %s\n", mutedStyle.Render(fmt.Sprintf("+%d more notes", hiddenNotes)))
 			}
 			if len(item.verification) > 0 {
-				b.WriteString(renderVerifyTables(item.verification, "      "))
+				b.WriteString(renderVerifyTables(item.verification, "      ", m.textWidth()))
 			}
 		}
 		if m.planeName() != "dev" {
@@ -1746,7 +1853,7 @@ func (m *Model) View() tea.View {
 		if m.finished {
 			verb := strings.ToLower(verbs[m.verb])
 			if m.runErr != nil {
-				fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("Done — "+verb+" finished with errors: "+m.runErr.Error()))
+				fmt.Fprintf(&b, "\n%s\n", errorStyle.Render(m.fit("Done — "+verb+" finished with errors: "+errorSummary(m.runErr.Error()))))
 			} else {
 				failed := len(m.results) == 0
 				for _, result := range m.results {
@@ -1779,14 +1886,14 @@ func (m *Model) View() tea.View {
 		for _, view := range m.stateView {
 			var rendered string
 			var localCursor int
-			rendered, refIndex, localCursor = renderStackSnapshots(view, m.stateCursor, refIndex)
+			rendered, refIndex, localCursor = renderStackSnapshots(view, m.stateCursor, refIndex, m.textWidth())
 			if localCursor >= 0 {
 				cursorLine = lineIdx + localCursor
 			}
 			b.WriteString(rendered)
 			lineIdx += strings.Count(rendered, "\n")
 			if rows := m.stateVerify[view.Stack]; len(rows) > 0 {
-				tables := renderVerifyTables(rows, "  ")
+				tables := renderVerifyTables(rows, "  ", m.textWidth())
 				b.WriteString(tables)
 				lineIdx += strings.Count(tables, "\n")
 			}
@@ -1802,6 +1909,13 @@ func (m *Model) View() tea.View {
 			if hasSeeders {
 				b.WriteString("\n")
 				fmt.Fprintf(&b, "%s\n", mutedStyle.Render("SEEDERS"))
+				roleNames := make([]string, 0, len(m.stateView))
+				for _, view := range m.stateView {
+					if view.SeederRole != "" {
+						roleNames = append(roleNames, view.SeederRole)
+					}
+				}
+				roleCol := m.labelCol(longestRunes(roleNames))
 				for _, view := range m.stateView {
 					if view.SeederRole == "" {
 						continue
@@ -1812,18 +1926,22 @@ func (m *Model) View() tea.View {
 						indicator = selectedStyle.Render("✓")
 						text = "session cached"
 					}
-					fmt.Fprintf(&b, "  %s %-24s %s\n", indicator, view.SeederRole, text)
+					fmt.Fprintf(&b, "  %s %s %s\n", indicator, padCol(view.SeederRole, roleCol), text)
 				}
 			}
 		}
 		if m.stateErr != "" {
 			b.WriteString("\n")
-			for _, line := range errorLines(m.stateErr) {
-				fmt.Fprintf(&b, "%s\n", errorStyle.Render("✗ "+line))
+			for _, line := range leanErrorLines(m.stateErr, maxErrorLines) {
+				fmt.Fprintf(&b, "%s\n", errorStyle.Render("✗ "+m.fitBudget(line, max(8, m.textWidth()-2))))
 			}
 		}
-		for _, note := range m.stateNotes {
-			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(note))
+		shownStateNotes, hiddenStateNotes := leanNotes(m.stateNotes, maxNotesShown)
+		for _, note := range shownStateNotes {
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(m.fit(note)))
+		}
+		if hiddenStateNotes > 0 {
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(fmt.Sprintf("+%d more notes", hiddenStateNotes)))
 		}
 	case screenStateConfirm:
 		action := m.confirmAction
@@ -1853,19 +1971,9 @@ func (m *Model) View() tea.View {
 			b.WriteString("\n")
 		}
 	}
-	footer := "↑/↓ move · pgup/pgdn scroll · space select · enter continue · esc back · q quit"
-	if m.screen == screenVerb {
-		footer = "↑/↓ move · pgup/pgdn scroll · enter continue · s state · esc back · q quit"
-	} else if m.screen == screenState {
-		footer = "↑/↓ snapshot · pgup/pgdn scroll · b backup · r restore · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
-	} else if m.screen == screenQuit || m.screen == screenApplyConfirm || m.screen == screenStateConfirm {
-		footer = "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
-	} else if m.screen == screenRun {
-		if m.finished {
-			footer = "↑/↓ pgup/pgdn scroll · enter continue · esc back · q quit"
-		} else {
-			footer = "↑/↓ pgup/pgdn scroll · esc back · q quit"
-		}
+	footer := m.footerText()
+	if m.height > 0 {
+		footer = m.fit(footer)
 	}
 	if m.height == 0 {
 		fmt.Fprintf(&b, "\n%s", mutedStyle.Render(footer))
@@ -1931,7 +2039,7 @@ func statusError(result engine.Result) string {
 		return result.Err.Error()
 	}
 	if result.Driver.Stderr != "" {
-		return result.Driver.Stderr
+		return driver.StderrTail(result.Driver.Stderr)
 	}
 	return fmt.Sprintf("exit code %d", result.Driver.ExitCode)
 }
@@ -1953,7 +2061,13 @@ func (m *Model) dependencyMarker(id string) string {
 		}
 	}
 	if allSelected && m.manual[id] {
-		return "[deps: " + strings.Join(deps, ", ") + "]"
+		shown := deps
+		suffix := ""
+		if len(shown) > 3 {
+			suffix = fmt.Sprintf(" +%d", len(shown)-3)
+			shown = shown[:3]
+		}
+		return "[deps: " + strings.Join(shown, ", ") + suffix + "]"
 	}
 	return ""
 }

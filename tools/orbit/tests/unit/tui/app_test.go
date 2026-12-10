@@ -206,11 +206,13 @@ func TestCheckErrorSurfaces(t *testing.T) {
 	app, _ = press(t, app, key(tea.KeySpace))
 	app = runCheck(t, app)
 
-	if app.Screen() != "run" {
-		t.Errorf("screen = %q, want run", app.Screen())
+	if app.Screen() != "check" {
+		t.Errorf("screen = %q, want check (error surface, not a dummy run screen)", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "no AWS identity") {
-		t.Errorf("run view does not show the check error: %q", view)
+		t.Errorf("check view does not show the check error: %q", view)
+	} else if strings.Contains(view, "0/0") {
+		t.Errorf("check error view should not render a fake 0/0 run: %q", view)
 	}
 	if len(carrier.prepares) != 0 {
 		t.Errorf("prepare should not run after a failed check: %+v", carrier.prepares)
@@ -231,8 +233,8 @@ func TestMFAPromptFlowsIntoPrepare(t *testing.T) {
 	if app.Screen() != "mfa" {
 		t.Fatalf("screen = %q, want mfa", app.Screen())
 	}
-	if view := app.View().Content; !strings.Contains(view, "arn:aws:iam::123456789012:mfa/alice") {
-		t.Errorf("MFA screen does not show the serial: %q", view)
+	if view := app.View().Content; !strings.Contains(view, "MFA code for alice") || strings.Contains(view, "arn:aws:iam::123456789012:mfa/alice") {
+		t.Errorf("MFA screen should show the lean username, not the full serial ARN: %q", view)
 	}
 	for _, digit := range "123456" {
 		app, _ = press(t, app, textKey(rune(digit)))
@@ -670,11 +672,11 @@ func TestPreflightFailureBlocksVerbSelection(t *testing.T) {
 	app, _ = press(t, app, key(tea.KeySpace))
 	app = runCheck(t, app)
 
-	if app.Screen() != "run" {
-		t.Errorf("screen = %q, want run (error surface)", app.Screen())
+	if app.Screen() != "check" {
+		t.Errorf("screen = %q, want check (error surface)", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "NRAK-") {
-		t.Errorf("run view does not show the preflight failure: %q", view)
+		t.Errorf("check view does not show the preflight failure: %q", view)
 	}
 	if len(preflight.calls) != 1 {
 		t.Errorf("preflight calls = %v", preflight.calls)
@@ -1420,22 +1422,24 @@ func TestRunWindowFollowsTailUntilScrolledUp(t *testing.T) {
 		t.Errorf("live run view should stay pinned to the tail: %q", view)
 	}
 
+	// Notes are capped for display (4 shown + overflow count), so the
+	// hidden notes surface as the "+N more notes" tail line.
 	app, _ = press(t, app, key(tea.KeyPgUp))
-	if view := frameView(t, app, 10); !strings.Contains(view, "first-note-05") {
-		t.Errorf("page up should reveal the earlier notes: %q", view)
+	if view := frameView(t, app, 10); !strings.Contains(view, "+8 more notes") {
+		t.Errorf("page up should reveal the capped notes summary: %q", view)
 	}
 
 	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{
 		Component: "second", Status: "applied", Notes: numberedNotes("second-note", 12),
 	}})
-	if view := app.View().Content; !strings.Contains(view, "first-note-05") {
+	if view := app.View().Content; !strings.Contains(view, "first-note-01") {
 		t.Errorf("new output should not yank the view back to the tail: %q", view)
 	}
 
 	for i := 0; i < 4; i++ {
 		app, _ = press(t, app, key(tea.KeyPgDown))
 	}
-	if view := frameView(t, app, 10); !strings.Contains(view, "second-note-12") || !strings.Contains(view, "2/2") {
+	if view := frameView(t, app, 10); !strings.Contains(view, "second-note-04") || !strings.Contains(view, "2/2") {
 		t.Errorf("page down should return to the tail: %q", view)
 	}
 

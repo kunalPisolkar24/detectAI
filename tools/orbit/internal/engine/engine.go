@@ -114,6 +114,17 @@ type Result struct {
 	PurgedVersions        int
 	LocalSnapshotsRemoved int
 	StateAlreadyGone      bool
+	// Cleanup records per-step destroy cleanup outcomes ("ok" or the
+	// step's error text; "" when the step was not requested) so UIs can
+	// attribute failures to the right step instead of guessing.
+	Cleanup CleanupOutcome
+}
+
+type CleanupOutcome struct {
+	Snapshot    string
+	ForceDelete string
+	Purge       string
+	DropSeeder  string
 }
 
 type Event struct {
@@ -663,18 +674,27 @@ func (r *Runner) runWork(
 		notes, err = r.Store.Snapshot(ctx, plane, stack.Slug, backend, env)
 		result.Notes = append(result.Notes, notes...)
 		if err != nil {
+			result.Cleanup.Snapshot = err.Error()
 			cleanupErrs = append(cleanupErrs, fmt.Errorf("snapshot after destroy: %w", err))
+		} else {
+			result.Cleanup.Snapshot = "ok"
 		}
 		if runOpts.Destroy.ForceDelete {
 			if backend.Endpoint != "" {
+				result.Cleanup.ForceDelete = "skipped"
 				result.Notes = append(result.Notes, "note: --force-delete has no effect on the emulator (0-day recovery window)")
 			} else if r.Forcer == nil {
+				result.Cleanup.ForceDelete = fmt.Sprintf("force-delete is not wired for stack %q", stack.Name)
 				cleanupErrs = append(cleanupErrs, fmt.Errorf("force-delete is not wired for stack %q", stack.Name))
 			} else {
+				result.Cleanup.ForceDelete = "ok"
 				for _, name := range secretBlobNames(r.Manifest, stack) {
 					ran, ferr := r.Forcer.ForceDelete(ctx, plane, backend, env, name)
 					result.Notes = append(result.Notes, ran...)
 					if ferr != nil {
+						if result.Cleanup.ForceDelete == "ok" {
+							result.Cleanup.ForceDelete = ferr.Error()
+						}
 						cleanupErrs = append(cleanupErrs, fmt.Errorf("force-delete %s: %w", name, ferr))
 					}
 				}
@@ -687,18 +707,25 @@ func (r *Runner) runWork(
 			result.LocalSnapshotsRemoved = outcome.LocalSnapshots
 			result.StateAlreadyGone = outcome.AlreadyGone
 			if perr != nil {
+				result.Cleanup.Purge = perr.Error()
 				cleanupErrs = append(cleanupErrs, fmt.Errorf("purge state: %w", perr))
+			} else {
+				result.Cleanup.Purge = "ok"
 			}
 		}
 		if runOpts.Destroy.DropSeeder {
 			dropper, ok := r.Credentials.(SeederDropper)
 			if !ok {
+				result.Cleanup.DropSeeder = fmt.Sprintf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name)
 				cleanupErrs = append(cleanupErrs, fmt.Errorf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name))
 			} else {
 				notes, derr := dropper.DropSeeder(ctx, plane, account, stack)
 				result.Notes = append(result.Notes, notes...)
 				if derr != nil {
+					result.Cleanup.DropSeeder = derr.Error()
 					cleanupErrs = append(cleanupErrs, fmt.Errorf("drop seeder: %w", derr))
+				} else {
+					result.Cleanup.DropSeeder = "ok"
 				}
 			}
 		}

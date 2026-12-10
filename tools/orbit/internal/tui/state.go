@@ -29,12 +29,15 @@ func displaySnapshots(snapshots []engine.SnapshotInfo) []engine.SnapshotInfo {
 	return out
 }
 
-func renderStackSnapshots(view engine.StackState, cursor, refStart int) (string, int, int) {
+func renderStackSnapshots(view engine.StackState, cursor, refStart, width int) (string, int, int) {
+	if width <= 0 {
+		width = defaultTermW
+	}
 	var b strings.Builder
 	if view.Err != "" {
-		fmt.Fprintf(&b, "%s\n", view.Slug)
-		for _, line := range errorLines(view.Err) {
-			fmt.Fprintf(&b, "  %s\n", errorStyle.Render("✗ "+line))
+		fmt.Fprintf(&b, "%s\n", truncateLine(view.Slug, width))
+		for _, line := range leanErrorLines(view.Err, maxErrorLines) {
+			fmt.Fprintf(&b, "  %s\n", errorStyle.Render("✗ "+truncateLine(line, max(8, width-4))))
 		}
 		return b.String(), refStart, -1
 	}
@@ -46,8 +49,8 @@ func renderStackSnapshots(view engine.StackState, cursor, refStart int) (string,
 	if view.Versions > 1 {
 		versions = mutedStyle.Render(fmt.Sprintf(" · %d versions", view.Versions))
 	}
-	fmt.Fprintf(&b, "%s  ledger %s%s\n", view.Slug, ledger, versions)
-	fmt.Fprintf(&b, "  %s\n", mutedStyle.Render(view.Bucket+"/"+view.Key))
+	fmt.Fprintf(&b, "%s  ledger %s%s\n", truncateLine(view.Slug, width), ledger, versions)
+	fmt.Fprintf(&b, "  %s\n", mutedStyle.Render(truncateLine(view.Bucket+"/"+view.Key, max(8, width-2))))
 
 	snapshots := displaySnapshots(view.Snapshots)
 	if len(snapshots) == 0 {
@@ -84,6 +87,11 @@ func renderStackSnapshots(view engine.StackState, cursor, refStart int) (string,
 		if snapshot.Latest {
 			name += " [latest]"
 		}
+		nameBudget := width - 34
+		if nameBudget < 8 {
+			nameBudget = 8
+		}
+		name = truncateLine(name, nameBudget)
 		data = append(data, []string{marker, fmt.Sprint(snapshot.Serial), formatSaved(snapshot.SavedAt), name})
 	}
 	tbl.Rows(data...)

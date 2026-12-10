@@ -9,7 +9,10 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/secretsverify"
 )
 
-func renderVerifyTables(rows []secretsverify.Row, indent string) string {
+func renderVerifyTables(rows []secretsverify.Row, indent string, width int) string {
+	if width <= 0 {
+		width = defaultTermW
+	}
 	groups := []struct {
 		title string
 		kind  string
@@ -52,7 +55,12 @@ func renderVerifyTables(rows []secretsverify.Row, indent string) string {
 			})
 		data := make([][]string, 0, len(grouped))
 		for _, row := range grouped {
-			data = append(data, []string{row.Name, row.Status})
+			// Borders + padding + STATUS column get the rest of the width.
+			nameBudget := width - len([]rune(indent)) - len([]rune(row.Status)) - 9
+			if nameBudget < 6 {
+				nameBudget = 6
+			}
+			data = append(data, []string{truncateLine(row.Name, nameBudget), row.Status})
 		}
 		tbl.Rows(data...)
 		for _, line := range strings.Split(tbl.Render(), "\n") {
