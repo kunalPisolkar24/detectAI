@@ -1736,6 +1736,57 @@ func TestRunDestroySectionsShowPurgeAndDrop(t *testing.T) {
 	}
 }
 
+func TestDestroyOptionsShowAllOptionsAtOnce(t *testing.T) {
+	for _, height := range []int{24, 12} {
+		app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+		app = resizeWindow(t, app, 80, height)
+		app, _ = press(t, app, key(tea.KeyEnter))
+		app, _ = press(t, app, key(tea.KeySpace))
+		app = runCheck(t, app)
+		app, _ = press(t, app, key(tea.KeyDown))
+		app, _ = press(t, app, key(tea.KeyDown))
+		app, _ = press(t, app, key(tea.KeyEnter))
+		if app.Screen() != "destroy-options" {
+			t.Fatalf("height %d: screen after choosing destroy = %q, want destroy-options", height, app.Screen())
+		}
+
+		app, _ = press(t, app, key(tea.KeyDown))
+		app, _ = press(t, app, key(tea.KeyDown))
+		view := stripANSI(app.View().Content)
+		for _, want := range []string{"Purge state bucket", "Drop seeder role", "Force-delete secret"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("height %d: destroy options should all be visible at once, missing %q: %q", height, want, view)
+			}
+		}
+	}
+}
+
+func TestRunDestroyForceDeleteOptionWired(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "destroyed"}}}
+	app := tui.New(loadCatalogContent(t, seederCatalog), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "destroy-options" {
+		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
+	}
+
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	if !runner.runOpts.Destroy.PurgeState || !runner.runOpts.Destroy.DropSeeder || !runner.runOpts.Destroy.ForceDelete {
+		t.Errorf("destroy options = %+v, want purge, drop seeder and force-delete", runner.runOpts.Destroy)
+	}
+}
+
 func TestRunDestroyWithNoLedgerSkipsPrepareAndShowsAlreadyGone(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{
 		Component: "first", Status: "skipped", StateAlreadyGone: true,

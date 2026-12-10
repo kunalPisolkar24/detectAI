@@ -873,6 +873,7 @@ func (m *Model) openDestroyOptions() tea.Cmd {
 				huh.NewOption("Drop seeder role", "drop-seeder"),
 				huh.NewOption("Force-delete secret (skip recovery window)", "force-delete"),
 			).
+			Height(8).
 			Value(&m.destroySelection),
 	)).WithShowHelp(false)
 	m.screen = screenDestroyOptions
