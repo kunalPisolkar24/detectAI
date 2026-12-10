@@ -123,6 +123,12 @@ func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName str
 	if r.Recoverer == nil {
 		return nil, fmt.Errorf("import recovery is not wired")
 	}
+	if r.Approver == nil {
+		return nil, fmt.Errorf("confirmation approval is not wired for recovery on stack %q", stack.Name)
+	}
+	if err := r.Approver.ApproveVerb(ctx, "recover", plane, stack); err != nil {
+		return nil, err
+	}
 	_, backend, env, _, err := r.prepareNamedStack(ctx, plane, account, stackName)
 	if err != nil {
 		return nil, err

@@ -152,6 +152,8 @@ type fakeApproval struct{ needs bool }
 
 func (f fakeApproval) NeedsConfirmation(_ string, _ manifest.Stack) bool { return f.needs }
 
+func (f fakeApproval) ConfirmFor(_ string, _ string, _ []manifest.Stack) {}
+
 type harness struct {
 	deps    cli.Deps
 	runner  *fakeRunner
@@ -239,7 +241,7 @@ func TestApplyRequiresYesWhenApprovalNeeded(t *testing.T) {
 
 func TestDestroyOptionsMapped(t *testing.T) {
 	h := newHarness(t)
-	if code := h.run("destroy", "--plane", "aws", "--purge-state", "--drop-seeder", "--force-delete", "db"); code != 0 {
+	if code := h.run("destroy", "--plane", "aws", "--yes", "--purge-state", "--drop-seeder", "--force-delete", "db"); code != 0 {
 		t.Fatalf("code = %d, stderr = %s", code, h.stderr.String())
 	}
 	if len(h.runner.calls) != 1 {

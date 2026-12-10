@@ -35,6 +35,7 @@ type StateStore interface {
 
 type Approver interface {
 	Approve(ctx context.Context, plane string, stack manifest.Stack) error
+	ApproveVerb(ctx context.Context, verb, plane string, stack manifest.Stack) error
 }
 
 type PlanGuard interface {
@@ -165,6 +166,13 @@ func (r *Runner) Run(
 	}
 
 	works := groupWork(r.Manifest, ordered, plane)
+	if verb == "destroy" && (runOpts.Destroy.PurgeState || runOpts.Destroy.DropSeeder) {
+		for _, item := range works {
+			if len(item.targets) > 0 {
+				return nil, fmt.Errorf("--purge-state and --drop-seeder require destroying the whole %q stack, not selected components (%s)", item.component.Stack, strings.Join(item.targets, ", "))
+			}
+		}
+	}
 	return r.runLevels(ctx, graph, works, plane, verb, account, runOpts)
 }
 
@@ -208,6 +216,14 @@ func (r *Runner) runLevels(
 			}
 			if result.Status == "failed" {
 				failed = true
+			}
+			// A component skipped because its values are missing/invalid
+			// must block dependents; intentional plane skips do not.
+			if result.Status == "skipped" && result.Err != nil {
+				item := works[index].component
+				if len(item.Planes) == 0 || slices.Contains(item.Planes, plane) {
+					failed = true
+				}
 			}
 		}
 		if failed {
@@ -375,6 +391,34 @@ func (r *Runner) runWork(
 	}
 	result.Stack = stack.Name
 
+	if verb != "plan" {
+		if r.Approver == nil {
+			result.Status = "failed"
+			result.Err = fmt.Errorf("confirmation approval is not wired for %s on stack %q", verb, stack.Name)
+			return result
+		}
+		if err := r.Approver.ApproveVerb(ctx, verb, plane, stack); err != nil {
+			result.Status = "failed"
+			result.Err = err
+			return result
+		}
+	}
+	if verb == "destroy" {
+		probeBackend := driver.BackendFor(r.Manifest, stack, plane, account)
+		if runOpts.Destroy.ForceDelete && probeBackend.Endpoint == "" && r.Forcer == nil {
+			result.Status = "failed"
+			result.Err = fmt.Errorf("force-delete is not wired for stack %q", stack.Name)
+			return result
+		}
+		if runOpts.Destroy.DropSeeder {
+			if _, ok := r.Credentials.(SeederDropper); !ok {
+				result.Status = "failed"
+				result.Err = fmt.Errorf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name)
+				return result
+			}
+		}
+	}
+
 	backend, env, loaded, err, skip := r.prepareStack(ctx, stack, plane, account)
 	if err != nil {
 		result.Status = "failed"
@@ -408,13 +452,6 @@ func (r *Runner) runWork(
 		notes, err = r.Store.Restore(ctx, plane, stack.Slug, backend, env)
 		result.Notes = append(result.Notes, notes...)
 		if err != nil {
-			result.Status = "failed"
-			result.Err = err
-			return result
-		}
-	}
-	if verb == "apply" {
-		if err := r.Approver.Approve(ctx, plane, stack); err != nil {
 			result.Status = "failed"
 			result.Err = err
 			return result

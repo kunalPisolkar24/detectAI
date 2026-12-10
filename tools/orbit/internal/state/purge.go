@@ -36,7 +36,7 @@ func (s *LedgerStore) Purge(ctx context.Context, plane, slug string, backend dri
 			VersionIdMarker: versionIDMarker,
 		})
 		if err != nil {
-			if isNotFound(err) {
+			if isNoSuchBucket(err) {
 				outcome.AlreadyGone = true
 				outcome.Notes = append(outcome.Notes, fmt.Sprintf("note: state bucket %s is already gone", backend.Bucket))
 				if err := s.removeLocalSnapshots(&outcome, plane, slug); err != nil {

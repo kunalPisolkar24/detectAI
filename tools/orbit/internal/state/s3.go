@@ -75,6 +75,20 @@ func (e *S3Ensurer) Ensure(ctx context.Context, plane string, backend driver.Bac
 }
 
 func isNotFound(err error) bool {
+	if isNotFoundCode(err) {
+		return true
+	}
+	// HEAD existence checks (HeadBucket/HeadObject) legitimately surface a
+	// bare 404 with no error body; that is a genuine "absent" signal there.
+	var responseErr *smithyhttp.ResponseError
+	return errors.As(err, &responseErr) && responseErr.HTTPStatusCode() == 404
+}
+
+// isNotFoundCode reports a positive API error code for a missing bucket or
+// key. Use it wherever concluding "already gone" has destructive
+// consequences (purge, snapshot): a bare HTTP 404 from a misconfigured
+// endpoint or proxy must never be mistaken for a missing bucket.
+func isNotFoundCode(err error) bool {
 	var apiErr smithy.APIError
 	if errors.As(err, &apiErr) {
 		code := apiErr.ErrorCode()
@@ -82,8 +96,12 @@ func isNotFound(err error) bool {
 			return true
 		}
 	}
-	var responseErr *smithyhttp.ResponseError
-	return errors.As(err, &responseErr) && responseErr.HTTPStatusCode() == 404
+	return false
+}
+
+func isNoSuchBucket(err error) bool {
+	var apiErr smithy.APIError
+	return errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchBucket"
 }
 
 func newClient(plane string, backend driver.Backend, env map[string]string) (Client, error) {

@@ -395,12 +395,22 @@ func (f *fakeGenerator) Generate(_ context.Context, stack manifest.Stack, _ map[
 }
 
 type fakeApprover struct {
+	mu    sync.Mutex
 	err   error
 	calls []string
 }
 
 func (f *fakeApprover) Approve(_ context.Context, plane string, stack manifest.Stack) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, plane+"/"+stack.Name)
+	return f.err
+}
+
+func (f *fakeApprover) ApproveVerb(_ context.Context, verb, plane string, stack manifest.Stack) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, verb+" "+plane+"/"+stack.Name)
 	return f.err
 }
 

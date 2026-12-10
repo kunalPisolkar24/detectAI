@@ -39,6 +39,7 @@ type StateOps interface {
 
 type Approval interface {
 	NeedsConfirmation(plane string, stack manifest.Stack) bool
+	ConfirmFor(verb, plane string, stacks []manifest.Stack)
 }
 
 type Deps struct {
@@ -60,11 +61,12 @@ verbs:
   plan|apply|destroy [--plane floci|aws|dev] [--yes] [--purge-state] [--drop-seeder] [--force-delete] <component|stack>...
   check [--plane floci|aws|dev]
   verify [--plane floci|aws|dev] <component|stack>...
-  state status|backup|restore|recover [--plane floci|aws|dev] [--file path] [--force] <component|stack>...
+  state status|backup|restore|recover [--plane floci|aws|dev] [--yes] [--file path] [--force] <component|stack>...
   session clear|refresh [--plane floci|aws|dev] <component|stack>...
   drop-seeder [--plane floci|aws|dev] <component|stack>...
 
 apply on the aws plane (or the observability stack) requires --yes.
+destroy and state recover always require --yes.
 destroy flags: --purge-state, --drop-seeder, --force-delete.
 MFA token: ORBIT_MFA_TOKEN env, or prompted on stdin.
 `
@@ -136,6 +138,10 @@ func (d *Deps) runTerraformVerb(ctx context.Context, verb string, args []string)
 	if err := d.validatePlane(plane); err != nil {
 		return d.usageError(err)
 	}
+	if verb == "destroy" && !yes {
+		fmt.Fprintf(d.Stderr, "error: destroy on plane %q requires --yes confirmation\n", plane)
+		return 2
+	}
 	if verb == "apply" && !yes && d.Approval != nil {
 		for _, stack := range stacks {
 			if d.Approval.NeedsConfirmation(plane, stack) {
@@ -143,6 +149,9 @@ func (d *Deps) runTerraformVerb(ctx context.Context, verb string, args []string)
 				return 2
 			}
 		}
+	}
+	if yes && d.Approval != nil {
+		d.Approval.ConfirmFor(verb, plane, stacks)
 	}
 
 	account, code := d.authenticate(ctx, stacks, plane)
@@ -189,9 +198,13 @@ func (d *Deps) runVerify(ctx context.Context, args []string) int {
 		return d.usageError(err)
 	}
 	plane := planeOf(strs)
-	_, stacks, err := d.resolve(positional)
+	components, stacks, err := d.resolve(positional)
 	if err != nil {
 		return d.usageError(err)
+	}
+	components, stacks = filterPlane(components, stacks, plane)
+	if len(components) == 0 {
+		return d.usageError(fmt.Errorf("no selected components apply to plane %q", plane))
 	}
 	if err := d.validatePlane(plane); err != nil {
 		return d.usageError(err)
@@ -225,22 +238,41 @@ func (d *Deps) runState(ctx context.Context, args []string) int {
 	default:
 		return d.usageError(fmt.Errorf("unknown state subcommand %q", sub))
 	}
-	strs, bools, positional, err := splitFlags(rest, []string{"plane", "file"}, []string{"force"})
+	strs, bools, positional, err := splitFlags(rest, []string{"plane", "file"}, []string{"force", "yes"})
 	if err != nil {
 		return d.usageError(err)
 	}
 	plane := planeOf(strs)
-	file := strs["file"]
+	file, hasFile := strs["file"]
 	force := bools["force"]
-	if sub != "restore" && (file != "" || force) {
+	yes := bools["yes"]
+	if sub != "restore" && (hasFile || force) {
 		return d.usageError(fmt.Errorf("--file and --force are only valid for state restore"))
 	}
-	_, stacks, err := d.resolve(positional)
+	if sub == "restore" && (!hasFile || file == "") {
+		return d.usageError(fmt.Errorf("state restore requires --file <path>"))
+	}
+	if sub != "recover" && yes {
+		return d.usageError(fmt.Errorf("--yes is only valid for state recover"))
+	}
+	components, stacks, err := d.resolve(positional)
 	if err != nil {
 		return d.usageError(err)
 	}
+	components, stacks = filterPlane(components, stacks, plane)
+	if len(components) == 0 {
+		return d.usageError(fmt.Errorf("no selected components apply to plane %q", plane))
+	}
 	if err := d.validatePlane(plane); err != nil {
 		return d.usageError(err)
+	}
+	if sub == "recover" {
+		if !yes {
+			return d.usageError(fmt.Errorf("state recover on plane %q requires --yes confirmation", plane))
+		}
+		if d.Approval != nil {
+			d.Approval.ConfirmFor("recover", plane, stacks)
+		}
 	}
 	account, code := d.authenticate(ctx, stacks, plane)
 	if code != 0 {
@@ -309,9 +341,13 @@ func (d *Deps) runSession(ctx context.Context, args []string) int {
 		return d.usageError(err)
 	}
 	plane := planeOf(strs)
-	_, stacks, err := d.resolve(positional)
+	components, stacks, err := d.resolve(positional)
 	if err != nil {
 		return d.usageError(err)
+	}
+	components, stacks = filterPlane(components, stacks, plane)
+	if len(components) == 0 {
+		return d.usageError(fmt.Errorf("no selected components apply to plane %q", plane))
 	}
 	if err := d.validatePlane(plane); err != nil {
 		return d.usageError(err)
@@ -356,9 +392,13 @@ func (d *Deps) runDropSeeder(ctx context.Context, args []string) int {
 		return d.usageError(err)
 	}
 	plane := planeOf(strs)
-	_, stacks, err := d.resolve(positional)
+	components, stacks, err := d.resolve(positional)
 	if err != nil {
 		return d.usageError(err)
+	}
+	components, stacks = filterPlane(components, stacks, plane)
+	if len(components) == 0 {
+		return d.usageError(fmt.Errorf("no selected components apply to plane %q", plane))
 	}
 	if err := d.validatePlane(plane); err != nil {
 		return d.usageError(err)

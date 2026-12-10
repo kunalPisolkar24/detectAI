@@ -227,9 +227,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.spin, cmd = m.spin.Update(message)
 		if cmd == nil {
-			return m, m.spin.Tick
+			// Stale tick (superseded by a newer chain): let it die
+			// instead of resurrecting an immediate tick.
+			return m, nil
 		}
-		return m, tea.Batch(cmd, m.spin.Tick)
+		return m, cmd
 	case tea.KeyPressMsg:
 		if m.height > 0 {
 			switch message.Key().Code {
@@ -400,10 +402,16 @@ func (m *Model) needsApplyConfirmation() bool {
 func (m *Model) openApplyConfirm() tea.Cmd {
 	m.previous = m.screen
 	m.applyConfirmed = false
+	title := "Apply changes on " + planes[m.plane] + "?"
+	affirmative := "Apply"
+	if verbs[m.verb] == "destroy" {
+		title = "Destroy on " + planes[m.plane] + "?"
+		affirmative = "Destroy"
+	}
 	m.confirm = huh.NewForm(huh.NewGroup(
 		huh.NewConfirm().
-			Title("Apply changes on " + planes[m.plane] + "?").
-			Affirmative("Apply").
+			Title(title).
+			Affirmative(affirmative).
 			Negative("Cancel").
 			Value(&m.applyConfirmed),
 	)).WithShowHelp(false)
@@ -420,7 +428,7 @@ func (m *Model) updateApplyConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case huh.StateCompleted:
 		if m.applyConfirmed {
 			if m.approval != nil {
-				m.approval.Confirm()
+				m.approval.ConfirmFor(verbs[m.verb], planes[m.plane], m.selectedStacks())
 			}
 			m.confirm = nil
 			m.applyConfirmed = false
@@ -678,6 +686,9 @@ func (m *Model) updateDestroyOptions(msg tea.Msg) (tea.Model, tea.Cmd) {
 			ForceDelete: slices.Contains(m.destroySelection, "force-delete"),
 		}
 		m.form = nil
+		if m.approval != nil {
+			return m, m.openApplyConfirm()
+		}
 		return m, m.startRun()
 	case huh.StateAborted:
 		m.form = nil
@@ -734,6 +745,9 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.confirmAction = ""
 			m.screen = screenState
 			if action == "recover" {
+				if m.approval != nil {
+					m.approval.ConfirmFor("recover", planes[m.plane], m.selectedStacks())
+				}
 				return m, m.withBusy("recovering state", m.recoverStateCmd())
 			}
 			return m, m.withBusy("restoring snapshot", m.restoreStateCmd())
@@ -846,8 +860,13 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if verbs[m.verb] == "apply" && m.needsApplyConfirmation() {
 				return m, m.openApplyConfirm()
 			}
-			if verbs[m.verb] == "destroy" && m.needsDestroyOptions() {
-				return m, m.openDestroyOptions()
+			if verbs[m.verb] == "destroy" {
+				if m.needsDestroyOptions() {
+					return m, m.openDestroyOptions()
+				}
+				if m.approval != nil {
+					return m, m.openApplyConfirm()
+				}
 			}
 			return m, m.startRun()
 		}

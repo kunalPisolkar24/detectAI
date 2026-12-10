@@ -233,7 +233,7 @@ func (f *fakeApproval) NeedsConfirmation(_ string, _ manifest.Stack) bool {
 	return f.needs
 }
 
-func (f *fakeApproval) Confirm() {
+func (f *fakeApproval) ConfirmFor(_ string, _ string, _ []manifest.Stack) {
 	f.confirmed = true
 	f.confirmCalls++
 }

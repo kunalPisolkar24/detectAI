@@ -71,7 +71,7 @@ func TestRestoreNoopWhenLedgerExists(t *testing.T) {
 
 func TestRestoreFromSnapshot(t *testing.T) {
 	dir := t.TempDir()
-	writeSnapshot(t, dir, "observability", "floci", validState, `{"slug":"observability","plane":"floci"}`)
+	writeSnapshot(t, dir, "observability", "floci", validState, `{"slug":"observability","plane":"floci","serial":7}`)
 	client := &fakeS3{objectHeadErr: missingLedger()}
 
 	notes, err := storeWith(client, dir).Restore(context.Background(), "floci", "observability", testBackend(), nil)
@@ -216,7 +216,7 @@ func TestBackupWorksOnAwsPlane(t *testing.T) {
 
 func TestRestoreFromRefusesExistingLedgerWithoutForce(t *testing.T) {
 	dir := t.TempDir()
-	path := writeSnapshot(t, dir, "observability", "floci", validState, `{"slug":"observability","plane":"floci"}`)
+	path := writeSnapshot(t, dir, "observability", "floci", validState, `{"slug":"observability","plane":"floci","serial":7}`)
 	client := &fakeS3{}
 	store := storeWith(client, dir)
 

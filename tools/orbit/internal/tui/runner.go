@@ -34,5 +34,5 @@ type Preflight interface {
 
 type Approval interface {
 	NeedsConfirmation(plane string, stack manifest.Stack) bool
-	Confirm()
+	ConfirmFor(verb, plane string, stacks []manifest.Stack)
 }

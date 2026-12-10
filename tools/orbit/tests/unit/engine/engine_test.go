@@ -413,7 +413,7 @@ func TestRunOrdersByLayerAndDependencies(t *testing.T) {
 	}
 }
 
-func TestMissingValuesSkipsOnlyThatComponent(t *testing.T) {
+func TestMissingValuesStopsDependents(t *testing.T) {
 	m := loadManifest(t, catalog)
 	source := values.SourceFunc(func(_ context.Context, stack manifest.Stack, _ values.LoadContext) (values.Values, error) {
 		if stack.Name == "api" {
@@ -426,14 +426,19 @@ func TestMissingValuesSkipsOnlyThatComponent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 3 {
-		t.Fatalf("results = %d, want 3", len(results))
+	// The api stack's missing values skip api-secrets; that failure must
+	// stop the dependent deployment level instead of letting it run.
+	if len(results) != 2 {
+		t.Fatalf("results = %d, want 2 (dependent level stopped): %+v", len(results), results)
 	}
 	if statusOf(results, "api-secrets") != "skipped" {
 		t.Errorf("api-secrets should be skipped: %s", statusOf(results, "api-secrets"))
 	}
-	if statusOf(results, "queue") != "planned" || statusOf(results, "webhook-deploy") != "skipped" {
-		t.Errorf("unexpected results: %+v", results)
+	if statusOf(results, "queue") != "planned" {
+		t.Errorf("queue should still plan: %+v", results)
+	}
+	if statusOf(results, "webhook-deploy") != "" {
+		t.Errorf("webhook-deploy must not run after a values failure: %+v", results)
 	}
 	if len(d.calls) != 1 {
 		t.Errorf("driver calls = %d, want 1", len(d.calls))
@@ -1275,7 +1280,7 @@ func TestApprovalRunsBeforeApply(t *testing.T) {
 	if len(results) != 1 || results[0].Status != "applied" {
 		t.Fatalf("results = %+v", results)
 	}
-	if len(approver.calls) != 1 || approver.calls[0] != "floci/infra" {
+	if len(approver.calls) != 1 || approver.calls[0] != "apply floci/infra" {
 		t.Errorf("approver calls = %v", approver.calls)
 	}
 	if len(d.calls) != 2 || d.calls[0].verb != "plan" || d.calls[1].verb != "apply" {
@@ -1416,12 +1421,33 @@ func TestApprovalGate(t *testing.T) {
 		t.Error("unconfirmed observability approve should fail")
 	}
 
-	approval.Confirm()
+	approval.ConfirmFor("apply", "aws", []manifest.Stack{plain})
 	if err := approval.Approve(context.Background(), "aws", plain); err != nil {
 		t.Errorf("confirmed aws approve = %v", err)
 	}
+	// One-shot: the same confirmation must not authorize a second run.
+	if err := approval.Approve(context.Background(), "aws", plain); err == nil {
+		t.Error("replayed aws confirmation should fail")
+	}
+	// Scoped: confirming aws/plain does not approve floci/observability.
+	approval.ConfirmFor("apply", "floci", []manifest.Stack{observability})
 	if err := approval.Approve(context.Background(), "floci", observability); err != nil {
 		t.Errorf("confirmed observability approve = %v", err)
+	}
+	// Destroy and recover always require their own confirmation.
+	if err := approval.ApproveVerb(context.Background(), "destroy", "floci", plain); err == nil {
+		t.Error("unconfirmed destroy on floci should fail")
+	}
+	if err := approval.ApproveVerb(context.Background(), "recover", "floci", observability); err == nil {
+		t.Error("unconfirmed recover should fail")
+	}
+	approval.ConfirmFor("destroy", "floci", []manifest.Stack{plain})
+	if err := approval.ApproveVerb(context.Background(), "destroy", "floci", plain); err != nil {
+		t.Errorf("confirmed destroy approve = %v", err)
+	}
+	// A destroy confirmation never authorizes an apply.
+	if err := approval.Approve(context.Background(), "aws", plain); err == nil {
+		t.Error("destroy confirmation must not authorize apply")
 	}
 }
 

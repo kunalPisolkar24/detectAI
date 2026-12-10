@@ -78,7 +78,7 @@ func (s *LedgerStore) Restore(ctx context.Context, plane, slug string, backend d
 	if err := validateState(state); err != nil {
 		return nil, fmt.Errorf("local snapshot %s: %w", latest, err)
 	}
-	if err := validateMeta(latest, slug, plane); err != nil {
+	if err := validateMeta(latest, slug, plane, state); err != nil {
 		return nil, err
 	}
 	_, err = client.PutObject(ctx, &s3.PutObjectInput{
@@ -243,7 +243,7 @@ func (s *LedgerStore) RestoreFrom(ctx context.Context, plane, slug string, backe
 	if err := validateState(state); err != nil {
 		return nil, fmt.Errorf("local snapshot %s: %w", path, err)
 	}
-	if err := validateMeta(path, slug, plane); err != nil {
+	if err := validateMeta(path, slug, plane, state); err != nil {
 		return nil, err
 	}
 
@@ -290,10 +290,13 @@ func (s *LedgerStore) snapshot(ctx context.Context, plane, slug string, backend 
 		Key:    aws.String(backend.Key),
 	})
 	if err != nil {
-		if isNotFound(err) {
+		if isNotFoundCode(err) {
 			return []string{fmt.Sprintf("note: no state ledger at %s/%s; nothing to save", backend.Bucket, backend.Key)}, nil
 		}
 		return nil, fmt.Errorf("read state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
+	}
+	if output.Body != nil {
+		defer output.Body.Close()
 	}
 	state, err := io.ReadAll(output.Body)
 	if err != nil {
@@ -394,10 +397,10 @@ func validateState(state []byte) error {
 	return nil
 }
 
-func validateMeta(path, slug, plane string) error {
+func validateMeta(path, slug, plane string, state []byte) error {
 	data, err := os.ReadFile(strings.TrimSuffix(path, ".tfstate") + ".meta.json")
 	if os.IsNotExist(err) {
-		return nil
+		return fmt.Errorf("snapshot %s has no metadata file; refusing to restore a state file without provenance: the .meta.json written beside it by orbit is required", path)
 	}
 	if err != nil {
 		return fmt.Errorf("read snapshot metadata: %w", err)
@@ -406,11 +409,20 @@ func validateMeta(path, slug, plane string) error {
 	if err := json.Unmarshal(data, &meta); err != nil {
 		return fmt.Errorf("invalid snapshot metadata: %w", err)
 	}
-	if meta.Slug != "" && meta.Slug != slug {
+	if meta.Slug != slug {
 		return fmt.Errorf("snapshot belongs to stack %q, not %q", meta.Slug, slug)
 	}
-	if meta.Plane != "" && meta.Plane != plane {
+	if meta.Plane != plane {
 		return fmt.Errorf("snapshot belongs to plane %q, not %q", meta.Plane, plane)
+	}
+	var doc struct {
+		Serial int `json:"serial"`
+	}
+	if err := json.Unmarshal(state, &doc); err != nil {
+		return fmt.Errorf("invalid snapshot state: %w", err)
+	}
+	if meta.Serial != doc.Serial {
+		return fmt.Errorf("snapshot metadata serial %d does not match state serial %d; the pair may be stale or mismatched", meta.Serial, doc.Serial)
 	}
 	return nil
 }
