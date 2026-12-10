@@ -655,7 +655,12 @@ func (r *Runner) runWork(
 	result = finish(result, executed, err, verb)
 	if result.Status == "applied" {
 		notes, err = r.Store.Snapshot(ctx, plane, stack.Slug, backend, env)
-		result.Notes = append(result.Notes, notes...)
+		for _, note := range notes {
+			if strings.HasPrefix(note, "note: saved local state snapshot") {
+				continue
+			}
+			result.Notes = append(result.Notes, note)
+		}
 		if err != nil {
 			result.Status = "failed"
 			result.Err = err

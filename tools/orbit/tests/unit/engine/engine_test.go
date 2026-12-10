@@ -1222,8 +1222,11 @@ func TestEnsureFailureStops(t *testing.T) {
 func TestRestoreNotesAndSnapshotAfterApply(t *testing.T) {
 	m := loadManifest(t, catalog)
 	store := &fakeStore{
-		restoreNotes:  []string{"note: restoring latest.tfstate"},
-		snapshotNotes: []string{"note: saved latest.tfstate"},
+		restoreNotes: []string{"note: restoring latest.tfstate"},
+		snapshotNotes: []string{
+			"note: saved local state snapshot /home/orbit/state/infra/floci/latest.tfstate (serial 7)",
+			"warning: could not prune old snapshot /home/orbit/state/infra/floci/old.tfstate: permission denied",
+		},
 	}
 	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
 	r.Store = store
@@ -1238,6 +1241,13 @@ func TestRestoreNotesAndSnapshotAfterApply(t *testing.T) {
 	}
 	if len(results[0].Notes) != 2 {
 		t.Fatalf("notes = %v", results[0].Notes)
+	}
+	joined := strings.Join(results[0].Notes, "\n")
+	if strings.Contains(joined, "saved local state snapshot") {
+		t.Errorf("notes should not carry the saved-snapshot note after apply: %v", results[0].Notes)
+	}
+	if !strings.Contains(joined, "warning: could not prune old snapshot") {
+		t.Errorf("notes should keep snapshot warnings after apply: %v", results[0].Notes)
 	}
 	if len(store.calls) != 2 || store.calls[0].verb != "restore" || store.calls[1].verb != "snapshot" {
 		t.Fatalf("store calls = %+v", store.calls)
