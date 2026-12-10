@@ -26,6 +26,7 @@ const footerLines = 2
 type runResultMsg struct {
 	results []engine.Result
 	err     error
+	gen     int
 }
 
 type runItem struct {
@@ -112,6 +113,9 @@ type Model struct {
 	runErr   error
 
 	events     chan engine.Event
+	ctx        context.Context
+	cancelRun  context.CancelFunc
+	runGen     int
 	runItems   []runItem
 	phases     []stackPhase
 	phaseDrop  bool
@@ -146,7 +150,35 @@ func New(m *manifest.Manifest, runner Runner, carrier Carrier) *Model {
 		manual:   map[string]bool{},
 		spin:     spinner.New(spinner.WithSpinner(spinner.Dot)),
 		vp:       vp,
+		ctx:      context.Background(),
 	}
+}
+
+// SetContext sets the base context that run and busy operations derive
+// from. main wires a signal-aware context here so interrupts cancel
+// in-flight work instead of orphaning subprocesses.
+func (m *Model) SetContext(ctx context.Context) {
+	if ctx != nil {
+		m.ctx = ctx
+	}
+}
+
+func (m *Model) baseCtx() context.Context {
+	if m.ctx != nil {
+		return m.ctx
+	}
+	return context.Background()
+}
+
+// cancelInFlightRun cancels the current run's context and invalidates its
+// generation, so late events/results from the abandoned run are ignored.
+func (m *Model) cancelInFlightRun() {
+	if m.cancelRun != nil {
+		m.cancelRun()
+		m.cancelRun = nil
+	}
+	m.runGen++
+	m.running = false
 }
 
 func (m *Model) SetProgress(events chan engine.Event) {
@@ -203,6 +235,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case stateMsg:
 		return m.updateState(message)
 	case runResultMsg:
+		if message.gen != 0 && message.gen != m.runGen {
+			return m, nil
+		}
+		if m.cancelRun != nil {
+			m.cancelRun()
+			m.cancelRun = nil
+		}
 		m.clearBusy()
 		m.results = message.results
 		m.runErr = message.err
@@ -219,6 +258,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.failOpenPhases()
 		return m, nil
 	case engine.Event:
+		if message.Gen != 0 && message.Gen != m.runGen {
+			return m, nil
+		}
 		return m.updateProgress(message)
 	case spinner.TickMsg:
 		if !m.busy && (m.screen != screenRun || m.finished) {
@@ -371,6 +413,7 @@ func (m *Model) updateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m.confirm.State {
 	case huh.StateCompleted:
 		if m.quit {
+			m.cancelInFlightRun()
 			return m, tea.Quit
 		}
 		m.cancelQuit()
@@ -449,13 +492,20 @@ func (m *Model) cancelApplyConfirm() {
 }
 
 func (m *Model) startRun() tea.Cmd {
+	if m.cancelRun != nil {
+		m.cancelRun()
+	}
+	m.runGen++
+	gen := m.runGen
+	ctx, cancel := context.WithCancel(m.baseCtx())
+	m.cancelRun = cancel
 	m.running = true
 	m.finished = false
 	m.busy = true
 	m.busyText = ""
 	m.prepareRun()
 	m.screen = screenRun
-	return tea.Batch(m.spin.Tick, m.waitForEvent(), m.runCmd())
+	return tea.Batch(m.spin.Tick, m.waitForEventGen(gen), m.runCmdFor(gen, ctx))
 }
 
 func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
@@ -491,21 +541,21 @@ func (m *Model) snapshotRefs() []snapshotRef {
 	return refs
 }
 
-func (m *Model) prepareCarrier(ctx context.Context, carrier Carrier, stacks []manifest.Stack, plane string) error {
+func (m *Model) prepareCarrier(ctx context.Context, carrier Carrier, stacks []manifest.Stack, plane, account, serial, token string) error {
 	if carrier == nil {
 		return nil
 	}
-	return carrier.Prepare(ctx, stacks, plane, m.account, m.serial, m.token)
+	return carrier.Prepare(ctx, stacks, plane, account, serial, token)
 }
 
 func (m *Model) stateStatusCmd() tea.Cmd {
-	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	ctx := m.baseCtx()
 	return func() tea.Msg {
-		ctx := context.Background()
 		if stateOps == nil {
 			return stateMsg{err: fmt.Errorf("state operations are not wired")}
 		}
-		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
 			return stateMsg{err: err}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
@@ -514,13 +564,13 @@ func (m *Model) stateStatusCmd() tea.Cmd {
 }
 
 func (m *Model) backupStateCmd() tea.Cmd {
-	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	ctx := m.baseCtx()
 	return func() tea.Msg {
-		ctx := context.Background()
 		if stateOps == nil {
 			return stateMsg{err: fmt.Errorf("state operations are not wired")}
 		}
-		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
 			return stateMsg{err: err}
 		}
 		var notes []string
@@ -537,14 +587,14 @@ func (m *Model) backupStateCmd() tea.Cmd {
 }
 
 func (m *Model) restoreStateCmd() tea.Cmd {
-	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	ctx := m.baseCtx()
 	stackName, path := m.restoreStack, m.restorePath
 	return func() tea.Msg {
-		ctx := context.Background()
 		if stateOps == nil {
 			return stateMsg{err: fmt.Errorf("state operations are not wired")}
 		}
-		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
 			return stateMsg{err: err}
 		}
 		notes, err := stateOps.RestoreState(ctx, plane, account, stackName, path, true)
@@ -557,13 +607,13 @@ func (m *Model) restoreStateCmd() tea.Cmd {
 }
 
 func (m *Model) recoverStateCmd() tea.Cmd {
-	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	ctx := m.baseCtx()
 	return func() tea.Msg {
-		ctx := context.Background()
 		if stateOps == nil {
 			return stateMsg{err: fmt.Errorf("state operations are not wired")}
 		}
-		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
 			return stateMsg{err: err}
 		}
 		var notes []string
@@ -580,13 +630,13 @@ func (m *Model) recoverStateCmd() tea.Cmd {
 }
 
 func (m *Model) verifyStateCmd() tea.Cmd {
-	stacks, plane, account, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.carrier, m.state
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	ctx := m.baseCtx()
 	return func() tea.Msg {
-		ctx := context.Background()
 		if stateOps == nil {
 			return stateMsg{err: fmt.Errorf("state operations are not wired")}
 		}
-		if err := m.prepareCarrier(ctx, carrier, stacks, plane); err != nil {
+		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
 			return stateMsg{err: err}
 		}
 		var notes []string
@@ -608,11 +658,12 @@ func (m *Model) verifyStateCmd() tea.Cmd {
 
 func (m *Model) clearStateCmd() tea.Cmd {
 	stacks, plane, account, carrier := m.selectedStacks(), planes[m.plane], m.account, m.carrier
+	ctx := m.baseCtx()
 	return func() tea.Msg {
 		if carrier == nil {
 			return stateMsg{err: fmt.Errorf("session clearing is not wired")}
 		}
-		notes, err := carrier.Clear(context.Background(), stacks, plane, account)
+		notes, err := carrier.Clear(ctx, stacks, plane, account)
 		return stateMsg{notes: notes, err: err}
 	}
 }
@@ -627,8 +678,8 @@ func (m *Model) startRefresh() tea.Cmd {
 func (m *Model) refreshStateCmd() tea.Cmd {
 	stacks, plane, account, serial, token := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token
 	carrier, stateOps := m.carrier, m.state
+	ctx := m.baseCtx()
 	return func() tea.Msg {
-		ctx := context.Background()
 		if carrier == nil {
 			return stateMsg{err: fmt.Errorf("session refresh is not wired")}
 		}
@@ -806,6 +857,7 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.Key().Code
 	switch {
 	case msg.String() == "ctrl+c":
+		m.cancelInFlightRun()
 		return m, tea.Quit
 	case key == 'q':
 		return m, m.confirmQuit()
@@ -974,7 +1026,13 @@ func (m *Model) back() {
 		m.form = nil
 		m.screen = screenVerb
 		m.cursor = m.verb
-	case screenCheck, screenMFA, screenVerb, screenRun:
+	case screenCheck, screenMFA, screenVerb:
+		m.screen = screenStacks
+		m.cursor = 0
+		m.refreshVisible()
+	case screenRun:
+		m.cancelInFlightRun()
+		m.finished = false
 		m.screen = screenStacks
 		m.cursor = 0
 		m.refreshVisible()
@@ -1020,8 +1078,11 @@ func (m *Model) checkCmd() tea.Cmd {
 	account := m.account
 	clearFirst := m.refreshClear
 	m.refreshClear = false
+	ctx := m.baseCtx()
 	return func() tea.Msg {
-		ctx := context.Background()
+		if carrier == nil {
+			return checkMsg{err: fmt.Errorf("carrier is not wired")}
+		}
 		if clearFirst && carrier != nil {
 			if _, err := carrier.Clear(ctx, stacks, plane, account); err != nil {
 				return checkMsg{err: err}
@@ -1083,11 +1144,16 @@ func (m *Model) prepareRun() {
 	)
 }
 
-func (m *Model) waitForEvent() tea.Cmd {
-	if m.events == nil {
+func (m *Model) waitForEventGen(gen int) tea.Cmd {
+	events := m.events
+	if events == nil {
 		return nil
 	}
-	return func() tea.Msg { return <-m.events }
+	return func() tea.Msg {
+		event := <-events
+		event.Gen = gen
+		return event
+	}
 }
 
 func (m *Model) phaseForComponent(id string) *stackPhase {
@@ -1292,10 +1358,10 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 			m.setStatus(id, "running")
 			m.phaseStart(id)
 		}
-		return m, m.waitForEvent()
+		return m, m.waitForEventGen(event.Gen)
 	case "output":
 		m.setLine(event.Component, event.Line)
-		return m, m.waitForEvent()
+		return m, m.waitForEventGen(event.Gen)
 	case "done":
 		m.setStatus(event.Result.Component, resultStatus(event.Result))
 		m.setDetail(event.Result.Component, event.Result.Detail)
@@ -1304,8 +1370,12 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.setError(event.Result.Component, event.Result)
 		m.applyPhaseDone(event.Result)
 		m.done++
-		return m, tea.Batch(m.waitForEvent(), m.bar.SetPercent(float64(m.done)/float64(m.total)))
+		return m, tea.Batch(m.waitForEventGen(event.Gen), m.bar.SetPercent(float64(m.done)/float64(m.total)))
 	case "complete":
+		if m.cancelRun != nil {
+			m.cancelRun()
+			m.cancelRun = nil
+		}
 		m.clearBusy()
 		m.results = event.Results
 		m.runErr = event.Err
@@ -1314,7 +1384,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.failOpenPhases()
 		return m, nil
 	}
-	return m, m.waitForEvent()
+	return m, m.waitForEventGen(event.Gen)
 }
 
 func (m *Model) setStatus(id, status string) {
@@ -1389,27 +1459,35 @@ func resultStatus(result engine.Result) string {
 	return "done"
 }
 
-func (m *Model) runCmd() tea.Cmd {
+func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
 	selected, plane, verb := m.selectedComponents(), planes[m.plane], verbs[m.verb]
 	stacks, runner, carrier := m.selectedStacks(), m.runner, m.carrier
 	account, serial, token := m.account, m.serial, m.token
 	runOpts := engine.RunOptions{Destroy: m.destroyOptions}
 	m.destroyOptions = engine.DestroyOptions{}
 	events := m.events
+	fail := func(err error) tea.Msg {
+		if events == nil {
+			return runResultMsg{err: err, gen: gen}
+		}
+		events <- engine.Event{Type: "complete", Err: err, Gen: gen}
+		return nil
+	}
 	return func() tea.Msg {
-		ctx := context.Background()
+		if carrier == nil {
+			return fail(fmt.Errorf("carrier is not wired"))
+		}
+		if runner == nil {
+			return fail(fmt.Errorf("runner is not wired"))
+		}
 		if err := carrier.Prepare(ctx, stacks, plane, account, serial, token); err != nil {
-			if events == nil {
-				return runResultMsg{err: err}
-			}
-			events <- engine.Event{Type: "complete", Err: err}
-			return nil
+			return fail(err)
 		}
 		results, err := runner.Run(ctx, selected, plane, verb, account, runOpts)
 		if events == nil {
-			return runResultMsg{results: results, err: err}
+			return runResultMsg{results: results, err: err, gen: gen}
 		}
-		events <- engine.Event{Type: "complete", Results: results, Err: err}
+		events <- engine.Event{Type: "complete", Results: results, Err: err, Gen: gen}
 		return nil
 	}
 }

@@ -115,6 +115,9 @@ type Event struct {
 	Result     Result
 	Results    []Result
 	Err        error
+	// Gen identifies the run generation a consumer (the TUI) started;
+	// events from superseded generations are ignored by that consumer.
+	Gen int
 }
 
 type Progress interface {
@@ -126,6 +129,18 @@ type ChannelProgress struct {
 }
 
 func (c ChannelProgress) Send(event Event) {
+	if c.Ch == nil {
+		return
+	}
+	// Output lines are high-volume and safe to drop; lifecycle events
+	// (start/done/complete) must never wedge a run on a full channel.
+	if event.Type == "output" {
+		select {
+		case c.Ch <- event:
+		default:
+		}
+		return
+	}
 	c.Ch <- event
 }
 
@@ -148,6 +163,9 @@ func (r *Runner) Run(
 	var runOpts RunOptions
 	if len(opts) > 0 {
 		runOpts = opts[0]
+	}
+	if err := r.validateWiring(components, plane); err != nil {
+		return nil, err
 	}
 	graph := r.Graph
 	if graph == nil {
@@ -174,6 +192,52 @@ func (r *Runner) Run(
 		}
 	}
 	return r.runLevels(ctx, graph, works, plane, verb, account, runOpts)
+}
+
+func (r *Runner) validateWiring(components []manifest.Component, plane string) error {
+	var missing []string
+	if r.Manifest == nil {
+		missing = append(missing, "Manifest")
+	}
+	if r.Resolver == nil {
+		missing = append(missing, "Resolver")
+	}
+	if r.Credentials == nil {
+		missing = append(missing, "Credentials")
+	}
+	if r.Ensurer == nil {
+		missing = append(missing, "Ensurer")
+	}
+	if r.Store == nil {
+		missing = append(missing, "Store")
+	}
+	if r.Approver == nil {
+		missing = append(missing, "Approver")
+	}
+	if r.Guard == nil {
+		missing = append(missing, "Guard")
+	}
+	needDriver, needCompose := false, false
+	for _, item := range components {
+		if len(item.Planes) > 0 && !slices.Contains(item.Planes, plane) {
+			continue
+		}
+		if plane == "dev" && item.Compose != "" {
+			needCompose = true
+		} else {
+			needDriver = true
+		}
+	}
+	if needDriver && r.Driver == nil {
+		missing = append(missing, "Driver")
+	}
+	if needCompose && r.Compose == nil {
+		missing = append(missing, "Compose")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("runner is not fully wired: missing %s", strings.Join(missing, ", "))
+	}
+	return nil
 }
 
 func (r *Runner) runLevels(

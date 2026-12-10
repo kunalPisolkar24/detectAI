@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -47,7 +49,8 @@ func findManifest() (string, error) {
 }
 
 func main() {
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	path, err := findManifest()
 	if err != nil {
 		fail(err)
@@ -102,6 +105,7 @@ func main() {
 		Progress:    engine.ChannelProgress{Ch: events},
 	}
 	app := tui.New(m, runner, assumer)
+	app.SetContext(ctx)
 	app.SetProgress(events)
 	checker := &preflight.Checker{Client: nrClient, Root: m.Dir}
 	app.SetPreflight(checker)

@@ -126,6 +126,22 @@ func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName str
 	if r.Approver == nil {
 		return nil, fmt.Errorf("confirmation approval is not wired for recovery on stack %q", stack.Name)
 	}
+	var missing []string
+	if r.Driver == nil {
+		missing = append(missing, "Driver")
+	}
+	if r.Guard == nil {
+		missing = append(missing, "Guard")
+	}
+	if r.Store == nil {
+		missing = append(missing, "Store")
+	}
+	if r.Ensurer == nil {
+		missing = append(missing, "Ensurer")
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("state recovery is not fully wired: missing %s", strings.Join(missing, ", "))
+	}
 	if err := r.Approver.ApproveVerb(ctx, "recover", plane, stack); err != nil {
 		return nil, err
 	}
@@ -154,10 +170,27 @@ func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName str
 	} else if !os.IsNotExist(err) {
 		return nil, fmt.Errorf("read %s: %w", importsPath, err)
 	}
-	if err := os.WriteFile(importsPath, []byte(content), 0o600); err != nil {
+	tmp, err := os.CreateTemp(generatorStack.TerraformRoot, ".imports-*")
+	if err != nil {
+		return nil, fmt.Errorf("create %s: %w", importsPath, err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if _, err := tmp.WriteString(content); err != nil {
+		tmp.Close()
 		return nil, fmt.Errorf("write %s: %w", importsPath, err)
 	}
-	defer os.Remove(importsPath)
+	if err := tmp.Close(); err != nil {
+		return nil, fmt.Errorf("write %s: %w", importsPath, err)
+	}
+	if err := os.Rename(tmpName, importsPath); err != nil {
+		return nil, fmt.Errorf("write %s: %w", importsPath, err)
+	}
+	defer func() {
+		if existing, err := os.ReadFile(importsPath); err == nil && strings.HasPrefix(string(existing), generatedImportsHeader) {
+			os.Remove(importsPath)
+		}
+	}()
 
 	notes := []string{fmt.Sprintf("note: generated %s with %d imports", importsPath, count)}
 	opts := driver.Options{Backend: backend, Env: env}
