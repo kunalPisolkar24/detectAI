@@ -45,9 +45,29 @@ func NewLedgerStore() (*LedgerStore, error) {
 	}, nil
 }
 
+func validPathComponent(value string) bool {
+	return value != "" && value != "." && value != ".." && !strings.ContainsAny(value, `/\`) && filepath.Base(value) == value
+}
+
+func (s *LedgerStore) validateStore(slug, plane string) error {
+	if s.Dir == "" {
+		return fmt.Errorf("state snapshot directory is not configured")
+	}
+	if !validPathComponent(slug) {
+		return fmt.Errorf("invalid stack slug %q", slug)
+	}
+	if !validPathComponent(plane) {
+		return fmt.Errorf("invalid plane %q", plane)
+	}
+	return nil
+}
+
 func (s *LedgerStore) Restore(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error) {
 	if backend.Endpoint == "" {
 		return nil, nil
+	}
+	if err := s.validateStore(slug, plane); err != nil {
+		return nil, err
 	}
 	client, err := s.NewClient(plane, backend, env)
 	if err != nil {
@@ -82,9 +102,10 @@ func (s *LedgerStore) Restore(ctx context.Context, plane, slug string, backend d
 		return nil, err
 	}
 	_, err = client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(backend.Bucket),
-		Key:    aws.String(backend.Key),
-		Body:   bytes.NewReader(state),
+		Bucket:      aws.String(backend.Bucket),
+		Key:         aws.String(backend.Key),
+		Body:        bytes.NewReader(state),
+		IfNoneMatch: aws.String("*"),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("restore state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
@@ -109,6 +130,9 @@ type Status struct {
 
 func (s *LedgerStore) Status(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) (Status, error) {
 	status := Status{Bucket: backend.Bucket, Key: backend.Key}
+	if err := s.validateStore(slug, plane); err != nil {
+		return status, err
+	}
 	client, err := s.NewClient(plane, backend, env)
 	if err != nil {
 		return status, err
@@ -178,6 +202,7 @@ func (s *LedgerStore) Status(ctx context.Context, plane, slug string, backend dr
 func countLedgerVersions(ctx context.Context, client Client, backend driver.Backend) (int, error) {
 	count := 0
 	var keyMarker, versionIDMarker *string
+	seenMarkers := map[string]bool{}
 	for {
 		page, err := client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{
 			Bucket:          aws.String(backend.Bucket),
@@ -205,8 +230,13 @@ func countLedgerVersions(ctx context.Context, client Client, backend driver.Back
 			break
 		}
 		if page.NextKeyMarker == nil && page.NextVersionIdMarker == nil {
-			break
+			return 0, fmt.Errorf("list state versions in %s: truncated response without continuation markers", backend.Bucket)
 		}
+		marker := aws.ToString(page.NextKeyMarker) + "\x00" + aws.ToString(page.NextVersionIdMarker)
+		if seenMarkers[marker] {
+			return 0, fmt.Errorf("list state versions in %s: repeated pagination marker", backend.Bucket)
+		}
+		seenMarkers[marker] = true
 		keyMarker = page.NextKeyMarker
 		versionIDMarker = page.NextVersionIdMarker
 	}
@@ -230,6 +260,9 @@ func (s *LedgerStore) Backup(ctx context.Context, plane, slug string, backend dr
 }
 
 func (s *LedgerStore) RestoreFrom(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string, path string, force bool) ([]string, error) {
+	if err := s.validateStore(slug, plane); err != nil {
+		return nil, err
+	}
 	if path == "" {
 		path = s.latestPath(slug, plane)
 	}
@@ -255,19 +288,25 @@ func (s *LedgerStore) RestoreFrom(ctx context.Context, plane, slug string, backe
 		Bucket: aws.String(backend.Bucket),
 		Key:    aws.String(backend.Key),
 	})
+	absent := false
 	switch {
 	case err == nil && !force:
 		return nil, fmt.Errorf("state ledger at %s/%s is not empty; confirm overwriting it deliberately", backend.Bucket, backend.Key)
 	case err == nil:
 	case isNotFound(err):
+		absent = true
 	default:
 		return nil, fmt.Errorf("read state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
 	}
-	if _, err := client.PutObject(ctx, &s3.PutObjectInput{
+	put := &s3.PutObjectInput{
 		Bucket: aws.String(backend.Bucket),
 		Key:    aws.String(backend.Key),
 		Body:   bytes.NewReader(state),
-	}); err != nil {
+	}
+	if absent {
+		put.IfNoneMatch = aws.String("*")
+	}
+	if _, err := client.PutObject(ctx, put); err != nil {
 		return nil, fmt.Errorf("restore state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
 	}
 	return []string{fmt.Sprintf("note: restored %s -> %s/%s", path, backend.Bucket, backend.Key)}, nil
@@ -281,6 +320,9 @@ func (s *LedgerStore) Snapshot(ctx context.Context, plane, slug string, backend 
 }
 
 func (s *LedgerStore) snapshot(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error) {
+	if err := s.validateStore(slug, plane); err != nil {
+		return nil, err
+	}
 	client, err := s.NewClient(plane, backend, env)
 	if err != nil {
 		return nil, err
@@ -323,11 +365,31 @@ func (s *LedgerStore) save(slug, plane string, state []byte) (string, int, error
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", 0, fmt.Errorf("create snapshot directory %s: %w", dir, err)
 	}
-	now := time.Now().UTC
+	nowFn := time.Now().UTC
 	if s.Now != nil {
-		now = s.Now
+		nowFn = s.Now
 	}
-	path := filepath.Join(dir, now().Format("20060102-150405")+".tfstate")
+	current := nowFn()
+	// Sweep temp files orphaned by killed saves older than an hour.
+	if entries, err := os.ReadDir(dir); err == nil {
+		for _, entry := range entries {
+			if !strings.HasPrefix(entry.Name(), ".tmp-") {
+				continue
+			}
+			if info, err := entry.Info(); err == nil && current.Sub(info.ModTime()) > time.Hour {
+				os.Remove(filepath.Join(dir, entry.Name()))
+			}
+		}
+	}
+	path := filepath.Join(dir, current.Format("20060102-150405.000000000")+".tfstate")
+	for i := 2; ; i++ {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			break
+		} else if err != nil {
+			return "", 0, fmt.Errorf("stat snapshot %s: %w", path, err)
+		}
+		path = filepath.Join(dir, fmt.Sprintf("%s-%d.tfstate", current.Format("20060102-150405.000000000"), i))
+	}
 	if err := atomicWrite(path, state, 0o600); err != nil {
 		return "", 0, fmt.Errorf("write snapshot %s: %w", path, err)
 	}
@@ -335,7 +397,7 @@ func (s *LedgerStore) save(slug, plane string, state []byte) (string, int, error
 		Slug:    slug,
 		Plane:   plane,
 		Serial:  doc.Serial,
-		SavedAt: now().Format(time.RFC3339),
+		SavedAt: current.Format(time.RFC3339),
 	}, "", "  ")
 	if err != nil {
 		return "", 0, fmt.Errorf("encode snapshot metadata: %w", err)
@@ -442,8 +504,19 @@ func atomicWrite(path string, data []byte, perm os.FileMode) error {
 		tmp.Close()
 		return err
 	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(name, path)
+	if err := os.Rename(name, path); err != nil {
+		return err
+	}
+	if dir, err := os.Open(filepath.Dir(path)); err == nil {
+		dir.Sync()
+		dir.Close()
+	}
+	return nil
 }

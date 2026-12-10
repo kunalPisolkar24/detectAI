@@ -37,6 +37,9 @@ type Options struct {
 	Backend Backend
 	Env     map[string]string
 	Targets []string
+	// PlanOut, when set, makes Plan save the plan to this file and Apply
+	// apply that exact saved plan instead of re-planning.
+	PlanOut string
 }
 
 type Runner interface {

@@ -19,6 +19,7 @@ type Client interface {
 	HeadBucket(ctx context.Context, params *s3.HeadBucketInput, optFns ...func(*s3.Options)) (*s3.HeadBucketOutput, error)
 	CreateBucket(ctx context.Context, params *s3.CreateBucketInput, optFns ...func(*s3.Options)) (*s3.CreateBucketOutput, error)
 	PutBucketVersioning(ctx context.Context, params *s3.PutBucketVersioningInput, optFns ...func(*s3.Options)) (*s3.PutBucketVersioningOutput, error)
+	GetBucketVersioning(ctx context.Context, params *s3.GetBucketVersioningInput, optFns ...func(*s3.Options)) (*s3.GetBucketVersioningOutput, error)
 	HeadObject(ctx context.Context, params *s3.HeadObjectInput, optFns ...func(*s3.Options)) (*s3.HeadObjectOutput, error)
 	GetObject(ctx context.Context, params *s3.GetObjectInput, optFns ...func(*s3.Options)) (*s3.GetObjectOutput, error)
 	PutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error)
@@ -42,24 +43,31 @@ func (e *S3Ensurer) Ensure(ctx context.Context, plane string, backend driver.Bac
 	}
 
 	_, err = client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(backend.Bucket)})
-	if err == nil {
-		return nil
-	}
-	if !isNotFound(err) {
+	switch {
+	case err == nil:
+		versioning, verr := client.GetBucketVersioning(ctx, &s3.GetBucketVersioningInput{Bucket: aws.String(backend.Bucket)})
+		if verr != nil {
+			return fmt.Errorf("read versioning on state bucket %s: %w", backend.Bucket, verr)
+		}
+		if versioning.Status == s3types.BucketVersioningStatusEnabled {
+			return nil
+		}
+		// Existing but unversioned/suspended bucket: repair below.
+	case isNotFound(err):
+		create := &s3.CreateBucketInput{Bucket: aws.String(backend.Bucket)}
+		if backend.Region != "" && backend.Region != "us-east-1" {
+			create.CreateBucketConfiguration = &s3types.CreateBucketConfiguration{
+				LocationConstraint: s3types.BucketLocationConstraint(backend.Region),
+			}
+		}
+		if _, err := client.CreateBucket(ctx, create); err != nil {
+			return fmt.Errorf("create state bucket %s: %w", backend.Bucket, err)
+		}
+	default:
 		if plane == "floci" {
 			return emulatorUnreachable(backend.Endpoint, err)
 		}
 		return fmt.Errorf("head state bucket %s: %w", backend.Bucket, err)
-	}
-
-	create := &s3.CreateBucketInput{Bucket: aws.String(backend.Bucket)}
-	if backend.Region != "" && backend.Region != "us-east-1" {
-		create.CreateBucketConfiguration = &s3types.CreateBucketConfiguration{
-			LocationConstraint: s3types.BucketLocationConstraint(backend.Region),
-		}
-	}
-	if _, err := client.CreateBucket(ctx, create); err != nil {
-		return fmt.Errorf("create state bucket %s: %w", backend.Bucket, err)
 	}
 
 	versioning := &s3.PutBucketVersioningInput{

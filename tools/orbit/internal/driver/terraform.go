@@ -13,11 +13,26 @@ import (
 type TerraformDriver struct {
 	Runner Runner
 
-	initMu sync.Mutex
+	initOnce sync.Once
+	initSem  chan struct{}
 }
 
 func NewTerraform(runner Runner) *TerraformDriver {
-	return &TerraformDriver{Runner: runner}
+	return &TerraformDriver{Runner: runner, initSem: make(chan struct{}, 1)}
+}
+
+func (d *TerraformDriver) acquireInit(ctx context.Context) (func(), error) {
+	d.initOnce.Do(func() {
+		if d.initSem == nil {
+			d.initSem = make(chan struct{}, 1)
+		}
+	})
+	select {
+	case d.initSem <- struct{}{}:
+		return func() { <-d.initSem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (d *TerraformDriver) Plan(ctx context.Context, stack manifest.Stack, opts Options) (Result, error) {
@@ -49,9 +64,11 @@ func (d *TerraformDriver) run(
 		env = cloneEnv(opts.Env)
 		env["TF_DATA_DIR"] = dataDir
 		if _, ok := env["TF_PLUGIN_CACHE_DIR"]; !ok {
-			if cacheDir, err := pluginCacheDir(); err == nil {
-				env["TF_PLUGIN_CACHE_DIR"] = cacheDir
+			cacheDir, err := pluginCacheDir()
+			if err != nil {
+				return Result{}, fmt.Errorf("terraform plugin cache dir: %w", err)
 			}
+			env["TF_PLUGIN_CACHE_DIR"] = cacheDir
 		}
 	}
 
@@ -61,9 +78,12 @@ func (d *TerraformDriver) run(
 		args = append([]string{fmt.Sprintf("-chdir=%s", stack.TerraformRoot)}, args...)
 	}
 
-	d.initMu.Lock()
+	release, err := d.acquireInit(ctx)
+	if err != nil {
+		return Result{}, err
+	}
 	init, err := d.Runner.Run(ctx, "terraform", args, env)
-	d.initMu.Unlock()
+	release()
 	if err != nil {
 		return Result{}, err
 	}
@@ -71,6 +91,18 @@ func (d *TerraformDriver) run(
 		return init, nil
 	}
 
+	if verb == "plan" && opts.PlanOut != "" {
+		verbArgs = append(verbArgs, "-out="+opts.PlanOut)
+	}
+	if verb == "apply" && opts.PlanOut != "" {
+		if _, err := os.Stat(opts.PlanOut); err == nil {
+			verbCall := []string{verb, "-input=false", opts.PlanOut}
+			if stack.TerraformRoot != "" {
+				verbCall = append([]string{fmt.Sprintf("-chdir=%s", stack.TerraformRoot)}, verbCall...)
+			}
+			return d.Runner.Run(ctx, "terraform", verbCall, env)
+		}
+	}
 	verbCall := append([]string{verb}, verbArgs...)
 	for _, target := range opts.Targets {
 		verbCall = append(verbCall, "-target="+target)

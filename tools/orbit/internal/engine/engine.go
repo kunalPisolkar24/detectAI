@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -535,6 +536,16 @@ func (r *Runner) runWork(
 	case "plan":
 		executed, err = r.Driver.Plan(ctx, stack, opts)
 	case "apply":
+		planFile, err := os.CreateTemp("", "orbit-plan-*.tfplan")
+		if err != nil {
+			result.Status = "failed"
+			result.Err = fmt.Errorf("create saved plan file: %w", err)
+			return result
+		}
+		planPath := planFile.Name()
+		planFile.Close()
+		defer os.Remove(planPath)
+		opts.PlanOut = planPath
 		planned, planErr := r.Driver.Plan(ctx, stack, opts)
 		if planErr != nil {
 			result.Status = "failed"
@@ -593,6 +604,15 @@ func (r *Runner) runWork(
 		}
 	}
 	if verb == "destroy" && result.Status == "destroyed" {
+		// Snapshot the post-destroy (empty) ledger so a later auto-restore
+		// cannot resurrect destroyed resources from a pre-destroy snapshot.
+		notes, err = r.Store.Snapshot(ctx, plane, stack.Slug, backend, env)
+		result.Notes = append(result.Notes, notes...)
+		if err != nil {
+			result.Status = "failed"
+			result.Err = err
+			return result
+		}
 		if runOpts.Destroy.ForceDelete {
 			if backend.Endpoint != "" {
 				result.Notes = append(result.Notes, "note: --force-delete has no effect on the emulator (0-day recovery window)")

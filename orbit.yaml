@@ -239,6 +239,8 @@ layers:
               max_receive_count: 5
           - type: sqs_queue
             name: payment_events_dlq.fifo
+            attributes:
+              dlq: ""
         provides: [queue_urls]
         compose: infra/docker/elasticmq/compose.yml
 

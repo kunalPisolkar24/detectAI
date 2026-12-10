@@ -22,13 +22,21 @@ type PurgeOutcome struct {
 
 func (s *LedgerStore) Purge(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) (PurgeOutcome, error) {
 	var outcome PurgeOutcome
+	if err := s.validateStore(slug, plane); err != nil {
+		return outcome, err
+	}
 	client, err := s.NewClient(plane, backend, env)
 	if err != nil {
 		return outcome, err
 	}
 
-	count := 0
+	// Collect every version first, then delete: deleting while paginating
+	// with key/version markers is fragile on emulators whose marker
+	// semantics shift as objects disappear.
+	type objectRef struct{ key, versionID *string }
+	var refs []objectRef
 	var keyMarker, versionIDMarker *string
+	seenMarkers := map[string]bool{}
 	for {
 		page, err := client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{
 			Bucket:          aws.String(backend.Bucket),
@@ -47,25 +55,31 @@ func (s *LedgerStore) Purge(ctx context.Context, plane, slug string, backend dri
 			return outcome, fmt.Errorf("list versions in state bucket %s: %w", backend.Bucket, err)
 		}
 		for _, version := range page.Versions {
-			if err := deleteVersion(ctx, client, backend.Bucket, version.Key, version.VersionId); err != nil {
-				return outcome, err
-			}
-			count++
+			refs = append(refs, objectRef{key: version.Key, versionID: version.VersionId})
 		}
 		for _, marker := range page.DeleteMarkers {
-			if err := deleteVersion(ctx, client, backend.Bucket, marker.Key, marker.VersionId); err != nil {
-				return outcome, err
-			}
-			count++
+			refs = append(refs, objectRef{key: marker.Key, versionID: marker.VersionId})
 		}
 		if page.IsTruncated == nil || !*page.IsTruncated {
 			break
 		}
 		if page.NextKeyMarker == nil && page.NextVersionIdMarker == nil {
-			break
+			return outcome, fmt.Errorf("list versions in state bucket %s: truncated response without continuation markers", backend.Bucket)
 		}
+		marker := aws.ToString(page.NextKeyMarker) + "\x00" + aws.ToString(page.NextVersionIdMarker)
+		if seenMarkers[marker] {
+			return outcome, fmt.Errorf("list versions in state bucket %s: repeated pagination marker", backend.Bucket)
+		}
+		seenMarkers[marker] = true
 		keyMarker = page.NextKeyMarker
 		versionIDMarker = page.NextVersionIdMarker
+	}
+	count := 0
+	for _, ref := range refs {
+		if err := deleteVersion(ctx, client, backend.Bucket, ref.key, ref.versionID); err != nil {
+			return outcome, err
+		}
+		count++
 	}
 
 	if _, err := client.DeleteBucket(ctx, &s3.DeleteBucketInput{Bucket: aws.String(backend.Bucket)}); err != nil {

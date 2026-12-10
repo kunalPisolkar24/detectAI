@@ -31,7 +31,9 @@ var manifestSources = map[string]bool{
 
 var injectFormats = map[string]bool{"": true, "raw": true, "json": true, "csv_json": true}
 
-const maxSlugLength = 34
+// Bucket names are detectai-<slug>-tfstate-<12-digit account>: 63-char S3
+// limit leaves 33 chars for the slug.
+const maxSlugLength = 33
 
 type refCheck struct {
 	field string
@@ -563,7 +565,9 @@ func (v *validator) attribute(rbase, name string, spec FieldSchema, resource Res
 		}
 	}
 	if spec.Ref != "" {
-		if text, ok := asString(value); ok {
+		// An empty string means "no reference" (e.g. a terminal queue's
+		// empty dlq), not a reference to a resource named "".
+		if text, ok := asString(value); ok && text != "" {
 			index.refs = append(index.refs, refCheck{field: field, ref: spec.Ref, value: text})
 		}
 	}

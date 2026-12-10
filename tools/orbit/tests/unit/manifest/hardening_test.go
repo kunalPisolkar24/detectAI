@@ -64,6 +64,17 @@ func expectInvalid(t *testing.T, name, content, want string) {
 	}
 }
 
+func TestEmptyRefValueIsNotAReference(t *testing.T) {
+	content := mutate(t, hardeningBase,
+		"name: {type: string, required: true}",
+		"name: {type: string, required: true}\n        dlq: {type: string, ref: sqs_queue}")
+	content = mutate(t, content,
+		"resources: [{type: sqs_queue, name: events}]",
+		"resources:\n          - type: sqs_queue\n            name: events\n            attributes: {dlq: \"\"}")
+	path := writeManifest(t, t.TempDir(), "emptyref.yaml", content)
+	loadOrFatal(t, path)
+}
+
 func TestHardeningBaseIsValid(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "base.yaml", hardeningBase)
 	loadOrFatal(t, path)

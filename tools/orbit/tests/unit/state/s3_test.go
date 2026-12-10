@@ -20,12 +20,14 @@ import (
 )
 
 type fakeS3 struct {
-	headErr      error
-	createErr    error
-	versionErr   error
-	headCalls    []string
-	createInput  *s3.CreateBucketInput
-	versionInput *s3.PutBucketVersioningInput
+	headErr       error
+	createErr     error
+	versionErr    error
+	versionGetErr error
+	versionStatus s3types.BucketVersioningStatus
+	headCalls     []string
+	createInput   *s3.CreateBucketInput
+	versionInput  *s3.PutBucketVersioningInput
 
 	objectHeadErr error
 	objectBody    []byte
@@ -62,6 +64,14 @@ func (f *fakeS3) CreateBucket(_ context.Context, params *s3.CreateBucketInput, _
 func (f *fakeS3) PutBucketVersioning(_ context.Context, params *s3.PutBucketVersioningInput, _ ...func(*s3.Options)) (*s3.PutBucketVersioningOutput, error) {
 	f.versionInput = params
 	return &s3.PutBucketVersioningOutput{}, f.versionErr
+}
+
+func (f *fakeS3) GetBucketVersioning(_ context.Context, _ *s3.GetBucketVersioningInput, _ ...func(*s3.Options)) (*s3.GetBucketVersioningOutput, error) {
+	status := f.versionStatus
+	if status == "" {
+		status = s3types.BucketVersioningStatusEnabled
+	}
+	return &s3.GetBucketVersioningOutput{Status: status}, f.versionGetErr
 }
 
 func (f *fakeS3) HeadObject(_ context.Context, params *s3.HeadObjectInput, _ ...func(*s3.Options)) (*s3.HeadObjectOutput, error) {

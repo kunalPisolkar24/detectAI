@@ -155,9 +155,9 @@ func TestSnapshotWritesLatestAndTimestamp(t *testing.T) {
 	if meta["slug"] != "observability" || meta["plane"] != "floci" || meta["serial"] != float64(7) {
 		t.Errorf("meta = %v", meta)
 	}
-	timestamped := filepath.Join(dir, "observability", "floci", "20261206-120000.tfstate")
-	if _, err := os.Stat(timestamped); err != nil {
-		t.Errorf("timestamped snapshot missing: %v", err)
+	timestamped, err := filepath.Glob(filepath.Join(dir, "observability", "floci", "20261206-120000*.tfstate"))
+	if err != nil || len(timestamped) != 1 {
+		t.Errorf("timestamped snapshot missing: matches = %v, err = %v", timestamped, err)
 	}
 }
 
