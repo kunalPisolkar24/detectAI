@@ -721,6 +721,9 @@ func TestStateScreenShowsStatusAndBackup(t *testing.T) {
 	if strings.Contains(view, "/tmp/latest.tfstate") {
 		t.Errorf("state view should show snapshot basenames, not full paths: %q", view)
 	}
+	if strings.Contains(view, "detectai-first-tfstate-000000000000") {
+		t.Errorf("state view should not repeat the bucket path: %q", view)
+	}
 
 	app, cmd := press(t, app, key('b'))
 	if cmd == nil {
@@ -1064,9 +1067,10 @@ func TestStateCursorCrossesStacks(t *testing.T) {
 	if got := strings.Count(view, "╭"); got != 2 {
 		t.Errorf("table borders = %d, want one table per stack with snapshots: %q", got, view)
 	}
-	for _, want := range []string{"third", "EMPTY", "snapshots: none"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("state view does not show %q: %q", want, view)
+	plain := stripANSI(view)
+	for _, want := range []string{"third", "ledger empty · snapshots none"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("state view does not show %q: %q", want, plain)
 		}
 	}
 
@@ -1816,5 +1820,12 @@ func TestStateScreenShowsSeeders(t *testing.T) {
 	}
 	if strings.Contains(view, "1 versions") {
 		t.Errorf("state view should not show a version count of 1: %q", view)
+	}
+	plain := stripANSI(view)
+	if !strings.Contains(plain, "second  ledger empty · snapshots none") {
+		t.Errorf("empty stack should render as a neutral empty ledger with no snapshots: %q", plain)
+	}
+	if strings.Contains(plain, "EMPTY") || strings.Contains(plain, "detectai-second-tfstate") {
+		t.Errorf("empty stack should not render an alarming EMPTY or the bucket path: %q", plain)
 	}
 }

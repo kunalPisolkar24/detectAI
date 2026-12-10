@@ -41,7 +41,7 @@ func renderStackSnapshots(view engine.StackState, cursor, refStart, width int) (
 		}
 		return b.String(), refStart, -1
 	}
-	ledger := errorStyle.Render("EMPTY")
+	ledger := mutedStyle.Render("empty")
 	if view.LedgerPresent {
 		ledger = selectedStyle.Render("present")
 	}
@@ -49,12 +49,13 @@ func renderStackSnapshots(view engine.StackState, cursor, refStart, width int) (
 	if view.Versions > 1 {
 		versions = mutedStyle.Render(fmt.Sprintf(" · %d versions", view.Versions))
 	}
-	fmt.Fprintf(&b, "%s  ledger %s%s\n", truncateLine(view.Slug, width), ledger, versions)
-	fmt.Fprintf(&b, "  %s\n", mutedStyle.Render(truncateLine(view.Bucket+"/"+view.Key, max(8, width-2))))
-
 	snapshots := displaySnapshots(view.Snapshots)
+	snapshotsNote := ""
 	if len(snapshots) == 0 {
-		b.WriteString("  " + mutedStyle.Render("snapshots: none") + "\n")
+		snapshotsNote = mutedStyle.Render(" · snapshots none")
+	}
+	fmt.Fprintf(&b, "%s  ledger %s%s%s\n", truncateLine(view.Slug, width), ledger, versions, snapshotsNote)
+	if len(snapshots) == 0 {
 		return b.String(), refStart, -1
 	}
 
