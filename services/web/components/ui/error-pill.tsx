@@ -21,7 +21,7 @@ export function ErrorPill({ className, children, ...props }: ErrorPillProps) {
         className="size-4 shrink-0 text-destructive dark:text-red-400"
         aria-hidden="true"
       />
-      <span>{children}</span>
+      <span className="whitespace-pre-line">{children}</span>
     </span>
   )
 }

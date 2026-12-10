@@ -47,13 +47,18 @@ function AvatarImage({
 
 function AvatarFallback({
   className,
+  brand = false,
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
+}: React.ComponentProps<typeof AvatarPrimitive.Fallback> & {
+  brand?: boolean
+}) {
   return (
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
         "flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs",
+        brand &&
+          "bg-gradient-to-br from-blue-500 to-purple-600 font-medium text-white group-data-[size=sm]/avatar:text-xs",
         className
       )}
       {...props}
