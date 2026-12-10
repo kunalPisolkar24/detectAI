@@ -143,7 +143,7 @@ func TestRunShowsErrorListUnderFailedRow(t *testing.T) {
 	for _, want := range []string{
 		"✗ NEW_RELIC_LICENSE_KEY: missing or shorter than 16 chars",
 		"✗ API_KEY: missing or shorter than 16 chars",
-		"Done — plan finished with errors.",
+		"Done — plan finished with errors (1 failed).",
 	} {
 		if !strings.Contains(view, want) {
 			t.Errorf("run view should list %q under the failed row: %q", want, view)
@@ -1784,6 +1784,64 @@ func TestRunDestroyForceDeleteOptionWired(t *testing.T) {
 
 	if !runner.runOpts.Destroy.PurgeState || !runner.runOpts.Destroy.DropSeeder || !runner.runOpts.Destroy.ForceDelete {
 		t.Errorf("destroy options = %+v, want purge, drop seeder and force-delete", runner.runOpts.Destroy)
+	}
+}
+
+func TestRunDuplicateStackErrorShownOnce(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalogContent(t, manyComponentsCatalog(t, 2)), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"c01", "c02"}})
+	boom := errors.New("boom")
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "c01", Status: "failed", Err: boom}})
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "c02", Status: "failed", Err: boom}})
+	view := stripANSI(app.View().Content)
+	if got := strings.Count(view, "boom"); got != 1 {
+		t.Errorf("identical stack error should show once, shown %d times: %q", got, view)
+	}
+	for _, want := range []string{"Item01", "Item02"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("run view should still list %q: %q", want, view)
+		}
+	}
+}
+
+func TestRunDestroyFailureBeforeCleanupShowsNotAttempted(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "failed", Err: errors.New("boom")}}}
+	app := tui.New(loadCatalogContent(t, seederCatalog), runner, &fakeCarrier{})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "destroy-options" {
+		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
+	}
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	view := stripANSI(app.View().Content)
+	if !strings.Contains(view, "not attempted") {
+		t.Errorf("phases should say not attempted when cleanup never ran: %q", view)
+	}
+	for _, dup := range []string{"drop failed", "not purged"} {
+		if strings.Contains(view, dup) {
+			t.Errorf("phases should not claim %q when cleanup never ran: %q", dup, view)
+		}
+	}
+	if !strings.Contains(view, "finished with errors (1 failed)") {
+		t.Errorf("done line should count failures: %q", view)
 	}
 }
 

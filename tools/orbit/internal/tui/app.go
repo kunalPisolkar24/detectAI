@@ -1390,8 +1390,8 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 				p.seeder = "failed"
 				p.seederDetail = "drop failed: " + errorSummary(result.Cleanup.DropSeeder)
 			case status == "failed":
-				p.seeder = "failed"
-				p.seederDetail = "drop failed"
+				p.seeder = "skipped"
+				p.seederDetail = "not attempted"
 			default:
 				p.seeder = "done"
 				p.seederDetail = "dropped"
@@ -1418,8 +1418,8 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 				p.state = "failed"
 				p.stateDetail = "not purged: " + errorSummary(result.Cleanup.Purge)
 			case status == "failed":
-				p.state = "failed"
-				p.stateDetail = "not purged"
+				p.state = "skipped"
+				p.stateDetail = "not attempted"
 			default:
 				p.state = "done"
 				p.stateDetail = purgeDetail(result)
@@ -1863,6 +1863,7 @@ func (m *Model) View() tea.View {
 		}
 		runCol := m.labelCol(longestRunes(runLabels))
 		lastLayer := ""
+		shownErr := map[string]bool{}
 		for _, item := range m.runItems {
 			if item.layer != lastLayer {
 				fmt.Fprintf(&b, "%s\n", mutedStyle.Render(strings.ToUpper(item.layer)))
@@ -1878,8 +1879,14 @@ func (m *Model) View() tea.View {
 			}
 			textBudget := max(8, m.textWidth()-runCol-4)
 			fmt.Fprintf(&b, "%s %s %s\n", indicator, padCol(item.label, runCol), m.fitBudget(text, textBudget))
-			for _, line := range leanErrorLines(item.errText, maxErrorLines) {
-				fmt.Fprintf(&b, "      %s\n", errorStyle.Render("✗ "+m.fitBudget(line, max(8, m.textWidth()-8))))
+			if item.errText != "" {
+				errKey := item.stack + "\x00" + item.errText
+				if !shownErr[errKey] {
+					shownErr[errKey] = true
+					for _, line := range leanErrorLines(item.errText, maxErrorLines) {
+						fmt.Fprintf(&b, "      %s\n", errorStyle.Render("✗ "+m.fitBudget(line, max(8, m.textWidth()-8))))
+					}
+				}
 			}
 			var visibleNotes []string
 			for _, note := range item.notes {
@@ -1908,19 +1915,18 @@ func (m *Model) View() tea.View {
 			if m.runErr != nil {
 				fmt.Fprintf(&b, "\n%s\n", errorStyle.Render(m.fit("Done — "+verb+" finished with errors: "+errorSummary(m.runErr.Error()))))
 			} else {
-				failed := len(m.results) == 0
+				failedCount := 0
 				for _, result := range m.results {
 					if result.Status == "failed" || result.Err != nil || result.Driver.ExitCode != 0 {
-						failed = true
-						break
+						failedCount++
 					}
 				}
-				if !failed {
+				if failedCount == 0 && len(m.results) > 0 {
 					fmt.Fprintf(&b, "\n%s\n", selectedStyle.Render("Done — "+verb+" completed successfully."))
 				} else if len(m.results) == 0 {
 					fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("Done — "+verb+" produced no results; nothing was run."))
 				} else {
-					fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("Done — "+verb+" finished with errors."))
+					fmt.Fprintf(&b, "\n%s\n", errorStyle.Render(fmt.Sprintf("Done — %s finished with errors (%d failed).", verb, failedCount)))
 				}
 			}
 		}

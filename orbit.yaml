@@ -172,8 +172,8 @@ layers:
     defaults:
       inject:
         - {var: TF_VAR_emulator_endpoint, manifest: plane_endpoint, planes: [floci]}
-        - {var: TF_VAR_cache_subnet_ids, values: CACHE_SUBNET_IDS, format: csv_json}
-        - {var: TF_VAR_cache_security_group_ids, values: CACHE_SECURITY_GROUP_IDS, format: csv_json}
+        - {var: TF_VAR_cache_subnet_ids, values: CACHE_SUBNET_IDS, format: csv_json, default: ""}
+        - {var: TF_VAR_cache_security_group_ids, values: CACHE_SECURITY_GROUP_IDS, format: csv_json, default: ""}
         - {var: TF_VAR_atlas_public_key, values: MONGODB_ATLAS_PUBLIC_KEY, default: unused, planes: [aws]}
         - {var: TF_VAR_atlas_private_key, values: MONGODB_ATLAS_PRIVATE_KEY, default: unused, planes: [aws]}
         - {var: TF_VAR_atlas_project_id, values: MONGODB_ATLAS_PROJECT_ID, planes: [aws]}
@@ -182,8 +182,8 @@ layers:
         - {var: TF_VAR_atlas_ip_cidrs, values: ATLAS_IP_CIDRS, format: csv_json, planes: [aws]}
         - {var: TF_VAR_db_master_username, values: DB_MASTER_USERNAME}
         - {var: TF_VAR_db_master_password, values: DB_MASTER_PASSWORD}
-        - {var: TF_VAR_db_subnet_ids, values: DB_SUBNET_IDS, format: csv_json}
-        - {var: TF_VAR_db_security_group_ids, values: DB_SECURITY_GROUP_IDS, format: csv_json}
+        - {var: TF_VAR_db_subnet_ids, values: DB_SUBNET_IDS, format: csv_json, default: ""}
+        - {var: TF_VAR_db_security_group_ids, values: DB_SECURITY_GROUP_IDS, format: csv_json, default: ""}
     stacks:
       - name: infra
         slug: infra

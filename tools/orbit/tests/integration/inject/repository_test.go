@@ -132,3 +132,36 @@ func TestRepositoryInfraOnFlociSkipsAtlas(t *testing.T) {
 		t.Errorf("recovery window on floci = %q, want 0", got)
 	}
 }
+
+func TestRepositoryInfraOptionalListsDefaultEmpty(t *testing.T) {
+	m, err := manifest.Load(repositoryManifest(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var infra manifest.Stack
+	for _, stack := range m.Stacks {
+		if stack.Name == "infra" {
+			infra = stack
+		}
+	}
+	// The subnet/security-group list values are optional (terraform
+	// defaults them to []), so omitting them must not fail the build.
+	infraValues := values.Values{
+		"DB_MASTER_USERNAME": "orbit",
+		"DB_MASTER_PASSWORD": "orbit-password",
+	}
+	result, err := inject.Build(m, infra, infraValues, "floci", "000000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{
+		"TF_VAR_cache_subnet_ids",
+		"TF_VAR_cache_security_group_ids",
+		"TF_VAR_db_subnet_ids",
+		"TF_VAR_db_security_group_ids",
+	} {
+		if got := result.Env[key]; got != "[]" {
+			t.Errorf("%s = %q, want []", key, got)
+		}
+	}
+}
