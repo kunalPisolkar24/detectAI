@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
+	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/aws/aws-sdk-go-v2/service/sts/types"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/carrier"
@@ -337,6 +340,92 @@ func TestPrepareFlociConvergesAndAssumesWithoutMFA(t *testing.T) {
 	}
 }
 
+func TestPrepareSessionOnlyFlociSkipsDroppedRole(t *testing.T) {
+	dir := t.TempDir()
+	assume := &fakeAssume{}
+	iamClient := &fakeIAM{}
+	assumer := &carrier.Assumer{
+		Manifest: testCarrierManifest(),
+		Cache:    carrier.Cache{Dir: dir},
+		IAMFor:   func(string) carrier.IAMAPI { return iamClient },
+		STSFor:   func(string) carrier.AssumeRoleAPI { return assume },
+	}
+	stack := stacksWithRoles("chats")[0]
+
+	if err := assumer.PrepareSessionOnly(context.Background(), []manifest.Stack{stack}, "floci", "000000000000", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, iamClient.calls, []string{"get-role"})
+	if len(assume.calls) != 0 {
+		t.Errorf("dropped role should not be assumed: %+v", assume.calls)
+	}
+	if _, cached := assumer.SeederStatus("floci", "000000000000", stack); cached {
+		t.Error("dropped role should report no cached session")
+	}
+	env, err := assumer.For(context.Background(), "floci", stack)
+	if err != nil {
+		t.Fatalf("floci status credentials should fall back to the emulator static credentials: %v", err)
+	}
+	if env["AWS_ACCESS_KEY_ID"] != "test" || env["AWS_SECRET_ACCESS_KEY"] != "test" {
+		t.Errorf("floci env = %v, want static emulator credentials", env)
+	}
+}
+
+func TestPrepareSessionOnlyFlociAssumesExistingRoleWithoutConverge(t *testing.T) {
+	dir := t.TempDir()
+	assume := &fakeAssume{}
+	iamClient := &fakeIAM{role: &iam.GetRoleOutput{Role: &iamtypes.Role{RoleName: aws.String("detectai-chats-seeder")}}}
+	assumer := &carrier.Assumer{
+		Manifest: testCarrierManifest(),
+		Cache:    carrier.Cache{Dir: dir},
+		IAMFor:   func(string) carrier.IAMAPI { return iamClient },
+		STSFor:   func(string) carrier.AssumeRoleAPI { return assume },
+	}
+	stack := stacksWithRoles("chats")[0]
+
+	if err := assumer.PrepareSessionOnly(context.Background(), []manifest.Stack{stack}, "floci", "000000000000", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, iamClient.calls, []string{"get-role"})
+	if len(assume.calls) != 1 {
+		t.Fatalf("existing role should be assumed once: %+v", assume.calls)
+	}
+	arn := "arn:aws:iam::000000000000:role/detectai-chats-seeder"
+	if _, ok := (carrier.Cache{Dir: dir}).Load(arn); !ok {
+		t.Error("assumed session should be cached")
+	}
+}
+
+func TestPrepareSessionOnlyAWSSkipsDroppedRoleWithoutToken(t *testing.T) {
+	assume := &fakeAssume{}
+	iamClient := &fakeIAM{}
+	assumer := testAssumer(t.TempDir(), &fakeSTS{}, assume)
+	assumer.IAM = iamClient
+
+	if err := assumer.PrepareSessionOnly(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, ""); err != nil {
+		t.Fatalf("dropped role should not demand a token: %v", err)
+	}
+	assertCalls(t, iamClient.calls, []string{"get-role"})
+	if len(assume.calls) != 0 {
+		t.Errorf("dropped role should not be assumed: %+v", assume.calls)
+	}
+}
+
+func TestPrepareSessionOnlyAWSAssumesExistingRoleWithoutConverge(t *testing.T) {
+	assume := &fakeAssume{}
+	iamClient := &fakeIAM{role: &iam.GetRoleOutput{Role: &iamtypes.Role{RoleName: aws.String("detectai-chats-seeder")}}}
+	assumer := testAssumer(t.TempDir(), &fakeSTS{}, assume)
+	assumer.IAM = iamClient
+
+	if err := assumer.PrepareSessionOnly(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, "123456"); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, iamClient.calls, []string{"get-role"})
+	if len(assume.calls) != 1 || assume.calls[0].token != "123456" || assume.calls[0].serial != wantSerial {
+		t.Errorf("assume calls = %+v, want one call with the MFA serial/token", assume.calls)
+	}
+}
+
 func TestPrepareRejectsInvalidCode(t *testing.T) {
 	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
 	err := assumer.Prepare(context.Background(), stacksWithRoles("chats"), "aws", "123456789012", wantSerial, "123")
@@ -478,15 +567,19 @@ func TestForReturnsCachedCredentials(t *testing.T) {
 	}
 }
 
-func TestForFlociUsesSessionLikeAWS(t *testing.T) {
+func TestForFlociFallsBackToEmulatorCredentials(t *testing.T) {
 	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
 	stack := manifest.Stack{Name: "chats", SeederRole: "detectai-chats-seeder"}
 
-	if _, err := assumer.For(context.Background(), "floci", stack); err == nil {
-		t.Error("floci without a cached session should fail like aws")
+	creds, err := assumer.For(context.Background(), "floci", stack)
+	if err != nil {
+		t.Fatalf("floci without a cached session should use emulator credentials: %v", err)
+	}
+	if creds["AWS_ACCESS_KEY_ID"] != "test" || creds["AWS_SECRET_ACCESS_KEY"] != "test" {
+		t.Errorf("floci credentials without a session = %v, want static emulator credentials", creds)
 	}
 
-	creds, err := assumer.For(context.Background(), "floci", manifest.Stack{Name: "web"})
+	creds, err = assumer.For(context.Background(), "floci", manifest.Stack{Name: "web"})
 	if err != nil {
 		t.Fatal(err)
 	}

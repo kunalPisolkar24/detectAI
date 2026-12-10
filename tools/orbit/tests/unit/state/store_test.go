@@ -86,17 +86,37 @@ func TestRestoreFromSnapshot(t *testing.T) {
 	}
 }
 
-func TestRestoreWithoutSnapshotWarns(t *testing.T) {
+func TestRestoreWithoutSnapshotStartsFresh(t *testing.T) {
 	client := &fakeS3{objectHeadErr: missingLedger()}
 	notes, err := storeWith(client, t.TempDir()).Restore(context.Background(), "floci", "observability", testBackend(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(notes) != 1 || !strings.Contains(notes[0], "no local snapshot exists") {
-		t.Fatalf("notes = %v", notes)
+	if len(notes) != 0 {
+		t.Fatalf("notes = %v, want none for a fresh start", notes)
 	}
 	if client.putKey != "" {
 		t.Errorf("nothing should be written without a snapshot: %q", client.putKey)
+	}
+}
+
+func TestRemoveLocalSnapshots(t *testing.T) {
+	dir := t.TempDir()
+	writeSnapshot(t, dir, "observability", "floci", validState, `{"slug":"observability","plane":"floci","serial":7}`)
+	folder := filepath.Join(dir, "observability", "floci")
+	if err := os.WriteFile(filepath.Join(folder, "extra.tfstate"), []byte(validState), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := storeWith(&fakeS3{}, dir).RemoveLocalSnapshots("floci", "observability")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 2 {
+		t.Errorf("removed = %d, want 2", removed)
+	}
+	if _, err := os.Stat(folder); !os.IsNotExist(err) {
+		t.Errorf("snapshot dir should be gone, stat err = %v", err)
 	}
 }
 

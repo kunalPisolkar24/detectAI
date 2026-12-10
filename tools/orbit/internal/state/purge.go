@@ -105,6 +105,19 @@ func (s *LedgerStore) Purge(ctx context.Context, plane, slug string, backend dri
 	return outcome, nil
 }
 
+// RemoveLocalSnapshots deletes every local snapshot for a stack/plane and
+// reports how many were removed.
+func (s *LedgerStore) RemoveLocalSnapshots(plane, slug string) (int, error) {
+	if err := s.validateStore(slug, plane); err != nil {
+		return 0, err
+	}
+	var outcome PurgeOutcome
+	if err := s.removeLocalSnapshots(&outcome, plane, slug); err != nil {
+		return outcome.LocalSnapshots, err
+	}
+	return outcome.LocalSnapshots, nil
+}
+
 func (s *LedgerStore) removeLocalSnapshots(outcome *PurgeOutcome, plane, slug string) error {
 	dir := filepath.Join(s.Dir, slug, plane)
 	entries, err := os.ReadDir(dir)

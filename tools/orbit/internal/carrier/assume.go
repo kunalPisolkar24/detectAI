@@ -224,6 +224,84 @@ func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, a
 	return nil
 }
 
+// PrepareSessionOnly ensures a cached session for read-only status
+// checks without mutating the plane: it never converges or creates a
+// seeder role, so a dropped role stays dropped. Roles that exist but
+// have no cached session are assumed; missing roles are skipped.
+func (a *Assumer) PrepareSessionOnly(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error {
+	switch plane {
+	case "aws", "floci":
+	case "dev":
+		return nil
+	default:
+		return fmt.Errorf("unknown plane %q (carrier supports aws, floci, dev)", plane)
+	}
+	a.account = account
+	type pending struct {
+		stack manifest.Stack
+		arn   string
+	}
+	var misses []pending
+	seen := map[string]bool{}
+	for _, stack := range stacks {
+		if stack.SeederRole == "" {
+			continue
+		}
+		arn := roleARN(account, stack.SeederRole)
+		if seen[arn] {
+			continue
+		}
+		seen[arn] = true
+		if _, ok := a.Cache.Load(arn); !ok {
+			misses = append(misses, pending{stack: stack, arn: arn})
+		}
+	}
+	if len(misses) == 0 {
+		return nil
+	}
+	var existing []pending
+	for _, item := range misses {
+		exists, err := a.roleExists(ctx, plane, item.stack.SeederRole)
+		if err != nil {
+			return err
+		}
+		if exists {
+			existing = append(existing, item)
+		}
+	}
+	if len(existing) == 0 {
+		return nil
+	}
+	if plane == "aws" && !tokenRE.MatchString(token) {
+		return fmt.Errorf("an MFA code is required but the supplied token is not a 6-digit code")
+	}
+	for _, item := range existing {
+		assumeSerial, assumeToken := serial, token
+		if plane == "floci" {
+			assumeSerial, assumeToken = "", ""
+		}
+		if err := a.assumeFor(ctx, plane, item.arn, item.stack, assumeSerial, assumeToken); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *Assumer) roleExists(ctx context.Context, plane, roleName string) (bool, error) {
+	client := a.iamFor(plane)
+	if client == nil {
+		return false, nil
+	}
+	_, err := client.GetRole(ctx, &iam.GetRoleInput{RoleName: aws.String(roleName)})
+	if err == nil {
+		return true, nil
+	}
+	if isNoSuchEntity(err) {
+		return false, nil
+	}
+	return false, fmt.Errorf("get role %s: %w", roleName, err)
+}
+
 func (a *Assumer) prepareFloci(ctx context.Context, stacks []manifest.Stack, account string) error {
 	a.account = account
 	if endpoint := a.planeEndpoint("floci"); endpoint != "" {
@@ -372,6 +450,11 @@ func (a *Assumer) For(_ context.Context, plane string, stack manifest.Stack) (ma
 	arn := roleARN(a.account, stack.SeederRole)
 	session, ok := a.Cache.Load(arn)
 	if !ok {
+		if plane == "floci" {
+			// The emulator accepts the static credentials; a dropped
+			// seeder role must not block status reads against it.
+			return FlociCredentials(plane), nil
+		}
 		return nil, fmt.Errorf("no valid session for %s — run again to re-authenticate", arn)
 	}
 	return map[string]string{

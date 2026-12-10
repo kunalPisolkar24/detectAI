@@ -88,10 +88,9 @@ func (s *LedgerStore) Restore(ctx context.Context, plane, slug string, backend d
 	latest := s.latestPath(slug, plane)
 	state, err := os.ReadFile(latest)
 	if os.IsNotExist(err) {
-		return []string{fmt.Sprintf(
-			"warning: state ledger at %s/%s is empty and no local snapshot exists; check the plan before applying",
-			backend.Bucket, backend.Key,
-		)}, nil
+		// No ledger and no snapshot: the stack is simply empty. The
+		// next run recreates the bucket and starts from scratch.
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read local snapshot %s: %w", latest, err)

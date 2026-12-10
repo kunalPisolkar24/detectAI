@@ -84,12 +84,14 @@ type fakeCarrier struct {
 	needsTokenAfterClear bool
 	checkErr             error
 	prepareErr           error
+	sessionOnlyErr       error
 	clearNotes           []string
 	clearErr             error
 	refreshNotes         []string
 	refreshErr           error
 	checks               []carrierCheck
 	prepares             []carrierPrepare
+	sessionOnlyPrepares  []carrierPrepare
 	clears               []carrierClear
 	refreshes            []carrierRefresh
 }
@@ -135,6 +137,17 @@ func (f *fakeCarrier) Prepare(_ context.Context, stacks []manifest.Stack, plane,
 		plane: plane, account: account, serial: serial, token: token, stacks: names,
 	})
 	return f.prepareErr
+}
+
+func (f *fakeCarrier) PrepareSessionOnly(_ context.Context, stacks []manifest.Stack, plane, account, serial, token string) error {
+	names := make([]string, 0, len(stacks))
+	for _, stack := range stacks {
+		names = append(names, stack.Name)
+	}
+	f.sessionOnlyPrepares = append(f.sessionOnlyPrepares, carrierPrepare{
+		plane: plane, account: account, serial: serial, token: token, stacks: names,
+	})
+	return f.sessionOnlyErr
 }
 
 type fakeState struct {

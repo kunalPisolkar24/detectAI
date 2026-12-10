@@ -1609,7 +1609,7 @@ func TestStateStatusIgnoresBrokenValues(t *testing.T) {
 	}
 }
 
-func TestStateStatusPerStackError(t *testing.T) {
+func TestStateStatusToleratesMissingSession(t *testing.T) {
 	m := loadManifest(t, catalog)
 	infra, _ := m.StackNamed("infra")
 	api, _ := m.StackNamed("api")
@@ -1625,11 +1625,8 @@ func TestStateStatusPerStackError(t *testing.T) {
 	if len(views) != 2 || views[0].Err != "" || !views[0].LedgerPresent {
 		t.Fatalf("healthy view = %+v", views)
 	}
-	if !strings.Contains(views[1].Err, "no session for api") {
-		t.Errorf("bad view err = %q, want the credential failure", views[1].Err)
-	}
-	if views[1].Bucket != "detectai-api-tfstate-000000000000" {
-		t.Errorf("bad view bucket = %q, want derived bucket for display", views[1].Bucket)
+	if views[1].Err != "" || !views[1].LedgerPresent {
+		t.Errorf("view without a session should still report status: %+v", views[1])
 	}
 }
 
@@ -1835,6 +1832,9 @@ func TestDestroyOptionsPurgeAndDrop(t *testing.T) {
 		if call.verb == "purge" {
 			purged = true
 		}
+		if call.verb == "snapshot" {
+			t.Errorf("destroy should not save a post-destroy snapshot: %+v", store.calls)
+		}
 	}
 	if !purged {
 		t.Errorf("store should purge after destroy: %+v", store.calls)
@@ -1846,7 +1846,7 @@ func TestDestroyOptionsPurgeAndDrop(t *testing.T) {
 
 func TestDestroyWithoutOptionsSkipsPurgeAndDrop(t *testing.T) {
 	m := loadManifest(t, catalog)
-	store := &fakeStore{}
+	store := &fakeStore{localRemoved: 3}
 	creds := &fakeCredentials{}
 	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
 	r.Store = store
@@ -1859,10 +1859,26 @@ func TestDestroyWithoutOptionsSkipsPurgeAndDrop(t *testing.T) {
 	if len(results) != 1 || results[0].Status != "destroyed" {
 		t.Fatalf("results = %+v", results)
 	}
+	if results[0].LocalSnapshotsRemoved != 3 {
+		t.Errorf("local snapshots removed = %d, want 3", results[0].LocalSnapshotsRemoved)
+	}
+	if !strings.Contains(strings.Join(results[0].Notes, "\n"), "removed 3 local snapshots") {
+		t.Errorf("notes should report local snapshot removal: %v", results[0].Notes)
+	}
+	removedLocal := false
 	for _, call := range store.calls {
 		if call.verb == "purge" {
 			t.Error("purge should not run without the destroy option")
 		}
+		if call.verb == "snapshot" {
+			t.Error("destroy should not save a post-destroy snapshot")
+		}
+		if call.verb == "remove-local-snapshots" {
+			removedLocal = true
+		}
+	}
+	if !removedLocal {
+		t.Errorf("destroy should always remove local snapshots: %+v", store.calls)
 	}
 	if len(creds.dropCalls) != 0 {
 		t.Errorf("drop should not run without the destroy option: %v", creds.dropCalls)

@@ -1738,13 +1738,20 @@ func TestStateScreenShowsSeeders(t *testing.T) {
 		{Stack: "first", Slug: "first", LedgerPresent: true, SeederRole: "detectai-first-seeder", SessionCached: true, Versions: 4},
 		{Stack: "second", Slug: "second", LedgerPresent: false, SeederRole: "detectai-second-seeder", Versions: 1},
 	}}
-	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	carrier := &fakeCarrier{}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
 	app.SetState(state)
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
 	app = runCheck(t, app)
 	app = openStateScreen(t, app)
 
+	if len(carrier.prepares) != 0 {
+		t.Errorf("state screen must not run full prepare (it recreates dropped seeders): %+v", carrier.prepares)
+	}
+	if len(carrier.sessionOnlyPrepares) != 1 {
+		t.Errorf("state screen should run session-only prepare once: %+v", carrier.sessionOnlyPrepares)
+	}
 	view := app.View().Content
 	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session cached", "detectai-second-seeder", "no session", "4 versions"} {
 		if !strings.Contains(view, want) {

@@ -329,22 +329,24 @@ type storeCall struct {
 }
 
 type fakeStore struct {
-	mu             sync.Mutex
-	calls          []storeCall
-	restoreNotes   []string
-	snapshotNotes  []string
-	restoreErr     error
-	snapshotErr    error
-	status         state.Status
-	statusErr      error
-	backupNotes    []string
-	backupErr      error
-	restoreFrom    []string
-	restoreFromErr error
-	forceSeen      *bool
-	pathSeen       string
-	purgeOutcome   state.PurgeOutcome
-	purgeErr       error
+	mu              sync.Mutex
+	calls           []storeCall
+	restoreNotes    []string
+	snapshotNotes   []string
+	restoreErr      error
+	snapshotErr     error
+	status          state.Status
+	statusErr       error
+	backupNotes     []string
+	backupErr       error
+	restoreFrom     []string
+	restoreFromErr  error
+	forceSeen       *bool
+	pathSeen        string
+	purgeOutcome    state.PurgeOutcome
+	purgeErr        error
+	localRemoved    int
+	localRemovedErr error
 }
 
 func (f *fakeStore) Restore(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
@@ -389,6 +391,13 @@ func (f *fakeStore) Purge(_ context.Context, plane, slug string, _ driver.Backen
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "purge"})
 	return f.purgeOutcome, f.purgeErr
+}
+
+func (f *fakeStore) RemoveLocalSnapshots(plane, slug string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "remove-local-snapshots"})
+	return f.localRemoved, f.localRemovedErr
 }
 
 type fakeGenerator struct {

@@ -682,6 +682,13 @@ func (m *Model) prepareCarrier(ctx context.Context, carrier Carrier, stacks []ma
 	return carrier.Prepare(ctx, stacks, plane, account, serial, token)
 }
 
+func (m *Model) prepareSessionOnlyCarrier(ctx context.Context, carrier Carrier, stacks []manifest.Stack, plane, account, serial, token string) error {
+	if carrier == nil {
+		return fmt.Errorf("carrier is not wired")
+	}
+	return carrier.PrepareSessionOnly(ctx, stacks, plane, account, serial, token)
+}
+
 func (m *Model) stateStatusCmd() tea.Cmd {
 	m.stateGen++
 	gen := m.stateGen
@@ -691,7 +698,7 @@ func (m *Model) stateStatusCmd() tea.Cmd {
 		if stateOps == nil {
 			return stateMsg{gen: gen, err: fmt.Errorf("state operations are not wired")}
 		}
-		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
+		if err := m.prepareSessionOnlyCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
 			return stateMsg{gen: gen, err: err}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)

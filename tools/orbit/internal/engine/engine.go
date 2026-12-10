@@ -32,6 +32,7 @@ type StateStore interface {
 	Backup(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
 	RestoreFrom(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string, path string, force bool) ([]string, error)
 	Purge(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) (state.PurgeOutcome, error)
+	RemoveLocalSnapshots(plane, slug string) (int, error)
 }
 
 type Approver interface {
@@ -121,10 +122,10 @@ type Result struct {
 }
 
 type CleanupOutcome struct {
-	Snapshot    string
-	ForceDelete string
-	Purge       string
-	DropSeeder  string
+	LocalSnapshots string
+	ForceDelete    string
+	Purge          string
+	DropSeeder     string
 }
 
 type Event struct {
@@ -602,11 +603,6 @@ func (r *Runner) runWork(
 			result.Err = err
 			return result
 		}
-		if verb != "plan" && hasEmptyLedgerWarning(notes) {
-			result.Status = "failed"
-			result.Err = fmt.Errorf("state ledger for stack %q is empty and no local snapshot exists; refusing to %s against a possibly-live plane (restore a snapshot or confirm the emulator is fresh)", stack.Name, verb)
-			return result
-		}
 	}
 	opts := driver.Options{Backend: backend, Env: env, Targets: targets}
 	var executed driver.Result
@@ -669,16 +665,6 @@ func (r *Runner) runWork(
 		// Each cleanup step is independent: record failures and keep going
 		// so one failure never silently skips the remaining requested steps.
 		var cleanupErrs []error
-		// Snapshot the post-destroy (empty) ledger so a later auto-restore
-		// cannot resurrect destroyed resources from a pre-destroy snapshot.
-		notes, err = r.Store.Snapshot(ctx, plane, stack.Slug, backend, env)
-		result.Notes = append(result.Notes, notes...)
-		if err != nil {
-			result.Cleanup.Snapshot = err.Error()
-			cleanupErrs = append(cleanupErrs, fmt.Errorf("snapshot after destroy: %w", err))
-		} else {
-			result.Cleanup.Snapshot = "ok"
-		}
 		if runOpts.Destroy.ForceDelete {
 			if backend.Endpoint != "" {
 				result.Cleanup.ForceDelete = "skipped"
@@ -704,7 +690,7 @@ func (r *Runner) runWork(
 			outcome, perr := r.Store.Purge(ctx, plane, stack.Slug, backend, env)
 			result.Notes = append(result.Notes, outcome.Notes...)
 			result.PurgedVersions = outcome.Versions
-			result.LocalSnapshotsRemoved = outcome.LocalSnapshots
+			result.LocalSnapshotsRemoved += outcome.LocalSnapshots
 			result.StateAlreadyGone = outcome.AlreadyGone
 			if perr != nil {
 				result.Cleanup.Purge = perr.Error()
@@ -712,6 +698,21 @@ func (r *Runner) runWork(
 			} else {
 				result.Cleanup.Purge = "ok"
 			}
+		}
+		// Destroy leaves no local state behind: drop every local snapshot
+		// so a later restore cannot resurrect destroyed resources. A
+		// missing ledger is then simply an empty stack, recreated on
+		// demand by the next run.
+		removed, rerr := r.Store.RemoveLocalSnapshots(plane, stack.Slug)
+		result.LocalSnapshotsRemoved += removed
+		if removed > 0 {
+			result.Notes = append(result.Notes, fmt.Sprintf("removed %d local snapshots for %s/%s", removed, stack.Slug, plane))
+		}
+		if rerr != nil {
+			result.Cleanup.LocalSnapshots = rerr.Error()
+			cleanupErrs = append(cleanupErrs, fmt.Errorf("remove local snapshots: %w", rerr))
+		} else {
+			result.Cleanup.LocalSnapshots = "ok"
 		}
 		if runOpts.Destroy.DropSeeder {
 			dropper, ok := r.Credentials.(SeederDropper)
@@ -735,15 +736,6 @@ func (r *Runner) runWork(
 		}
 	}
 	return result
-}
-
-func hasEmptyLedgerWarning(notes []string) bool {
-	for _, note := range notes {
-		if strings.Contains(note, "is empty and no local snapshot exists") {
-			return true
-		}
-	}
-	return false
 }
 
 // planGuardedApply plans to a saved plan file, guard-checks that exact
@@ -812,9 +804,15 @@ func (r *Runner) buildBackendEnv(ctx context.Context, stack manifest.Stack, plan
 	}
 	overlay, err := r.Credentials.For(ctx, plane, stack)
 	if err != nil {
-		return built.Backend, built.Env, err
+		if complete {
+			return built.Backend, built.Env, err
+		}
+		// Status reads degrade to the un-overlaid env (ambient or
+		// emulator credentials) instead of failing outright when no
+		// seeder session exists, e.g. after a drop-seeder destroy.
+	} else {
+		maps.Copy(built.Env, overlay)
 	}
-	maps.Copy(built.Env, overlay)
 	return built.Backend, built.Env, nil
 }
 

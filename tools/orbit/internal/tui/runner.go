@@ -15,6 +15,7 @@ type Runner interface {
 type Carrier interface {
 	Check(ctx context.Context, stacks []manifest.Stack, plane string) (account, serial string, needsToken bool, err error)
 	Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error
+	PrepareSessionOnly(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error
 	Clear(ctx context.Context, stacks []manifest.Stack, plane, account string) ([]string, error)
 	Refresh(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) ([]string, error)
 }
