@@ -3,10 +3,13 @@ package carrier
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"regexp"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
@@ -29,9 +32,92 @@ type Assumer struct {
 	IAM      IAMAPI
 	Manifest *manifest.Manifest
 	Cache    Cache
+	IAMFor   func(plane string) IAMAPI
+	STSFor   func(plane string) AssumeRoleAPI
 
 	account   string
 	principal string
+}
+
+func (a *Assumer) iamFor(plane string) IAMAPI {
+	if a.IAMFor != nil {
+		return a.IAMFor(plane)
+	}
+	switch plane {
+	case "aws":
+		return a.IAM
+	case "floci":
+		return a.emulatorIAM()
+	}
+	return nil
+}
+
+func (a *Assumer) stsFor(plane string) AssumeRoleAPI {
+	if a.STSFor != nil {
+		return a.STSFor(plane)
+	}
+	switch plane {
+	case "aws":
+		return a.STS
+	case "floci":
+		return a.emulatorSTS()
+	}
+	return nil
+}
+
+func (a *Assumer) planeEndpoint(plane string) string {
+	if a.Manifest == nil {
+		return ""
+	}
+	return a.Manifest.Planes[plane].Endpoint
+}
+
+func (a *Assumer) emulatorRegion() string {
+	if a.Manifest != nil && a.Manifest.Defaults.Region != "" {
+		return a.Manifest.Defaults.Region
+	}
+	return "ap-southeast-2"
+}
+
+func (a *Assumer) emulatorIAM() IAMAPI {
+	endpoint := a.planeEndpoint("floci")
+	if endpoint == "" {
+		return nil
+	}
+	cfg := aws.Config{
+		Region:      a.emulatorRegion(),
+		Credentials: credentials.NewStaticCredentialsProvider("test", "test", ""),
+	}
+	return iam.NewFromConfig(cfg, func(o *iam.Options) {
+		o.BaseEndpoint = aws.String(endpoint)
+	})
+}
+
+func (a *Assumer) emulatorSTS() AssumeRoleAPI {
+	endpoint := a.planeEndpoint("floci")
+	if endpoint == "" {
+		return nil
+	}
+	cfg := aws.Config{
+		Region:      a.emulatorRegion(),
+		Credentials: credentials.NewStaticCredentialsProvider("test", "test", ""),
+	}
+	return sts.NewFromConfig(cfg, func(o *sts.Options) {
+		o.BaseEndpoint = aws.String(endpoint)
+	})
+}
+
+func probeEndpoint(ctx context.Context, endpoint string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/", nil)
+	if err != nil {
+		return fmt.Errorf("invalid emulator endpoint %s: %w", endpoint, err)
+	}
+	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
+	if err != nil {
+		return fmt.Errorf("emulator unreachable at %s (docker start floci)", endpoint)
+	}
+	defer resp.Body.Close()
+	return nil
 }
 
 func (a *Assumer) Check(ctx context.Context, stacks []manifest.Stack, plane string) (string, string, bool, error) {
@@ -60,11 +146,47 @@ func (a *Assumer) Check(ctx context.Context, stacks []manifest.Stack, plane stri
 }
 
 func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error {
-	if plane != "aws" {
-		return nil
-	}
-	a.account = account
+	switch plane {
+	case "floci":
+		return a.prepareFloci(ctx, stacks, account)
+	case "aws":
+		a.account = account
 
+		seen := map[string]bool{}
+		for _, stack := range stacks {
+			if stack.SeederRole == "" {
+				continue
+			}
+			arn := roleARN(account, stack.SeederRole)
+			if seen[arn] {
+				continue
+			}
+			seen[arn] = true
+			if err := a.converge(ctx, stack, account); err != nil {
+				return err
+			}
+			if _, ok := a.Cache.Load(arn); ok {
+				continue
+			}
+			if !tokenRE.MatchString(token) {
+				return fmt.Errorf("%q is not a 6-digit MFA code", token)
+			}
+			if err := a.assumeFor(ctx, "aws", arn, stack, serial, token); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (a *Assumer) prepareFloci(ctx context.Context, stacks []manifest.Stack, account string) error {
+	a.account = account
+	if endpoint := a.planeEndpoint("floci"); endpoint != "" {
+		if err := probeEndpoint(ctx, endpoint); err != nil {
+			return err
+		}
+	}
+	principal := "arn:aws:iam::" + account + ":root"
 	seen := map[string]bool{}
 	for _, stack := range stacks {
 		if stack.SeederRole == "" {
@@ -75,16 +197,13 @@ func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, a
 			continue
 		}
 		seen[arn] = true
-		if err := a.converge(ctx, stack, account); err != nil {
+		if err := a.convergeWith(ctx, a.iamFor("floci"), principal, stack, account); err != nil {
 			return err
 		}
 		if _, ok := a.Cache.Load(arn); ok {
 			continue
 		}
-		if !tokenRE.MatchString(token) {
-			return fmt.Errorf("%q is not a 6-digit MFA code", token)
-		}
-		if err := a.assume(ctx, arn, stack, serial, token); err != nil {
+		if err := a.assumeFor(ctx, "floci", arn, stack, "", ""); err != nil {
 			return err
 		}
 	}
@@ -92,8 +211,8 @@ func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, a
 }
 
 func (a *Assumer) Clear(_ context.Context, stacks []manifest.Stack, plane, account string) ([]string, error) {
-	if plane != "aws" {
-		return []string{fmt.Sprintf("note: no carrier sessions on plane %q (emulator credentials are not cached)", plane)}, nil
+	if plane != "aws" && plane != "floci" {
+		return []string{fmt.Sprintf("note: no carrier sessions on plane %q", plane)}, nil
 	}
 	seen := map[string]bool{}
 	var notes []string
@@ -122,7 +241,7 @@ func (a *Assumer) Refresh(ctx context.Context, stacks []manifest.Stack, plane, a
 	if err != nil {
 		return nil, err
 	}
-	if plane != "aws" {
+	if plane != "aws" && plane != "floci" {
 		return notes, nil
 	}
 	if err := a.Prepare(ctx, stacks, plane, account, serial, token); err != nil {
@@ -139,12 +258,9 @@ func (a *Assumer) Refresh(ctx context.Context, stacks []manifest.Stack, plane, a
 	return notes, nil
 }
 
-func (a *Assumer) SeederStatus(plane, account string, stack manifest.Stack) (string, bool) {
+func (a *Assumer) SeederStatus(_, account string, stack manifest.Stack) (string, bool) {
 	if stack.SeederRole == "" {
 		return "", false
-	}
-	if plane != "aws" {
-		return stack.SeederRole, false
 	}
 	_, ok := a.Cache.Load(roleARN(account, stack.SeederRole))
 	return stack.SeederRole, ok
@@ -154,13 +270,14 @@ func (a *Assumer) DropSeeder(ctx context.Context, plane, account string, stack m
 	if stack.SeederRole == "" {
 		return []string{fmt.Sprintf("note: stack %s has no seeder role to drop", stack.Name)}, nil
 	}
-	if plane != "aws" {
+	client := a.iamFor(plane)
+	if client == nil {
+		if plane == "aws" {
+			return nil, fmt.Errorf("IAM client is not configured; cannot drop seeder role %s", stack.SeederRole)
+		}
 		return []string{fmt.Sprintf("note: seeder role %s is not dropped on plane %q", stack.SeederRole, plane)}, nil
 	}
-	if a.IAM == nil {
-		return nil, fmt.Errorf("IAM client is not configured; cannot drop seeder role %s", stack.SeederRole)
-	}
-	if err := (Converger{IAM: a.IAM}).Drop(ctx, stack.SeederRole); err != nil {
+	if err := (Converger{IAM: client}).Drop(ctx, stack.SeederRole); err != nil {
 		return nil, err
 	}
 	if err := a.Cache.Clear(roleARN(account, stack.SeederRole)); err != nil {
@@ -170,7 +287,7 @@ func (a *Assumer) DropSeeder(ctx context.Context, plane, account string, stack m
 }
 
 func (a *Assumer) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {
-	if plane != "aws" || stack.SeederRole == "" {
+	if stack.SeederRole == "" || plane == "dev" {
 		return FlociCredentials(plane), nil
 	}
 	arn := roleARN(a.account, stack.SeederRole)
@@ -186,7 +303,11 @@ func (a *Assumer) For(_ context.Context, plane string, stack manifest.Stack) (ma
 }
 
 func (a *Assumer) converge(ctx context.Context, stack manifest.Stack, account string) error {
-	if a.IAM == nil || a.Manifest == nil || a.principal == "" {
+	return a.convergeWith(ctx, a.iamFor("aws"), a.principal, stack, account)
+}
+
+func (a *Assumer) convergeWith(ctx context.Context, client IAMAPI, principal string, stack manifest.Stack, account string) error {
+	if client == nil || a.Manifest == nil || principal == "" {
 		return nil
 	}
 	region := a.Manifest.Defaults.Region
@@ -197,17 +318,26 @@ func (a *Assumer) converge(ctx context.Context, stack manifest.Stack, account st
 	if err != nil {
 		return err
 	}
-	return Converger{IAM: a.IAM}.Converge(ctx, stack.SeederRole, a.principal, policy)
+	return Converger{IAM: client}.Converge(ctx, stack.SeederRole, principal, policy)
 }
 
-func (a *Assumer) assume(ctx context.Context, arn string, stack manifest.Stack, serial, token string) error {
-	output, err := a.STS.AssumeRole(ctx, &sts.AssumeRoleInput{
+func (a *Assumer) assumeFor(ctx context.Context, plane, arn string, stack manifest.Stack, serial, token string) error {
+	client := a.stsFor(plane)
+	if client == nil {
+		return fmt.Errorf("STS client is not configured; cannot assume %s", arn)
+	}
+	input := &sts.AssumeRoleInput{
 		RoleArn:         aws.String(arn),
 		RoleSessionName: aws.String("orbit-" + stack.Slug),
 		DurationSeconds: aws.Int32(sessionDuration),
-		SerialNumber:    aws.String(serial),
-		TokenCode:       aws.String(token),
-	})
+	}
+	if serial != "" {
+		input.SerialNumber = aws.String(serial)
+	}
+	if token != "" {
+		input.TokenCode = aws.String(token)
+	}
+	output, err := client.AssumeRole(ctx, input)
 	if err != nil {
 		return fmt.Errorf("assume %s: %w", arn, err)
 	}

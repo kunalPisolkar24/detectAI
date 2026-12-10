@@ -1094,23 +1094,14 @@ func (m *Model) phaseStart(id string) {
 	if verb == "destroy" {
 		if m.phaseDrop {
 			p.seeder = "running"
-			p.seederDetail = "dropping…"
+			p.seederDetail = "working…"
 		}
 	} else {
 		p.seeder = "done"
 		p.seederDetail = "session ready"
 	}
 	p.state = "running"
-	switch {
-	case verb == "destroy" && m.phasePurge:
-		p.stateDetail = "purging…"
-	case verb == "destroy":
-		p.stateDetail = "working…"
-	case verb == "apply":
-		p.stateDetail = "snapshotting…"
-	default:
-		p.stateDetail = "checking ledger…"
-	}
+	p.stateDetail = "working…"
 }
 
 func (m *Model) applyPhaseDone(result engine.Result) {
@@ -1145,7 +1136,7 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 				p.stateDetail = "not purged"
 			} else {
 				p.state = "done"
-				p.stateDetail = "purged"
+				p.stateDetail = purgeDetail(result)
 			}
 		} else {
 			p.state = "skipped"
@@ -1176,6 +1167,41 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 			p.stateDetail = "ledger checked"
 		}
 	}
+}
+
+func purgeDetail(result engine.Result) string {
+	detail := "purged"
+	if result.StateAlreadyGone {
+		detail = "already gone"
+	}
+	if result.PurgedVersions > 1 {
+		detail += fmt.Sprintf(" · %d versions removed", result.PurgedVersions)
+	}
+	if result.LocalSnapshotsRemoved > 0 {
+		noun := "local snapshots removed"
+		if result.LocalSnapshotsRemoved == 1 {
+			noun = "local snapshot removed"
+		}
+		detail += fmt.Sprintf(" · %d %s", result.LocalSnapshotsRemoved, noun)
+	}
+	return detail
+}
+
+func isPhaseNote(note string) bool {
+	if strings.HasPrefix(note, "removed ") && strings.Contains(note, "local snapshots") {
+		return true
+	}
+	for _, prefix := range []string{
+		"purged state bucket ",
+		"note: state bucket ",
+		"dropped seeder role ",
+		"note: seeder role ",
+	} {
+		if strings.HasPrefix(note, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Model) failOpenPhases() {
@@ -1469,6 +1495,9 @@ func (m *Model) View() tea.View {
 				fmt.Fprintf(&b, "      %s\n", errorStyle.Render("✗ "+line))
 			}
 			for _, note := range item.notes {
+				if planes[m.plane] != "dev" && isPhaseNote(note) {
+					continue
+				}
 				fmt.Fprintf(&b, "      %s\n", mutedStyle.Render(note))
 			}
 			if len(item.verification) > 0 {

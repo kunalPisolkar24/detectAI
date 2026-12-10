@@ -231,12 +231,36 @@ func TestSeederStatusReportsCachedSession(t *testing.T) {
 	}
 }
 
-func TestDropSeederFlociIsNoop(t *testing.T) {
+func TestDropSeederFlociDeletesViaEmulatorIAM(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	arn := "arn:aws:iam::000000000000:role/detectai-chats-seeder"
+	if err := cache.Save(validSession(arn)); err != nil {
+		t.Fatal(err)
+	}
+	iamClient := &fakeIAM{}
+	assumer := testAssumer(dir, &fakeSTS{}, &fakeAssume{})
+	assumer.IAMFor = func(string) carrier.IAMAPI { return iamClient }
+
+	notes, err := assumer.DropSeeder(context.Background(), "floci", "000000000000", stacksWithRoles("chats")[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "dropped seeder role detectai-chats-seeder") {
+		t.Fatalf("notes = %v", notes)
+	}
+	assertCalls(t, iamClient.calls, []string{"delete-policy", "delete-role"})
+	if _, ok := cache.Load(arn); ok {
+		t.Error("cached session should be cleared when the role is dropped")
+	}
+}
+
+func TestDropSeederDevIsNoop(t *testing.T) {
 	iamClient := &fakeIAM{}
 	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
 	assumer.IAM = iamClient
 
-	notes, err := assumer.DropSeeder(context.Background(), "floci", "000000000000", stacksWithRoles("chats")[0])
+	notes, err := assumer.DropSeeder(context.Background(), "dev", "000000000000", stacksWithRoles("chats")[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +268,44 @@ func TestDropSeederFlociIsNoop(t *testing.T) {
 		t.Fatalf("notes = %v", notes)
 	}
 	if len(iamClient.calls) != 0 {
-		t.Errorf("no IAM calls expected on floci: %v", iamClient.calls)
+		t.Errorf("no IAM calls expected on dev: %v", iamClient.calls)
+	}
+}
+
+func TestPrepareFlociConvergesAndAssumesWithoutMFA(t *testing.T) {
+	dir := t.TempDir()
+	assume := &fakeAssume{}
+	iamClient := &fakeIAM{}
+	m := loadPolicyCatalog(t, policyCatalog)
+	assumer := &carrier.Assumer{
+		Manifest: m,
+		Cache:    carrier.Cache{Dir: dir},
+		IAMFor:   func(string) carrier.IAMAPI { return iamClient },
+		STSFor:   func(string) carrier.AssumeRoleAPI { return assume },
+	}
+	selected := []manifest.Stack{m.Stacks[0]}
+	if err := assumer.Prepare(context.Background(), selected, "floci", "000000000000", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(assume.calls) != 1 {
+		t.Fatalf("assume calls = %+v, want one", assume.calls)
+	}
+	call := assume.calls[0]
+	if call.arn != "arn:aws:iam::000000000000:role/detectai-svc-seeder" {
+		t.Errorf("assumed arn = %q, want the emulator role arn", call.arn)
+	}
+	if call.serial != "" || call.token != "" {
+		t.Errorf("floci assume should carry no MFA serial/token, got serial=%q token=%q", call.serial, call.token)
+	}
+	if len(iamClient.calls) == 0 || iamClient.calls[0] != "get-role" || iamClient.calls[len(iamClient.calls)-1] != "put-policy" {
+		t.Errorf("IAM calls = %v, want converge before assume", iamClient.calls)
+	}
+	env, err := assumer.For(context.Background(), "floci", selected[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env["AWS_ACCESS_KEY_ID"] != "AKIAFAKE" {
+		t.Errorf("floci env = %v, want the assumed session credentials", env)
 	}
 }
 
@@ -389,16 +450,20 @@ func TestForReturnsCachedCredentials(t *testing.T) {
 	}
 }
 
-func TestForUsesFlociCredentialsAndAmbientElsewhere(t *testing.T) {
+func TestForFlociUsesSessionLikeAWS(t *testing.T) {
 	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})
 	stack := manifest.Stack{Name: "chats", SeederRole: "detectai-chats-seeder"}
 
-	creds, err := assumer.For(context.Background(), "floci", stack)
+	if _, err := assumer.For(context.Background(), "floci", stack); err == nil {
+		t.Error("floci without a cached session should fail like aws")
+	}
+
+	creds, err := assumer.For(context.Background(), "floci", manifest.Stack{Name: "web"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if creds["AWS_ACCESS_KEY_ID"] != "test" || creds["AWS_SECRET_ACCESS_KEY"] != "test" {
-		t.Errorf("floci credentials = %v", creds)
+		t.Errorf("floci credentials for a roleless stack = %v", creds)
 	}
 
 	creds, err = assumer.For(context.Background(), "dev", stack)

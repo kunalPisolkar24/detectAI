@@ -30,7 +30,7 @@ type StateStore interface {
 	Status(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) (state.Status, error)
 	Backup(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
 	RestoreFrom(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string, path string, force bool) ([]string, error)
-	Purge(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) ([]string, error)
+	Purge(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) (state.PurgeOutcome, error)
 }
 
 type Approver interface {
@@ -93,14 +93,17 @@ type Runner struct {
 }
 
 type Result struct {
-	Component    string
-	Stack        string
-	Status       string
-	Detail       string
-	Notes        []string
-	Verification []secretsverify.Row
-	Driver       driver.Result
-	Err          error
+	Component             string
+	Stack                 string
+	Status                string
+	Detail                string
+	Notes                 []string
+	Verification          []secretsverify.Row
+	Driver                driver.Result
+	Err                   error
+	PurgedVersions        int
+	LocalSnapshotsRemoved int
+	StateAlreadyGone      bool
 }
 
 type Event struct {
@@ -499,8 +502,11 @@ func (r *Runner) runWork(
 			}
 		}
 		if runOpts.Destroy.PurgeState {
-			notes, err = r.Store.Purge(ctx, plane, stack.Slug, backend, env)
-			result.Notes = append(result.Notes, notes...)
+			outcome, err := r.Store.Purge(ctx, plane, stack.Slug, backend, env)
+			result.Notes = append(result.Notes, outcome.Notes...)
+			result.PurgedVersions = outcome.Versions
+			result.LocalSnapshotsRemoved = outcome.LocalSnapshots
+			result.StateAlreadyGone = outcome.AlreadyGone
 			if err != nil {
 				result.Status = "failed"
 				result.Err = err

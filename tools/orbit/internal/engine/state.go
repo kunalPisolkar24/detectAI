@@ -32,6 +32,7 @@ type StackState struct {
 	Err           string
 	SeederRole    string
 	SessionCached bool
+	Versions      int
 }
 
 type seederStater interface {
@@ -66,6 +67,7 @@ func (r *Runner) StateStatus(ctx context.Context, plane, account string, stacks 
 		view.Bucket = status.Bucket
 		view.Key = status.Key
 		view.LedgerPresent = status.LedgerPresent
+		view.Versions = status.Versions
 		for _, snapshot := range status.Snapshots {
 			view.Snapshots = append(view.Snapshots, SnapshotInfo{
 				Path:    snapshot.Path,

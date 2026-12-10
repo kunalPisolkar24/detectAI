@@ -42,7 +42,11 @@ func renderStackSnapshots(view engine.StackState, cursor, refStart int) (string,
 	if view.LedgerPresent {
 		ledger = selectedStyle.Render("present")
 	}
-	fmt.Fprintf(&b, "%s  ledger %s\n", view.Slug, ledger)
+	versions := ""
+	if view.Versions > 1 {
+		versions = mutedStyle.Render(fmt.Sprintf(" · %d versions", view.Versions))
+	}
+	fmt.Fprintf(&b, "%s  ledger %s%s\n", view.Slug, ledger, versions)
 	fmt.Fprintf(&b, "  %s\n", mutedStyle.Render(view.Bucket+"/"+view.Key))
 
 	snapshots := displaySnapshots(view.Snapshots)

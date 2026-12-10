@@ -1551,7 +1551,7 @@ func TestRunShowsSeederAndStateSections(t *testing.T) {
 
 	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
 	view := app.View().Content
-	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session ready", "STATES", "checking ledger…"} {
+	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session ready", "STATES", "working…"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("running view should show %q in the seeder/state sections: %q", want, view)
 		}
@@ -1564,7 +1564,14 @@ func TestRunShowsSeederAndStateSections(t *testing.T) {
 }
 
 func TestRunDestroySectionsShowPurgeAndDrop(t *testing.T) {
-	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "destroyed"}}}
+	runner := &fakeRunner{results: []engine.Result{{
+		Component: "first", Status: "destroyed", PurgedVersions: 2, LocalSnapshotsRemoved: 3,
+		Notes: []string{
+			"purged state bucket detectai-first-tfstate-000000000000 (2 object versions)",
+			"removed 3 local snapshots for first/floci",
+			"dropped seeder role detectai-first-seeder",
+		},
+	}}}
 	app := tui.New(loadCatalogContent(t, seederCatalog), runner, &fakeCarrier{})
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
@@ -1586,9 +1593,14 @@ func TestRunDestroySectionsShowPurgeAndDrop(t *testing.T) {
 		t.Fatalf("destroy options = %+v, want purge and drop seeder", runner.runOpts.Destroy)
 	}
 	view := app.View().Content
-	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "dropped", "STATES", "purged"} {
+	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "dropped", "STATES", "purged · 2 versions removed · 3 local snapshots removed"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("destroy view should show %q: %q", want, view)
+		}
+	}
+	for _, dup := range []string{"purged state bucket", "removed 3 local snapshots", "dropped seeder role"} {
+		if strings.Contains(view, dup) {
+			t.Errorf("component notes should not repeat the section fact %q: %q", dup, view)
 		}
 	}
 }
@@ -1613,8 +1625,8 @@ func TestRunDevPlaneHidesSeederAndStateSections(t *testing.T) {
 
 func TestStateScreenShowsSeeders(t *testing.T) {
 	state := &fakeState{view: []engine.StackState{
-		{Stack: "first", Slug: "first", LedgerPresent: true, SeederRole: "detectai-first-seeder", SessionCached: true},
-		{Stack: "second", Slug: "second", LedgerPresent: false, SeederRole: "detectai-second-seeder"},
+		{Stack: "first", Slug: "first", LedgerPresent: true, SeederRole: "detectai-first-seeder", SessionCached: true, Versions: 4},
+		{Stack: "second", Slug: "second", LedgerPresent: false, SeederRole: "detectai-second-seeder", Versions: 1},
 	}}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
 	app.SetState(state)
@@ -1624,9 +1636,12 @@ func TestStateScreenShowsSeeders(t *testing.T) {
 	app = openStateScreen(t, app)
 
 	view := app.View().Content
-	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session cached", "detectai-second-seeder", "no session"} {
+	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session cached", "detectai-second-seeder", "no session", "4 versions"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("state view should show %q in the seeders section: %q", want, view)
 		}
+	}
+	if strings.Contains(view, "1 versions") {
+		t.Errorf("state view should not show a version count of 1: %q", view)
 	}
 }

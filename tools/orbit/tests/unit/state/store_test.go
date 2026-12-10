@@ -278,7 +278,7 @@ func TestPurgeWalksPagesAndDeletesBucket(t *testing.T) {
 		},
 	}}
 
-	notes, err := storeWith(client, t.TempDir()).Purge(context.Background(), "floci", "observability", testBackend(), nil)
+	outcome, err := storeWith(client, t.TempDir()).Purge(context.Background(), "floci", "observability", testBackend(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,8 +294,11 @@ func TestPurgeWalksPagesAndDeletesBucket(t *testing.T) {
 	if strings.Join(client.deleted, ",") != strings.Join(want, ",") {
 		t.Errorf("deleted = %v, want %v", client.deleted, want)
 	}
-	if len(notes) != 1 || !strings.Contains(notes[0], "(4 object versions)") {
-		t.Fatalf("notes = %v", notes)
+	if outcome.Versions != 4 {
+		t.Errorf("versions = %d, want 4", outcome.Versions)
+	}
+	if len(outcome.Notes) != 1 || !strings.Contains(outcome.Notes[0], "(4 object versions)") {
+		t.Fatalf("notes = %v", outcome.Notes)
 	}
 }
 
@@ -305,15 +308,65 @@ func TestPurgeMissingBucketIsAlreadyGone(t *testing.T) {
 		OperationName: "ListObjectVersions",
 		Err:           &smithy.GenericAPIError{Code: "NoSuchBucket", Message: "gone"},
 	}}
-	notes, err := storeWith(client, t.TempDir()).Purge(context.Background(), "floci", "observability", testBackend(), nil)
+	outcome, err := storeWith(client, t.TempDir()).Purge(context.Background(), "floci", "observability", testBackend(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(notes) != 1 || !strings.Contains(notes[0], "already gone") {
-		t.Fatalf("notes = %v", notes)
+	if !outcome.AlreadyGone || len(outcome.Notes) != 1 || !strings.Contains(outcome.Notes[0], "already gone") {
+		t.Fatalf("outcome = %+v, want already gone", outcome)
 	}
 	if client.bucketDeleted {
 		t.Error("bucket delete should not run when the bucket is already gone")
+	}
+}
+
+func TestPurgeRemovesLocalSnapshots(t *testing.T) {
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "observability", "floci")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"latest.tfstate", "20261206.tfstate", "notes.txt"} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client := &fakeS3{pages: []purgePage{{
+		versions: []s3types.ObjectVersion{{Key: aws.String("observability/floci/terraform.tfstate"), VersionId: aws.String("v1")}},
+	}}}
+
+	outcome, err := storeWith(client, dir).Purge(context.Background(), "floci", "observability", testBackend(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome.LocalSnapshots != 2 {
+		t.Errorf("local snapshots = %d, want 2", outcome.LocalSnapshots)
+	}
+	if _, err := os.Stat(folder); !os.IsNotExist(err) {
+		t.Errorf("local snapshot dir should be removed, stat err = %v", err)
+	}
+	joined := strings.Join(outcome.Notes, "\n")
+	if !strings.Contains(joined, "removed 2 local snapshots for observability/floci") {
+		t.Errorf("notes = %v, want the local removal note", outcome.Notes)
+	}
+}
+
+func TestStatusCountsLedgerVersions(t *testing.T) {
+	client := &fakeS3{pages: []purgePage{{
+		versions: []s3types.ObjectVersion{
+			{Key: aws.String("observability/floci/terraform.tfstate"), VersionId: aws.String("v1")},
+			{Key: aws.String("observability/floci/terraform.tfstate"), VersionId: aws.String("v2")},
+			{Key: aws.String("other/key"), VersionId: aws.String("v3")},
+		},
+		markers: []s3types.DeleteMarkerEntry{{Key: aws.String("observability/floci/terraform.tfstate"), VersionId: aws.String("m1")}},
+	}}}
+
+	status, err := storeWith(client, t.TempDir()).Status(context.Background(), "floci", "observability", testBackend(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Versions != 3 {
+		t.Errorf("versions = %d, want 3 (ledger versions + marker, other keys ignored)", status.Versions)
 	}
 }
 

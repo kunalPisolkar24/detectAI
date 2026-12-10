@@ -1466,7 +1466,7 @@ func TestStateStatusPopulatesSeeder(t *testing.T) {
 	}
 	stack.SeederRole = "detectai-infra-seeder"
 	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
-	r.Store = &fakeStore{status: state.Status{Bucket: "detectai-infra-tfstate-000000000000", Key: "infra/floci/terraform.tfstate"}}
+	r.Store = &fakeStore{status: state.Status{Bucket: "detectai-infra-tfstate-000000000000", Key: "infra/floci/terraform.tfstate", Versions: 4}}
 	r.Credentials = &fakeCredentials{seederCached: true}
 
 	views, err := r.StateStatus(context.Background(), "aws", "123456789012", []manifest.Stack{stack})
@@ -1475,6 +1475,9 @@ func TestStateStatusPopulatesSeeder(t *testing.T) {
 	}
 	if len(views) != 1 || views[0].SeederRole != "detectai-infra-seeder" || !views[0].SessionCached {
 		t.Errorf("views = %+v, want the seeder role with a cached session", views)
+	}
+	if views[0].Versions != 4 {
+		t.Errorf("versions = %d, want 4 from the store status", views[0].Versions)
 	}
 
 	r.Credentials = carrier.Basic{}
@@ -1760,7 +1763,7 @@ func TestRecoverStateRejectsNonObservability(t *testing.T) {
 func TestDestroyOptionsPurgeAndDrop(t *testing.T) {
 	m := loadManifest(t, catalog)
 	d := &fakeDriver{}
-	store := &fakeStore{purgeNotes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (3 object versions)"}}
+	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (3 object versions)"}, Versions: 3, LocalSnapshots: 2}}
 	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-infra-seeder"}}
 	r := runner(m, values.SourceFunc(emptySource), d)
 	r.Store = store
@@ -1777,6 +1780,9 @@ func TestDestroyOptionsPurgeAndDrop(t *testing.T) {
 	joined := strings.Join(results[0].Notes, "\n")
 	if !strings.Contains(joined, "purged state bucket") || !strings.Contains(joined, "dropped seeder role") {
 		t.Errorf("notes = %v", results[0].Notes)
+	}
+	if results[0].PurgedVersions != 3 || results[0].LocalSnapshotsRemoved != 2 {
+		t.Errorf("purge outcome = %d versions, %d local snapshots, want 3 and 2", results[0].PurgedVersions, results[0].LocalSnapshotsRemoved)
 	}
 	purged := false
 	for _, call := range store.calls {
@@ -1981,7 +1987,7 @@ func TestVerifySkippedForNonSecretsStack(t *testing.T) {
 
 func TestDestroyForceDeleteRunsBeforePurge(t *testing.T) {
 	m := loadManifest(t, secretsCatalog)
-	store := &fakeStore{purgeNotes: []string{"purged state bucket"}}
+	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket"}}}
 	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role"}}
 	forcer := &fakeForcer{notes: []string{"force-deleted secret detectai/chats/secrets (no recovery window)"}}
 	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})

@@ -334,7 +334,7 @@ type fakeStore struct {
 	restoreFromErr error
 	forceSeen      *bool
 	pathSeen       string
-	purgeNotes     []string
+	purgeOutcome   state.PurgeOutcome
 	purgeErr       error
 }
 
@@ -375,11 +375,11 @@ func (f *fakeStore) RestoreFrom(_ context.Context, plane, slug string, _ driver.
 	return f.restoreFrom, f.restoreFromErr
 }
 
-func (f *fakeStore) Purge(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) ([]string, error) {
+func (f *fakeStore) Purge(_ context.Context, plane, slug string, _ driver.Backend, _ map[string]string) (state.PurgeOutcome, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, storeCall{plane: plane, slug: slug, verb: "purge"})
-	return f.purgeNotes, f.purgeErr
+	return f.purgeOutcome, f.purgeErr
 }
 
 type fakeGenerator struct {

@@ -104,6 +104,7 @@ type Status struct {
 	Key           string
 	LedgerPresent bool
 	Snapshots     []SnapshotInfo
+	Versions      int
 }
 
 func (s *LedgerStore) Status(ctx context.Context, plane, slug string, backend driver.Backend, env map[string]string) (Status, error) {
@@ -123,6 +124,12 @@ func (s *LedgerStore) Status(ctx context.Context, plane, slug string, backend dr
 	default:
 		return status, fmt.Errorf("read state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
 	}
+
+	versions, err := countLedgerVersions(ctx, client, backend)
+	if err != nil {
+		return status, err
+	}
+	status.Versions = versions
 
 	dir := filepath.Join(s.Dir, slug, plane)
 	entries, err := os.ReadDir(dir)
@@ -166,6 +173,44 @@ func (s *LedgerStore) Status(ctx context.Context, plane, slug string, backend dr
 		status.Snapshots = append(status.Snapshots, item.info)
 	}
 	return status, nil
+}
+
+func countLedgerVersions(ctx context.Context, client Client, backend driver.Backend) (int, error) {
+	count := 0
+	var keyMarker, versionIDMarker *string
+	for {
+		page, err := client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{
+			Bucket:          aws.String(backend.Bucket),
+			Prefix:          aws.String(backend.Key),
+			KeyMarker:       keyMarker,
+			VersionIdMarker: versionIDMarker,
+		})
+		if err != nil {
+			if isNotFound(err) {
+				return 0, nil
+			}
+			return 0, fmt.Errorf("list state versions in %s: %w", backend.Bucket, err)
+		}
+		for _, version := range page.Versions {
+			if aws.ToString(version.Key) == backend.Key {
+				count++
+			}
+		}
+		for _, marker := range page.DeleteMarkers {
+			if aws.ToString(marker.Key) == backend.Key {
+				count++
+			}
+		}
+		if page.IsTruncated == nil || !*page.IsTruncated {
+			break
+		}
+		if page.NextKeyMarker == nil && page.NextVersionIdMarker == nil {
+			break
+		}
+		keyMarker = page.NextKeyMarker
+		versionIDMarker = page.NextVersionIdMarker
+	}
+	return count, nil
 }
 
 func readMeta(path string) (snapshotMeta, error) {
