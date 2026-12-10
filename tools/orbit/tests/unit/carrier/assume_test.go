@@ -223,7 +223,7 @@ func TestDropSeederOnAWS(t *testing.T) {
 	if err := cache.Save(validSession(arn)); err != nil {
 		t.Fatal(err)
 	}
-	iamClient := &fakeIAM{}
+	iamClient := &fakeIAM{role: &iam.GetRoleOutput{Role: &iamtypes.Role{RoleName: aws.String("detectai-chats-seeder")}}}
 	assumer := testAssumer(dir, &fakeSTS{}, &fakeAssume{})
 	assumer.IAM = iamClient
 	stack := stacksWithRoles("chats")[0]
@@ -235,7 +235,7 @@ func TestDropSeederOnAWS(t *testing.T) {
 	if len(notes) != 1 || !strings.Contains(notes[0], "dropped seeder role detectai-chats-seeder") {
 		t.Fatalf("notes = %v", notes)
 	}
-	assertCalls(t, iamClient.calls, []string{"delete-policy", "delete-role"})
+	assertCalls(t, iamClient.calls, []string{"get-role", "delete-policy", "delete-role"})
 	if _, ok := cache.Load(arn); ok {
 		t.Error("cached session should be cleared when the role is dropped")
 	}
@@ -269,7 +269,7 @@ func TestDropSeederFlociDeletesViaEmulatorIAM(t *testing.T) {
 	if err := cache.Save(validSession(arn)); err != nil {
 		t.Fatal(err)
 	}
-	iamClient := &fakeIAM{}
+	iamClient := &fakeIAM{role: &iam.GetRoleOutput{Role: &iamtypes.Role{RoleName: aws.String("detectai-chats-seeder")}}}
 	assumer := testAssumer(dir, &fakeSTS{}, &fakeAssume{})
 	assumer.IAMFor = func(string) carrier.IAMAPI { return iamClient }
 
@@ -280,9 +280,33 @@ func TestDropSeederFlociDeletesViaEmulatorIAM(t *testing.T) {
 	if len(notes) != 1 || !strings.Contains(notes[0], "dropped seeder role detectai-chats-seeder") {
 		t.Fatalf("notes = %v", notes)
 	}
-	assertCalls(t, iamClient.calls, []string{"delete-policy", "delete-role"})
+	assertCalls(t, iamClient.calls, []string{"get-role", "delete-policy", "delete-role"})
 	if _, ok := cache.Load(arn); ok {
 		t.Error("cached session should be cleared when the role is dropped")
+	}
+}
+
+func TestDropSeederAlreadyGone(t *testing.T) {
+	dir := t.TempDir()
+	cache := carrier.Cache{Dir: dir}
+	arn := "arn:aws:iam::123456789012:role/detectai-chats-seeder"
+	if err := cache.Save(validSession(arn)); err != nil {
+		t.Fatal(err)
+	}
+	iamClient := &fakeIAM{}
+	assumer := testAssumer(dir, &fakeSTS{}, &fakeAssume{})
+	assumer.IAM = iamClient
+
+	notes, err := assumer.DropSeeder(context.Background(), "aws", "123456789012", stacksWithRoles("chats")[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "seeder role detectai-chats-seeder already gone") {
+		t.Fatalf("notes = %v", notes)
+	}
+	assertCalls(t, iamClient.calls, []string{"get-role"})
+	if _, ok := cache.Load(arn); ok {
+		t.Error("cached session should be cleared even when the role is already gone")
 	}
 }
 

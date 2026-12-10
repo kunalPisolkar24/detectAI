@@ -551,14 +551,32 @@ func (r *Runner) runWork(
 		}
 	}
 
+	// A destroy with no ledger has nothing to destroy: probe before
+	// creating anything (bucket, session) so the cleanup below reports
+	// already-gone instead of deleting artifacts created moments ago.
+	ledgerAbsent := false
+	var probeBackend driver.Backend
+	var probeEnv map[string]string
+	if verb == "destroy" && !(plane == "dev" && item.Compose != "") {
+		if pb, pe, perr := r.prepareBackend(ctx, stack, plane, account); perr == nil {
+			probeBackend, probeEnv = pb, pe
+			if status, serr := r.Store.Status(ctx, plane, stack.Slug, pb, pe); serr == nil && !status.LedgerPresent {
+				ledgerAbsent = true
+			}
+		}
+	}
+
 	backend, env, loaded, err, skip := r.prepareStack(ctx, stack, plane, account)
 	if err != nil {
-		result.Status = "failed"
-		if skip {
-			result.Status = "skipped"
+		if !(verb == "destroy" && ledgerAbsent) {
+			result.Status = "failed"
+			if skip {
+				result.Status = "skipped"
+			}
+			result.Err = err
+			return result
 		}
-		result.Err = err
-		return result
+		backend, env = probeBackend, probeEnv
 	}
 
 	// Consume the one-shot confirmation only after validation and
@@ -579,13 +597,14 @@ func (r *Runner) runWork(
 	if plane == "dev" && item.Compose != "" {
 		return r.runComposeWork(ctx, item, verb, env, result)
 	}
-	if err := r.Ensurer.Ensure(ctx, plane, backend, env); err != nil {
-		result.Status = "failed"
-		result.Err = err
-		return result
+	if !ledgerAbsent {
+		if err := r.Ensurer.Ensure(ctx, plane, backend, env); err != nil {
+			result.Status = "failed"
+			result.Err = err
+			return result
+		}
 	}
 	skipRestore := false
-	ledgerAbsent := false
 	if backend.Endpoint != "" && r.Verifier != nil && hasSecretsResources(r.Manifest, stack) {
 		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil && !status.LedgerPresent {
 			ledgerAbsent = true
@@ -597,6 +616,9 @@ func (r *Runner) runWork(
 		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil && !status.LedgerPresent {
 			ledgerAbsent = true
 		}
+	}
+	if verb == "destroy" && ledgerAbsent {
+		skipRestore = true
 	}
 	var notes []string
 	if !skipRestore {
@@ -624,7 +646,11 @@ func (r *Runner) runWork(
 			return result
 		}
 	default:
-		executed, err = r.Driver.Destroy(ctx, stack, opts)
+		if ledgerAbsent {
+			executed = driver.Result{}
+		} else {
+			executed, err = r.Driver.Destroy(ctx, stack, opts)
+		}
 	}
 	result = finish(result, executed, err, verb)
 	if result.Status == "applied" {
@@ -730,6 +756,8 @@ func (r *Runner) runWork(
 				if derr != nil {
 					result.Cleanup.DropSeeder = derr.Error()
 					cleanupErrs = append(cleanupErrs, fmt.Errorf("drop seeder: %w", derr))
+				} else if seederAlreadyGone(notes) {
+					result.Cleanup.DropSeeder = "already gone"
 				} else {
 					result.Cleanup.DropSeeder = "ok"
 				}
@@ -744,6 +772,15 @@ func (r *Runner) runWork(
 		result.Status = "skipped"
 	}
 	return result
+}
+
+func seederAlreadyGone(notes []string) bool {
+	for _, note := range notes {
+		if strings.HasPrefix(note, "seeder role ") && strings.HasSuffix(note, " already gone") {
+			return true
+		}
+	}
+	return false
 }
 
 // planGuardedApply plans to a saved plan file, guard-checks that exact

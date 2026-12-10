@@ -430,6 +430,12 @@ func (a *Assumer) DropSeeder(ctx context.Context, plane, account string, stack m
 		}
 		return []string{fmt.Sprintf("note: seeder role %s is not dropped on plane %q", stack.SeederRole, plane)}, nil
 	}
+	if exists, err := a.roleExists(ctx, plane, stack.SeederRole); err == nil && !exists {
+		if err := a.Cache.Clear(roleARN(account, stack.SeederRole)); err != nil {
+			return nil, err
+		}
+		return []string{fmt.Sprintf("seeder role %s already gone", stack.SeederRole)}, nil
+	}
 	dropErr := (Converger{IAM: client}).Drop(ctx, stack.SeederRole)
 	// Clear the cached session even when the drop partially fails: the
 	// session points at a role whose state is now uncertain.

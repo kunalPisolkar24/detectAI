@@ -1732,6 +1732,45 @@ func TestRunDestroySectionsShowPurgeAndDrop(t *testing.T) {
 	}
 }
 
+func TestRunDestroyWithNoLedgerSkipsPrepareAndShowsAlreadyGone(t *testing.T) {
+	runner := &fakeRunner{results: []engine.Result{{
+		Component: "first", Status: "skipped", StateAlreadyGone: true,
+		Cleanup: engine.CleanupOutcome{Purge: "ok", DropSeeder: "already gone"},
+	}}}
+	carrier := &fakeCarrier{}
+	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first"}}}
+	app := tui.New(loadCatalogContent(t, seederCatalog), runner, carrier)
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "destroy-options" {
+		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
+	}
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	if len(carrier.prepares) != 0 {
+		t.Errorf("destroy with no ledger should not prepare (it recreates seeders just to drop them): %+v", carrier.prepares)
+	}
+	view := stripANSI(app.View().Content)
+	if !strings.Contains(view, "already gone") {
+		t.Errorf("destroy view should show already gone phases: %q", view)
+	}
+	for _, dup := range []string{"dropped", "purged ·"} {
+		if strings.Contains(view, dup) {
+			t.Errorf("destroy view should not claim %q when nothing existed: %q", dup, view)
+		}
+	}
+}
+
 func TestRunDevPlaneHidesSeederAndStateSections(t *testing.T) {
 	events := make(chan engine.Event, 8)
 	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, &fakeCarrier{})

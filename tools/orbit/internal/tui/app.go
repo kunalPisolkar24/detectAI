@@ -1379,6 +1379,9 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 	if verb == "destroy" {
 		if m.phaseDrop {
 			switch {
+			case result.Cleanup.DropSeeder == "already gone":
+				p.seeder = "skipped"
+				p.seederDetail = "already gone"
 			case result.Cleanup.DropSeeder == "ok":
 				p.seeder = "done"
 				p.seederDetail = "dropped"
@@ -1404,6 +1407,9 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 	case verb == "destroy":
 		if m.phasePurge {
 			switch {
+			case result.Cleanup.Purge == "ok" && result.StateAlreadyGone:
+				p.state = "skipped"
+				p.stateDetail = purgeDetail(result)
 			case result.Cleanup.Purge == "ok":
 				p.state = "done"
 				p.stateDetail = purgeDetail(result)
@@ -1468,6 +1474,9 @@ func purgeDetail(result engine.Result) string {
 
 func isPhaseNote(note string) bool {
 	if strings.HasPrefix(note, "removed ") && strings.Contains(note, "local snapshots") {
+		return true
+	}
+	if strings.HasPrefix(note, "seeder role ") && strings.HasSuffix(note, " already gone") {
 		return true
 	}
 	for _, prefix := range []string{
@@ -1684,7 +1693,7 @@ func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
 	selected = slices.DeleteFunc(slices.Clone(selected), func(component manifest.Component) bool {
 		return len(component.Planes) > 0 && !slices.Contains(component.Planes, plane)
 	})
-	stacks, runner, carrier := m.selectedStacks(), m.runner, m.carrier
+	stacks, runner, carrier, stateOps := m.selectedStacks(), m.runner, m.carrier, m.state
 	account, serial, token := m.account, m.serial, m.token
 	runOpts := engine.RunOptions{Destroy: m.destroyOptions}
 	m.destroyOptions = engine.DestroyOptions{}
@@ -1712,8 +1721,29 @@ func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
 		if runner == nil {
 			return fail(fmt.Errorf("runner is not wired"))
 		}
-		if err := carrier.Prepare(ctx, stacks, plane, account, serial, token); err != nil {
-			return fail(err)
+		// A destroy with no ledger needs no session: preparing would
+		// recreate seeder roles only for cleanup to drop them again.
+		prepareStacks := stacks
+		if verb == "destroy" && stateOps != nil {
+			if views, perr := stateOps.StateStatus(ctx, plane, account, stacks); perr == nil {
+				byName := make(map[string]engine.StackState, len(views))
+				for _, view := range views {
+					byName[view.Stack] = view
+				}
+				var subset []manifest.Stack
+				for _, s := range stacks {
+					view, ok := byName[s.Name]
+					if !ok || view.LedgerPresent || view.Err != "" {
+						subset = append(subset, s)
+					}
+				}
+				prepareStacks = subset
+			}
+		}
+		if len(prepareStacks) > 0 {
+			if err := carrier.Prepare(ctx, prepareStacks, plane, account, serial, token); err != nil {
+				return fail(err)
+			}
 		}
 		results, err := runner.Run(ctx, selected, plane, verb, account, runOpts)
 		if events == nil {

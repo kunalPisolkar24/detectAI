@@ -1890,10 +1890,13 @@ func TestDestroyWithoutOptionsSkipsPurgeAndDrop(t *testing.T) {
 func TestDestroyWithoutLedgerReportsSkipped(t *testing.T) {
 	m := loadManifest(t, catalog)
 	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (0 object versions)"}}}
-	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-infra-seeder"}}
-	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	creds := &fakeCredentials{dropNotes: []string{"seeder role detectai-infra-seeder already gone"}}
+	d := &fakeDriver{}
+	ensurer := &fakeEnsurer{}
+	r := runner(m, values.SourceFunc(emptySource), d)
 	r.Store = store
 	r.Credentials = creds
+	r.Ensurer = ensurer
 
 	results, err := r.Run(context.Background(), selectComponents(t, m, "queue"), "floci", "destroy", "000000000000",
 		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}})
@@ -1903,11 +1906,20 @@ func TestDestroyWithoutLedgerReportsSkipped(t *testing.T) {
 	if len(results) != 1 || results[0].Status != "skipped" || results[0].Err != nil {
 		t.Fatalf("results = %+v, want one skipped component with no error", results)
 	}
+	if len(calledStacks(d)) != 0 {
+		t.Errorf("driver should not run when there is no ledger: %v", calledStacks(d))
+	}
+	if len(ensurer.calls) != 0 {
+		t.Errorf("bucket should not be created when there is no ledger: %+v", ensurer.calls)
+	}
 	if !storeVerb(store, "purge") {
 		t.Errorf("purge should still run when nothing was destroyed: %+v", store.calls)
 	}
 	if len(creds.dropCalls) != 1 {
 		t.Errorf("drop should still run when nothing was destroyed: %v", creds.dropCalls)
+	}
+	if results[0].Cleanup.DropSeeder != "already gone" {
+		t.Errorf("cleanup drop = %q, want already gone", results[0].Cleanup.DropSeeder)
 	}
 	if joined := strings.Join(results[0].Notes, "\n"); strings.Contains(joined, "starting fresh after emulator restart") {
 		t.Errorf("notes = %v, want no fresh-start note", results[0].Notes)
