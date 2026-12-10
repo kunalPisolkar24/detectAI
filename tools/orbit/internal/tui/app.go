@@ -247,14 +247,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.runErr = message.err
 		m.running = false
 		m.finished = true
-		for _, result := range message.results {
-			m.setStatus(result.Component, resultStatus(result))
-			m.setDetail(result.Component, result.Detail)
-			m.setNotes(result.Component, result.Notes)
-			m.setVerification(result.Component, result.Verification)
-			m.setError(result.Component, result)
-			m.applyPhaseDone(result)
-		}
+		m.mergeResults(message.results)
 		m.failOpenPhases()
 		return m, nil
 	case engine.Event:
@@ -275,16 +268,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 	case tea.KeyPressMsg:
-		if m.height > 0 {
-			switch message.Key().Code {
-			case tea.KeyPgUp:
-				m.vp.PageUp()
-				return m, nil
-			case tea.KeyPgDown:
-				m.vp.PageDown()
-				return m, nil
-			}
-		}
 		if m.screen == screenQuit && m.confirm != nil && message.String() != "ctrl+c" {
 			if message.Key().Code == tea.KeyEsc {
 				m.cancelQuit()
@@ -311,6 +294,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.screen == screenDestroyOptions && m.form != nil && !isGlobalKey(message) {
 			return m.updateDestroyOptions(message)
+		}
+		if m.height > 0 {
+			switch message.Key().Code {
+			case tea.KeyPgUp:
+				m.vp.PageUp()
+				return m, nil
+			case tea.KeyPgDown:
+				m.vp.PageDown()
+				return m, nil
+			}
 		}
 		return m.updateKey(message)
 	default:
@@ -378,6 +371,7 @@ func (m *Model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch m.form.State {
 	case huh.StateCompleted:
+		m.form = nil
 		if m.refreshPending {
 			m.refreshPending = false
 			m.screen = screenState
@@ -386,6 +380,7 @@ func (m *Model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.screen = screenVerb
 		m.cursor = 0
 	case huh.StateAborted:
+		m.form = nil
 		m.back()
 	}
 	return m, cmd
@@ -578,7 +573,7 @@ func (m *Model) backupStateCmd() tea.Cmd {
 			ran, err := stateOps.BackupState(ctx, plane, account, stack.Name)
 			notes = append(notes, ran...)
 			if err != nil {
-				return stateMsg{err: err}
+				return stateMsg{notes: notes, err: err}
 			}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
@@ -846,8 +841,11 @@ func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
 	if m.refreshPending {
 		m.refreshPending = false
 		m.screen = screenState
-		return m, m.withBusy("refreshing session", m.refreshStateCmd())
+		cmd := m.withBusy("refreshing session", m.refreshStateCmd())
+		m.token = ""
+		return m, cmd
 	}
+	m.token = ""
 	m.screen = screenVerb
 	m.cursor = 0
 	return m, nil
@@ -978,7 +976,10 @@ func (m *Model) toggle(id string) {
 		if dependency == id {
 			continue
 		}
-		if _, ok := m.component(dependency); ok {
+		if dep, ok := m.component(dependency); ok {
+			if len(dep.Planes) > 0 && !slices.Contains(dep.Planes, planes[m.plane]) {
+				continue
+			}
 			m.selected[dependency] = true
 			m.manual[dependency] = false
 		}
@@ -1026,7 +1027,14 @@ func (m *Model) back() {
 		m.form = nil
 		m.screen = screenVerb
 		m.cursor = m.verb
-	case screenCheck, screenMFA, screenVerb:
+	case screenMFA:
+		m.refreshPending = false
+		m.token = ""
+		m.form = nil
+		m.screen = screenStacks
+		m.cursor = 0
+		m.refreshVisible()
+	case screenCheck, screenVerb:
 		m.screen = screenStacks
 		m.cursor = 0
 		m.refreshVisible()
@@ -1381,10 +1389,31 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		m.runErr = event.Err
 		m.running = false
 		m.finished = true
+		m.mergeResults(event.Results)
 		m.failOpenPhases()
 		return m, nil
 	}
 	return m, m.waitForEventGen(event.Gen)
+}
+
+// mergeResults folds final run results into the run rows and recounts
+// progress from row states, so both completion paths (direct result
+// message and progress-channel complete event) converge on one truth.
+func (m *Model) mergeResults(results []engine.Result) {
+	for _, result := range results {
+		m.setStatus(result.Component, resultStatus(result))
+		m.setDetail(result.Component, result.Detail)
+		m.setNotes(result.Component, result.Notes)
+		m.setVerification(result.Component, result.Verification)
+		m.setError(result.Component, result)
+		m.applyPhaseDone(result)
+	}
+	m.done = 0
+	for _, item := range m.runItems {
+		if item.status != "pending" && item.status != "running" {
+			m.done++
+		}
+	}
 }
 
 func (m *Model) setStatus(id, status string) {
@@ -1461,6 +1490,9 @@ func resultStatus(result engine.Result) string {
 
 func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
 	selected, plane, verb := m.selectedComponents(), planes[m.plane], verbs[m.verb]
+	selected = slices.DeleteFunc(slices.Clone(selected), func(component manifest.Component) bool {
+		return len(component.Planes) > 0 && !slices.Contains(component.Planes, plane)
+	})
 	stacks, runner, carrier := m.selectedStacks(), m.runner, m.carrier
 	account, serial, token := m.account, m.serial, m.token
 	runOpts := engine.RunOptions{Destroy: m.destroyOptions}
@@ -1512,6 +1544,9 @@ func (m *Model) View() tea.View {
 		}
 	case screenStacks:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select components"))
+		if len(m.visible) == 0 {
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("no components apply to plane "+planes[m.plane]))
+		}
 		lastLayer := ""
 		lineIdx := 2
 		for i, item := range m.visible {
@@ -1631,7 +1666,7 @@ func (m *Model) View() tea.View {
 			b.WriteString(m.busyLine())
 			headerLines++
 		} else if len(m.stateView) == 0 && m.stateErr == "" {
-			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("loading..."))
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("no state loaded"))
 			headerLines++
 		}
 		refIndex := 0

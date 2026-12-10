@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/term"
+
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
@@ -76,6 +78,17 @@ func Run(ctx context.Context, args []string, deps Deps) int {
 	if len(args) == 0 {
 		fmt.Fprint(deps.Stderr, usage)
 		return 2
+	}
+	if deps.Manifest == nil {
+		fmt.Fprintf(deps.Stderr, "error: manifest is not wired\n")
+		return 2
+	}
+	if len(args) > 1 && (args[1] == "--help" || args[1] == "-h") {
+		switch args[0] {
+		case "plan", "apply", "destroy", "check", "verify", "state", "session", "drop-seeder":
+			fmt.Fprint(deps.Stdout, usage)
+			return 0
+		}
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
@@ -171,9 +184,16 @@ func (d *Deps) runTerraformVerb(ctx context.Context, verb string, args []string)
 }
 
 func (d *Deps) runCheck(ctx context.Context, args []string) int {
-	strs, _, _, err := splitFlags(args, []string{"plane"}, nil)
+	strs, _, positional, err := splitFlags(args, []string{"plane"}, nil)
 	if err != nil {
 		return d.usageError(err)
+	}
+	if len(positional) > 0 {
+		return d.usageError(fmt.Errorf("check takes no targets, got %q", positional[0]))
+	}
+	if d.Carrier == nil {
+		fmt.Fprintf(d.Stderr, "error: carrier is not wired\n")
+		return 1
 	}
 	plane := planeOf(strs)
 	if err := d.validatePlane(plane); err != nil {
@@ -290,7 +310,7 @@ func (d *Deps) runState(ctx context.Context, args []string) int {
 		for _, view := range views {
 			if view.Err != "" {
 				failed = true
-				fmt.Fprintf(d.Stdout, "%s error: %s\n", view.Slug, strings.ReplaceAll(view.Err, "\n", "\n  "))
+				fmt.Fprintf(d.Stderr, "%s error: %s\n", view.Slug, strings.ReplaceAll(view.Err, "\n", "\n  "))
 				continue
 			}
 			ledger := "EMPTY"
@@ -423,13 +443,25 @@ func splitFlags(args []string, stringFlags, boolFlags []string) (map[string]stri
 	strs := map[string]string{}
 	bools := map[string]bool{}
 	var positional []string
+	terminated := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
+		if terminated {
+			positional = append(positional, arg)
+			continue
+		}
+		if arg == "--" {
+			terminated = true
+			continue
+		}
 		if !strings.HasPrefix(arg, "-") || arg == "-" {
 			positional = append(positional, arg)
 			continue
 		}
-		name := strings.TrimLeft(arg, "-")
+		if !strings.HasPrefix(arg, "--") {
+			return nil, nil, nil, fmt.Errorf("unknown flag %s (use --name)", arg)
+		}
+		name := arg[2:]
 		value := ""
 		hasValue := false
 		if eq := strings.Index(name, "="); eq >= 0 {
@@ -457,8 +489,15 @@ func splitFlags(args []string, stringFlags, boolFlags []string) (map[string]stri
 				if i+1 >= len(args) {
 					return nil, nil, nil, fmt.Errorf("flag --%s requires a value", name)
 				}
+				next := args[i+1]
+				if strings.HasPrefix(next, "-") && next != "-" {
+					return nil, nil, nil, fmt.Errorf("flag --%s requires a value", name)
+				}
 				i++
-				value = args[i]
+				value = next
+			}
+			if value == "" {
+				return nil, nil, nil, fmt.Errorf("flag --%s requires a value", name)
 			}
 			strs[name] = value
 			continue
@@ -469,6 +508,10 @@ func splitFlags(args []string, stringFlags, boolFlags []string) (map[string]stri
 }
 
 func (d *Deps) authenticate(ctx context.Context, stacks []manifest.Stack, plane string) (string, int) {
+	if d.Carrier == nil {
+		fmt.Fprintf(d.Stderr, "error: carrier is not wired\n")
+		return "", 1
+	}
 	account, serial, needsToken, err := d.Carrier.Check(ctx, stacks, plane)
 	if err != nil {
 		fmt.Fprintf(d.Stderr, "error: %v\n", err)
@@ -493,16 +536,28 @@ func (d *Deps) tokenFor(needsToken bool) (string, int) {
 		return token, 0
 	}
 	fmt.Fprint(d.Stderr, "MFA code: ")
-	token, err := bufio.NewReader(d.Stdin).ReadString('\n')
-	token = strings.TrimSpace(token)
-	if err != nil && token == "" {
-		fmt.Fprintf(d.Stderr, "error: MFA token required: set ORBIT_MFA_TOKEN or provide one on stdin\n")
-		return "", 2
+	var token string
+	var err error
+	if file, ok := d.Stdin.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
+		var raw []byte
+		raw, err = term.ReadPassword(int(file.Fd()))
+		fmt.Fprintln(d.Stderr)
+		token = string(raw)
+	} else {
+		var line string
+		line, err = bufio.NewReader(d.Stdin).ReadString('\n')
+		token = line
 	}
+	token = strings.TrimSpace(token)
 	if token == "" {
 		fmt.Fprintf(d.Stderr, "error: MFA token required: set ORBIT_MFA_TOKEN or provide one on stdin\n")
 		return "", 2
 	}
+	if len(token) != 6 {
+		fmt.Fprintf(d.Stderr, "error: MFA token must be 6 digits\n")
+		return "", 2
+	}
+	_ = err
 	return token, 0
 }
 

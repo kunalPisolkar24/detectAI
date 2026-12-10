@@ -375,9 +375,13 @@ func TestStateStatusPerStackError(t *testing.T) {
 		t.Fatalf("code = %d, want 1 when a stack view carries an error (stderr = %s)", code, h.stderr.String())
 	}
 	out := h.stdout.String()
-	for _, want := range []string{"infra ledger present", "bad error: no session for bad", "second line"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("stdout missing %q: %q", want, out)
+	if !strings.Contains(out, "infra ledger present") {
+		t.Errorf("stdout missing ledger line: %q", out)
+	}
+	errOut := h.stderr.String()
+	for _, want := range []string{"bad error: no session for bad", "second line"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr missing %q: %q", want, errOut)
 		}
 	}
 }
