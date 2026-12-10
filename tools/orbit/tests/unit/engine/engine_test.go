@@ -914,8 +914,8 @@ func TestPlanSkipsRestoreWhenLivePlaneEmpty(t *testing.T) {
 	if storeVerb(store, "restore") {
 		t.Errorf("store calls = %+v, want no restore against an empty live plane", store.calls)
 	}
-	if joined := strings.Join(results[0].Notes, "\n"); !strings.Contains(joined, "note: starting fresh after emulator restart") {
-		t.Errorf("notes = %v, want a fresh-start note", results[0].Notes)
+	if joined := strings.Join(results[0].Notes, "\n"); strings.Contains(joined, "starting fresh after emulator restart") {
+		t.Errorf("notes = %v, want no fresh-start note", results[0].Notes)
 	}
 }
 
@@ -1018,7 +1018,9 @@ func TestFlociFailureFinishesSecretsLevel(t *testing.T) {
 func TestFlociDestroyRunsLevelsInReverse(t *testing.T) {
 	m := loadManifest(t, parallelCatalog)
 	d := &fakeDriver{delay: 50 * time.Millisecond}
-	results, err := runner(m, values.SourceFunc(emptySource), d).Run(context.Background(), m.Components, "floci", "destroy", "000000000000")
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Store = &fakeStore{status: state.Status{LedgerPresent: true}}
+	results, err := r.Run(context.Background(), m.Components, "floci", "destroy", "000000000000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1806,7 +1808,7 @@ func TestRecoverStateRejectsNonObservability(t *testing.T) {
 func TestDestroyOptionsPurgeAndDrop(t *testing.T) {
 	m := loadManifest(t, catalog)
 	d := &fakeDriver{}
-	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (3 object versions)"}, Versions: 3, LocalSnapshots: 2}}
+	store := &fakeStore{status: state.Status{LedgerPresent: true}, purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (3 object versions)"}, Versions: 3, LocalSnapshots: 2}}
 	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-infra-seeder"}}
 	r := runner(m, values.SourceFunc(emptySource), d)
 	r.Store = store
@@ -1846,7 +1848,7 @@ func TestDestroyOptionsPurgeAndDrop(t *testing.T) {
 
 func TestDestroyWithoutOptionsSkipsPurgeAndDrop(t *testing.T) {
 	m := loadManifest(t, catalog)
-	store := &fakeStore{localRemoved: 3}
+	store := &fakeStore{status: state.Status{LedgerPresent: true}, localRemoved: 3}
 	creds := &fakeCredentials{}
 	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
 	r.Store = store
@@ -1882,6 +1884,33 @@ func TestDestroyWithoutOptionsSkipsPurgeAndDrop(t *testing.T) {
 	}
 	if len(creds.dropCalls) != 0 {
 		t.Errorf("drop should not run without the destroy option: %v", creds.dropCalls)
+	}
+}
+
+func TestDestroyWithoutLedgerReportsSkipped(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (0 object versions)"}}}
+	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-infra-seeder"}}
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = store
+	r.Credentials = creds
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "queue"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "skipped" || results[0].Err != nil {
+		t.Fatalf("results = %+v, want one skipped component with no error", results)
+	}
+	if !storeVerb(store, "purge") {
+		t.Errorf("purge should still run when nothing was destroyed: %+v", store.calls)
+	}
+	if len(creds.dropCalls) != 1 {
+		t.Errorf("drop should still run when nothing was destroyed: %v", creds.dropCalls)
+	}
+	if joined := strings.Join(results[0].Notes, "\n"); strings.Contains(joined, "starting fresh after emulator restart") {
+		t.Errorf("notes = %v, want no fresh-start note", results[0].Notes)
 	}
 }
 
@@ -2049,7 +2078,7 @@ func TestVerifySkippedForNonSecretsStack(t *testing.T) {
 
 func TestDestroyForceDeleteRunsBeforePurge(t *testing.T) {
 	m := loadManifest(t, secretsCatalog)
-	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket"}}}
+	store := &fakeStore{status: state.Status{LedgerPresent: true}, purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket"}}}
 	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role"}}
 	forcer := &fakeForcer{notes: []string{"force-deleted secret detectai/chats/secrets (no recovery window)"}}
 	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
@@ -2081,6 +2110,7 @@ func TestDestroyForceDeleteSkippedOnFloci(t *testing.T) {
 	m := loadManifest(t, secretsCatalog)
 	forcer := &fakeForcer{}
 	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Store = &fakeStore{status: state.Status{LedgerPresent: true}}
 	r.Forcer = forcer
 
 	results, err := r.Run(context.Background(), selectComponents(t, m, "chats-secrets"), "floci", "destroy", "000000000000",

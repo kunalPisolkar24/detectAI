@@ -1673,6 +1673,23 @@ func TestRunBarAnimationSurvivesResize(t *testing.T) {
 	}
 }
 
+func TestRunSkippedResultShowsCrossCircle(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "skipped"}})
+	view := stripANSI(app.View().Content)
+	if !strings.Contains(view, "⊘ First") || strings.Contains(view, "✓ First") {
+		t.Errorf("skipped component should show the cross-circle, not a tick: %q", view)
+	}
+}
+
 func TestRunDestroySectionsShowPurgeAndDrop(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{
 		Component: "first", Status: "destroyed", PurgedVersions: 2, LocalSnapshotsRemoved: 3,

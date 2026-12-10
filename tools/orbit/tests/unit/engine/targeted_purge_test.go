@@ -7,6 +7,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/engine"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/state"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/values"
 )
 
@@ -51,7 +52,7 @@ layers:
 func TestTargetedDestroyWithPurgeStateRefusedBeforeMutation(t *testing.T) {
 	m := loadManifest(t, twoModuleCatalog)
 	d := &fakeDriver{}
-	store := &fakeStore{}
+	store := &fakeStore{status: state.Status{LedgerPresent: true}}
 	r := runner(m, values.SourceFunc(emptySource), d)
 	r.Store = store
 	approval := engine.NewApproval()

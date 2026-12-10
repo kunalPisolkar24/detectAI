@@ -585,12 +585,17 @@ func (r *Runner) runWork(
 		return result
 	}
 	skipRestore := false
+	ledgerAbsent := false
 	if backend.Endpoint != "" && r.Verifier != nil && hasSecretsResources(r.Manifest, stack) {
 		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil && !status.LedgerPresent {
+			ledgerAbsent = true
 			if empty, perr := r.Verifier.LiveEmpty(ctx, plane, stack, backend, env); perr == nil && empty {
 				skipRestore = true
-				result.Notes = append(result.Notes, "note: starting fresh after emulator restart")
 			}
+		}
+	} else if verb == "destroy" {
+		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil && !status.LedgerPresent {
+			ledgerAbsent = true
 		}
 	}
 	var notes []string
@@ -734,6 +739,9 @@ func (r *Runner) runWork(
 			result.Status = "failed"
 			result.Err = errors.Join(cleanupErrs...)
 		}
+	}
+	if verb == "destroy" && ledgerAbsent && result.Status == "destroyed" {
+		result.Status = "skipped"
 	}
 	return result
 }
