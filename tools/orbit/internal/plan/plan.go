@@ -41,6 +41,7 @@ type ServicePlan struct {
 	State   string
 	Health  string
 	Action  Action
+	Reason  string
 }
 
 type ComponentPlan struct {
@@ -52,8 +53,10 @@ type ComponentPlan struct {
 
 func Decide(services []Service, actual []ServiceState) ComponentPlan {
 	byService := make(map[string]ServiceState, len(actual))
+	counts := map[string]int{}
 	for _, state := range actual {
 		byService[state.Service] = state
+		counts[state.Service]++
 	}
 	decision := ComponentPlan{HasContainers: len(actual) > 0}
 	for _, service := range services {
@@ -63,10 +66,23 @@ func Decide(services []Service, actual []ServiceState) ComponentPlan {
 		case !found:
 			item.Action = ActionStart
 			decision.Start = append(decision.Start, service.Name)
+		case counts[service.Name] > 1:
+			item.State = state.State
+			item.Health = state.Health
+			item.Action = ActionRecreate
+			item.Reason = "duplicate containers"
+			decision.ForceRecreate = true
 		case state.Hash == "" || state.Hash != service.Hash:
 			item.State = state.State
 			item.Health = state.Health
 			item.Action = ActionRecreate
+			item.Reason = "config changed"
+			decision.ForceRecreate = true
+		case state.State == StateRunning && state.Health == "unhealthy":
+			item.State = state.State
+			item.Health = state.Health
+			item.Action = ActionRecreate
+			item.Reason = "unhealthy"
 			decision.ForceRecreate = true
 		case state.State != StateRunning:
 			item.State = state.State
@@ -107,10 +123,14 @@ func (s ServicePlan) Detail(verb string) string {
 	planning := verb == "plan"
 	switch s.Action {
 	case ActionRecreate:
-		if planning {
-			return "would recreate (config changed)"
+		reason := s.Reason
+		if reason == "" {
+			reason = "config changed"
 		}
-		return "recreated (config changed)"
+		if planning {
+			return "would recreate (" + reason + ")"
+		}
+		return "recreated (" + reason + ")"
 	case ActionStart:
 		if planning {
 			if s.State == StateAbsent {

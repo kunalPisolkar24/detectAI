@@ -18,7 +18,9 @@ func applyRules(
 	stack manifest.Stack,
 	vals values.Values,
 	plane string,
-) {
+	strict bool,
+) error {
+	var unresolved []string
 	for _, rule := range rules {
 		if len(rule.Planes) > 0 && !slices.Contains(rule.Planes, plane) {
 			continue
@@ -26,11 +28,38 @@ func applyRules(
 		raw, ok := resolveSource(rule, m, stack, vals, plane)
 		if !ok {
 			if rule.Default == nil {
+				// An earlier rule may already have set this variable
+				// (e.g. plane-specific override chains); only a variable
+				// that is still unset is an error.
+				if strict {
+					if _, alreadySet := env[rule.Var]; !alreadySet {
+						unresolved = append(unresolved, rule.Var+" ("+ruleSourceDesc(rule)+")")
+					}
+				}
 				continue
 			}
 			raw = scalar(rule.Default)
 		}
 		env[rule.Var] = formatValue(rule.Format, raw)
+	}
+	if len(unresolved) > 0 {
+		slices.Sort(unresolved)
+		return fmt.Errorf("stack %s: unresolved inject rules with no value and no default: %s — set the values or add a default in orbit.yaml",
+			stack.Name, strings.Join(unresolved, ", "))
+	}
+	return nil
+}
+
+func ruleSourceDesc(rule manifest.InjectRule) string {
+	switch {
+	case rule.Values != "":
+		return "values: " + rule.Values
+	case rule.Manifest != "":
+		return "manifest: " + rule.Manifest
+	case rule.Value != nil:
+		return "value"
+	default:
+		return "no source"
 	}
 }
 

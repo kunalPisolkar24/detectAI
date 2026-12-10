@@ -101,6 +101,10 @@ type Stack struct {
 	RecoveryWindow int          `yaml:"-"`
 }
 
+func (s Stack) IsObservability() bool {
+	return s.Slug == "observability" || s.Name == "observability"
+}
+
 type Resource struct {
 	Type       string         `yaml:"type"`
 	Name       string         `yaml:"name"`

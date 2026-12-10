@@ -49,6 +49,10 @@ func findManifest() (string, error) {
 }
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "--help" || os.Args[1] == "-h" || os.Args[1] == "help") {
+		cli.PrintUsage(os.Stdout)
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	path, err := findManifest()
@@ -83,6 +87,13 @@ func main() {
 	approval := engine.NewApproval()
 	verifier := secretsverify.New()
 	verifier.Resources = m.ResourcesForStack
+	verifier.ValuesTypes = map[string]bool{}
+	for resourceType, schema := range m.Schema.Resources {
+		if schema.TFVarShape == "values" {
+			verifier.ValuesTypes[resourceType] = true
+		}
+	}
+	approval.Planes = m.Planes
 	events := make(chan engine.Event, 128)
 	runner := &engine.Runner{
 		Manifest: m,

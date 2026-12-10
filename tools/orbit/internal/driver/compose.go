@@ -43,7 +43,7 @@ func (d ComposeDriver) Apply(ctx context.Context, component manifest.Component, 
 }
 
 func (d ComposeDriver) Destroy(ctx context.Context, component manifest.Component, env map[string]string) (Result, error) {
-	return d.run(ctx, component, env, "down")
+	return d.run(ctx, component, env, "down", "--remove-orphans")
 }
 
 const configHashLabel = `{{index .Config.Labels "com.docker.compose.config-hash"}}`
@@ -112,8 +112,8 @@ func (d ComposeDriver) actualServices(ctx context.Context, path string, env map[
 		if err := json.Unmarshal([]byte(line), &container); err != nil {
 			return nil, fmt.Errorf("parse compose ps output %q: %w", line, err)
 		}
-		if container.Service == "" {
-			continue
+		if container.Service == "" || container.ID == "" {
+			return nil, fmt.Errorf("parse compose ps output %q: container has no service or ID", line)
 		}
 		hash, err := d.containerHash(ctx, container.ID, env)
 		if err != nil {

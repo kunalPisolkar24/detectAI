@@ -409,7 +409,7 @@ func TestPrepareConvergesBeforeAssume(t *testing.T) {
 	}
 }
 
-func TestPrepareConvergesCachedRoleWithoutAssuming(t *testing.T) {
+func TestPrepareWarmCacheSkipsConvergeAndAssume(t *testing.T) {
 	dir := t.TempDir()
 	cache := carrier.Cache{Dir: dir}
 	arn := "arn:aws:iam::123456789012:role/detectai-svc-seeder"
@@ -435,8 +435,8 @@ func TestPrepareConvergesCachedRoleWithoutAssuming(t *testing.T) {
 	if len(assume.calls) != 0 {
 		t.Errorf("cached role should not be assumed: %+v", assume.calls)
 	}
-	if len(iamClient.calls) == 0 || iamClient.calls[0] != "get-role" {
-		t.Errorf("cached role should still converge: %v", iamClient.calls)
+	if len(iamClient.calls) != 0 {
+		t.Errorf("warm cache must skip trust convergence entirely (no session-ARN trust anchoring): %v", iamClient.calls)
 	}
 }
 

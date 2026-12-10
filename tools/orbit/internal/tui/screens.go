@@ -30,5 +30,5 @@ var screenNames = map[screen]string{
 	screenQuit:           "quit",
 }
 
-var planes = []string{"floci", "aws", "dev"}
+var defaultPlanes = []string{"floci", "aws", "dev"}
 var verbs = []string{"plan", "apply", "destroy"}

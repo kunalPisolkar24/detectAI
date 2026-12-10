@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
+	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -64,7 +68,7 @@ func (e *S3Ensurer) Ensure(ctx context.Context, plane string, backend driver.Bac
 			return fmt.Errorf("create state bucket %s: %w", backend.Bucket, err)
 		}
 	default:
-		if plane == "floci" {
+		if plane == "floci" && isConnectionError(err) {
 			return emulatorUnreachable(backend.Endpoint, err)
 		}
 		return fmt.Errorf("head state bucket %s: %w", backend.Bucket, err)
@@ -112,10 +116,25 @@ func isNoSuchBucket(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchBucket"
 }
 
+func isConnectionError(err error) bool {
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		return true
+	}
+	text := err.Error()
+	for _, marker := range []string{"connection refused", "dial tcp", "no such host", "i/o timeout", "connection reset"} {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 func newClient(plane string, backend driver.Backend, env map[string]string) (Client, error) {
 	cfg := aws.Config{
 		Region:      backend.Region,
 		Credentials: carrier.EnvCredentials(plane, env),
+		HTTPClient:  &http.Client{Timeout: 60 * time.Second},
 	}
 	var opts []func(*s3.Options)
 	if backend.Endpoint != "" {

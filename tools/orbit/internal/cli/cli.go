@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -27,7 +28,7 @@ type Carrier interface {
 }
 
 type Preflight interface {
-	Check(ctx context.Context, stacks []manifest.Stack, plane string) ([]string, error)
+	Check(ctx context.Context, stacks []manifest.Stack, plane, account string) ([]string, error)
 }
 
 type StateOps interface {
@@ -65,13 +66,18 @@ verbs:
   verify [--plane floci|aws|dev] <component|stack>...
   state status|backup|restore|recover [--plane floci|aws|dev] [--yes] [--file path] [--force] <component|stack>...
   session clear|refresh [--plane floci|aws|dev] <component|stack>...
-  drop-seeder [--plane floci|aws|dev] <component|stack>...
+  drop-seeder [--plane floci|aws|dev] [--yes] <component|stack>...
 
 apply on the aws plane (or the observability stack) requires --yes.
-destroy and state recover always require --yes.
+destroy, state recover and drop-seeder always require --yes.
 destroy flags: --purge-state, --drop-seeder, --force-delete.
 MFA token: ORBIT_MFA_TOKEN env, or prompted on stdin.
 `
+
+// PrintUsage writes the CLI usage text (used by main before a manifest exists).
+func PrintUsage(w io.Writer) {
+	fmt.Fprint(w, usage)
+}
 
 func Run(ctx context.Context, args []string, deps Deps) int {
 	deps.defaults()
@@ -79,16 +85,18 @@ func Run(ctx context.Context, args []string, deps Deps) int {
 		fmt.Fprint(deps.Stderr, usage)
 		return 2
 	}
-	if deps.Manifest == nil {
-		fmt.Fprintf(deps.Stderr, "error: manifest is not wired\n")
-		return 2
-	}
-	if len(args) > 1 && (args[1] == "--help" || args[1] == "-h") {
-		switch args[0] {
-		case "plan", "apply", "destroy", "check", "verify", "state", "session", "drop-seeder":
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if arg == "--help" || arg == "-h" {
 			fmt.Fprint(deps.Stdout, usage)
 			return 0
 		}
+	}
+	if deps.Manifest == nil {
+		fmt.Fprintf(deps.Stderr, "error: manifest is not wired\n")
+		return 2
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
@@ -171,8 +179,12 @@ func (d *Deps) runTerraformVerb(ctx context.Context, verb string, args []string)
 	if code != 0 {
 		return code
 	}
-	if code := d.preflight(ctx, stacks, plane); code != 0 {
+	if code := d.preflight(ctx, stacks, plane, account); code != 0 {
 		return code
+	}
+	if d.Runner == nil {
+		fmt.Fprintf(d.Stderr, "error: runner is not wired\n")
+		return 1
 	}
 	opts := engine.RunOptions{Destroy: engine.DestroyOptions{
 		PurgeState:  purge,
@@ -209,7 +221,7 @@ func (d *Deps) runCheck(ctx context.Context, args []string) int {
 		note += " (MFA required on next run)"
 	}
 	fmt.Fprintln(d.Stdout, note)
-	return d.preflight(ctx, d.Manifest.Stacks, plane)
+	return d.preflight(ctx, d.Manifest.Stacks, plane, account)
 }
 
 func (d *Deps) runVerify(ctx context.Context, args []string) int {
@@ -232,6 +244,10 @@ func (d *Deps) runVerify(ctx context.Context, args []string) int {
 	account, code := d.authenticate(ctx, stacks, plane)
 	if code != 0 {
 		return code
+	}
+	if d.State == nil {
+		fmt.Fprintf(d.Stderr, "error: state operations are not wired\n")
+		return 1
 	}
 	failed := false
 	for _, stack := range stacks {
@@ -297,6 +313,10 @@ func (d *Deps) runState(ctx context.Context, args []string) int {
 	account, code := d.authenticate(ctx, stacks, plane)
 	if code != 0 {
 		return code
+	}
+	if d.State == nil {
+		fmt.Fprintf(d.Stderr, "error: state operations are not wired\n")
+		return 1
 	}
 
 	switch sub {
@@ -372,6 +392,10 @@ func (d *Deps) runSession(ctx context.Context, args []string) int {
 	if err := d.validatePlane(plane); err != nil {
 		return d.usageError(err)
 	}
+	if d.Carrier == nil {
+		fmt.Fprintf(d.Stderr, "error: carrier is not wired\n")
+		return 1
+	}
 
 	if sub == "clear" {
 		account, _, _, err := d.Carrier.Check(ctx, stacks, plane)
@@ -407,7 +431,7 @@ func (d *Deps) runSession(ctx context.Context, args []string) int {
 }
 
 func (d *Deps) runDropSeeder(ctx context.Context, args []string) int {
-	strs, _, positional, err := splitFlags(args, []string{"plane"}, nil)
+	strs, bools, positional, err := splitFlags(args, []string{"plane"}, []string{"yes"})
 	if err != nil {
 		return d.usageError(err)
 	}
@@ -422,6 +446,16 @@ func (d *Deps) runDropSeeder(ctx context.Context, args []string) int {
 	}
 	if err := d.validatePlane(plane); err != nil {
 		return d.usageError(err)
+	}
+	if !bools["yes"] {
+		return d.usageError(fmt.Errorf("drop-seeder on plane %q requires --yes confirmation", plane))
+	}
+	if d.Approval != nil {
+		d.Approval.ConfirmFor("drop-seeder", plane, stacks)
+	}
+	if d.State == nil {
+		fmt.Fprintf(d.Stderr, "error: state operations are not wired\n")
+		return 1
 	}
 	account, code := d.authenticate(ctx, stacks, plane)
 	if code != 0 {
@@ -533,6 +567,10 @@ func (d *Deps) tokenFor(needsToken bool) (string, int) {
 		return "", 0
 	}
 	if token := strings.TrimSpace(d.Env("ORBIT_MFA_TOKEN")); token != "" {
+		if len(token) != 6 || !allDigits(token) {
+			fmt.Fprintf(d.Stderr, "error: ORBIT_MFA_TOKEN must be 6 digits\n")
+			return "", 2
+		}
 		return token, 0
 	}
 	fmt.Fprint(d.Stderr, "MFA code: ")
@@ -549,23 +587,36 @@ func (d *Deps) tokenFor(needsToken bool) (string, int) {
 		token = line
 	}
 	token = strings.TrimSpace(token)
+	if err != nil && !errors.Is(err, io.EOF) {
+		fmt.Fprintf(d.Stderr, "error: reading MFA token: %v\n", err)
+		return "", 2
+	}
 	if token == "" {
 		fmt.Fprintf(d.Stderr, "error: MFA token required: set ORBIT_MFA_TOKEN or provide one on stdin\n")
 		return "", 2
 	}
-	if len(token) != 6 {
+	if len(token) != 6 || !allDigits(token) {
 		fmt.Fprintf(d.Stderr, "error: MFA token must be 6 digits\n")
 		return "", 2
 	}
-	_ = err
 	return token, 0
 }
 
-func (d *Deps) preflight(ctx context.Context, stacks []manifest.Stack, plane string) int {
-	if d.Preflight == nil {
-		return 0
+func allDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
 	}
-	notes, err := d.Preflight.Check(ctx, stacks, plane)
+	return len(s) > 0
+}
+
+func (d *Deps) preflight(ctx context.Context, stacks []manifest.Stack, plane, account string) int {
+	if d.Preflight == nil {
+		fmt.Fprintf(d.Stderr, "error: preflight is not wired\n")
+		return 1
+	}
+	notes, err := d.Preflight.Check(ctx, stacks, plane, account)
 	d.printNotes(notes)
 	if err != nil {
 		fmt.Fprintf(d.Stderr, "error: %v\n", err)
@@ -592,6 +643,10 @@ func (d *Deps) forEachStack(stacks []manifest.Stack, op func(manifest.Stack) ([]
 
 func (d *Deps) report(results []engine.Result, runErr error) int {
 	failed := runErr != nil
+	if len(results) == 0 && runErr == nil {
+		fmt.Fprintf(d.Stderr, "error: no components ran\n")
+		failed = true
+	}
 	for _, result := range results {
 		text := result.Status
 		if result.Detail != "" {

@@ -16,14 +16,23 @@ func LayerRank(layer string) int {
 
 type Graph struct {
 	components map[string]manifest.Component
+	err        error
 }
 
 func New(m *manifest.Manifest) *Graph {
-	components := make(map[string]manifest.Component, len(m.Components))
-	for _, component := range m.Components {
-		components[component.ID] = component
+	g := &Graph{components: map[string]manifest.Component{}}
+	if m == nil {
+		g.err = fmt.Errorf("component graph built from a nil manifest")
+		return g
 	}
-	return &Graph{components: components}
+	for _, component := range m.Components {
+		if _, dup := g.components[component.ID]; dup && g.err == nil {
+			g.err = fmt.Errorf("duplicate component id %q", component.ID)
+			continue
+		}
+		g.components[component.ID] = component
+	}
+	return g
 }
 
 func (g *Graph) Dependencies(component manifest.Component) []string {
@@ -45,6 +54,9 @@ func (g *Graph) Dependencies(component manifest.Component) []string {
 	return slices.Sorted(maps.Keys(deps))
 }
 
+// Expand returns the transitive dependency closure of ids within the
+// selected set. Unknown ids are ignored (Order reports them as errors);
+// callers that must reject unknowns should validate with Order first.
 func (g *Graph) Expand(ids []string) []string {
 	seen := map[string]bool{}
 	var visit func(string)
@@ -68,6 +80,9 @@ func (g *Graph) Expand(ids []string) []string {
 }
 
 func (g *Graph) Order(ids []string) ([]manifest.Component, error) {
+	if g.err != nil {
+		return nil, g.err
+	}
 	ordered, err := g.orderIDs(ids)
 	if err != nil {
 		return nil, err
@@ -101,6 +116,10 @@ func (g *Graph) orderIDs(ids []string) ([]string, error) {
 		}
 		visiting[id] = true
 		for _, dependency := range g.Dependencies(g.components[id]) {
+			// Dependencies outside the selected set are intentionally
+			// not pulled in: Order arranges the requested subset (e.g.
+			// a targeted apply), it does not expand the selection.
+			// Use Expand first when full closure is wanted.
 			if !selected[dependency] {
 				continue
 			}

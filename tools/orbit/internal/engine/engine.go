@@ -134,7 +134,8 @@ type Progress interface {
 }
 
 type ChannelProgress struct {
-	Ch chan<- Event
+	Ch  chan<- Event
+	Ctx context.Context
 }
 
 func (c ChannelProgress) Send(event Event) {
@@ -147,6 +148,13 @@ func (c ChannelProgress) Send(event Event) {
 		select {
 		case c.Ch <- event:
 		default:
+		}
+		return
+	}
+	if c.Ctx != nil {
+		select {
+		case c.Ch <- event:
+		case <-c.Ctx.Done():
 		}
 		return
 	}
@@ -176,6 +184,10 @@ func (r *Runner) Run(
 	if err := r.validateWiring(components, plane); err != nil {
 		return nil, err
 	}
+	if cp, ok := r.Progress.(ChannelProgress); ok && cp.Ctx == nil {
+		cp.Ctx = ctx
+		r.Progress = cp
+	}
 	graph := r.Graph
 	if graph == nil {
 		graph = component.New(r.Manifest)
@@ -192,11 +204,14 @@ func (r *Runner) Run(
 		ordered = component.Reverse(ordered)
 	}
 
-	works := groupWork(r.Manifest, ordered, plane)
-	if verb == "destroy" && (runOpts.Destroy.PurgeState || runOpts.Destroy.DropSeeder) {
+	works, err := groupWork(r.Manifest, ordered, plane)
+	if err != nil {
+		return nil, err
+	}
+	if verb == "destroy" && (runOpts.Destroy.PurgeState || runOpts.Destroy.DropSeeder || runOpts.Destroy.ForceDelete) {
 		for _, item := range works {
 			if len(item.targets) > 0 {
-				return nil, fmt.Errorf("--purge-state and --drop-seeder require destroying the whole %q stack, not selected components (%s)", item.component.Stack, strings.Join(item.targets, ", "))
+				return nil, fmt.Errorf("--purge-state, --drop-seeder and --force-delete require destroying the whole %q stack, not selected components (%s)", item.component.Stack, strings.Join(item.targets, ", "))
 			}
 		}
 	}
@@ -207,6 +222,10 @@ func (r *Runner) validateWiring(components []manifest.Component, plane string) e
 	var missing []string
 	if r.Manifest == nil {
 		missing = append(missing, "Manifest")
+	} else if len(r.Manifest.Planes) > 0 {
+		if _, ok := r.Manifest.Planes[plane]; !ok {
+			return fmt.Errorf("unknown plane %q (not declared in the manifest)", plane)
+		}
 	}
 	if r.Resolver == nil {
 		missing = append(missing, "Resolver")
@@ -261,7 +280,26 @@ func (r *Runner) runLevels(
 		slices.Reverse(levels)
 	}
 	results := make([]Result, 0, len(works))
-	for _, level := range levels {
+	appendSkipped := func(from int, reason error) {
+		for li := from; li < len(levels); li++ {
+			for _, index := range levels[li] {
+				result := Result{Component: works[index].component.ID, Status: "skipped", Err: reason}
+				results = append(results, result)
+				r.emit(Event{Type: "done", Result: result})
+				for _, alias := range works[index].aliases {
+					copy := result
+					copy.Component = alias
+					results = append(results, copy)
+					r.emit(Event{Type: "done", Result: copy})
+				}
+			}
+		}
+	}
+	for levelIndex, level := range levels {
+		if err := ctx.Err(); err != nil {
+			appendSkipped(levelIndex, err)
+			return results, nil
+		}
 		for _, index := range level {
 			ids := append([]string{works[index].component.ID}, works[index].aliases...)
 			r.emit(Event{Type: "start", Components: ids})
@@ -300,9 +338,12 @@ func (r *Runner) runLevels(
 			}
 		}
 		if failed {
+			appendSkipped(levelIndex+1, fmt.Errorf("skipped because an earlier component failed"))
 			return results, nil
 		}
 	}
+	// Callers must inspect per-component Results: a failed component does
+	// not make Run itself return an error.
 	return results, nil
 }
 
@@ -324,10 +365,12 @@ func workLevels(graph *component.Graph, works []work, useLayers bool) [][]int {
 				}
 			}
 		}
-		if useLayers {
+		if useLayers && works[i].component.Layer != "observability" {
+			// Observability is independent: it neither depends on nor blocks
+			// the infra -> secrets -> deployment chain.
 			rank := component.LayerRank(works[i].component.Layer)
 			for j := range works {
-				if j != i && component.LayerRank(works[j].component.Layer) < rank && !seen[j] {
+				if j != i && works[j].component.Layer != "observability" && component.LayerRank(works[j].component.Layer) < rank && !seen[j] {
 					seen[j] = true
 					deps[i] = append(deps[i], j)
 				}
@@ -379,7 +422,7 @@ func (r *Runner) emit(event Event) {
 	}
 }
 
-func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string) []work {
+func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string) ([]work, error) {
 	groups := make([]work, 0, len(ordered))
 	byKey := map[string]int{}
 	for _, item := range ordered {
@@ -400,12 +443,16 @@ func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string)
 		groups = append(groups, work{component: item, components: []manifest.Component{item}})
 	}
 	for i := range groups {
-		groups[i].targets = targetsFor(m, groups[i].components)
+		targets, err := targetsFor(m, groups[i].components)
+		if err != nil {
+			return nil, err
+		}
+		groups[i].targets = targets
 	}
-	return groups
+	return groups, nil
 }
 
-func targetsFor(m *manifest.Manifest, selected []manifest.Component) []string {
+func targetsFor(m *manifest.Manifest, selected []manifest.Component) ([]string, error) {
 	modules := map[string]bool{}
 	for _, component := range selected {
 		for module := range modulesFor(m, component) {
@@ -413,7 +460,19 @@ func targetsFor(m *manifest.Manifest, selected []manifest.Component) []string {
 		}
 	}
 	if len(modules) == 0 {
-		return nil
+		// An empty target set means "whole stack". That is only safe when
+		// every selected resource is values-shaped by design; a resource
+		// type with no module mapping would silently widen a targeted
+		// operation to the whole stack.
+		for _, component := range selected {
+			for _, resource := range component.Resources {
+				schema, ok := m.Schema.Resources[resource.Type]
+				if !ok || schema.TFVarShape != "values" {
+					return nil, fmt.Errorf("component %q resource type %q has no terraform module mapping; refusing to widen a targeted operation to the whole %q stack", component.ID, resource.Type, component.Stack)
+				}
+			}
+		}
+		return nil, nil
 	}
 	full := map[string]bool{}
 	for _, component := range m.Components {
@@ -425,9 +484,9 @@ func targetsFor(m *manifest.Manifest, selected []manifest.Component) []string {
 		}
 	}
 	if maps.Equal(modules, full) {
-		return nil
+		return nil, nil
 	}
-	return slices.Sorted(maps.Keys(modules))
+	return slices.Sorted(maps.Keys(modules)), nil
 }
 
 func modulesFor(m *manifest.Manifest, component manifest.Component) map[string]bool {
@@ -464,18 +523,6 @@ func (r *Runner) runWork(
 	}
 	result.Stack = stack.Name
 
-	if verb != "plan" {
-		if r.Approver == nil {
-			result.Status = "failed"
-			result.Err = fmt.Errorf("confirmation approval is not wired for %s on stack %q", verb, stack.Name)
-			return result
-		}
-		if err := r.Approver.ApproveVerb(ctx, verb, plane, stack); err != nil {
-			result.Status = "failed"
-			result.Err = err
-			return result
-		}
-	}
 	if verb == "destroy" {
 		probeBackend := driver.BackendFor(r.Manifest, stack, plane, account)
 		if runOpts.Destroy.ForceDelete && probeBackend.Endpoint == "" && r.Forcer == nil {
@@ -500,6 +547,21 @@ func (r *Runner) runWork(
 		}
 		result.Err = err
 		return result
+	}
+
+	// Consume the one-shot confirmation only after validation and
+	// prechecks pass, immediately before anything mutates.
+	if verb != "plan" {
+		if r.Approver == nil {
+			result.Status = "failed"
+			result.Err = fmt.Errorf("confirmation approval is not wired for %s on stack %q", verb, stack.Name)
+			return result
+		}
+		if err := r.Approver.ApproveVerb(ctx, verb, plane, stack); err != nil {
+			result.Status = "failed"
+			result.Err = err
+			return result
+		}
 	}
 
 	if plane == "dev" && item.Compose != "" {
@@ -529,6 +591,11 @@ func (r *Runner) runWork(
 			result.Err = err
 			return result
 		}
+		if verb != "plan" && hasEmptyLedgerWarning(notes) {
+			result.Status = "failed"
+			result.Err = fmt.Errorf("state ledger for stack %q is empty and no local snapshot exists; refusing to %s against a possibly-live plane (restore a snapshot or confirm the emulator is fresh)", stack.Name, verb)
+			return result
+		}
 	}
 	opts := driver.Options{Backend: backend, Env: env, Targets: targets}
 	var executed driver.Result
@@ -536,35 +603,14 @@ func (r *Runner) runWork(
 	case "plan":
 		executed, err = r.Driver.Plan(ctx, stack, opts)
 	case "apply":
-		planFile, ferr := os.CreateTemp("", "orbit-plan-*.tfplan")
-		if ferr != nil {
-			result.Status = "failed"
-			result.Err = fmt.Errorf("create saved plan file: %w", ferr)
-			return result
-		}
-		planPath := planFile.Name()
-		planFile.Close()
-		defer os.Remove(planPath)
-		opts.PlanOut = planPath
-		planned, planErr := r.Driver.Plan(ctx, stack, opts)
-		if planErr != nil {
-			result.Status = "failed"
-			result.Err = planErr
-			return result
-		}
-		if planned.ExitCode != 0 {
-			result.Status = "failed"
-			result.Err = exitError("plan", planned)
-			return result
-		}
-		notes, err = r.Guard.Check(ctx, stack, env, planned.Stdout)
-		result.Notes = append(result.Notes, notes...)
+		var guardNotes []string
+		executed, guardNotes, err = r.planGuardedApply(ctx, stack, opts)
+		result.Notes = append(result.Notes, guardNotes...)
 		if err != nil {
 			result.Status = "failed"
 			result.Err = err
 			return result
 		}
-		executed, err = r.Driver.Apply(ctx, stack, opts)
 	default:
 		executed, err = r.Driver.Destroy(ctx, stack, opts)
 	}
@@ -579,7 +625,7 @@ func (r *Runner) runWork(
 			r.Outputs.Invalidate(stack.Name)
 		}
 	}
-	if result.Status == "applied" && r.Auditor != nil && stack.Slug == "observability" {
+	if result.Status == "applied" && r.Auditor != nil && stack.IsObservability() {
 		notes, err = r.Auditor.Check(ctx, stack, env)
 		result.Notes = append(result.Notes, notes...)
 		if err != nil {
@@ -600,67 +646,110 @@ func (r *Runner) runWork(
 					matched++
 				}
 			}
-			result.Detail = fmt.Sprintf("verified — %d keys matched", matched)
+			if matched == 0 && len(rows) > 0 {
+				result.Status = "failed"
+				result.Err = fmt.Errorf("secrets verification matched 0 keys for stack %q", stack.Name)
+			} else {
+				result.Detail = fmt.Sprintf("verified — %d keys matched", matched)
+			}
 		}
 	}
 	if verb == "destroy" && result.Status == "destroyed" {
+		// Each cleanup step is independent: record failures and keep going
+		// so one failure never silently skips the remaining requested steps.
+		var cleanupErrs []error
 		// Snapshot the post-destroy (empty) ledger so a later auto-restore
 		// cannot resurrect destroyed resources from a pre-destroy snapshot.
 		notes, err = r.Store.Snapshot(ctx, plane, stack.Slug, backend, env)
 		result.Notes = append(result.Notes, notes...)
 		if err != nil {
-			result.Status = "failed"
-			result.Err = err
-			return result
+			cleanupErrs = append(cleanupErrs, fmt.Errorf("snapshot after destroy: %w", err))
 		}
 		if runOpts.Destroy.ForceDelete {
 			if backend.Endpoint != "" {
 				result.Notes = append(result.Notes, "note: --force-delete has no effect on the emulator (0-day recovery window)")
 			} else if r.Forcer == nil {
-				result.Status = "failed"
-				result.Err = fmt.Errorf("force-delete is not wired for stack %q", stack.Name)
-				return result
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("force-delete is not wired for stack %q", stack.Name))
 			} else {
 				for _, name := range secretBlobNames(r.Manifest, stack) {
-					ran, err := r.Forcer.ForceDelete(ctx, plane, backend, env, name)
+					ran, ferr := r.Forcer.ForceDelete(ctx, plane, backend, env, name)
 					result.Notes = append(result.Notes, ran...)
-					if err != nil {
-						result.Status = "failed"
-						result.Err = err
-						return result
+					if ferr != nil {
+						cleanupErrs = append(cleanupErrs, fmt.Errorf("force-delete %s: %w", name, ferr))
 					}
 				}
 			}
 		}
 		if runOpts.Destroy.PurgeState {
-			outcome, err := r.Store.Purge(ctx, plane, stack.Slug, backend, env)
+			outcome, perr := r.Store.Purge(ctx, plane, stack.Slug, backend, env)
 			result.Notes = append(result.Notes, outcome.Notes...)
 			result.PurgedVersions = outcome.Versions
 			result.LocalSnapshotsRemoved = outcome.LocalSnapshots
 			result.StateAlreadyGone = outcome.AlreadyGone
-			if err != nil {
-				result.Status = "failed"
-				result.Err = err
-				return result
+			if perr != nil {
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("purge state: %w", perr))
 			}
 		}
 		if runOpts.Destroy.DropSeeder {
 			dropper, ok := r.Credentials.(SeederDropper)
 			if !ok {
-				result.Status = "failed"
-				result.Err = fmt.Errorf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name)
-				return result
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name))
+			} else {
+				notes, derr := dropper.DropSeeder(ctx, plane, account, stack)
+				result.Notes = append(result.Notes, notes...)
+				if derr != nil {
+					cleanupErrs = append(cleanupErrs, fmt.Errorf("drop seeder: %w", derr))
+				}
 			}
-			notes, err = dropper.DropSeeder(ctx, plane, account, stack)
-			result.Notes = append(result.Notes, notes...)
-			if err != nil {
-				result.Status = "failed"
-				result.Err = err
-				return result
-			}
+		}
+		if len(cleanupErrs) > 0 {
+			result.Status = "failed"
+			result.Err = errors.Join(cleanupErrs...)
 		}
 	}
 	return result
+}
+
+func hasEmptyLedgerWarning(notes []string) bool {
+	for _, note := range notes {
+		if strings.Contains(note, "is empty and no local snapshot exists") {
+			return true
+		}
+	}
+	return false
+}
+
+// planGuardedApply plans to a saved plan file, guard-checks that exact
+// plan, and applies the saved file — never a fresh re-plan.
+func (r *Runner) planGuardedApply(ctx context.Context, stack manifest.Stack, opts driver.Options) (driver.Result, []string, error) {
+	planFile, err := os.CreateTemp("", "orbit-plan-*.tfplan")
+	if err != nil {
+		return driver.Result{}, nil, fmt.Errorf("create saved plan file: %w", err)
+	}
+	planPath := planFile.Name()
+	planFile.Close()
+	defer os.Remove(planPath)
+	opts.PlanOut = planPath
+
+	planned, err := r.Driver.Plan(ctx, stack, opts)
+	if err != nil {
+		return driver.Result{}, nil, err
+	}
+	if planned.ExitCode != 0 {
+		return planned, nil, exitError("plan", planned)
+	}
+	if planned.Truncated {
+		return planned, nil, fmt.Errorf("plan output was truncated; refusing to guard or apply an incompletely observed plan")
+	}
+	if info, err := os.Stat(planPath); err != nil || info.Size() == 0 {
+		return planned, nil, fmt.Errorf("plan did not write a saved plan file; refusing to apply an unguarded re-plan")
+	}
+	notes, err := r.Guard.Check(ctx, stack, opts.Env, planned.Stdout)
+	if err != nil {
+		return planned, notes, err
+	}
+	executed, err := r.Driver.Apply(ctx, stack, opts)
+	return executed, notes, err
 }
 
 func (r *Runner) prepareStack(ctx context.Context, stack manifest.Stack, plane, account string) (driver.Backend, map[string]string, values.Values, error, bool) {
@@ -741,7 +830,7 @@ func (r *Runner) runComposeWork(
 		if result.Status == "failed" {
 			if label := classifyComposeFailure(executed); label != "" {
 				result.Detail = label
-				result.Err = errors.New(label)
+				result.Err = fmt.Errorf("%s: %w", label, result.Err)
 			}
 		}
 		return result
@@ -825,6 +914,9 @@ func finish(result Result, executed driver.Result, err error, verb string) Resul
 }
 
 func (r *Runner) stackNamed(name string) (manifest.Stack, bool) {
+	if r.Manifest == nil {
+		return manifest.Stack{}, false
+	}
 	for _, stack := range r.Manifest.Stacks {
 		if stack.Name == name {
 			return stack, true

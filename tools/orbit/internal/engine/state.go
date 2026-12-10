@@ -20,6 +20,7 @@ type SnapshotInfo struct {
 	Serial  int
 	SavedAt string
 	Latest  bool
+	Invalid bool
 }
 
 type StackState struct {
@@ -39,7 +40,41 @@ type seederStater interface {
 	SeederStatus(plane, account string, stack manifest.Stack) (string, bool)
 }
 
+func (r *Runner) requireWired(what string, checks map[string]bool) error {
+	var missing []string
+	for _, name := range []string{"Manifest", "Resolver", "Credentials", "Ensurer", "Store", "Driver", "Guard", "Approver"} {
+		if checks[name] {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%s is not fully wired: missing %s", what, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+func (r *Runner) validateStateWiring(what string, need ...string) error {
+	checks := map[string]bool{
+		"Manifest":    r.Manifest == nil,
+		"Resolver":    r.Resolver == nil,
+		"Credentials": r.Credentials == nil,
+		"Ensurer":     r.Ensurer == nil,
+		"Store":       r.Store == nil,
+		"Driver":      r.Driver == nil,
+		"Guard":       r.Guard == nil,
+		"Approver":    r.Approver == nil,
+	}
+	wanted := map[string]bool{}
+	for _, name := range need {
+		wanted[name] = checks[name]
+	}
+	return r.requireWired(what, wanted)
+}
+
 func (r *Runner) StateStatus(ctx context.Context, plane, account string, stacks []manifest.Stack) ([]StackState, error) {
+	if err := r.validateStateWiring("state status", "Manifest", "Store"); err != nil {
+		return nil, err
+	}
 	views := make([]StackState, 0, len(stacks))
 	for _, stack := range stacks {
 		backend := driver.BackendFor(r.Manifest, stack, plane, account)
@@ -74,6 +109,7 @@ func (r *Runner) StateStatus(ctx context.Context, plane, account string, stacks 
 				Serial:  snapshot.Serial,
 				SavedAt: snapshot.SavedAt,
 				Latest:  snapshot.Latest,
+				Invalid: snapshot.Invalid,
 			})
 		}
 		views = append(views, view)
@@ -82,6 +118,9 @@ func (r *Runner) StateStatus(ctx context.Context, plane, account string, stacks 
 }
 
 func (r *Runner) BackupState(ctx context.Context, plane, account, stackName string) ([]string, error) {
+	if err := r.validateStateWiring("state backup", "Manifest", "Credentials", "Store"); err != nil {
+		return nil, err
+	}
 	stack, backend, env, err := r.prepareNamedBackend(ctx, plane, account, stackName)
 	if err != nil {
 		return nil, err
@@ -90,6 +129,9 @@ func (r *Runner) BackupState(ctx context.Context, plane, account, stackName stri
 }
 
 func (r *Runner) RestoreState(ctx context.Context, plane, account, stackName, path string, force bool) ([]string, error) {
+	if err := r.validateStateWiring("state restore", "Manifest", "Credentials", "Ensurer", "Store"); err != nil {
+		return nil, err
+	}
 	stack, backend, env, err := r.prepareNamedBackend(ctx, plane, account, stackName)
 	if err != nil {
 		return nil, err
@@ -101,6 +143,9 @@ func (r *Runner) RestoreState(ctx context.Context, plane, account, stackName, pa
 }
 
 func (r *Runner) DropSeederState(ctx context.Context, plane, account, stackName string) ([]string, error) {
+	if err := r.validateStateWiring("drop seeder", "Manifest", "Approver"); err != nil {
+		return nil, err
+	}
 	stack, ok := r.stackNamed(stackName)
 	if !ok {
 		return nil, fmt.Errorf("unknown stack %q", stackName)
@@ -109,15 +154,18 @@ func (r *Runner) DropSeederState(ctx context.Context, plane, account, stackName 
 	if !ok {
 		return nil, fmt.Errorf("dropping seeder role for stack %q is not supported by the configured credentials", stackName)
 	}
+	if err := r.Approver.ApproveVerb(ctx, "drop-seeder", plane, stack); err != nil {
+		return nil, err
+	}
 	return dropper.DropSeeder(ctx, plane, account, stack)
 }
 
-func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName string) ([]string, error) {
+func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName string) (notes []string, retErr error) {
 	stack, ok := r.stackNamed(stackName)
 	if !ok {
 		return nil, fmt.Errorf("unknown stack %q", stackName)
 	}
-	if stack.Slug != "observability" && stack.Name != "observability" {
+	if !stack.IsObservability() {
 		return nil, fmt.Errorf("import recovery is only supported for the observability stack, not %q", stackName)
 	}
 	if r.Recoverer == nil {
@@ -138,6 +186,15 @@ func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName str
 	}
 	if r.Ensurer == nil {
 		missing = append(missing, "Ensurer")
+	}
+	if r.Resolver == nil {
+		missing = append(missing, "Resolver")
+	}
+	if r.Credentials == nil {
+		missing = append(missing, "Credentials")
+	}
+	if r.Manifest == nil {
+		missing = append(missing, "Manifest")
 	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("state recovery is not fully wired: missing %s", strings.Join(missing, ", "))
@@ -160,6 +217,12 @@ func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName str
 	content, count, err := r.Recoverer.Generate(ctx, generatorStack, env)
 	if err != nil {
 		return nil, err
+	}
+	if count <= 0 {
+		return nil, fmt.Errorf("recovery generated no imports; refusing to run a vacuous recovery")
+	}
+	if !strings.HasPrefix(content, generatedImportsHeader) {
+		return nil, fmt.Errorf("recovery generated content without the expected header; refusing to write it")
 	}
 
 	importsPath := filepath.Join(generatorStack.TerraformRoot, "imports.tf")
@@ -187,26 +250,31 @@ func (r *Runner) RecoverState(ctx context.Context, plane, account, stackName str
 		return nil, fmt.Errorf("write %s: %w", importsPath, err)
 	}
 	defer func() {
-		if existing, err := os.ReadFile(importsPath); err == nil && strings.HasPrefix(string(existing), generatedImportsHeader) {
-			os.Remove(importsPath)
+		existing, rerr := os.ReadFile(importsPath)
+		switch {
+		case rerr != nil:
+			if !os.IsNotExist(rerr) {
+				notes = append(notes, fmt.Sprintf("warning: could not inspect generated %s during cleanup: %v", importsPath, rerr))
+				if retErr == nil {
+					retErr = fmt.Errorf("inspect generated %s during cleanup: %w", importsPath, rerr)
+				}
+			}
+		case strings.HasPrefix(string(existing), generatedImportsHeader):
+			if rerr := os.Remove(importsPath); rerr != nil {
+				notes = append(notes, fmt.Sprintf("warning: could not remove generated %s: %v", importsPath, rerr))
+				if retErr == nil {
+					retErr = fmt.Errorf("remove generated %s: %w", importsPath, rerr)
+				}
+			}
+		default:
+			notes = append(notes, fmt.Sprintf("warning: generated %s was modified during recovery and was left in place", importsPath))
 		}
 	}()
 
-	notes := []string{fmt.Sprintf("note: generated %s with %d imports", importsPath, count)}
+	notes = []string{fmt.Sprintf("note: generated %s with %d imports", importsPath, count)}
 	opts := driver.Options{Backend: backend, Env: env}
-	planned, err := r.Driver.Plan(ctx, stack, opts)
-	if err != nil {
-		return notes, err
-	}
-	if planned.ExitCode != 0 {
-		return notes, fmt.Errorf("plan exited %d: %s", planned.ExitCode, planned.Stderr)
-	}
-	guardNotes, err := r.Guard.Check(ctx, stack, env, planned.Stdout)
+	executed, guardNotes, err := r.planGuardedApply(ctx, stack, opts)
 	notes = append(notes, guardNotes...)
-	if err != nil {
-		return notes, err
-	}
-	executed, err := r.Driver.Apply(ctx, stack, opts)
 	if err != nil {
 		return notes, err
 	}
@@ -259,6 +327,9 @@ func (r *Runner) VerifyReports(ctx context.Context, plane, account, stackName st
 	if r.Verifier == nil {
 		return nil, nil, fmt.Errorf("secrets verification is not wired")
 	}
+	if err := r.validateStateWiring("secrets verification", "Manifest", "Resolver", "Credentials"); err != nil {
+		return nil, nil, err
+	}
 	stack, backend, env, loaded, err := r.prepareNamedStack(ctx, plane, account, stackName)
 	if err != nil {
 		return nil, nil, err
@@ -273,6 +344,9 @@ func (r *Runner) VerifyReports(ctx context.Context, plane, account, stackName st
 func (r *Runner) VerifyState(ctx context.Context, plane, account, stackName string) ([]string, error) {
 	if r.Verifier == nil {
 		return nil, fmt.Errorf("secrets verification is not wired")
+	}
+	if err := r.validateStateWiring("secrets verification", "Manifest", "Resolver", "Credentials"); err != nil {
+		return nil, err
 	}
 	stack, backend, env, loaded, err := r.prepareNamedStack(ctx, plane, account, stackName)
 	if err != nil {
@@ -295,8 +369,14 @@ func secretBlobNames(m *manifest.Manifest, stack manifest.Stack) []string {
 }
 
 func hasSecretsResources(m *manifest.Manifest, stack manifest.Stack) bool {
+	if m == nil {
+		return false
+	}
 	for _, resource := range m.ResourcesForStack(stack.Name) {
 		if resource.Type == "secrets_blob" || resource.Type == "ssm_parameters" {
+			return true
+		}
+		if schema, ok := m.Schema.Resources[resource.Type]; ok && schema.TFVarShape == "values" {
 			return true
 		}
 	}

@@ -25,11 +25,10 @@ type State interface {
 	RestoreState(ctx context.Context, plane, account, stackName, path string, force bool) ([]string, error)
 	RecoverState(ctx context.Context, plane, account, stackName string) ([]string, error)
 	VerifyReports(ctx context.Context, plane, account, stackName string) ([]secretsverify.Row, []string, error)
-	DropSeederState(ctx context.Context, plane, account, stackName string) ([]string, error)
 }
 
 type Preflight interface {
-	Check(ctx context.Context, stacks []manifest.Stack, plane string) ([]string, error)
+	Check(ctx context.Context, stacks []manifest.Stack, plane, account string) ([]string, error)
 }
 
 type Approval interface {

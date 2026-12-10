@@ -47,3 +47,19 @@ func TestPlanSavesOutFileAndApplyUsesIt(t *testing.T) {
 		t.Fatalf("saved-plan apply must not re-plan or target: %v", applyCall.args)
 	}
 }
+
+func TestApplyWithMissingSavedPlanErrorsInsteadOfReplanning(t *testing.T) {
+	planOut := filepath.Join(t.TempDir(), "missing.tfplan")
+	runner := &fakeRunner{results: []driver.Result{{}, {}}}
+	d := driver.NewTerraform(runner)
+	stack := manifest.Stack{Name: "svc", TerraformRoot: "terraform"}
+	opts := driver.Options{Backend: testBackend(), PlanOut: planOut}
+
+	if _, err := d.Apply(context.Background(), stack, opts); err == nil {
+		t.Fatal("apply with a missing saved plan must error, not fall back to a fresh plan")
+	}
+	// Only the init call may have run; no apply verb call.
+	if len(runner.calls) != 1 {
+		t.Fatalf("runner calls = %v, want init only", runner.calls)
+	}
+}

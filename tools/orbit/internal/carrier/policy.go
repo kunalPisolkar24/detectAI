@@ -42,12 +42,25 @@ func BuildPolicy(m *manifest.Manifest, stack manifest.Stack, account, region str
 			return nil, fmt.Errorf("duplicate statement id %q across merged policies for stack %s", statement.Sid, stack.Name)
 		}
 		seenSids[statement.Sid] = true
+		for _, action := range statement.Actions {
+			if action == "*" || strings.HasSuffix(action, ":*") {
+				return nil, fmt.Errorf("statement %s action %q is an unrestricted wildcard; refusing to build a seeder policy with it", statement.Sid, action)
+			}
+		}
 		resources, err := expandResources(m, stack, statement.Resources, account, region)
 		if err != nil {
 			return nil, err
 		}
 		if len(resources) == 0 {
+			// Known type with no resources in this stack: shared policies
+			// legitimately narrow per stack. Unknown types error in
+			// expandResources instead of reaching here silently.
 			continue
+		}
+		for _, resource := range resources {
+			if resource == "*" && statement.Sid != "DescribeSsmParameters" {
+				return nil, fmt.Errorf("statement %s resource \"*\" is unrestricted; refusing to build a seeder policy with it", statement.Sid)
+			}
 		}
 		built = append(built, map[string]any{
 			"Sid":      statement.Sid,
@@ -82,6 +95,9 @@ func expandResources(m *manifest.Manifest, stack manifest.Stack, templates []str
 		}
 		if len(matches) > 1 {
 			return nil, fmt.Errorf("resource %q declares more than one resource placeholder", template)
+		}
+		if _, known := m.Schema.Resources[matches[0][1]]; !known {
+			return nil, fmt.Errorf("resource %q references unknown resource type %q", template, matches[0][1])
 		}
 		for _, name := range resourceNames(m.ResourcesForStack(stack.Name), matches[0][1]) {
 			expanded := replacer.Replace(strings.Replace(template, matches[0][0], name, 1))

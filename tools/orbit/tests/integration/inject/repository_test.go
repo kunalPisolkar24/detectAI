@@ -94,7 +94,15 @@ func TestRepositoryInfraOnFlociSkipsAtlas(t *testing.T) {
 			infra = stack
 		}
 	}
-	result, err := inject.Build(m, infra, values.Values{}, "floci", "000000000000")
+	infraValues := values.Values{
+		"CACHE_SUBNET_IDS":         "subnet-cache",
+		"CACHE_SECURITY_GROUP_IDS": "sg-cache",
+		"DB_MASTER_USERNAME":       "orbit",
+		"DB_MASTER_PASSWORD":       "orbit-password",
+		"DB_SUBNET_IDS":            "subnet-db",
+		"DB_SECURITY_GROUP_IDS":    "sg-db",
+	}
+	result, err := inject.Build(m, infra, infraValues, "floci", "000000000000")
 	if err != nil {
 		t.Fatal(err)
 	}

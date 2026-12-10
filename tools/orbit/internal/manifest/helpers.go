@@ -16,7 +16,22 @@ func ResourceKeys(resource Resource) (required, optional []string, err error) {
 	}
 	optionalSet := map[string]bool{}
 	for _, key := range optionalKeys {
+		if optionalSet[key] {
+			return nil, nil, fmt.Errorf("%s resource %q: duplicate optional key %q", resource.Type, resource.Name, key)
+		}
 		optionalSet[key] = true
+	}
+	keySet := map[string]bool{}
+	for _, key := range keys {
+		if keySet[key] {
+			return nil, nil, fmt.Errorf("%s resource %q: duplicate key %q", resource.Type, resource.Name, key)
+		}
+		keySet[key] = true
+	}
+	for key := range optionalSet {
+		if !keySet[key] {
+			return nil, nil, fmt.Errorf("%s resource %q: optional key %q is not declared in keys", resource.Type, resource.Name, key)
+		}
 	}
 	for _, key := range keys {
 		if optionalSet[key] {

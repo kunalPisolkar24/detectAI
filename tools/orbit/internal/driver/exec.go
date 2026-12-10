@@ -98,7 +98,7 @@ func run(ctx context.Context, name string, args []string, overlay map[string]str
 	err := cmd.Run()
 	outWriter.flush()
 	errWriter.flush()
-	result := Result{Stdout: stdout.String(), Stderr: stderr.String()}
+	result := Result{Stdout: stdout.String(), Stderr: stderr.String(), Truncated: outWriter.truncated || errWriter.truncated}
 	if err == nil {
 		return result, nil
 	}
@@ -114,11 +114,12 @@ func run(ctx context.Context, name string, args []string, overlay map[string]str
 }
 
 type lineWriter struct {
-	mu     sync.Mutex
-	emitMu *sync.Mutex
-	buf    *bytes.Buffer
-	onLine OutputFunc
-	part   []byte
+	mu        sync.Mutex
+	emitMu    *sync.Mutex
+	buf       *bytes.Buffer
+	onLine    OutputFunc
+	part      []byte
+	truncated bool
 }
 
 func (w *lineWriter) Write(p []byte) (int, error) {
@@ -127,7 +128,10 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 		w.buf.Write(p)
 		if w.buf.Len() > maxCapturedOutput {
 			w.buf.Truncate(maxCapturedOutput)
+			w.truncated = true
 		}
+	} else {
+		w.truncated = true
 	}
 	lines := w.drainLines(p)
 	w.mu.Unlock()

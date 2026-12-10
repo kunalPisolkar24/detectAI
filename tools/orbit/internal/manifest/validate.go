@@ -61,6 +61,7 @@ type validator struct {
 	outputOwners    map[string]string
 	outputProviders map[string][]Component
 	stackKeys       map[string]map[string]bool
+	stackKeyOwners  map[string]map[string]string
 	policyRefs      map[string]bool
 	usedTypes       map[string]bool
 	stackResSeen    map[string]bool
@@ -80,6 +81,7 @@ func Validate(m *Manifest) Errors {
 		outputOwners:    map[string]string{},
 		outputProviders: map[string][]Component{},
 		stackKeys:       map[string]map[string]bool{},
+		stackKeyOwners:  map[string]map[string]string{},
 		policyRefs:      map[string]bool{},
 		usedTypes:       map[string]bool{},
 		stackResSeen:    map[string]bool{},
@@ -108,6 +110,9 @@ func Validate(m *Manifest) Errors {
 		if v.stackKeys[component.Stack] == nil {
 			v.stackKeys[component.Stack] = map[string]bool{}
 		}
+		if v.stackKeyOwners[component.Stack] == nil {
+			v.stackKeyOwners[component.Stack] = map[string]string{}
+		}
 		for _, resource := range component.Resources {
 			v.usedTypes[resource.Type] = true
 			schema, known := m.Schema.Resources[resource.Type]
@@ -115,6 +120,10 @@ func Validate(m *Manifest) Errors {
 				continue
 			}
 			for _, key := range stringList(resource.Attributes["keys"]) {
+				if owner, exists := v.stackKeyOwners[component.Stack][key]; exists && owner != component.ID {
+					v.add("components", "key %q is declared by both %q and %q in stack %q", key, owner, component.ID, component.Stack)
+				}
+				v.stackKeyOwners[component.Stack][key] = component.ID
 				v.stackKeys[component.Stack][key] = true
 			}
 		}
@@ -188,6 +197,12 @@ func (v *validator) manifest() {
 	m := v.m
 	if m.Version != 1 {
 		v.add("version", "must be 1, got %d", m.Version)
+	}
+	if len(m.Layers) == 0 {
+		v.add("layers", "at least one layer is required")
+	}
+	if len(m.Stacks) == 0 {
+		v.add("stacks", "at least one stack is required")
 	}
 	if m.Defaults.Region != "" && !regionRE.MatchString(m.Defaults.Region) {
 		v.add("defaults.region", "%q is not a region code", m.Defaults.Region)
@@ -379,6 +394,7 @@ func (v *validator) stack(i int, stack Stack) {
 	if stack.SeederRole != "" && !roleRE.MatchString(stack.SeederRole) {
 		v.add(base+".seeder_role", "%q is not an IAM role name", stack.SeederRole)
 	}
+	v.injectRules(base+".inject", stack.Inject)
 }
 
 func (v *validator) component(i int, component Component) {
@@ -404,6 +420,9 @@ func (v *validator) component(i int, component Component) {
 	}
 	if component.Layer != "deployment" && len(component.DependsOn) > 0 {
 		v.add(base+".depends_on", "only deployment components may declare dependencies")
+	}
+	if component.Layer != "deployment" && len(component.Consumes) > 0 {
+		v.add(base+".consumes", "only deployment components may declare consumes bindings")
 	}
 	seenDeps := map[string]bool{}
 	for j, dependency := range component.DependsOn {
@@ -466,6 +485,11 @@ func (v *validator) resources(base, stackName string, resources []Resource) reso
 		}
 		resourceKeys := map[string]bool{}
 		if known && schema.TFVarShape == "values" {
+			if raw, present := resource.Attributes["keys"]; !present {
+				v.add(rbase+".attributes.keys", "is required for values-shaped resources")
+			} else if len(v.strictStringList(rbase+".attributes.keys", raw)) == 0 {
+				v.add(rbase+".attributes.keys", "must not be empty for values-shaped resources")
+			}
 			if raw, ok := resource.Attributes["keys"]; ok {
 				for _, key := range v.strictStringList(rbase+".attributes.keys", raw) {
 					field := rbase + ".attributes.keys." + key
@@ -539,6 +563,23 @@ func (v *validator) attribute(rbase, name string, spec FieldSchema, resource Res
 		}
 		return
 	}
+	if spec.Required {
+		switch typed := value.(type) {
+		case nil:
+			v.add(field, "is required")
+			return
+		case string:
+			if typed == "" {
+				v.add(field, "is required (empty value does not satisfy a required attribute)")
+				return
+			}
+		case []any:
+			if len(typed) == 0 {
+				v.add(field, "is required (empty list does not satisfy a required attribute)")
+				return
+			}
+		}
+	}
 	if !typeMatches(value, spec.Type) {
 		v.add(field, "must be %s", spec.Type)
 		return
@@ -576,15 +617,21 @@ func (v *validator) attribute(rbase, name string, spec FieldSchema, resource Res
 func (v *validator) refs(index resourceIndex) {
 	for _, check := range index.refs {
 		if !index.resourcesByType[check.ref][check.value] {
-			v.add(check.field, "%q is not a declared %s resource", check.value, check.ref)
+			v.add(check.field, "%q is not a declared %s resource in the same component (references must be within the same component)", check.value, check.ref)
 		}
 	}
 }
 
-func (v *validator) consumes(base string, component Component, index resourceIndex) {
-	_ = index
+func (v *validator) consumes(base string, component Component, _ resourceIndex) {
 	keys := v.stackKeys[component.Stack]
+	seenBindings := map[string]bool{}
 	for k, binding := range component.Consumes {
+		if binding.Key != "" {
+			if seenBindings[binding.Key] {
+				v.add(fmt.Sprintf("%s.consumes[%d].key", base, k), "duplicate consumes binding for key %q", binding.Key)
+			}
+			seenBindings[binding.Key] = true
+		}
 		cbase := fmt.Sprintf("%s.consumes[%d]", base, k)
 		if binding.Key == "" {
 			v.add(cbase+".key", "is required")
@@ -620,13 +667,18 @@ func (v *validator) consumes(base string, component Component, index resourceInd
 			found := false
 			for _, provider := range matching {
 				for _, resource := range provider.Resources {
-					if resource.Name == binding.Item {
+					if resource.Name != binding.Item {
+						continue
+					}
+					// The item must be a module-backed resource of the
+					// provider, not merely any resource sharing the name.
+					if schema, ok := v.m.Schema.Resources[resource.Type]; ok && schema.TFModule != "" {
 						found = true
 					}
 				}
 			}
 			if !found {
-				v.add(cbase+".item", "%q is not a resource of the %q provider", binding.Item, binding.Output)
+				v.add(cbase+".item", "%q is not a module resource of the %q provider", binding.Item, binding.Output)
 			}
 		}
 	}
@@ -658,6 +710,16 @@ func (v *validator) rules(base string, rules []Rule, index resourceIndex) {
 				v.add(rbase+"."+param, "must be a non-negative whole number")
 			}
 		}
+		allowedParams := map[string]map[string]bool{
+			"min_length":    {"key": true, "value": true},
+			"required_with": {"trigger": true, "key": true, "min_length": true},
+			"url":           {"key": true, "schemes": true},
+		}
+		for param := range rule.Params {
+			if allowed, known := allowedParams[rule.Kind]; known && !allowed[param] {
+				v.add(rbase+"."+param, "unknown parameter %q for rule kind %q", param, rule.Kind)
+			}
+		}
 		switch rule.Kind {
 		case "min_length":
 			checkKey("key")
@@ -669,11 +731,18 @@ func (v *validator) rules(base string, rules []Rule, index resourceIndex) {
 			checkKey("trigger")
 			checkKey("key")
 			checkFloor("min_length")
+			if trigger, ok1 := asString(rule.Params["trigger"]); ok1 {
+				if key, ok2 := asString(rule.Params["key"]); ok2 && trigger == key && trigger != "" {
+					v.add(rbase+".trigger", "trigger must differ from key (self-triggering rule is meaningless)")
+				}
+			}
 		case "url":
 			checkKey("key")
 			schemes, ok := rule.Params["schemes"].([]any)
 			if !ok {
 				v.add(rbase+".schemes", "must be a list")
+			} else if len(schemes) == 0 {
+				v.add(rbase+".schemes", "must not be empty")
 			} else {
 				for i, scheme := range schemes {
 					if text, isStr := asString(scheme); !isStr || text == "" {
@@ -756,6 +825,9 @@ func (v *validator) policyStatements(base string, statements []PolicyStatement) 
 				continue
 			}
 			matches := tokenScanRE.FindAllStringSubmatch(resource, -1)
+			if strings.Count(resource, "${") != len(matches) {
+				v.add(rfield, "contains an unclosed or malformed placeholder (every ${ must have a closing })")
+			}
 			resourceTokens := 0
 			for _, match := range matches {
 				token := match[0]

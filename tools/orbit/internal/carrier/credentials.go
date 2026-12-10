@@ -18,7 +18,18 @@ type Credentials interface {
 type Basic struct{}
 
 func (Basic) For(_ context.Context, plane string, _ manifest.Stack) (map[string]string, error) {
-	return FlociCredentials(plane), nil
+	switch plane {
+	case "floci", "aws", "dev":
+		return FlociCredentials(plane), nil
+	default:
+		return nil, fmt.Errorf("unknown plane %q", plane)
+	}
+}
+
+type incompleteCredentialsProvider struct{ message string }
+
+func (p incompleteCredentialsProvider) Retrieve(_ context.Context) (aws.Credentials, error) {
+	return aws.Credentials{}, fmt.Errorf("%s", p.message)
 }
 
 func EnvCredentials(plane string, env map[string]string) aws.CredentialsProvider {
@@ -26,17 +37,22 @@ func EnvCredentials(plane string, env map[string]string) aws.CredentialsProvider
 	if overrides == nil {
 		overrides = env
 	}
-	if overrides["AWS_ACCESS_KEY_ID"] == "" || overrides["AWS_SECRET_ACCESS_KEY"] == "" {
-		// No complete static credentials: resolve the ambient chain
+	keyID := overrides["AWS_ACCESS_KEY_ID"]
+	secret := overrides["AWS_SECRET_ACCESS_KEY"]
+	token := overrides["AWS_SESSION_TOKEN"]
+	present := keyID != "" || secret != "" || token != ""
+	if present && (keyID == "" || secret == "") {
+		// A partial credential triplet is a configuration error, never a
+		// silent fall-back to whoever the ambient chain resolves to.
+		return incompleteCredentialsProvider{message: "incomplete static AWS credentials: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must both be set (session token alone is not usable)"}
+	}
+	if !present {
+		// No static credentials at all: resolve the ambient chain
 		// (profile, SSO, IMDS) lazily instead of signing with empty
 		// strings or falling back to anonymous credentials.
 		return aws.NewCredentialsCache(ambientProvider{})
 	}
-	return credentials.NewStaticCredentialsProvider(
-		overrides["AWS_ACCESS_KEY_ID"],
-		overrides["AWS_SECRET_ACCESS_KEY"],
-		overrides["AWS_SESSION_TOKEN"],
-	)
+	return credentials.NewStaticCredentialsProvider(keyID, secret, token)
 }
 
 type ambientProvider struct{}

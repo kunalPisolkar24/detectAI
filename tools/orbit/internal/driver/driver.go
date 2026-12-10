@@ -18,6 +18,10 @@ type Result struct {
 	Stdout   string
 	Stderr   string
 	ExitCode int
+	// Truncated reports captured output hit the size cap and was cut.
+	// Callers that parse stdout (e.g. the plan guard) must not trust a
+	// truncated result as complete evidence.
+	Truncated bool
 }
 
 func StderrTail(s string) string {

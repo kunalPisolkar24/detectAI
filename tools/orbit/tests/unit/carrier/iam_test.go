@@ -36,6 +36,31 @@ type fakeIAM struct {
 	calls        []string
 	createdTrust string
 	putPolicy    string
+
+	inlinePolicies   []string
+	attachedManaged  []string
+	deletedInline    []string
+	detachedPolicies []string
+}
+
+func (f *fakeIAM) ListRolePolicies(_ context.Context, _ *iam.ListRolePoliciesInput, _ ...func(*iam.Options)) (*iam.ListRolePoliciesOutput, error) {
+	return &iam.ListRolePoliciesOutput{PolicyNames: f.inlinePolicies}, nil
+}
+
+func (f *fakeIAM) ListAttachedRolePolicies(_ context.Context, _ *iam.ListAttachedRolePoliciesInput, _ ...func(*iam.Options)) (*iam.ListAttachedRolePoliciesOutput, error) {
+	out := &iam.ListAttachedRolePoliciesOutput{}
+	for _, arn := range f.attachedManaged {
+		policyARN := arn
+		out.AttachedPolicies = append(out.AttachedPolicies, iamtypes.AttachedPolicy{PolicyArn: &policyARN})
+	}
+	return out, nil
+}
+
+func (f *fakeIAM) DetachRolePolicy(_ context.Context, params *iam.DetachRolePolicyInput, _ ...func(*iam.Options)) (*iam.DetachRolePolicyOutput, error) {
+	if params.PolicyArn != nil {
+		f.detachedPolicies = append(f.detachedPolicies, *params.PolicyArn)
+	}
+	return &iam.DetachRolePolicyOutput{}, nil
 }
 
 func (f *fakeIAM) GetRole(_ context.Context, _ *iam.GetRoleInput, _ ...func(*iam.Options)) (*iam.GetRoleOutput, error) {
@@ -91,6 +116,9 @@ func (f *fakeIAM) PutRolePolicy(_ context.Context, params *iam.PutRolePolicyInpu
 
 func (f *fakeIAM) DeleteRolePolicy(_ context.Context, params *iam.DeleteRolePolicyInput, _ ...func(*iam.Options)) (*iam.DeleteRolePolicyOutput, error) {
 	f.calls = append(f.calls, "delete-policy")
+	if params.PolicyName != nil {
+		f.deletedInline = append(f.deletedInline, *params.PolicyName)
+	}
 	if params.RoleName != nil {
 		f.droppedPolicy = *params.RoleName
 	}
@@ -199,8 +227,8 @@ func TestConvergeLeavesConvergedRoleAlone(t *testing.T) {
 
 func TestConvergeSkipsEmptyRole(t *testing.T) {
 	iamClient := &fakeIAM{}
-	if err := (carrier.Converger{IAM: iamClient}).Converge(context.Background(), "", callerARN, testPolicy()); err != nil {
-		t.Fatal(err)
+	if err := (carrier.Converger{IAM: iamClient}).Converge(context.Background(), "", callerARN, testPolicy()); err == nil {
+		t.Fatal("converging an empty role name must error, not silently succeed")
 	}
 	if len(iamClient.calls) != 0 {
 		t.Errorf("calls = %v, want none", iamClient.calls)

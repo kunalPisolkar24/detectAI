@@ -47,6 +47,13 @@ func (r *Resolver) Resolve(ctx context.Context, stack manifest.Stack, lc LoadCon
 			return nil, err
 		}
 		for key, value := range values {
+			// An empty value from a later source must not shadow a real
+			// value from an earlier one.
+			if value == "" {
+				if existing, present := merged[key]; present && existing != "" {
+					continue
+				}
+			}
 			merged[key] = value
 		}
 	}

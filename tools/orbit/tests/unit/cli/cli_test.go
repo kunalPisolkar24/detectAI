@@ -105,7 +105,7 @@ type fakePreflight struct {
 	err   error
 }
 
-func (f *fakePreflight) Check(_ context.Context, _ []manifest.Stack, _ string) ([]string, error) {
+func (f *fakePreflight) Check(_ context.Context, _ []manifest.Stack, _, _ string) ([]string, error) {
 	return f.notes, f.err
 }
 

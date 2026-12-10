@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -118,6 +119,7 @@ type SnapshotInfo struct {
 	Serial  int
 	SavedAt string
 	Latest  bool
+	Invalid bool
 }
 
 type Status struct {
@@ -181,6 +183,11 @@ func (s *LedgerStore) Status(ctx context.Context, plane, slug string, backend dr
 		if meta, err := readMeta(path); err == nil {
 			snapshot.Serial = meta.Serial
 			snapshot.SavedAt = meta.SavedAt
+		}
+		// Surface provenance problems instead of listing unrestorable
+		// snapshots as healthy.
+		if data, err := os.ReadFile(path); err != nil || validateMeta(path, slug, plane, data) != nil {
+			snapshot.Invalid = true
 		}
 		found = append(found, located{info: snapshot, mod: info.ModTime()})
 	}
@@ -284,7 +291,7 @@ func (s *LedgerStore) RestoreFrom(ctx context.Context, plane, slug string, backe
 	if err != nil {
 		return nil, err
 	}
-	_, err = client.HeadObject(ctx, &s3.HeadObjectInput{
+	head, err := client.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(backend.Bucket),
 		Key:    aws.String(backend.Key),
 	})
@@ -305,6 +312,9 @@ func (s *LedgerStore) RestoreFrom(ctx context.Context, plane, slug string, backe
 	}
 	if absent {
 		put.IfNoneMatch = aws.String("*")
+	} else if head != nil && head.ETag != nil {
+		// Conditional overwrite: fail if the ledger changed since HeadObject.
+		put.IfMatch = head.ETag
 	}
 	if _, err := client.PutObject(ctx, put); err != nil {
 		return nil, fmt.Errorf("restore state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
@@ -337,9 +347,10 @@ func (s *LedgerStore) snapshot(ctx context.Context, plane, slug string, backend 
 		}
 		return nil, fmt.Errorf("read state ledger %s/%s: %w", backend.Bucket, backend.Key, err)
 	}
-	if output.Body != nil {
-		defer output.Body.Close()
+	if output.Body == nil {
+		return nil, fmt.Errorf("read state ledger %s/%s: empty response body", backend.Bucket, backend.Key)
 	}
+	defer output.Body.Close()
 	state, err := io.ReadAll(output.Body)
 	if err != nil {
 		return nil, fmt.Errorf("read state ledger body: %w", err)
@@ -348,23 +359,40 @@ func (s *LedgerStore) snapshot(ctx context.Context, plane, slug string, backend 
 		return nil, fmt.Errorf("state ledger: %w", err)
 	}
 
-	latest, serial, err := s.save(slug, plane, state)
+	latest, serial, warning, err := s.save(slug, plane, state)
 	if err != nil {
 		return nil, err
 	}
-	return []string{fmt.Sprintf("note: saved local state snapshot %s (serial %d)", latest, serial)}, nil
+	notes := []string{fmt.Sprintf("note: saved local state snapshot %s (serial %d)", latest, serial)}
+	if warning != "" {
+		notes = append(notes, warning)
+	}
+	return notes, nil
 }
 
-func (s *LedgerStore) save(slug, plane string, state []byte) (string, int, error) {
+func (s *LedgerStore) save(slug, plane string, state []byte) (string, int, string, error) {
 	var doc struct {
 		Serial int `json:"serial"`
 	}
-	_ = json.Unmarshal(state, &doc)
+	if err := json.Unmarshal(state, &doc); err != nil {
+		return "", 0, "", fmt.Errorf("decode state serial: %w", err)
+	}
 
 	dir := filepath.Join(s.Dir, slug, plane)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", 0, fmt.Errorf("create snapshot directory %s: %w", dir, err)
+		return "", 0, "", fmt.Errorf("create snapshot directory %s: %w", dir, err)
 	}
+	// Serialize saves per slug/plane so the state+meta pairs and the
+	// latest promotion cannot interleave across processes.
+	lockFile, err := os.OpenFile(filepath.Join(dir, ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return "", 0, "", fmt.Errorf("open snapshot lock: %w", err)
+	}
+	defer lockFile.Close()
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX); err != nil {
+		return "", 0, "", fmt.Errorf("lock snapshot directory: %w", err)
+	}
+	defer syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN)
 	nowFn := time.Now().UTC
 	if s.Now != nil {
 		nowFn = s.Now
@@ -386,12 +414,12 @@ func (s *LedgerStore) save(slug, plane string, state []byte) (string, int, error
 		if _, err := os.Stat(path); os.IsNotExist(err) {
 			break
 		} else if err != nil {
-			return "", 0, fmt.Errorf("stat snapshot %s: %w", path, err)
+			return "", 0, "", fmt.Errorf("stat snapshot %s: %w", path, err)
 		}
 		path = filepath.Join(dir, fmt.Sprintf("%s-%d.tfstate", current.Format("20060102-150405.000000000"), i))
 	}
 	if err := atomicWrite(path, state, 0o600); err != nil {
-		return "", 0, fmt.Errorf("write snapshot %s: %w", path, err)
+		return "", 0, "", fmt.Errorf("write snapshot %s: %w", path, err)
 	}
 	meta, err := json.MarshalIndent(snapshotMeta{
 		Slug:    slug,
@@ -400,24 +428,24 @@ func (s *LedgerStore) save(slug, plane string, state []byte) (string, int, error
 		SavedAt: current.Format(time.RFC3339),
 	}, "", "  ")
 	if err != nil {
-		return "", 0, fmt.Errorf("encode snapshot metadata: %w", err)
+		return "", 0, "", fmt.Errorf("encode snapshot metadata: %w", err)
 	}
 	meta = append(meta, '\n')
 	if err := atomicWrite(strings.TrimSuffix(path, ".tfstate")+".meta.json", meta, 0o600); err != nil {
-		return "", 0, fmt.Errorf("write snapshot metadata: %w", err)
+		return "", 0, "", fmt.Errorf("write snapshot metadata: %w", err)
 	}
 
 	latest := s.latestPath(slug, plane)
 	if err := atomicWrite(latest, state, 0o600); err != nil {
-		return "", 0, fmt.Errorf("write latest snapshot %s: %w", latest, err)
+		return "", 0, "", fmt.Errorf("write latest snapshot %s: %w", latest, err)
 	}
 	if err := atomicWrite(strings.TrimSuffix(latest, ".tfstate")+".meta.json", meta, 0o600); err != nil {
-		return "", 0, fmt.Errorf("write latest snapshot metadata: %w", err)
+		return "", 0, "", fmt.Errorf("write latest snapshot metadata: %w", err)
 	}
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return "", 0, fmt.Errorf("list snapshots in %s: %w", dir, err)
+		return "", 0, "", fmt.Errorf("list snapshots in %s: %w", dir, err)
 	}
 	var older []string
 	for _, entry := range entries {
@@ -428,15 +456,18 @@ func (s *LedgerStore) save(slug, plane string, state []byte) (string, int, error
 	}
 	slices.Sort(older)
 	slices.Reverse(older)
+	var warning string
 	for _, name := range older[min(len(older), keepSnapshots):] {
 		for _, suffix := range []string{".tfstate", ".meta.json"} {
 			target := filepath.Join(dir, strings.TrimSuffix(name, ".tfstate")+suffix)
-			if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
-				return "", 0, fmt.Errorf("prune snapshot %s: %w", target, err)
+			if err := os.Remove(target); err != nil && !os.IsNotExist(err) && warning == "" {
+				// The snapshot itself is safely written; a prune failure
+				// must not fail an otherwise-good save.
+				warning = fmt.Sprintf("warning: could not prune old snapshot %s: %v", target, err)
 			}
 		}
 	}
-	return latest, doc.Serial, nil
+	return latest, doc.Serial, warning, nil
 }
 
 func (s *LedgerStore) latestPath(slug, plane string) string {
@@ -451,9 +482,20 @@ func validateState(state []byte) error {
 	if _, ok := doc["version"]; !ok {
 		return fmt.Errorf("not a Terraform state file")
 	}
-	var resources []json.RawMessage
+	rawSerial, ok := doc["serial"]
+	if !ok {
+		return fmt.Errorf("not a Terraform state file: missing serial")
+	}
+	var serial int
+	if err := json.Unmarshal(rawSerial, &serial); err != nil {
+		return fmt.Errorf("not a Terraform state file: serial is not a number")
+	}
 	raw, ok := doc["resources"]
-	if !ok || json.Unmarshal(raw, &resources) != nil {
+	if !ok || len(bytes.TrimSpace(raw)) == 0 || bytes.TrimSpace(raw)[0] != '[' {
+		return fmt.Errorf("not a Terraform state file")
+	}
+	var resources []json.RawMessage
+	if err := json.Unmarshal(raw, &resources); err != nil {
 		return fmt.Errorf("not a Terraform state file")
 	}
 	return nil

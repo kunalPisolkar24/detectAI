@@ -2,6 +2,7 @@ package carrier
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"github.com/aws/smithy-go"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
@@ -18,7 +20,7 @@ import (
 const sessionDuration = 12 * 60 * 60
 
 var (
-	userARNRE = regexp.MustCompile(`^arn:[^:]+:iam::[0-9]{12}:user/(?:.*/)?([^/]+)$`)
+	userARNRE = regexp.MustCompile(`^arn:([^:]+):iam::[0-9]{12}:user/(?:.*/)?([^/]+)$`)
 	tokenRE   = regexp.MustCompile(`^[0-9]{6}$`)
 )
 
@@ -117,13 +119,22 @@ func probeEndpoint(ctx context.Context, endpoint string) error {
 		return fmt.Errorf("emulator unreachable at %s (docker start floci): %w", endpoint, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 500 {
+		return fmt.Errorf("emulator at %s returned unexpected HTTP %s (not a healthy emulator?)", endpoint, resp.Status)
+	}
 	return nil
 }
 
 func (a *Assumer) Check(ctx context.Context, stacks []manifest.Stack, plane string) (string, string, bool, error) {
-	if plane != "aws" {
+	switch plane {
+	case "aws":
+	case "floci", "dev":
 		a.account = defaultAccountID
+		a.principal = ""
+		a.Cache.Principal = ""
 		return defaultAccountID, "", false, nil
+	default:
+		return "", "", false, fmt.Errorf("unknown plane %q (carrier supports aws, floci, dev)", plane)
 	}
 	identity, err := ResolveIdentity(ctx, a.Identity)
 	if err != nil {
@@ -131,6 +142,7 @@ func (a *Assumer) Check(ctx context.Context, stacks []manifest.Stack, plane stri
 	}
 	a.account = identity.AccountID
 	a.principal = identity.ARN
+	a.Cache.Principal = identity.ARN
 	// Derive the MFA serial lazily: only a cache miss on a role-ful stack
 	// needs a token, and operators on SSO/assumed-role identities with
 	// warm caches (or no seeder roles) must not fail here.
@@ -156,6 +168,8 @@ func (a *Assumer) Check(ctx context.Context, stacks []manifest.Stack, plane stri
 
 func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error {
 	switch plane {
+	case "dev":
+		return nil
 	case "floci":
 		return a.prepareFloci(ctx, stacks, account)
 	case "aws":
@@ -167,9 +181,6 @@ func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, a
 		}
 		seen := map[string]bool{}
 		var misses []pending
-		// Converge every seeder role first, then run all assumes
-		// back-to-back so the single TOTP is consumed inside one validity
-		// window instead of being spread across IAM latencies.
 		for _, stack := range stacks {
 			if stack.SeederRole == "" {
 				continue
@@ -179,21 +190,36 @@ func (a *Assumer) Prepare(ctx context.Context, stacks []manifest.Stack, plane, a
 				continue
 			}
 			seen[arn] = true
-			if err := a.converge(ctx, stack, account); err != nil {
-				return err
-			}
 			if _, ok := a.Cache.Load(arn); !ok {
 				misses = append(misses, pending{stack: stack, arn: arn})
 			}
 		}
-		if len(misses) > 0 && !tokenRE.MatchString(token) {
+		// Warm cache: nothing to assume, and crucially no trust
+		// convergence — an SSO/assumed-role operator must never have
+		// their ephemeral session ARN written as a seeder trust principal.
+		if len(misses) == 0 {
+			return nil
+		}
+		// Validate the TOTP before any IAM mutation so a bad code fails
+		// before convergence, not inside a validity window.
+		if !tokenRE.MatchString(token) {
 			return fmt.Errorf("an MFA code is required but the supplied token is not a 6-digit code")
+		}
+		// Converge only the roles we are about to assume, then run the
+		// assumes back-to-back so the single TOTP is consumed inside one
+		// validity window instead of being spread across IAM latencies.
+		for _, item := range misses {
+			if err := a.converge(ctx, item.stack, account); err != nil {
+				return err
+			}
 		}
 		for _, item := range misses {
 			if err := a.assumeFor(ctx, "aws", item.arn, item.stack, serial, token); err != nil {
 				return err
 			}
 		}
+	default:
+		return fmt.Errorf("unknown plane %q (carrier supports aws, floci, dev)", plane)
 	}
 	return nil
 }
@@ -263,6 +289,23 @@ func (a *Assumer) Clear(_ context.Context, stacks []manifest.Stack, plane, accou
 }
 
 func (a *Assumer) Refresh(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) ([]string, error) {
+	// Remember current sessions so a failed refresh restores them
+	// instead of destroying a still-valid session.
+	var previous []Session
+	seenPrev := map[string]bool{}
+	for _, stack := range stacks {
+		if stack.SeederRole == "" {
+			continue
+		}
+		arn := roleARN(account, stack.SeederRole)
+		if seenPrev[arn] {
+			continue
+		}
+		seenPrev[arn] = true
+		if session, ok := a.Cache.Load(arn); ok {
+			previous = append(previous, session)
+		}
+	}
 	notes, err := a.Clear(ctx, stacks, plane, account)
 	if err != nil {
 		return nil, err
@@ -271,6 +314,9 @@ func (a *Assumer) Refresh(ctx context.Context, stacks []manifest.Stack, plane, a
 		return notes, nil
 	}
 	if err := a.Prepare(ctx, stacks, plane, account, serial, token); err != nil {
+		for _, session := range previous {
+			_ = a.Cache.Save(session)
+		}
 		return notes, err
 	}
 	seen := map[string]bool{}
@@ -284,9 +330,12 @@ func (a *Assumer) Refresh(ctx context.Context, stacks []manifest.Stack, plane, a
 	return notes, nil
 }
 
-func (a *Assumer) SeederStatus(_, account string, stack manifest.Stack) (string, bool) {
+func (a *Assumer) SeederStatus(plane, account string, stack manifest.Stack) (string, bool) {
 	if stack.SeederRole == "" {
 		return "", false
+	}
+	if plane != "aws" && plane != "floci" {
+		return stack.SeederRole, false
 	}
 	_, ok := a.Cache.Load(roleARN(account, stack.SeederRole))
 	return stack.SeederRole, ok
@@ -346,6 +395,11 @@ func (a *Assumer) convergeWith(ctx context.Context, plane string, client IAMAPI,
 	if principal == "" {
 		return fmt.Errorf("carrier identity is unknown on plane %s; call Check before Prepare", plane)
 	}
+	if plane == "aws" {
+		if principalAccount := arnAccountID(principal); principalAccount != "" && principalAccount != account {
+			return fmt.Errorf("carrier principal %s belongs to account %s, not target account %s; refusing to converge seeder trust across accounts", principal, principalAccount, account)
+		}
+	}
 	region := a.Manifest.Defaults.Region
 	if stack.Region != "" {
 		region = stack.Region
@@ -375,15 +429,17 @@ func (a *Assumer) assumeFor(ctx context.Context, plane, arn string, stack manife
 	}
 	var output *sts.AssumeRoleOutput
 	var err error
-	// Retry briefly: a just-created/updated role's trust can lag, and STS
-	// throttling is transient. The same MFA code is reused across retries
-	// within this backoff window.
+	// Retry only transient failures (throttling, trust propagation lag,
+	// 5xx): a just-created/updated role's trust can lag briefly, and the
+	// same MFA code can be reused inside this backoff window. Permanent
+	// errors (bad MFA, access denied) fail immediately so they surface
+	// while the operator can still correct them.
 	for attempt := 0; attempt < 3; attempt++ {
 		output, err = client.AssumeRole(ctx, input)
 		if err == nil {
 			break
 		}
-		if attempt == 2 {
+		if attempt == 2 || !isRetryableSTSError(err) {
 			return fmt.Errorf("assume %s: %w", arn, err)
 		}
 		select {
@@ -405,13 +461,40 @@ func (a *Assumer) assumeFor(ctx context.Context, plane, arn string, stack manife
 	} else if plane == "aws" {
 		return fmt.Errorf("assume %s: response has no expiration", arn)
 	}
-	return a.Cache.Save(Session{
+	session := Session{
 		RoleARN:         arn,
 		AccessKeyID:     *creds.AccessKeyId,
 		SecretAccessKey: *creds.SecretAccessKey,
 		SessionToken:    *creds.SessionToken,
 		ExpiresAt:       expiresAt,
-	})
+	}
+	if plane == "aws" {
+		session.Principal = a.principal
+	}
+	return a.Cache.Save(session)
+}
+
+var retryableSTS Codes = []string{
+	"Throttling", "ThrottlingException", "TooManyRequestsException",
+	"ServiceUnavailable", "ServiceUnavailableException", "InternalError",
+	"InternalFailure", "RequestTimeout", "RequestTimeoutException",
+	"PriorRequestNotComplete", "RequestLimitExceeded",
+}
+
+type Codes []string
+
+func isRetryableSTSError(err error) bool {
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) {
+		for _, code := range retryableSTS {
+			if apiErr.ErrorCode() == code {
+				return true
+			}
+		}
+		return false
+	}
+	// Non-API errors (transport) are transient by default.
+	return true
 }
 
 func mfaSerialFor(identity Identity) (string, error) {
@@ -422,7 +505,7 @@ func mfaSerialFor(identity Identity) (string, error) {
 			identity.ARN,
 		)
 	}
-	return fmt.Sprintf("arn:aws:iam::%s:mfa/%s", identity.AccountID, match[1]), nil
+	return fmt.Sprintf("arn:%s:iam::%s:mfa/%s", match[1], identity.AccountID, match[2]), nil
 }
 
 func roleARN(account, name string) string {

@@ -289,14 +289,23 @@ func TestGenerateAgainstRealTemplates(t *testing.T) {
 		notificationCount++
 	}
 
+	// Independently pinned expectations for the current real templates:
+	// 14 dashboard templates, 7 area policies, 16 condition modules,
+	// 3 notification resources. The replica-derived counts above only
+	// build the fake live plane; these constants are the assertion, so
+	// generator and replica cannot drift together silently.
+	if len(declared) != 14 || areaCount != 7 || conditionCount != 16 || notificationCount != 3 {
+		t.Fatalf("template census changed: boards=%d areas=%d conditions=%d notifications=%d; update the pinned counts deliberately",
+			len(declared), areaCount, conditionCount, notificationCount)
+	}
 	content, count, err := recovery.New(live).Generate(context.Background(), fixtureStack(root), fixtureEnv())
 	if err != nil {
 		t.Fatalf("generation against the real templates failed: %v", err)
 	}
-	want := len(declared) + areaCount + conditionCount + notificationCount
+	const want = 14 + 7 + 16 + 3
 	if count != want {
-		t.Errorf("count = %d, want %d (boards %d + areas %d + conditions %d + notifications %d)\n%s",
-			count, want, len(declared), areaCount, conditionCount, notificationCount, content)
+		t.Errorf("count = %d, want %d (14 boards + 7 areas + 16 conditions + 3 notifications)\n%s",
+			count, want, content)
 	}
 }
 

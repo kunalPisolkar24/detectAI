@@ -22,11 +22,12 @@ var conditionAliases = map[string]string{
 }
 
 var (
-	areaPoliciesRE   = regexp.MustCompile(`(?s)area_policies\s*=\s*\{(.*?)\n\s*\}`)
+	areaPoliciesRE   = regexp.MustCompile(`area_policies\s*=\s*\{`)
 	areaPairRE       = regexp.MustCompile(`([\w-]+)\s*=\s*"([^"]+)"`)
 	moduleHeaderRE   = regexp.MustCompile(`module\s+"([\w-]+)"\s*\{`)
 	resourceHeaderRE = regexp.MustCompile(`resource\s+"([\w-]+)"\s+"([\w-]+)"\s*\{`)
-	nameValueRE      = regexp.MustCompile(`(?m)^\s*name\s*=\s*"([^"]+)"`)
+	nameValueRE      = regexp.MustCompile(`^\s*name\s*=\s*"([^"]+)"`)
+	heredocRE        = regexp.MustCompile(`<<[-]?([A-Za-z_][A-Za-z0-9_]*)`)
 )
 
 type blockMatch struct {
@@ -34,14 +35,80 @@ type blockMatch struct {
 	body   []byte
 }
 
+// blockEnd returns the index just past the brace matching the opening
+// brace at data[start], skipping braces inside strings, comments, and
+// heredocs. Unbalanced input returns len(data).
+func blockEnd(data []byte, start int) int {
+	depth := 0
+	i := start
+	for i < len(data) {
+		c := data[i]
+		switch {
+		case c == '"':
+			i++
+			for i < len(data) && data[i] != '"' {
+				if data[i] == '\\' {
+					i++
+				}
+				i++
+			}
+			i++
+		case c == '#' || (c == '/' && i+1 < len(data) && data[i+1] == '/'):
+			for i < len(data) && data[i] != '\n' {
+				i++
+			}
+		case c == '/' && i+1 < len(data) && data[i+1] == '*':
+			i += 2
+			for i+1 < len(data) && !(data[i] == '*' && data[i+1] == '/') {
+				i++
+			}
+			i += 2
+		case c == '<' && i+1 < len(data) && data[i+1] == '<':
+			if m := heredocRE.FindSubmatchIndex(data[i:]); m != nil && m[0] == 0 {
+				marker := string(data[i+m[2] : i+m[3]])
+				nl := i + m[1]
+				for nl < len(data) && data[nl] != '\n' {
+					nl++
+				}
+				line := nl + 1
+				for line <= len(data) {
+					end := line
+					for end < len(data) && data[end] != '\n' {
+						end++
+					}
+					if strings.TrimSpace(string(data[line:end])) == marker {
+						i = end + 1
+						break
+					}
+					line = end + 1
+				}
+				if line > len(data) {
+					return len(data)
+				}
+			} else {
+				i++
+			}
+		case c == '{':
+			depth++
+			i++
+		case c == '}':
+			depth--
+			i++
+			if depth == 0 {
+				return i
+			}
+		default:
+			i++
+		}
+	}
+	return len(data)
+}
+
 func blockMatches(data []byte, header *regexp.Regexp) []blockMatch {
 	locs := header.FindAllSubmatchIndex(data, -1)
 	matches := make([]blockMatch, 0, len(locs))
-	for i, loc := range locs {
-		end := len(data)
-		if i+1 < len(locs) {
-			end = locs[i+1][0]
-		}
+	for _, loc := range locs {
+		end := blockEnd(data, loc[1]-1)
 		var groups [][]byte
 		for g := 0; g+1 < len(loc); g += 2 {
 			groups = append(groups, data[loc[g]:loc[g+1]])
@@ -49,6 +116,24 @@ func blockMatches(data []byte, header *regexp.Regexp) []blockMatch {
 		matches = append(matches, blockMatch{groups: groups, body: data[loc[1]:end]})
 	}
 	return matches
+}
+
+// topLevelName returns the string value of the top-level name
+// attribute of a block body (depth 0), never a nested block's attribute.
+func topLevelName(body []byte) (string, bool) {
+	depth := 0
+	for line := range strings.SplitSeq(string(body), "\n") {
+		if depth == 0 {
+			if m := nameValueRE.FindStringSubmatch(line); m != nil {
+				return m[1], true
+			}
+		}
+		depth += strings.Count(line, "{") - strings.Count(line, "}")
+		if depth < 0 {
+			depth = 0
+		}
+	}
+	return "", false
 }
 
 type Live interface {
@@ -77,6 +162,9 @@ func (g *Generator) Generate(ctx context.Context, stack manifest.Stack, env map[
 		return "", 0, fmt.Errorf("NEW_RELIC_ACCOUNT_ID is required to recover state by import")
 	}
 	region := env["TF_VAR_newrelic_region"]
+	if region == "" {
+		return "", 0, fmt.Errorf("NEW_RELIC_REGION is required to recover state by import")
+	}
 	root := stack.TerraformRoot
 	if root == "" {
 		return "", 0, fmt.Errorf("stack %s has no terraform root", stack.Name)
@@ -191,28 +279,31 @@ func (g *Generator) Generate(ctx context.Context, stack manifest.Stack, env map[
 		}
 		emit("module.alerts.module."+module+".newrelic_nrql_alert_condition.condition", condition.PolicyID+":"+condition.ID)
 	}
-	for _, target := range []struct {
-		address string
-		source  map[string]string
-	}{
-		{"module.alerts.newrelic_notification_destination.email", destinations},
-		{"module.alerts.newrelic_notification_channel.email", channels},
-		{"module.alerts.newrelic_workflow.email_all", workflows},
-	} {
-		var names []string
-		for address, name := range notificationNames {
-			if address == target.address {
-				if _, ok := target.source[name]; ok {
-					names = append(names, name)
-				} else {
-					missing = append(missing, fmt.Sprintf("%s %q", target.address, name))
-				}
-			}
+	// Every declared notification resource is a required import target,
+	// classified by its Terraform type — nothing is silently omitted
+	// because it does not match a hardcoded address.
+	notificationSources := map[string]map[string]string{
+		"newrelic_notification_destination": destinations,
+		"newrelic_notification_channel":     channels,
+		"newrelic_workflow":                 workflows,
+	}
+	for _, address := range sortedKeys(notificationNames) {
+		parts := strings.Split(address, ".")
+		resourceType := ""
+		if len(parts) == 4 {
+			resourceType = parts[2]
 		}
-		slices.Sort(names)
-		for _, name := range names {
-			emit(target.address, target.source[name])
+		source, known := notificationSources[resourceType]
+		if !known {
+			return "", 0, fmt.Errorf("declared notification resource %s has unsupported type %q; recovery cannot import it", address, resourceType)
 		}
+		name := notificationNames[address]
+		id, ok := source[name]
+		if !ok {
+			missing = append(missing, fmt.Sprintf("%s %q", address, name))
+			continue
+		}
+		emit(address, id)
 	}
 
 	if len(missing) > 0 {
@@ -244,13 +335,21 @@ func policyAreas(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	block := areaPoliciesRE.FindSubmatch(data)
-	if block == nil {
+	loc := areaPoliciesRE.FindSubmatchIndex(data)
+	if loc == nil {
 		return nil, fmt.Errorf("could not read area_policies from %s", path)
 	}
+	end := blockEnd(data, loc[1]-1)
 	areas := map[string]string{}
-	for _, match := range areaPairRE.FindAllSubmatch(block[1], -1) {
-		areas[string(match[1])] = string(match[2])
+	for _, match := range areaPairRE.FindAllSubmatch(data[loc[1]:end], -1) {
+		area := string(match[1])
+		if _, dup := areas[area]; dup {
+			return nil, fmt.Errorf("duplicate area %q in area_policies in %s", area, path)
+		}
+		areas[area] = string(match[2])
+	}
+	if len(areas) == 0 {
+		return nil, fmt.Errorf("area_policies in %s declares no areas", path)
 	}
 	return areas, nil
 }
@@ -268,11 +367,15 @@ func conditionModules(alertsDir string) (map[string]string, error) {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
 		for _, match := range blockMatches(data, moduleHeaderRE) {
-			name := nameValueRE.FindSubmatch(match.body)
-			if name == nil {
-				return nil, fmt.Errorf("module %q in %s has no name attribute; cannot recover it", string(match.groups[1]), path)
+			label := string(match.groups[1])
+			name, ok := topLevelName(match.body)
+			if !ok {
+				return nil, fmt.Errorf("module %q in %s has no top-level name attribute; cannot recover it", label, path)
 			}
-			modules[string(match.groups[1])] = string(name[1])
+			if prev, dup := modules[label]; dup {
+				return nil, fmt.Errorf("duplicate module %q in alerts (%s and %q in %s); refusing to drop one silently", label, prev, name, path)
+			}
+			modules[label] = name
 		}
 	}
 	return modules, nil
@@ -285,12 +388,15 @@ func notificationNames(path string) (map[string]string, error) {
 	}
 	names := map[string]string{}
 	for _, match := range blockMatches(data, resourceHeaderRE) {
-		name := nameValueRE.FindSubmatch(match.body)
-		if name == nil {
-			return nil, fmt.Errorf("resource %s.%s in %s has no name attribute; cannot recover it", string(match.groups[1]), string(match.groups[2]), path)
+		name, ok := topLevelName(match.body)
+		if !ok {
+			return nil, fmt.Errorf("resource %s.%s in %s has no top-level name attribute; cannot recover it", string(match.groups[1]), string(match.groups[2]), path)
 		}
 		address := "module.alerts." + string(match.groups[1]) + "." + string(match.groups[2])
-		names[address] = strings.ReplaceAll(string(name[1]), "${var.environment}", "prod")
+		if _, dup := names[address]; dup {
+			return nil, fmt.Errorf("duplicate resource %s in %s; refusing to drop one silently", address, path)
+		}
+		names[address] = strings.ReplaceAll(name, "${var.environment}", "prod")
 	}
 	return names, nil
 }

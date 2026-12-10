@@ -14,6 +14,11 @@ import (
 type Approval struct {
 	mu        sync.Mutex
 	confirmed map[string]bool
+	// Planes, when set, decides confirmation by endpoint: an
+	// endpoint-less plane targets a real backend and always requires
+	// confirmation, whatever its name. Unset falls back to the legacy
+	// plane-name policy for tests.
+	Planes map[string]manifest.PlaneConfig
 }
 
 func NewApproval() *Approval {
@@ -24,10 +29,18 @@ func approvalKey(verb, plane, stackName string) string {
 	return verb + "\x00" + plane + "\x00" + stackName
 }
 
-// NeedsConfirmation reports the apply policy: the aws plane, or the
-// observability stack on any plane, requires confirmation to apply.
+// NeedsConfirmation reports the apply policy: a real (endpoint-less)
+// plane, or the observability stack on any plane, requires confirmation
+// to apply.
 func (a *Approval) NeedsConfirmation(plane string, stack manifest.Stack) bool {
-	return plane == "aws" || stack.Slug == "observability"
+	if stack.IsObservability() {
+		return true
+	}
+	if a.Planes != nil {
+		p, ok := a.Planes[plane]
+		return !ok || p.Endpoint == ""
+	}
+	return plane == "aws"
 }
 
 // RequiresConfirmation reports whether a verb needs confirmation for a stack.
@@ -36,7 +49,7 @@ func (a *Approval) NeedsConfirmation(plane string, stack manifest.Stack) bool {
 // NeedsConfirmation; plan never does.
 func (a *Approval) RequiresConfirmation(verb, plane string, stack manifest.Stack) bool {
 	switch verb {
-	case "destroy", "recover":
+	case "destroy", "recover", "drop-seeder":
 		return true
 	case "apply":
 		return a.NeedsConfirmation(plane, stack)
@@ -49,7 +62,10 @@ func (a *Approval) Approve(ctx context.Context, plane string, stack manifest.Sta
 	return a.ApproveVerb(ctx, "apply", plane, stack)
 }
 
-func (a *Approval) ApproveVerb(_ context.Context, verb, plane string, stack manifest.Stack) error {
+func (a *Approval) ApproveVerb(ctx context.Context, verb, plane string, stack manifest.Stack) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !a.RequiresConfirmation(verb, plane, stack) {
 		return nil
 	}

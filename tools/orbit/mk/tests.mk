@@ -26,7 +26,7 @@ coverage: coverage-unit
 
 coverage-unit:
 	go test -coverpkg=$(COVERAGE_PKG) -coverprofile=$(COVERAGE_PROFILE) ./tests/unit/...
-	go tool cover -func=$(COVERAGE_PROFILE) | tail -1
+	bash -o pipefail -c 'go tool cover -func=$(COVERAGE_PROFILE) | tail -1'
 
 coverage-html: coverage-unit
 	go tool cover -html=$(COVERAGE_PROFILE) -o coverage.html

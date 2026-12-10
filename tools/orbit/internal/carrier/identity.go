@@ -25,6 +25,9 @@ func ResolveIdentity(ctx context.Context, client STSAPI) (Identity, error) {
 	if err != nil {
 		return Identity{}, fmt.Errorf("resolve AWS identity: %w", err)
 	}
+	if output == nil {
+		return Identity{}, fmt.Errorf("the get-caller-identity response is empty")
+	}
 	identity := Identity{}
 	if output.Account != nil {
 		identity.AccountID = *output.Account
@@ -34,6 +37,12 @@ func ResolveIdentity(ctx context.Context, client STSAPI) (Identity, error) {
 	}
 	if identity.AccountID == "" || identity.ARN == "" {
 		return Identity{}, fmt.Errorf("the get-caller-identity response lacks an account or ARN")
+	}
+	if !accountRE.MatchString(identity.AccountID) {
+		return Identity{}, fmt.Errorf("the get-caller-identity account %q is not a 12-digit account id", identity.AccountID)
+	}
+	if arnAccount := arnAccountID(identity.ARN); arnAccount != "" && arnAccount != identity.AccountID {
+		return Identity{}, fmt.Errorf("identity account %s does not match ARN account %s (%s)", identity.AccountID, arnAccount, identity.ARN)
 	}
 	if strings.HasSuffix(identity.ARN, ":root") {
 		return Identity{}, fmt.Errorf("the ambient AWS identity is the account root (%s); use an IAM user or role", identity.ARN)
@@ -45,6 +54,14 @@ func ResolveIdentity(ctx context.Context, client STSAPI) (Identity, error) {
 		)
 	}
 	return identity, nil
+}
+
+func arnAccountID(arn string) string {
+	parts := strings.Split(arn, ":")
+	if len(parts) < 5 {
+		return ""
+	}
+	return parts[4]
 }
 
 // isSeederSession reports whether an assumed-role ARN's role name ends in

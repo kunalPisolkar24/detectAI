@@ -38,8 +38,15 @@ func (s *LedgerStore) Purge(ctx context.Context, plane, slug string, backend dri
 	var keyMarker, versionIDMarker *string
 	seenMarkers := map[string]bool{}
 	for {
+		// Scope to this stack's key prefix (slug/...): the bucket is
+		// per-slug, but anything outside the prefix is not ours to delete.
+		prefix := backend.Key
+		if i := strings.Index(prefix, "/"); i >= 0 {
+			prefix = prefix[:i+1]
+		}
 		page, err := client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{
 			Bucket:          aws.String(backend.Bucket),
+			Prefix:          aws.String(prefix),
 			KeyMarker:       keyMarker,
 			VersionIdMarker: versionIDMarker,
 		})
@@ -55,10 +62,14 @@ func (s *LedgerStore) Purge(ctx context.Context, plane, slug string, backend dri
 			return outcome, fmt.Errorf("list versions in state bucket %s: %w", backend.Bucket, err)
 		}
 		for _, version := range page.Versions {
-			refs = append(refs, objectRef{key: version.Key, versionID: version.VersionId})
+			if strings.HasPrefix(aws.ToString(version.Key), prefix) {
+				refs = append(refs, objectRef{key: version.Key, versionID: version.VersionId})
+			}
 		}
 		for _, marker := range page.DeleteMarkers {
-			refs = append(refs, objectRef{key: marker.Key, versionID: marker.VersionId})
+			if strings.HasPrefix(aws.ToString(marker.Key), prefix) {
+				refs = append(refs, objectRef{key: marker.Key, versionID: marker.VersionId})
+			}
 		}
 		if page.IsTruncated == nil || !*page.IsTruncated {
 			break
@@ -77,15 +88,16 @@ func (s *LedgerStore) Purge(ctx context.Context, plane, slug string, backend dri
 	count := 0
 	for _, ref := range refs {
 		if err := deleteVersion(ctx, client, backend.Bucket, ref.key, ref.versionID); err != nil {
+			outcome.Versions = count
 			return outcome, err
 		}
 		count++
+		outcome.Versions = count
 	}
 
 	if _, err := client.DeleteBucket(ctx, &s3.DeleteBucketInput{Bucket: aws.String(backend.Bucket)}); err != nil {
 		return outcome, fmt.Errorf("delete state bucket %s: %w", backend.Bucket, err)
 	}
-	outcome.Versions = count
 	outcome.Notes = append(outcome.Notes, fmt.Sprintf("purged state bucket %s (%d object versions)", backend.Bucket, count))
 	if err := s.removeLocalSnapshots(&outcome, plane, slug); err != nil {
 		return outcome, err
@@ -108,10 +120,10 @@ func (s *LedgerStore) removeLocalSnapshots(outcome *PurgeOutcome, plane, slug st
 			removed++
 		}
 	}
+	outcome.LocalSnapshots = removed
 	if err := os.RemoveAll(dir); err != nil {
 		return fmt.Errorf("remove local snapshots in %s: %w", dir, err)
 	}
-	outcome.LocalSnapshots = removed
 	if removed > 0 {
 		outcome.Notes = append(outcome.Notes, fmt.Sprintf("removed %d local snapshots for %s/%s", removed, slug, plane))
 	}

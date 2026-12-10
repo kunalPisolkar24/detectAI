@@ -29,7 +29,10 @@ func (a *Auditor) Check(ctx context.Context, stack manifest.Stack, env map[strin
 		return nil, err
 	}
 	if len(declaredByKey) == 0 {
-		return nil, nil
+		if stack.IsObservability() {
+			return nil, fmt.Errorf("no dashboard templates found under %s/dashboards; audit cannot verify boards", stack.TerraformRoot)
+		}
+		return []string{"note: audit skipped — stack declares no dashboard templates"}, nil
 	}
 	declared := map[string]bool{}
 	for _, name := range declaredByKey {

@@ -20,6 +20,7 @@ func TestGenerateRefusesDuplicateLiveBoardNames(t *testing.T) {
 	env := map[string]string{
 		"TF_VAR_newrelic_api_key":    "NRAK-key",
 		"TF_VAR_newrelic_account_id": "123456",
+		"TF_VAR_newrelic_region":     "EU",
 	}
 	_, _, err := gen.Generate(context.Background(), stack, env)
 	if err == nil || !strings.Contains(err.Error(), "duplicate live board") {

@@ -37,6 +37,34 @@ func TestParseFixture(t *testing.T) {
 	}
 }
 
+func TestParseRejectsDuplicateAndMalformed(t *testing.T) {
+	for name, input := range map[string]string{
+		"duplicate": "KEY=one\nKEY=two\n",
+		"malformed": "API_KEY abc\n",
+		"empty key": "=value\n",
+	} {
+		if _, err := values.Parse(strings.NewReader(input)); err == nil {
+			t.Errorf("%s: expected error, got nil", name)
+		}
+	}
+}
+
+func TestParseExportQuotesAndHashInValue(t *testing.T) {
+	parsed, err := values.Parse(strings.NewReader("export TOKEN=\"abc #123\"\nPLAIN=a#b\nSINGLE='x y'\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed["TOKEN"] != "abc #123" {
+		t.Errorf("TOKEN = %q, want quoted value preserved", parsed["TOKEN"])
+	}
+	if parsed["PLAIN"] != "a#b" {
+		t.Errorf("PLAIN = %q, want a#b", parsed["PLAIN"])
+	}
+	if parsed["SINGLE"] != "x y" {
+		t.Errorf("SINGLE = %q, want x y", parsed["SINGLE"])
+	}
+}
+
 func TestEnvFileSourceResolvesFromManifestRoot(t *testing.T) {
 	dir := t.TempDir()
 	manifestPath := writeFile(t, dir, "orbit.yaml", `version: 1

@@ -19,9 +19,10 @@ type AccountResolver interface {
 type Checker struct {
 	Client AccountResolver
 	Root   string
-	// Sources, when set, loads values through the same resolver
-	// composition the engine uses (env file + bindings) instead of the
-	// env file alone.
+	// Sources loads values through the same resolver composition the
+	// engine uses (env file + bindings). It is required: silently
+	// downgrading to env-file-only would validate different credentials
+	// than the run will use.
 	Sources values.ValueSource
 }
 
@@ -33,7 +34,7 @@ func credential(key string, vals values.Values) string {
 }
 
 func isObservabilityStack(stack manifest.Stack) bool {
-	return stack.Slug == "observability" || stack.Name == "observability" || slices.Contains(stack.Tags, "observability")
+	return stack.IsObservability() || slices.Contains(stack.Tags, "observability")
 }
 
 func sameAccount(a, b string) bool {
@@ -45,7 +46,7 @@ func sameAccount(a, b string) bool {
 	return a == b
 }
 
-func (c *Checker) Check(ctx context.Context, stacks []manifest.Stack, plane string) ([]string, error) {
+func (c *Checker) Check(ctx context.Context, stacks []manifest.Stack, plane, account string) ([]string, error) {
 	var notes []string
 	for _, stack := range stacks {
 		if !isObservabilityStack(stack) {
@@ -54,11 +55,10 @@ func (c *Checker) Check(ctx context.Context, stacks []manifest.Stack, plane stri
 		if c.Client == nil {
 			return nil, fmt.Errorf("account resolver for New Relic is not wired")
 		}
-		source := c.Sources
-		if source == nil {
-			source = values.EnvFileSource{}
+		if c.Sources == nil {
+			return nil, fmt.Errorf("values source for preflight is not wired")
 		}
-		vals, err := source.Load(ctx, stack, values.LoadContext{Root: c.Root, Plane: plane})
+		vals, err := c.Sources.Load(ctx, stack, values.LoadContext{Root: c.Root, Plane: plane, Account: account})
 		if err != nil {
 			return nil, fmt.Errorf("load values for stack %s: %w", stack.Name, err)
 		}

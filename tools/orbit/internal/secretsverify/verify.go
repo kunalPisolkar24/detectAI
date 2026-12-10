@@ -32,6 +32,27 @@ type Verifier struct {
 	NewSSM     func(plane string, backend driver.Backend, env map[string]string) (SSMLister, error)
 	NewSecrets func(plane string, backend driver.Backend, env map[string]string) (SecretReader, error)
 	Resources  func(stackName string) []manifest.Resource
+	// ValuesTypes marks resource types whose schema uses
+	// tf_var_shape: values, so unsupported values types fail closed
+	// instead of verifying vacuously. Nil means legacy behaviour
+	// (only secrets_blob/ssm_parameters are recognized).
+	ValuesTypes map[string]bool
+}
+
+func (v *Verifier) classify(resources []manifest.Resource) (blobs, params []manifest.Resource, unsupported []string) {
+	for _, resource := range resources {
+		switch resource.Type {
+		case "secrets_blob":
+			blobs = append(blobs, resource)
+		case "ssm_parameters":
+			params = append(params, resource)
+		default:
+			if v.ValuesTypes[resource.Type] {
+				unsupported = append(unsupported, resource.Type)
+			}
+		}
+	}
+	return blobs, params, unsupported
 }
 
 func New() *Verifier {
@@ -85,6 +106,9 @@ func (v *Verifier) Verify(ctx context.Context, plane string, stack manifest.Stac
 			matched++
 		}
 	}
+	if matched == 0 {
+		return notes, fmt.Errorf("verify matched 0 keys; nothing was actually verified")
+	}
 	notes = append(notes, fmt.Sprintf("verify: seeded plane matches values (%d keys matched)", matched))
 	return notes, nil
 }
@@ -105,6 +129,8 @@ func FormatNotes(rows []Row) []string {
 			notes = append(notes, fmt.Sprintf("note: %s declared but has no value; not seeded", row.Name))
 		case row.Status == "not seeded":
 			notes = append(notes, fmt.Sprintf("note: %s in %s declared but has no value; not seeded", row.Key, row.Prefix))
+		default:
+			notes = append(notes, fmt.Sprintf("error: %s %s %s: %s", row.Kind, row.Name, row.Status, row.Detail))
 		}
 	}
 	return notes
@@ -114,17 +140,12 @@ func (v *Verifier) VerifyReport(ctx context.Context, plane string, stack manifes
 	if v.Resources == nil {
 		return nil, fmt.Errorf("secrets verification is not wired")
 	}
-	var blobs, paramsList []manifest.Resource
-	for _, resource := range v.Resources(stack.Name) {
-		switch resource.Type {
-		case "secrets_blob":
-			blobs = append(blobs, resource)
-		case "ssm_parameters":
-			paramsList = append(paramsList, resource)
-		}
+	blobs, paramsList, unsupported := v.classify(v.Resources(stack.Name))
+	if len(unsupported) > 0 {
+		return nil, fmt.Errorf("verify: values-shaped resource type(s) %s seed state this verifier cannot check; refusing to pass vacuously", strings.Join(unsupported, ", "))
 	}
 	if len(blobs) == 0 && len(paramsList) == 0 {
-		return nil, nil
+		return nil, fmt.Errorf("verify: nothing to verify — stack %s declares no secrets_blob or ssm_parameters resources", stack.Name)
 	}
 
 	var rows []Row
@@ -133,18 +154,27 @@ func (v *Verifier) VerifyReport(ctx context.Context, plane string, stack manifes
 		found, err := v.reportSSM(ctx, plane, backend, env, params, loaded, &rows)
 		findings = append(findings, found...)
 		if err != nil {
-			return rows, err
+			findings = append(findings, err.Error())
 		}
 	}
 	for _, blob := range blobs {
 		found, err := v.reportBlob(ctx, plane, backend, env, blob, loaded, &rows)
 		findings = append(findings, found...)
 		if err != nil {
-			return rows, err
+			findings = append(findings, err.Error())
 		}
 	}
 	if len(findings) > 0 {
 		return rows, fmt.Errorf("verify failed: %s", strings.Join(findings, "; "))
+	}
+	matched := 0
+	for _, row := range rows {
+		if row.Status == "matched" {
+			matched++
+		}
+	}
+	if matched == 0 {
+		return rows, fmt.Errorf("verify matched 0 keys; nothing was actually verified (all declared keys absent from values?)")
 	}
 	return rows, nil
 }
@@ -153,18 +183,18 @@ func (v *Verifier) LiveEmpty(ctx context.Context, plane string, stack manifest.S
 	if v.Resources == nil {
 		return false, fmt.Errorf("secrets verification is not wired")
 	}
-	var blobs []manifest.Resource
-	var paramsList []manifest.Resource
-	for _, resource := range v.Resources(stack.Name) {
-		switch resource.Type {
-		case "secrets_blob":
-			blobs = append(blobs, resource)
-		case "ssm_parameters":
-			paramsList = append(paramsList, resource)
-		}
+	blobs, paramsList, unsupported := v.classify(v.Resources(stack.Name))
+	if len(unsupported) > 0 {
+		return false, fmt.Errorf("verify: values-shaped resource type(s) %s cannot be probed for emptiness", strings.Join(unsupported, ", "))
 	}
 	if len(blobs) == 0 && len(paramsList) == 0 {
 		return false, nil
+	}
+	if len(blobs) > 0 && v.NewSecrets == nil {
+		return false, fmt.Errorf("secrets client factory is not wired")
+	}
+	if len(paramsList) > 0 && v.NewSSM == nil {
+		return false, fmt.Errorf("SSM client factory is not wired")
 	}
 	for _, blob := range blobs {
 		client, err := v.NewSecrets(plane, backend, env)
@@ -220,15 +250,24 @@ func (v *Verifier) reportSSM(ctx context.Context, plane string, backend driver.B
 		return nil, err
 	}
 
+	declared := map[string]bool{}
+	for _, key := range keys {
+		declared[key] = true
+	}
+	var extraFindings []string
 	for _, leaf := range sortedKeys(live) {
 		if _, ok := expected[leaf]; !ok {
 			*rows = append(*rows, Row{
 				Kind: "ssm", Prefix: prefix, Key: leaf, Name: prefix + leaf,
 				Status: "extra", LiveLen: len(live[leaf]), LiveFP: values.Fingerprint(live[leaf]),
 			})
+			if declared[leaf] {
+				extraFindings = append(extraFindings, fmt.Sprintf("%s is live but has no value in the values file (stale credential?)", prefix+leaf))
+			}
 		}
 	}
 	findings := compareRows("ssm", prefix, expected, live, rows)
+	findings = append(findings, extraFindings...)
 	for _, key := range keys {
 		if _, ok := expected[key]; !ok {
 			*rows = append(*rows, Row{
@@ -273,6 +312,13 @@ func (v *Verifier) reportBlob(ctx context.Context, plane string, backend driver.
 			for _, key := range required {
 				if _, ok := expected[key]; !ok {
 					findings = append(findings, fmt.Sprintf("%s is declared but has no value in the values file (required)", key))
+				}
+			}
+			for _, key := range keys {
+				if _, ok := expected[key]; !ok {
+					*rows = append(*rows, Row{
+						Kind: "secret", Prefix: resource.Name, Key: key, Name: key, Status: "not seeded",
+					})
 				}
 			}
 			return findings, nil

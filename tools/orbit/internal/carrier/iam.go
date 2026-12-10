@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
@@ -26,6 +27,9 @@ type IAMAPI interface {
 	PutRolePolicy(ctx context.Context, params *iam.PutRolePolicyInput, optFns ...func(*iam.Options)) (*iam.PutRolePolicyOutput, error)
 	DeleteRolePolicy(ctx context.Context, params *iam.DeleteRolePolicyInput, optFns ...func(*iam.Options)) (*iam.DeleteRolePolicyOutput, error)
 	DeleteRole(ctx context.Context, params *iam.DeleteRoleInput, optFns ...func(*iam.Options)) (*iam.DeleteRoleOutput, error)
+	ListRolePolicies(ctx context.Context, params *iam.ListRolePoliciesInput, optFns ...func(*iam.Options)) (*iam.ListRolePoliciesOutput, error)
+	ListAttachedRolePolicies(ctx context.Context, params *iam.ListAttachedRolePoliciesInput, optFns ...func(*iam.Options)) (*iam.ListAttachedRolePoliciesOutput, error)
+	DetachRolePolicy(ctx context.Context, params *iam.DetachRolePolicyInput, optFns ...func(*iam.Options)) (*iam.DetachRolePolicyOutput, error)
 }
 
 type Converger struct {
@@ -34,7 +38,10 @@ type Converger struct {
 
 func (c Converger) Converge(ctx context.Context, roleName, principal string, policy any) error {
 	if roleName == "" {
-		return nil
+		return fmt.Errorf("cannot converge a seeder role with an empty name")
+	}
+	if strings.Contains(principal, ":assumed-role/") {
+		return fmt.Errorf("refusing to anchor seeder trust to an assumed-role session ARN (%s); converge as the durable IAM user principal instead", principal)
 	}
 	trust := map[string]any{
 		"Version": "2012-10-17",
@@ -68,8 +75,11 @@ func (c Converger) Converge(ctx context.Context, roleName, principal string, pol
 			// Lost a create race with another process: re-read and
 			// fall through to the update path below.
 			output, err = c.IAM.GetRole(ctx, &iam.GetRoleInput{RoleName: aws.String(roleName)})
-			if err != nil || output == nil || output.Role == nil {
+			if err != nil {
 				return fmt.Errorf("get role %s after create race: %w", roleName, err)
+			}
+			if output == nil || output.Role == nil {
+				return fmt.Errorf("get role %s after create race: empty response", roleName)
 			}
 		} else {
 			return nil
@@ -89,12 +99,12 @@ func (c Converger) Converge(ctx context.Context, roleName, principal string, pol
 			return fmt.Errorf("re-anchor %s trust: %w", roleName, err)
 		}
 	}
-	if role.MaxSessionDuration == nil || *role.MaxSessionDuration < sessionCap {
+	if role.MaxSessionDuration == nil || *role.MaxSessionDuration != sessionCap {
 		if _, err := c.IAM.UpdateRole(ctx, &iam.UpdateRoleInput{
 			RoleName:           aws.String(roleName),
 			MaxSessionDuration: aws.Int32(sessionCap),
 		}); err != nil {
-			return fmt.Errorf("raise %s session cap: %w", roleName, err)
+			return fmt.Errorf("set %s session cap: %w", roleName, err)
 		}
 	}
 
@@ -107,7 +117,47 @@ func (c Converger) Converge(ctx context.Context, roleName, principal string, pol
 	}
 	currentPolicy, ok := decodedPolicy(attached, err)
 	if !ok || currentPolicy != desiredPolicy {
-		return c.putPolicy(ctx, roleName, desiredPolicy)
+		if err := c.putPolicy(ctx, roleName, desiredPolicy); err != nil {
+			return err
+		}
+	}
+	return c.removeExtraPolicies(ctx, roleName)
+}
+
+// removeExtraPolicies deletes/detaches every policy on the role other
+// than orbit's seeder-policy: convergence must not leave broader drift
+// attached to a least-privilege role.
+func (c Converger) removeExtraPolicies(ctx context.Context, roleName string) error {
+	inline, err := c.IAM.ListRolePolicies(ctx, &iam.ListRolePoliciesInput{RoleName: aws.String(roleName)})
+	if err != nil {
+		return fmt.Errorf("list inline policies on %s: %w", roleName, err)
+	}
+	if inline != nil {
+		for _, name := range inline.PolicyNames {
+			if name == seederPolicyName {
+				continue
+			}
+			if _, err := c.IAM.DeleteRolePolicy(ctx, &iam.DeleteRolePolicyInput{
+				RoleName:   aws.String(roleName),
+				PolicyName: aws.String(name),
+			}); err != nil {
+				return fmt.Errorf("delete extra inline policy %s on %s: %w", name, roleName, err)
+			}
+		}
+	}
+	attachedPolicies, err := c.IAM.ListAttachedRolePolicies(ctx, &iam.ListAttachedRolePoliciesInput{RoleName: aws.String(roleName)})
+	if err != nil {
+		return fmt.Errorf("list attached policies on %s: %w", roleName, err)
+	}
+	if attachedPolicies != nil {
+		for _, policy := range attachedPolicies.AttachedPolicies {
+			if _, err := c.IAM.DetachRolePolicy(ctx, &iam.DetachRolePolicyInput{
+				RoleName:  aws.String(roleName),
+				PolicyArn: policy.PolicyArn,
+			}); err != nil {
+				return fmt.Errorf("detach extra policy %s from %s: %w", aws.ToString(policy.PolicyArn), roleName, err)
+			}
+		}
 	}
 	return nil
 }
@@ -143,6 +193,9 @@ func (c Converger) Drop(ctx context.Context, roleName string) error {
 		PolicyName: aws.String(seederPolicyName),
 	}); err != nil && !isNoSuchEntity(err) {
 		return fmt.Errorf("delete %s policy: %w", roleName, err)
+	}
+	if err := c.removeExtraPolicies(ctx, roleName); err != nil {
+		return err
 	}
 	if _, err := c.IAM.DeleteRole(ctx, &iam.DeleteRoleInput{
 		RoleName: aws.String(roleName),
@@ -195,7 +248,18 @@ func decodeDocument(raw *string) (string, bool) {
 }
 
 func canonical(value any) (string, error) {
-	data, err := json.Marshal(normalizePolicyValue(value))
+	// Round-trip through JSON first so desired documents built from
+	// typed slices ([]string, []map[string]any) normalize identically to
+	// live documents decoded as []any/map[string]any.
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return "", fmt.Errorf("encode IAM policy: %w", err)
+	}
+	var decoded any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return "", fmt.Errorf("decode IAM policy: %w", err)
+	}
+	data, err := json.Marshal(normalizePolicyValue(decoded))
 	if err != nil {
 		return "", fmt.Errorf("encode IAM policy: %w", err)
 	}

@@ -8,13 +8,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
-
-var inlineCommentRE = regexp.MustCompile(`\s+#.*$`)
 
 type EnvFileSource struct{}
 
@@ -36,28 +33,71 @@ func (EnvFileSource) Load(_ context.Context, stack manifest.Stack, lc LoadContex
 
 func Parse(r io.Reader) (Values, error) {
 	values := Values{}
+	lines := map[string]int{}
 	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
+	lineNo := 0
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		lineNo++
+		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), "\ufeff"))
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
+		line = strings.TrimPrefix(line, "export ")
 		key, value, found := strings.Cut(line, "=")
 		if !found {
-			continue
+			return nil, fmt.Errorf("line %d: malformed entry %q (expected KEY=value)", lineNo, line)
 		}
 		key = strings.TrimSpace(key)
-		value = strings.TrimSpace(inlineCommentRE.ReplaceAllString(value, ""))
 		if key == "" {
-			continue
+			return nil, fmt.Errorf("line %d: empty key", lineNo)
 		}
-		if _, exists := values[key]; exists {
-			continue
+		if first, exists := lines[key]; exists {
+			return nil, fmt.Errorf("line %d: duplicate key %s (first set on line %d); remove one definition", lineNo, key, first)
 		}
-		values[key] = value
+		lines[key] = lineNo
+		values[key] = parseValue(value)
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
 	return values, nil
+}
+
+func parseValue(raw string) string {
+	value := stripInlineComment(raw)
+	value = strings.TrimSpace(value)
+	if len(value) >= 2 {
+		if (value[0] == '"' && value[len(value)-1] == '"') ||
+			(value[0] == '\'' && value[len(value)-1] == '\'') {
+			return value[1 : len(value)-1]
+		}
+	}
+	return value
+}
+
+func stripInlineComment(value string) string {
+	inSingle, inDouble := false, false
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if inDouble && c == '\\' {
+			i++
+			continue
+		}
+		switch c {
+		case '\'':
+			if !inDouble {
+				inSingle = !inSingle
+			}
+		case '"':
+			if !inSingle {
+				inDouble = !inDouble
+			}
+		case '#':
+			if !inSingle && !inDouble && i > 0 && (value[i-1] == ' ' || value[i-1] == '\t') {
+				return value[:i]
+			}
+		}
+	}
+	return value
 }

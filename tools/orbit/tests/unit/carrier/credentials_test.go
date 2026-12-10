@@ -43,7 +43,7 @@ func TestEnvCredentials(t *testing.T) {
 }
 
 func TestBasicCredentialsOtherPlanesInheritAmbient(t *testing.T) {
-	for _, plane := range []string{"aws", "dev", "local"} {
+	for _, plane := range []string{"aws", "dev"} {
 		got, err := carrier.Basic{}.For(context.Background(), plane, manifest.Stack{})
 		if err != nil {
 			t.Fatal(err)
@@ -51,5 +51,8 @@ func TestBasicCredentialsOtherPlanesInheritAmbient(t *testing.T) {
 		if got != nil {
 			t.Errorf("%s credentials = %v, want nil for ambient inheritance", plane, got)
 		}
+	}
+	if _, err := (carrier.Basic{}).For(context.Background(), "local", manifest.Stack{}); err == nil {
+		t.Error("unknown plane local should error, not inherit ambient credentials")
 	}
 }

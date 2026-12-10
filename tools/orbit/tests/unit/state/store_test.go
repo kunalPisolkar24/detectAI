@@ -285,19 +285,19 @@ func TestPurgeWalksPagesAndDeletesBucket(t *testing.T) {
 	if !client.bucketDeleted {
 		t.Error("bucket should be deleted after purging versions")
 	}
+	// Scoped purge: only the stack prefix is deleted; old/key is left alone.
 	want := []string{
 		"observability/floci/terraform.tfstate@v1",
 		"observability/floci/terraform.tfstate@v2",
-		"old/key@m1",
 		"observability/floci/terraform.tfstate@v3",
 	}
 	if strings.Join(client.deleted, ",") != strings.Join(want, ",") {
 		t.Errorf("deleted = %v, want %v", client.deleted, want)
 	}
-	if outcome.Versions != 4 {
-		t.Errorf("versions = %d, want 4", outcome.Versions)
+	if outcome.Versions != 3 {
+		t.Errorf("versions = %d, want 3", outcome.Versions)
 	}
-	if len(outcome.Notes) != 1 || !strings.Contains(outcome.Notes[0], "(4 object versions)") {
+	if len(outcome.Notes) != 1 || !strings.Contains(outcome.Notes[0], "(3 object versions)") {
 		t.Fatalf("notes = %v", outcome.Notes)
 	}
 }

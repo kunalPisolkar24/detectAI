@@ -82,23 +82,37 @@ func TestStateLookupResolvesAndCaches(t *testing.T) {
 	}
 }
 
-func TestStateLookupToleratesFabricOutputs(t *testing.T) {
+func TestStateLookupRejectsNonMapOutputs(t *testing.T) {
 	provider := stateProvider(&fakeStateClient{body: stateJSON})
 	ctx := context.Background()
 
 	for _, tc := range []struct{ output, item string }{
 		{"cache_fabric", "detectai-dev-cache"},
 		{"db_ports", "detectai-dev-users"},
-		{"atlas_connection_uris", "detectai-dev-mongo"},
-		{"queue_urls", "missing"},
 	} {
 		_, found, err := provider.Lookup(ctx, "aws", "123456789012", "infra", tc.output, tc.item)
-		if err != nil {
-			t.Fatalf("%s: err = %v, want unavailable", tc.output, err)
+		if err == nil {
+			t.Fatalf("%s: expected a shape error, got found=%v", tc.output, found)
 		}
 		if found {
-			t.Errorf("%s lookup should be unavailable", tc.output)
+			t.Errorf("%s lookup should not be found", tc.output)
 		}
+	}
+
+	_, found, err := provider.Lookup(ctx, "aws", "123456789012", "infra", "queue_urls", "missing")
+	if err != nil {
+		t.Fatalf("queue_urls/missing: err = %v, want unavailable", err)
+	}
+	if found {
+		t.Error("queue_urls/missing lookup should be unavailable")
+	}
+
+	_, found, err = provider.Lookup(ctx, "aws", "123456789012", "infra", "atlas_connection_uris", "no-such-item")
+	if err != nil {
+		t.Fatalf("atlas_connection_uris/no-such-item: err = %v, want unavailable", err)
+	}
+	if found {
+		t.Error("atlas_connection_uris/no-such-item lookup should be unavailable")
 	}
 }
 

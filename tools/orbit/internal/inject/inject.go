@@ -24,7 +24,12 @@ func BuildBackendOnly(m *manifest.Manifest, stack manifest.Stack, vals values.Va
 
 func BuildWithCompleteness(m *manifest.Manifest, stack manifest.Stack, vals values.Values, plane, account string, complete bool) (Result, error) {
 	env := map[string]string{}
-	applyRules(env, stack.Inject, m, stack, vals, plane)
+	// Strict (complete) builds fail loudly on unresolved rules instead of
+	// silently omitting the variable. Backend-only builds run without
+	// loaded values by design, so they stay lenient like completeness.
+	if err := applyRules(env, stack.Inject, m, stack, vals, plane, complete); err != nil {
+		return Result{}, err
+	}
 	if err := appendLedgers(env, m, stack, vals, plane, complete); err != nil {
 		return Result{}, err
 	}

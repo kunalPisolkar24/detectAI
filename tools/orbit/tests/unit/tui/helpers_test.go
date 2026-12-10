@@ -216,7 +216,7 @@ type fakePreflight struct {
 	calls []string
 }
 
-func (f *fakePreflight) Check(_ context.Context, stacks []manifest.Stack, plane string) ([]string, error) {
+func (f *fakePreflight) Check(_ context.Context, stacks []manifest.Stack, plane, _ string) ([]string, error) {
 	for _, stack := range stacks {
 		f.calls = append(f.calls, plane+"/"+stack.Name)
 	}

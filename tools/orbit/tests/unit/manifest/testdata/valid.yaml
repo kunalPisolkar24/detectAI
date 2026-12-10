@@ -99,6 +99,11 @@ layers:
           - kind: url
             key: OTEL_EXPORTER_OTLP_ENDPOINT
             schemes: [http, https]
+  - name: deployment
+    components:
+      - id: document-parser
+        label: Document parser
+        stack: document-parser
         consumes:
           - key: QUEUE_URL
             stack: infra

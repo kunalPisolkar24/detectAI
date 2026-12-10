@@ -229,11 +229,8 @@ func TestWriteFailuresStopTheRun(t *testing.T) {
 func TestOtherHeadErrorDoesNotCreate(t *testing.T) {
 	client := &fakeS3{headErr: &smithy.GenericAPIError{Code: "AccessDenied", Message: "denied"}}
 	err := ensurerWith(client).Ensure(context.Background(), "floci", testBackend(), nil)
-	if !errors.Is(err, state.ErrEmulatorUnreachable) {
-		t.Fatalf("err = %v, want emulator unreachable", err)
-	}
-	if want := "emulator unreachable at http://localhost:4566 (docker start floci)"; err.Error() != want {
-		t.Errorf("err = %q, want %q", err.Error(), want)
+	if errors.Is(err, state.ErrEmulatorUnreachable) {
+		t.Fatalf("err = %v, AccessDenied must not be mislabelled as emulator unreachable", err)
 	}
 	if !errors.Is(err, client.headErr) {
 		t.Errorf("the SDK cause should stay in the error chain: %v", err)

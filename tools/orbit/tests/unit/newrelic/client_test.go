@@ -42,10 +42,10 @@ func TestLiveBoardNamesFiltersAccountAndPageEntities(t *testing.T) {
 	doer := &fakeDoer{
 		status: http.StatusOK,
 		body: boardResponse(`
-			{"name":"detectai-web (prod)","account":{"id":123456}},
-			{"name":"detectai-chats (prod)","account":{"id":123456}},
-			{"name":"detectai-web (prod) / incidents","account":{"id":123456}},
-			{"name":"Foreign","account":{"id":999999}}
+			{"guid":"g1","name":"detectai-web (prod)","account":{"id":123456}},
+			{"guid":"g2","name":"detectai-chats (prod)","account":{"id":123456}},
+			{"guid":"g3","name":"detectai-web (prod) / incidents","account":{"id":123456}},
+			{"guid":"g4","name":"Foreign","account":{"id":999999}}
 		`, 4),
 	}
 	client := &newrelic.Client{HTTP: doer, Endpoint: newrelic.DefaultEndpoint}
@@ -74,7 +74,7 @@ func TestGraphqlErrorsAndTruncationFail(t *testing.T) {
 		want string
 	}{
 		{"errors", `{"errors":[{"message":"bad key"}],"data":{}}`, "bad key"},
-		{"truncated", boardResponse(`{"name":"A","account":{"id":123456}}`, 2), "truncated"},
+		{"truncated", boardResponse(`{"guid":"g1","name":"A","account":{"id":123456}}`, 2), "truncated"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &newrelic.Client{
@@ -225,7 +225,7 @@ func TestClientUsesConfiguredEndpoint(t *testing.T) {
 		if r.Header.Get("API-Key") != "NRAK-key" {
 			t.Errorf("API-Key = %q", r.Header.Get("API-Key"))
 		}
-		fmt.Fprint(w, boardResponse(`{"name":"A","account":{"id":123456}}`, 1))
+		fmt.Fprint(w, boardResponse(`{"guid":"g1","name":"A","account":{"id":123456}}`, 1))
 	}))
 	defer server.Close()
 

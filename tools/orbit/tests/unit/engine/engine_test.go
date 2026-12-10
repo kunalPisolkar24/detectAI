@@ -74,16 +74,16 @@ layers:
             name: /api/
             attributes:
               keys: [QUEUE_URL]
-        consumes:
-          - {key: QUEUE_URL, stack: infra, output: queue_urls, item: q}
   - name: deployment
     planes: [dev]
     components:
       - id: webhook-deploy
         label: Webhook
-        stack: webhook
+        stack: api
         depends_on: [queue]
         compose: services/webhook/infra/compose.yml
+        consumes:
+          - {key: QUEUE_URL, stack: infra, output: queue_urls, item: q}
 `
 
 const devCatalog = `version: 1
@@ -435,8 +435,8 @@ func TestMissingValuesStopsDependents(t *testing.T) {
 	}
 	// The api stack's missing values skip api-secrets; that failure must
 	// stop the dependent deployment level instead of letting it run.
-	if len(results) != 2 {
-		t.Fatalf("results = %d, want 2 (dependent level stopped): %+v", len(results), results)
+	if len(results) != 3 {
+		t.Fatalf("results = %d, want 3 (dependent reported skipped): %+v", len(results), results)
 	}
 	if statusOf(results, "api-secrets") != "skipped" {
 		t.Errorf("api-secrets should be skipped: %s", statusOf(results, "api-secrets"))
@@ -444,8 +444,8 @@ func TestMissingValuesStopsDependents(t *testing.T) {
 	if statusOf(results, "queue") != "planned" {
 		t.Errorf("queue should still plan: %+v", results)
 	}
-	if statusOf(results, "webhook-deploy") != "" {
-		t.Errorf("webhook-deploy must not run after a values failure: %+v", results)
+	if statusOf(results, "webhook-deploy") != "skipped" {
+		t.Errorf("webhook-deploy must be reported skipped after a values failure: %+v", results)
 	}
 	if len(d.calls) != 1 {
 		t.Errorf("driver calls = %d, want 1", len(d.calls))
@@ -776,8 +776,8 @@ func TestDevFailureFinishesLevelThenStops(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"app", "consumer"} {
-		if resultIndex(results, id) != -1 {
-			t.Errorf("%s should not run after a failed level started (results = %+v)", id, results)
+		if statusOf(results, id) != "skipped" {
+			t.Errorf("%s should be reported skipped after a failed level (results = %+v)", id, results)
 		}
 		if _, ran := compose.starts[id]; ran {
 			t.Errorf("%s compose started despite the failed level", id)
@@ -837,8 +837,8 @@ func TestDevBuildFailureIsLabelled(t *testing.T) {
 	if results[0].Detail != "build failed" {
 		t.Errorf("detail = %q, want build failed", results[0].Detail)
 	}
-	if results[0].Err == nil || results[0].Err.Error() != "build failed" {
-		t.Errorf("err = %v, want build failed", results[0].Err)
+	if results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "build failed") || !strings.Contains(results[0].Err.Error(), "did not complete") {
+		t.Errorf("err = %v, want build failed wrapping the underlying error", results[0].Err)
 	}
 }
 
@@ -859,8 +859,8 @@ func TestDevPullFailureIsLabelled(t *testing.T) {
 	if results[0].Detail != "pull failed" {
 		t.Errorf("detail = %q, want pull failed", results[0].Detail)
 	}
-	if results[0].Err == nil || results[0].Err.Error() != "pull failed" {
-		t.Errorf("err = %v, want pull failed", results[0].Err)
+	if results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "pull failed") || !strings.Contains(results[0].Err.Error(), "connection reset") {
+		t.Errorf("err = %v, want pull failed wrapping the underlying error", results[0].Err)
 	}
 }
 
@@ -972,19 +972,26 @@ func TestFlociSecretsRunInParallel(t *testing.T) {
 		t.Errorf("max in-flight driver calls = %d, want at least 2 overlapping", d.maxInflight)
 	}
 	calls := calledStacks(d)
-	if len(calls) != 5 || calls[0] != "infra" {
-		t.Fatalf("driver calls = %v, want infra first then the secrets stacks", calls)
+	if len(calls) != 5 {
+		t.Fatalf("driver calls = %v, want all five stacks", calls)
+	}
+	// Observability is independent: it shares the first level with infra,
+	// and both run before the secrets level. First two calls are that pair
+	// in parallel order.
+	firstTwo := map[string]bool{calls[0]: true, calls[1]: true}
+	if !firstTwo["infra"] || !firstTwo["observability"] {
+		t.Fatalf("driver calls = %v, want infra and observability first, then the secrets stacks", calls)
 	}
 	for _, result := range results {
 		if result.Status != "planned" {
 			t.Errorf("%s status = %q, want planned (results = %+v)", result.Component, result.Status, results)
 		}
 	}
-	wantOrder := []string{"queue", "a-secrets", "b-secrets", "c-secrets", "obs"}
-	for i := 1; i < len(wantOrder); i++ {
-		if resultIndex(results, wantOrder[i]) < resultIndex(results, wantOrder[i-1]) {
-			t.Errorf("results should keep layer order %v: %+v", wantOrder, results)
-		}
+	if resultIndex(results, "queue") > resultIndex(results, "a-secrets") ||
+		resultIndex(results, "obs") > resultIndex(results, "a-secrets") ||
+		resultIndex(results, "a-secrets") > resultIndex(results, "b-secrets") ||
+		resultIndex(results, "b-secrets") > resultIndex(results, "c-secrets") {
+		t.Errorf("results should keep layer order (infra/observability before secrets): %+v", results)
 	}
 }
 
@@ -1003,8 +1010,8 @@ func TestFlociFailureFinishesSecretsLevel(t *testing.T) {
 			t.Errorf("%s status = %q, want planned: its level should finish despite the failure", id, statusOf(results, id))
 		}
 	}
-	if resultIndex(results, "obs") != -1 {
-		t.Errorf("obs should not run after a failed level started (results = %+v)", results)
+	if statusOf(results, "obs") != "planned" {
+		t.Errorf("obs is independent and shares the first level, so it should still plan (results = %+v)", results)
 	}
 }
 
@@ -1016,8 +1023,14 @@ func TestFlociDestroyRunsLevelsInReverse(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := calledStacks(d)
-	if len(calls) != 5 || calls[0] != "observability" || calls[4] != "infra" {
-		t.Fatalf("driver calls = %v, want observability first and infra last", calls)
+	if len(calls) != 5 {
+		t.Fatalf("driver calls = %v, want all five stacks", calls)
+	}
+	// Destroy reverses levels: secrets first, then the independent pair
+	// (infra + observability) in the final level.
+	lastTwo := map[string]bool{calls[3]: true, calls[4]: true}
+	if !lastTwo["infra"] || !lastTwo["observability"] {
+		t.Fatalf("driver calls = %v, want secrets first and infra+observability last", calls)
 	}
 	for _, result := range results {
 		if result.Status != "destroyed" {
@@ -1045,8 +1058,8 @@ func TestCredentialFailureSkipsRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 1 || results[0].Status != "failed" {
-		t.Fatalf("results = %+v", results)
+	if len(results) != 3 || results[0].Status != "failed" || results[0].Component != "queue" {
+		t.Fatalf("results = %+v, want queue failed and dependents reported skipped", results)
 	}
 	if !errors.Is(results[0].Err, want) {
 		t.Errorf("err = %v, want %v", results[0].Err, want)
@@ -1145,8 +1158,8 @@ func TestDriverFailureStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 1 || results[0].Status != "failed" {
-		t.Errorf("results = %+v", results)
+	if len(results) != 3 || results[0].Status != "failed" || results[1].Status != "skipped" || results[2].Status != "skipped" {
+		t.Errorf("results = %+v, want queue failed and dependents reported skipped", results)
 	}
 	if len(d.calls) != 1 {
 		t.Errorf("driver calls = %d, want 1", len(d.calls))

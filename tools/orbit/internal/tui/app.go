@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"maps"
 	"slices"
 	"strings"
 
@@ -58,6 +59,7 @@ type checkMsg struct {
 	needsToken bool
 	notes      []string
 	err        error
+	gen        int
 }
 
 type stateMsg struct {
@@ -65,6 +67,7 @@ type stateMsg struct {
 	notes   []string
 	reports map[string][]secretsverify.Row
 	err     error
+	gen     int
 }
 
 type Model struct {
@@ -115,7 +118,11 @@ type Model struct {
 	events     chan engine.Event
 	ctx        context.Context
 	cancelRun  context.CancelFunc
+	runCtx     context.Context
 	runGen     int
+	checkGen   int
+	stateGen   int
+	planeNames []string
 	runItems   []runItem
 	phases     []stackPhase
 	phaseDrop  bool
@@ -141,7 +148,7 @@ func New(m *manifest.Manifest, runner Runner, carrier Carrier) *Model {
 		PageDown: key.NewBinding(key.WithKeys("pgdown")),
 		PageUp:   key.NewBinding(key.WithKeys("pgup")),
 	}
-	return &Model{
+	model := &Model{
 		manifest: m,
 		runner:   runner,
 		carrier:  carrier,
@@ -151,6 +158,52 @@ func New(m *manifest.Manifest, runner Runner, carrier Carrier) *Model {
 		spin:     spinner.New(spinner.WithSpinner(spinner.Dot)),
 		vp:       vp,
 		ctx:      context.Background(),
+	}
+	if m != nil && len(m.Planes) > 0 {
+		// Canonical planes first in their established order, then any
+		// manifest-only planes alphabetically.
+		for _, name := range defaultPlanes {
+			if _, ok := m.Planes[name]; ok {
+				model.planeNames = append(model.planeNames, name)
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(m.Planes)) {
+			if !slices.Contains(model.planeNames, name) {
+				model.planeNames = append(model.planeNames, name)
+			}
+		}
+	}
+	return model
+}
+
+func (m *Model) planesList() []string {
+	if len(m.planeNames) > 0 {
+		return m.planeNames
+	}
+	return defaultPlanes
+}
+
+func (m *Model) planeName() string {
+	list := m.planesList()
+	if m.plane >= 0 && m.plane < len(list) {
+		return list[m.plane]
+	}
+	if len(list) > 0 {
+		return list[0]
+	}
+	return "floci"
+}
+
+func (m *Model) drainEvents() {
+	if m.events == nil {
+		return
+	}
+	for {
+		select {
+		case <-m.events:
+		default:
+			return
+		}
 	}
 }
 
@@ -178,6 +231,7 @@ func (m *Model) cancelInFlightRun() {
 		m.cancelRun = nil
 	}
 	m.runGen++
+	m.drainEvents()
 	m.running = false
 }
 
@@ -243,6 +297,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cancelRun = nil
 		}
 		m.clearBusy()
+		m.token = ""
 		m.results = message.results
 		m.runErr = message.err
 		m.running = false
@@ -428,7 +483,7 @@ func (m *Model) needsApplyConfirmation() bool {
 	if m.approval == nil {
 		return false
 	}
-	plane := planes[m.plane]
+	plane := m.planeName()
 	for _, stack := range m.selectedStacks() {
 		if m.approval.NeedsConfirmation(plane, stack) {
 			return true
@@ -440,10 +495,10 @@ func (m *Model) needsApplyConfirmation() bool {
 func (m *Model) openApplyConfirm() tea.Cmd {
 	m.previous = m.screen
 	m.applyConfirmed = false
-	title := "Apply changes on " + planes[m.plane] + "?"
+	title := "Apply changes on " + m.planeName() + "?"
 	affirmative := "Apply"
 	if verbs[m.verb] == "destroy" {
-		title = "Destroy on " + planes[m.plane] + "?"
+		title = "Destroy on " + m.planeName() + "?"
 		affirmative = "Destroy"
 	}
 	m.confirm = huh.NewForm(huh.NewGroup(
@@ -466,7 +521,7 @@ func (m *Model) updateApplyConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case huh.StateCompleted:
 		if m.applyConfirmed {
 			if m.approval != nil {
-				m.approval.ConfirmFor(verbs[m.verb], planes[m.plane], m.selectedStacks())
+				m.approval.ConfirmFor(verbs[m.verb], m.planeName(), m.selectedStacks())
 			}
 			m.confirm = nil
 			m.applyConfirmed = false
@@ -494,6 +549,8 @@ func (m *Model) startRun() tea.Cmd {
 	gen := m.runGen
 	ctx, cancel := context.WithCancel(m.baseCtx())
 	m.cancelRun = cancel
+	m.runCtx = ctx
+	m.drainEvents()
 	m.running = true
 	m.finished = false
 	m.busy = true
@@ -504,6 +561,9 @@ func (m *Model) startRun() tea.Cmd {
 }
 
 func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
+	if message.gen != 0 && message.gen != m.stateGen {
+		return m, nil
+	}
 	m.clearBusy()
 	m.stateErr = ""
 	if message.err != nil {
@@ -538,101 +598,111 @@ func (m *Model) snapshotRefs() []snapshotRef {
 
 func (m *Model) prepareCarrier(ctx context.Context, carrier Carrier, stacks []manifest.Stack, plane, account, serial, token string) error {
 	if carrier == nil {
-		return nil
+		return fmt.Errorf("carrier is not wired")
 	}
 	return carrier.Prepare(ctx, stacks, plane, account, serial, token)
 }
 
 func (m *Model) stateStatusCmd() tea.Cmd {
-	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	m.stateGen++
+	gen := m.stateGen
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), m.planeName(), m.account, m.serial, m.token, m.carrier, m.state
 	ctx := m.baseCtx()
 	return func() tea.Msg {
 		if stateOps == nil {
-			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+			return stateMsg{gen: gen, err: fmt.Errorf("state operations are not wired")}
 		}
 		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
-			return stateMsg{err: err}
+			return stateMsg{gen: gen, err: err}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
-		return stateMsg{view: view, err: err}
+		return stateMsg{gen: gen, view: view, err: err}
 	}
 }
 
 func (m *Model) backupStateCmd() tea.Cmd {
-	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	m.stateGen++
+	gen := m.stateGen
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), m.planeName(), m.account, m.serial, m.token, m.carrier, m.state
 	ctx := m.baseCtx()
 	return func() tea.Msg {
 		if stateOps == nil {
-			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+			return stateMsg{gen: gen, err: fmt.Errorf("state operations are not wired")}
 		}
 		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
-			return stateMsg{err: err}
+			return stateMsg{gen: gen, err: err}
 		}
 		var notes []string
 		for _, stack := range stacks {
 			ran, err := stateOps.BackupState(ctx, plane, account, stack.Name)
 			notes = append(notes, ran...)
 			if err != nil {
-				return stateMsg{notes: notes, err: err}
+				return stateMsg{gen: gen, notes: notes, err: err}
 			}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
-		return stateMsg{view: view, notes: notes, err: err}
+		return stateMsg{gen: gen, view: view, notes: notes, err: err}
 	}
 }
 
 func (m *Model) restoreStateCmd() tea.Cmd {
-	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	m.stateGen++
+	gen := m.stateGen
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), m.planeName(), m.account, m.serial, m.token, m.carrier, m.state
 	ctx := m.baseCtx()
 	stackName, path := m.restoreStack, m.restorePath
 	return func() tea.Msg {
 		if stateOps == nil {
-			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+			return stateMsg{gen: gen, err: fmt.Errorf("state operations are not wired")}
 		}
 		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
-			return stateMsg{err: err}
+			return stateMsg{gen: gen, err: err}
 		}
 		notes, err := stateOps.RestoreState(ctx, plane, account, stackName, path, true)
 		if err != nil {
-			return stateMsg{notes: notes, err: err}
+			return stateMsg{gen: gen, notes: notes, err: err}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
-		return stateMsg{view: view, notes: notes, err: err}
+		return stateMsg{gen: gen, view: view, notes: notes, err: err}
 	}
 }
 
 func (m *Model) recoverStateCmd() tea.Cmd {
-	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	m.stateGen++
+	gen := m.stateGen
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), m.planeName(), m.account, m.serial, m.token, m.carrier, m.state
 	ctx := m.baseCtx()
 	return func() tea.Msg {
 		if stateOps == nil {
-			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+			return stateMsg{gen: gen, err: fmt.Errorf("state operations are not wired")}
 		}
 		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
-			return stateMsg{err: err}
+			return stateMsg{gen: gen, err: err}
 		}
 		var notes []string
 		for _, stack := range stacks {
 			ran, err := stateOps.RecoverState(ctx, plane, account, stack.Name)
 			notes = append(notes, ran...)
 			if err != nil {
-				return stateMsg{notes: notes, err: err}
+				return stateMsg{gen: gen, notes: notes, err: err}
 			}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
-		return stateMsg{view: view, notes: notes, err: err}
+		return stateMsg{gen: gen, view: view, notes: notes, err: err}
 	}
 }
 
 func (m *Model) verifyStateCmd() tea.Cmd {
-	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token, m.carrier, m.state
+	m.stateGen++
+	gen := m.stateGen
+	stacks, plane, account, serial, token, carrier, stateOps := m.selectedStacks(), m.planeName(), m.account, m.serial, m.token, m.carrier, m.state
 	ctx := m.baseCtx()
 	return func() tea.Msg {
 		if stateOps == nil {
-			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+			return stateMsg{gen: gen, err: fmt.Errorf("state operations are not wired")}
 		}
 		if err := m.prepareCarrier(ctx, carrier, stacks, plane, account, serial, token); err != nil {
-			return stateMsg{err: err}
+			return stateMsg{gen: gen, err: err}
 		}
 		var notes []string
 		reports := map[string][]secretsverify.Row{}
@@ -643,23 +713,25 @@ func (m *Model) verifyStateCmd() tea.Cmd {
 			}
 			notes = append(notes, ran...)
 			if err != nil {
-				return stateMsg{notes: notes, reports: reports, err: err}
+				return stateMsg{gen: gen, notes: notes, reports: reports, err: err}
 			}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
-		return stateMsg{view: view, notes: notes, reports: reports, err: err}
+		return stateMsg{gen: gen, view: view, notes: notes, reports: reports, err: err}
 	}
 }
 
 func (m *Model) clearStateCmd() tea.Cmd {
-	stacks, plane, account, carrier := m.selectedStacks(), planes[m.plane], m.account, m.carrier
+	m.stateGen++
+	gen := m.stateGen
+	stacks, plane, account, carrier := m.selectedStacks(), m.planeName(), m.account, m.carrier
 	ctx := m.baseCtx()
 	return func() tea.Msg {
 		if carrier == nil {
-			return stateMsg{err: fmt.Errorf("session clearing is not wired")}
+			return stateMsg{gen: gen, err: fmt.Errorf("session clearing is not wired")}
 		}
 		notes, err := carrier.Clear(ctx, stacks, plane, account)
-		return stateMsg{notes: notes, err: err}
+		return stateMsg{gen: gen, notes: notes, err: err}
 	}
 }
 
@@ -671,27 +743,29 @@ func (m *Model) startRefresh() tea.Cmd {
 }
 
 func (m *Model) refreshStateCmd() tea.Cmd {
-	stacks, plane, account, serial, token := m.selectedStacks(), planes[m.plane], m.account, m.serial, m.token
+	m.stateGen++
+	gen := m.stateGen
+	stacks, plane, account, serial, token := m.selectedStacks(), m.planeName(), m.account, m.serial, m.token
 	carrier, stateOps := m.carrier, m.state
 	ctx := m.baseCtx()
 	return func() tea.Msg {
 		if carrier == nil {
-			return stateMsg{err: fmt.Errorf("session refresh is not wired")}
+			return stateMsg{gen: gen, err: fmt.Errorf("session refresh is not wired")}
 		}
 		if stateOps == nil {
-			return stateMsg{err: fmt.Errorf("state operations are not wired")}
+			return stateMsg{gen: gen, err: fmt.Errorf("state operations are not wired")}
 		}
 		notes, err := carrier.Refresh(ctx, stacks, plane, account, serial, token)
 		if err != nil {
-			return stateMsg{notes: notes, err: err}
+			return stateMsg{gen: gen, notes: notes, err: err}
 		}
 		view, err := stateOps.StateStatus(ctx, plane, account, stacks)
-		return stateMsg{view: view, notes: notes, err: err}
+		return stateMsg{gen: gen, view: view, notes: notes, err: err}
 	}
 }
 
 func (m *Model) needsDestroyOptions() bool {
-	if plane := planes[m.plane]; plane != "floci" && plane != "aws" {
+	if plane := m.planeName(); plane != "floci" && plane != "aws" {
 		return false
 	}
 	for _, stack := range m.selectedStacks() {
@@ -792,7 +866,7 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.screen = screenState
 			if action == "recover" {
 				if m.approval != nil {
-					m.approval.ConfirmFor("recover", planes[m.plane], m.selectedStacks())
+					m.approval.ConfirmFor("recover", m.planeName(), m.selectedStacks())
 				}
 				return m, m.withBusy("recovering state", m.recoverStateCmd())
 			}
@@ -815,6 +889,9 @@ func (m *Model) cancelStateConfirm() {
 }
 
 func (m *Model) updateCheck(message checkMsg) (tea.Model, tea.Cmd) {
+	if message.gen != 0 && message.gen != m.checkGen {
+		return m, nil
+	}
 	m.clearBusy()
 	if message.err != nil {
 		m.runErr = message.err
@@ -868,9 +945,9 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case screenPlane:
 		switch key {
 		case tea.KeyUp:
-			m.move(-1, len(planes))
+			m.move(-1, len(m.planesList()))
 		case tea.KeyDown:
-			m.move(1, len(planes))
+			m.move(1, len(m.planesList()))
 		case tea.KeyEnter:
 			m.plane = m.cursor
 			m.selected = map[string]bool{}
@@ -977,7 +1054,7 @@ func (m *Model) toggle(id string) {
 			continue
 		}
 		if dep, ok := m.component(dependency); ok {
-			if len(dep.Planes) > 0 && !slices.Contains(dep.Planes, planes[m.plane]) {
+			if len(dep.Planes) > 0 && !slices.Contains(dep.Planes, m.planeName()) {
 				continue
 			}
 			m.selected[dependency] = true
@@ -1021,6 +1098,7 @@ func (m *Model) back() {
 	case screenStateConfirm:
 		m.cancelStateConfirm()
 	case screenState:
+		m.stateGen++
 		m.screen = screenVerb
 		m.cursor = m.verb
 	case screenDestroyOptions:
@@ -1034,7 +1112,12 @@ func (m *Model) back() {
 		m.screen = screenStacks
 		m.cursor = 0
 		m.refreshVisible()
-	case screenCheck, screenVerb:
+	case screenCheck:
+		m.checkGen++
+		m.screen = screenStacks
+		m.cursor = 0
+		m.refreshVisible()
+	case screenVerb:
 		m.screen = screenStacks
 		m.cursor = 0
 		m.refreshVisible()
@@ -1048,7 +1131,7 @@ func (m *Model) back() {
 }
 
 func (m *Model) refreshVisible() {
-	plane := planes[m.plane]
+	plane := m.planeName()
 	m.visible = nil
 	for _, item := range m.manifest.Components {
 		if len(item.Planes) == 0 || slices.Contains(item.Planes, plane) {
@@ -1082,37 +1165,39 @@ func (m *Model) selectedStacks() []manifest.Stack {
 }
 
 func (m *Model) checkCmd() tea.Cmd {
-	stacks, plane, carrier, preflight := m.selectedStacks(), planes[m.plane], m.carrier, m.preflight
+	m.checkGen++
+	gen := m.checkGen
+	stacks, plane, carrier, preflight := m.selectedStacks(), m.planeName(), m.carrier, m.preflight
 	account := m.account
 	clearFirst := m.refreshClear
 	m.refreshClear = false
 	ctx := m.baseCtx()
 	return func() tea.Msg {
 		if carrier == nil {
-			return checkMsg{err: fmt.Errorf("carrier is not wired")}
+			return checkMsg{gen: gen, err: fmt.Errorf("carrier is not wired")}
 		}
 		if clearFirst && carrier != nil {
 			if _, err := carrier.Clear(ctx, stacks, plane, account); err != nil {
-				return checkMsg{err: err}
+				return checkMsg{gen: gen, err: err}
 			}
 		}
 		account, serial, needsToken, err := carrier.Check(ctx, stacks, plane)
 		if err != nil {
-			return checkMsg{err: err}
+			return checkMsg{gen: gen, err: err}
 		}
 		var notes []string
 		if preflight != nil {
-			notes, err = preflight.Check(ctx, stacks, plane)
+			notes, err = preflight.Check(ctx, stacks, plane, account)
 			if err != nil {
-				return checkMsg{err: err}
+				return checkMsg{gen: gen, err: err}
 			}
 		}
-		return checkMsg{account: account, serial: serial, needsToken: needsToken, notes: notes}
+		return checkMsg{gen: gen, account: account, serial: serial, needsToken: needsToken, notes: notes}
 	}
 }
 
 func (m *Model) prepareRun() {
-	plane := planes[m.plane]
+	plane := m.planeName()
 	m.runItems = nil
 	for _, component := range m.selectedComponents() {
 		if len(component.Planes) > 0 && !slices.Contains(component.Planes, plane) {
@@ -1157,10 +1242,18 @@ func (m *Model) waitForEventGen(gen int) tea.Cmd {
 	if events == nil {
 		return nil
 	}
+	ctx := m.runCtx
+	if ctx == nil {
+		ctx = m.baseCtx()
+	}
 	return func() tea.Msg {
-		event := <-events
-		event.Gen = gen
-		return event
+		select {
+		case event := <-events:
+			event.Gen = gen
+			return event
+		case <-ctx.Done():
+			return nil
+		}
 	}
 }
 
@@ -1385,6 +1478,7 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 			m.cancelRun = nil
 		}
 		m.clearBusy()
+		m.token = ""
 		m.results = event.Results
 		m.runErr = event.Err
 		m.running = false
@@ -1489,7 +1583,7 @@ func resultStatus(result engine.Result) string {
 }
 
 func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
-	selected, plane, verb := m.selectedComponents(), planes[m.plane], verbs[m.verb]
+	selected, plane, verb := m.selectedComponents(), m.planeName(), verbs[m.verb]
 	selected = slices.DeleteFunc(slices.Clone(selected), func(component manifest.Component) bool {
 		return len(component.Planes) > 0 && !slices.Contains(component.Planes, plane)
 	})
@@ -1498,11 +1592,20 @@ func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
 	runOpts := engine.RunOptions{Destroy: m.destroyOptions}
 	m.destroyOptions = engine.DestroyOptions{}
 	events := m.events
+	sendComplete := func(event engine.Event) {
+		if events == nil {
+			return
+		}
+		select {
+		case events <- event:
+		case <-ctx.Done():
+		}
+	}
 	fail := func(err error) tea.Msg {
 		if events == nil {
 			return runResultMsg{err: err, gen: gen}
 		}
-		events <- engine.Event{Type: "complete", Err: err, Gen: gen}
+		sendComplete(engine.Event{Type: "complete", Err: err, Gen: gen})
 		return nil
 	}
 	return func() tea.Msg {
@@ -1519,7 +1622,7 @@ func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
 		if events == nil {
 			return runResultMsg{results: results, err: err, gen: gen}
 		}
-		events <- engine.Event{Type: "complete", Results: results, Err: err, Gen: gen}
+		sendComplete(engine.Event{Type: "complete", Results: results, Err: err, Gen: gen})
 		return nil
 	}
 }
@@ -1530,7 +1633,7 @@ func (m *Model) View() tea.View {
 	switch m.screen {
 	case screenPlane:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select plane"))
-		for i, plane := range planes {
+		for i, plane := range m.planesList() {
 			cursor := "  "
 			if i == m.cursor {
 				cursor = cursorStyle.Render("> ")
@@ -1545,7 +1648,7 @@ func (m *Model) View() tea.View {
 	case screenStacks:
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Select components"))
 		if len(m.visible) == 0 {
-			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("no components apply to plane "+planes[m.plane]))
+			fmt.Fprintf(&b, "%s\n", mutedStyle.Render("no components apply to plane "+m.planeName()))
 		}
 		lastLayer := ""
 		lineIdx := 2
@@ -1607,7 +1710,7 @@ func (m *Model) View() tea.View {
 		if verb != "" {
 			verb = strings.ToUpper(verb[:1]) + verb[1:]
 		}
-		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render(fmt.Sprintf("%s on %s", verb, planes[m.plane])))
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render(fmt.Sprintf("%s on %s", verb, m.planeName())))
 		lastLayer := ""
 		for _, item := range m.runItems {
 			if item.layer != lastLayer {
@@ -1627,7 +1730,7 @@ func (m *Model) View() tea.View {
 				fmt.Fprintf(&b, "      %s\n", errorStyle.Render("✗ "+line))
 			}
 			for _, note := range item.notes {
-				if planes[m.plane] != "dev" && isPhaseNote(note) {
+				if m.planeName() != "dev" && isPhaseNote(note) {
 					continue
 				}
 				fmt.Fprintf(&b, "      %s\n", mutedStyle.Render(note))
@@ -1636,7 +1739,7 @@ func (m *Model) View() tea.View {
 				b.WriteString(renderVerifyTables(item.verification, "      "))
 			}
 		}
-		if planes[m.plane] != "dev" {
+		if m.planeName() != "dev" {
 			b.WriteString(m.renderPhases())
 		}
 		fmt.Fprintf(&b, "\n%s  %d/%d\n", m.bar.View(), m.done, m.total)
@@ -1645,7 +1748,7 @@ func (m *Model) View() tea.View {
 			if m.runErr != nil {
 				fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("Done — "+verb+" finished with errors: "+m.runErr.Error()))
 			} else {
-				failed := false
+				failed := len(m.results) == 0
 				for _, result := range m.results {
 					if result.Status == "failed" || result.Err != nil || result.Driver.ExitCode != 0 {
 						failed = true
@@ -1654,13 +1757,15 @@ func (m *Model) View() tea.View {
 				}
 				if !failed {
 					fmt.Fprintf(&b, "\n%s\n", selectedStyle.Render("Done — "+verb+" completed successfully."))
+				} else if len(m.results) == 0 {
+					fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("Done — "+verb+" produced no results; nothing was run."))
 				} else {
 					fmt.Fprintf(&b, "\n%s\n", errorStyle.Render("Done — "+verb+" finished with errors."))
 				}
 			}
 		}
 	case screenState:
-		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("State on "+planes[m.plane]))
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("State on "+m.planeName()))
 		headerLines := 2
 		if m.busy {
 			b.WriteString(m.busyLine())
@@ -1686,7 +1791,7 @@ func (m *Model) View() tea.View {
 				lineIdx += strings.Count(tables, "\n")
 			}
 		}
-		if planes[m.plane] != "dev" {
+		if m.planeName() != "dev" {
 			hasSeeders := false
 			for _, view := range m.stateView {
 				if view.SeederRole != "" {
@@ -1721,7 +1826,11 @@ func (m *Model) View() tea.View {
 			fmt.Fprintf(&b, "%s\n", mutedStyle.Render(note))
 		}
 	case screenStateConfirm:
-		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Confirm restore"))
+		action := m.confirmAction
+		if action == "" {
+			action = "restore"
+		}
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Confirm "+action))
 		if m.confirm != nil {
 			b.WriteString(m.confirm.View())
 			b.WriteString("\n")
@@ -1733,7 +1842,7 @@ func (m *Model) View() tea.View {
 			b.WriteString("\n")
 		}
 	case screenApplyConfirm:
-		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Confirm apply"))
+		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render("Confirm "+strings.ToLower(verbs[m.verb])))
 		if m.confirm != nil {
 			b.WriteString(m.confirm.View())
 			b.WriteString("\n")
@@ -1854,11 +1963,7 @@ func (m *Model) Screen() string {
 }
 
 func (m *Model) Plane() string {
-	return planes[m.plane]
-}
-
-func (m *Model) Verb() string {
-	return verbs[m.verb]
+	return m.planeName()
 }
 
 func (m *Model) Selection() []string {
@@ -1876,12 +1981,4 @@ func (m *Model) Results() []engine.Result {
 
 func (m *Model) Token() string {
 	return m.token
-}
-
-func (m *Model) Account() string {
-	return m.account
-}
-
-func (m *Model) Serial() string {
-	return m.serial
 }

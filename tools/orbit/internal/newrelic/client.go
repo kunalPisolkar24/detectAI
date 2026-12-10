@@ -33,12 +33,29 @@ type Client struct {
 }
 
 func New() *Client {
-	return &Client{HTTP: &http.Client{Timeout: 30 * time.Second}}
+	return &Client{HTTP: &http.Client{
+		Timeout: 30 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) > 10 {
+				return fmt.Errorf("too many redirects")
+			}
+			if len(via) > 0 && req.URL.Host != via[0].URL.Host {
+				return fmt.Errorf("refusing cross-host redirect from %s to %s (would forward the API key)", via[0].URL.Host, req.URL.Host)
+			}
+			return nil
+		},
+	}}
 }
 
 func (c *Client) endpoint(region string) (string, error) {
 	if c.Endpoint != "" {
-		return c.Endpoint, nil
+		if strings.HasPrefix(c.Endpoint, "https://") {
+			return c.Endpoint, nil
+		}
+		if strings.HasPrefix(c.Endpoint, "http://localhost") || strings.HasPrefix(c.Endpoint, "http://127.0.0.1") || strings.HasPrefix(c.Endpoint, "http://[::1]") {
+			return c.Endpoint, nil
+		}
+		return "", fmt.Errorf("New Relic endpoint %q must be HTTPS (plain HTTP is only allowed for loopback test endpoints)", c.Endpoint)
 	}
 	switch strings.ToUpper(region) {
 	case "", "EU":
@@ -104,6 +121,9 @@ func (e boardEntity) terraformManaged() bool {
 }
 
 func (c *Client) do(ctx context.Context, apiKey, region, query string, variables map[string]any) ([]byte, error) {
+	if apiKey == "" {
+		return nil, fmt.Errorf("New Relic API key is required")
+	}
 	payload, err := json.Marshal(struct {
 		Query     string         `json:"query"`
 		Variables map[string]any `json:"variables,omitempty"`
@@ -154,26 +174,29 @@ func (c *Client) doOnce(ctx context.Context, httpClient Doer, endpoint, apiKey s
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, -1, fmt.Errorf("query New Relic: %w", err)
+		if ctx.Err() != nil {
+			return nil, -1, fmt.Errorf("query New Relic: %w", ctx.Err())
+		}
+		// Transient transport failures (DNS, resets, timeouts) are retryable.
+		return nil, 0, fmt.Errorf("query New Relic: %w", err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, (4<<20)+1))
 	if err != nil {
 		return nil, -1, fmt.Errorf("read New Relic response: %w", err)
 	}
+	if len(body) > 4<<20 {
+		return nil, -1, fmt.Errorf("New Relic response exceeds the 4MiB limit")
+	}
 	if resp.StatusCode != http.StatusOK {
 		text := strings.TrimSpace(string(body))
-		if len(text) > 512 {
-			text = text[:512]
+		if runes := []rune(text); len(runes) > 512 {
+			text = string(runes[:512])
 		}
 		retryAfter := time.Duration(-1)
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 			retryAfter = 0
-			if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds > 0 {
-				wait := time.Duration(seconds) * time.Second
-				if wait > 5*time.Second {
-					wait = 5 * time.Second
-				}
+			if wait, ok := parseRetryAfter(resp.Header.Get("Retry-After")); ok {
 				retryAfter = wait
 			}
 		}
@@ -184,10 +207,37 @@ func (c *Client) doOnce(ctx context.Context, httpClient Doer, endpoint, apiKey s
 			Message string `json:"message"`
 		} `json:"errors"`
 	}
-	if err := json.Unmarshal(body, &probe); err == nil && len(probe.Errors) > 0 {
+	if err := json.Unmarshal(body, &probe); err == nil && len(probe.Errors) > 0 && probe.Errors[0].Message != "" {
 		return nil, -1, fmt.Errorf("New Relic query: %s", probe.Errors[0].Message)
 	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err == nil {
+		if errorsRaw, present := raw["errors"]; present && string(errorsRaw) != "null" {
+			return nil, -1, fmt.Errorf("New Relic query returned errors: %s", strings.TrimSpace(string(body)))
+		}
+	}
 	return body, -1, nil
+}
+
+func parseRetryAfter(header string) (time.Duration, bool) {
+	if seconds, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && seconds > 0 {
+		wait := time.Duration(seconds) * time.Second
+		if wait > 30*time.Second {
+			wait = 30 * time.Second
+		}
+		return wait, true
+	}
+	if when, err := http.ParseTime(header); err == nil {
+		wait := time.Until(when)
+		if wait <= 0 {
+			return 0, true
+		}
+		if wait > 30*time.Second {
+			wait = 30 * time.Second
+		}
+		return wait, true
+	}
+	return 0, false
 }
 
 func (c *Client) ResolveAccount(ctx context.Context, apiKey, region, accountID string) (string, string, error) {
@@ -225,6 +275,10 @@ func (c *Client) ResolveAccount(ctx context.Context, apiKey, region, accountID s
 	if account.ID.String() == "" {
 		return "", "", fmt.Errorf("New Relic account response has no account id")
 	}
+	returnedID, err := account.ID.Int64()
+	if err != nil || returnedID != int64(id) {
+		return "", "", fmt.Errorf("New Relic returned account %s, not the requested account %s", account.ID.String(), accountID)
+	}
 	return account.ID.String(), account.Name, nil
 }
 
@@ -244,6 +298,11 @@ func (c *Client) LiveBoards(ctx context.Context, apiKey, region, accountID strin
 	if accountID == "" {
 		return nil, fmt.Errorf("NEW_RELIC_ACCOUNT_ID is required")
 	}
+	numericID, err := strconv.Atoi(accountID)
+	if err != nil {
+		return nil, fmt.Errorf("NEW_RELIC_ACCOUNT_ID %q must be numeric", accountID)
+	}
+	canonicalAccountID := strconv.Itoa(numericID)
 	var boards []Board
 	var cursor *string
 	count := -1
@@ -255,10 +314,10 @@ func (c *Client) LiveBoards(ctx context.Context, apiKey, region, accountID strin
 		}
 		var result struct {
 			Data struct {
-				Actor struct {
-					EntitySearch struct {
+				Actor *struct {
+					EntitySearch *struct {
 						Count   int `json:"count"`
-						Results struct {
+						Results *struct {
 							NextCursor *string       `json:"nextCursor"`
 							Entities   []boardEntity `json:"entities"`
 						} `json:"results"`
@@ -269,12 +328,22 @@ func (c *Client) LiveBoards(ctx context.Context, apiKey, region, accountID strin
 		if err := json.Unmarshal(body, &result); err != nil {
 			return nil, fmt.Errorf("decode New Relic response: %w", err)
 		}
+		if result.Data.Actor == nil || result.Data.Actor.EntitySearch == nil || result.Data.Actor.EntitySearch.Results == nil {
+			return nil, fmt.Errorf("decode New Relic response: missing entitySearch results")
+		}
 		search := result.Data.Actor.EntitySearch
 		count = search.Count
 		totalSeen += len(search.Results.Entities)
 		for _, entity := range search.Results.Entities {
-			if string(entity.Account.ID) != accountID {
+			entityAccount := string(entity.Account.ID)
+			if n, err := strconv.Atoi(entityAccount); err == nil {
+				entityAccount = strconv.Itoa(n)
+			}
+			if entityAccount != canonicalAccountID {
 				continue
+			}
+			if entity.GUID == "" || entity.Name == "" {
+				return nil, fmt.Errorf("decode New Relic response: board entity missing guid or name")
 			}
 			if strings.Contains(entity.Name, " / ") {
 				continue
@@ -338,8 +407,8 @@ func (c *Client) AccountAlerts(ctx context.Context, apiKey, region, accountID st
 			Data struct {
 				Actor struct {
 					Account *struct {
-						Alerts struct {
-							PoliciesSearch struct {
+						Alerts *struct {
+							PoliciesSearch *struct {
 								NextCursor *string `json:"nextCursor"`
 								Policies   []named `json:"policies"`
 							} `json:"policiesSearch"`
@@ -353,6 +422,9 @@ func (c *Client) AccountAlerts(ctx context.Context, apiKey, region, accountID st
 		}
 		if result.Data.Actor.Account == nil {
 			return nil, nil, notVisible()
+		}
+		if result.Data.Actor.Account.Alerts == nil || result.Data.Actor.Account.Alerts.PoliciesSearch == nil {
+			return nil, nil, fmt.Errorf("decode New Relic response: missing alerts.policiesSearch")
 		}
 		search := result.Data.Actor.Account.Alerts.PoliciesSearch
 		out := make([]Policy, 0, len(search.Policies))
@@ -370,8 +442,8 @@ func (c *Client) AccountAlerts(ctx context.Context, apiKey, region, accountID st
 			Data struct {
 				Actor struct {
 					Account *struct {
-						Alerts struct {
-							ConditionsSearch struct {
+						Alerts *struct {
+							ConditionsSearch *struct {
 								NextCursor *string `json:"nextCursor"`
 								Conditions []struct {
 									ID       string `json:"id"`
@@ -389,6 +461,9 @@ func (c *Client) AccountAlerts(ctx context.Context, apiKey, region, accountID st
 		}
 		if result.Data.Actor.Account == nil {
 			return nil, nil, notVisible()
+		}
+		if result.Data.Actor.Account.Alerts == nil || result.Data.Actor.Account.Alerts.ConditionsSearch == nil {
+			return nil, nil, fmt.Errorf("decode New Relic response: missing alerts.nrqlConditionsSearch")
 		}
 		search := result.Data.Actor.Account.Alerts.ConditionsSearch
 		out := make([]Condition, 0, len(search.Conditions))
@@ -477,7 +552,7 @@ func decodeEntityPage(body []byte, root string) ([]struct {
 		return nil, nil, fmt.Errorf("decode New Relic response: %w", err)
 	}
 	pageRaw, ok := section[root]
-	if !ok {
+	if !ok || string(bytes.TrimSpace(pageRaw)) == "null" {
 		return nil, nil, fmt.Errorf("decode New Relic response: missing %s", root)
 	}
 	var page results
@@ -500,6 +575,7 @@ func decodeEntityPage(body []byte, root string) ([]struct {
 func paginate[T any](fetch func(cursor *string) ([]T, *string, error)) ([]T, error) {
 	var all []T
 	var cursor *string
+	seen := map[string]bool{}
 	for page := 0; page < 100; page++ {
 		items, next, err := fetch(cursor)
 		if err != nil {
@@ -510,6 +586,10 @@ func paginate[T any](fetch func(cursor *string) ([]T, *string, error)) ([]T, err
 		if cursor == nil || *cursor == "" {
 			return all, nil
 		}
+		if seen[*cursor] {
+			return nil, fmt.Errorf("New Relic pagination repeated cursor %q", *cursor)
+		}
+		seen[*cursor] = true
 	}
 	return nil, fmt.Errorf("New Relic pagination did not terminate after 100 pages")
 }

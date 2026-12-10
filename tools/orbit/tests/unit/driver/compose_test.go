@@ -20,7 +20,7 @@ func TestComposeVerbs(t *testing.T) {
 		}, "docker compose -f /repo/services/chats/compose.yml up -d"},
 		{"destroy", func(d driver.ComposeDriver, ctx context.Context, c manifest.Component) (driver.Result, error) {
 			return d.Destroy(ctx, c, nil)
-		}, "docker compose -f /repo/services/chats/compose.yml down"},
+		}, "docker compose -f /repo/services/chats/compose.yml down --remove-orphans"},
 	} {
 		t.Run(tc.verb, func(t *testing.T) {
 			runner := &fakeRunner{}

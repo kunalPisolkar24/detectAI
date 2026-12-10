@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,6 +36,12 @@ func (g *PlanGuard) Check(ctx context.Context, stack manifest.Stack, env map[str
 	declared, err := DeclaredBoards(stack.TerraformRoot)
 	if err != nil {
 		return nil, err
+	}
+	if stack.IsObservability() && len(declared) == 0 {
+		return nil, fmt.Errorf("no dashboard templates found under %s/dashboards; refusing to guard an observability plan without declared boards", stack.TerraformRoot)
+	}
+	if len(declared) > 0 && strings.TrimSpace(planOutput) == "" {
+		return nil, fmt.Errorf("plan output is empty for a stack that declares boards; refusing to apply unguarded")
 	}
 
 	matches := createRE.FindAllStringSubmatch(ansiRE.ReplaceAllString(planOutput, ""), -1)
@@ -101,14 +108,6 @@ func DeclaredBoards(root string) (map[string]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read dashboard template %s: %w", path, err)
 		}
-		match := nameRE.FindSubmatch(data)
-		if match == nil {
-			// Single-line templates have no line-anchored name.
-			match = nameLoose.FindSubmatch(data)
-		}
-		if match == nil {
-			return nil, fmt.Errorf("no dashboard name found in %s", path)
-		}
 		key := normalizeKey(filepath.Base(filepath.Dir(path)))
 		stem := strings.TrimSuffix(filepath.Base(path), ".tftpl")
 		if stem != "prod" {
@@ -117,7 +116,29 @@ func DeclaredBoards(root string) (map[string]string, error) {
 		if _, dup := declared[key]; dup {
 			return nil, fmt.Errorf("duplicate dashboard template key %q (%s)", key, path)
 		}
-		declared[key] = strings.ReplaceAll(string(match[1]), "${environment}", "prod")
+		name, err := dashboardName(data, stem)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		declared[key] = name
 	}
 	return declared, nil
+}
+
+func dashboardName(data []byte, environment string) (string, error) {
+	substituted := strings.ReplaceAll(string(data), "${environment}", environment)
+	var doc struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(substituted), &doc); err == nil && doc.Name != "" {
+		return doc.Name, nil
+	}
+	match := nameRE.FindSubmatch([]byte(substituted))
+	if match == nil {
+		match = nameLoose.FindSubmatch([]byte(substituted))
+	}
+	if match == nil {
+		return "", fmt.Errorf("no dashboard name found")
+	}
+	return string(match[1]), nil
 }

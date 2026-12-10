@@ -54,14 +54,15 @@ func (d *TerraformDriver) run(
 	verb string,
 	verbArgs []string,
 ) (Result, error) {
-	env := opts.Env
-	if stack.TerraformRoot != "" {
+	env := cloneEnv(opts.Env)
+	{
+		// Every run gets an isolated data dir, even root-less stacks, so
+		// parallel runs never race on a shared .terraform directory.
 		dataDir, err := os.MkdirTemp("", "orbit-tfdata-*")
 		if err != nil {
 			return Result{}, fmt.Errorf("create terraform data dir: %w", err)
 		}
 		defer os.RemoveAll(dataDir)
-		env = cloneEnv(opts.Env)
 		env["TF_DATA_DIR"] = dataDir
 		if _, ok := env["TF_PLUGIN_CACHE_DIR"]; !ok {
 			cacheDir, err := pluginCacheDir()
@@ -82,8 +83,16 @@ func (d *TerraformDriver) run(
 	if err != nil {
 		return Result{}, err
 	}
+	released := false
+	releaseOnce := func() {
+		if !released {
+			released = true
+			release()
+		}
+	}
+	defer releaseOnce()
 	init, err := d.Runner.Run(ctx, "terraform", args, env)
-	release()
+	releaseOnce()
 	if err != nil {
 		return Result{}, err
 	}
@@ -95,13 +104,18 @@ func (d *TerraformDriver) run(
 		verbArgs = append(verbArgs, "-out="+opts.PlanOut)
 	}
 	if verb == "apply" && opts.PlanOut != "" {
-		if _, err := os.Stat(opts.PlanOut); err == nil {
-			verbCall := []string{verb, "-input=false", opts.PlanOut}
-			if stack.TerraformRoot != "" {
-				verbCall = append([]string{fmt.Sprintf("-chdir=%s", stack.TerraformRoot)}, verbCall...)
-			}
-			return d.Runner.Run(ctx, "terraform", verbCall, env)
+		info, err := os.Stat(opts.PlanOut)
+		if err != nil {
+			return Result{}, fmt.Errorf("saved plan %s is missing (%w); refusing to re-plan and apply an unguarded plan", opts.PlanOut, err)
 		}
+		if !info.Mode().IsRegular() || info.Size() == 0 {
+			return Result{}, fmt.Errorf("saved plan %s is empty or not a regular file; refusing to re-plan and apply an unguarded plan", opts.PlanOut)
+		}
+		verbCall := []string{verb, "-input=false", opts.PlanOut}
+		if stack.TerraformRoot != "" {
+			verbCall = append([]string{fmt.Sprintf("-chdir=%s", stack.TerraformRoot)}, verbCall...)
+		}
+		return d.Runner.Run(ctx, "terraform", verbCall, env)
 	}
 	verbCall := append([]string{verb}, verbArgs...)
 	for _, target := range opts.Targets {

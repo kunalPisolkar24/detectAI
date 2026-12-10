@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
@@ -50,7 +51,7 @@ func ValidateValues(values Values, rules []manifest.Rule) Errors {
 				add(rule.Kind, "needs a key and a value")
 				continue
 			}
-			if len(values[key]) < int(floor) {
+			if utf8.RuneCountInString(values[key]) < int(floor) {
 				add(key, "missing or shorter than %d chars", int(floor))
 			}
 		case "required_with":
@@ -61,14 +62,14 @@ func ValidateValues(values Values, rules []manifest.Rule) Errors {
 				add(rule.Kind, "needs a trigger, a key and a min_length")
 				continue
 			}
-			if values[trigger] != "" && len(values[key]) < int(floor) {
+			if values[trigger] != "" && utf8.RuneCountInString(values[key]) < int(floor) {
 				add(key, "missing or shorter than %d chars while %s is set", int(floor), trigger)
 			}
 		case "url":
 			key, ok := rule.Params["key"].(string)
 			schemes, hasSchemes := rule.Params["schemes"].([]any)
-			if !ok || !hasSchemes {
-				add(rule.Kind, "needs a key and a schemes list")
+			if !ok || !hasSchemes || len(schemes) == 0 {
+				add(rule.Kind, "needs a key and a non-empty schemes list")
 				continue
 			}
 			raw := values[key]
@@ -76,8 +77,8 @@ func ValidateValues(values Values, rules []manifest.Rule) Errors {
 				continue
 			}
 			parsed, err := url.Parse(raw)
-			if err != nil {
-				add(key, "is not a URL")
+			if err != nil || parsed.Host == "" {
+				add(key, "is not a URL with a host")
 				continue
 			}
 			allowed := false
@@ -89,6 +90,8 @@ func ValidateValues(values Values, rules []manifest.Rule) Errors {
 			if !allowed {
 				add(key, "must use one of %v", schemes)
 			}
+		default:
+			add(rule.Kind, "unknown rule kind %q", rule.Kind)
 		}
 	}
 

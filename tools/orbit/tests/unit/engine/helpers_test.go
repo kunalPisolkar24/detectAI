@@ -24,6 +24,7 @@ type driverCall struct {
 	backend driver.Backend
 	env     map[string]string
 	targets []string
+	planOut string
 }
 
 type fakeDriver struct {
@@ -40,8 +41,11 @@ type fakeDriver struct {
 func (f *fakeDriver) record(verb string, stack manifest.Stack, opts driver.Options) (driver.Result, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, driverCall{
-		verb: verb, stack: stack.Name, backend: opts.Backend, env: opts.Env, targets: opts.Targets,
+		verb: verb, stack: stack.Name, backend: opts.Backend, env: opts.Env, targets: opts.Targets, planOut: opts.PlanOut,
 	})
+	if verb == "plan" && opts.PlanOut != "" {
+		_ = os.WriteFile(opts.PlanOut, []byte("fake saved plan"), 0o600)
+	}
 	f.inflight++
 	if f.inflight > f.maxInflight {
 		f.maxInflight = f.inflight
@@ -204,6 +208,7 @@ func (f *fakeCompose) Inspect(_ context.Context, component manifest.Component, _
 }
 
 type fakeCredentials struct {
+	mu           sync.Mutex
 	calls        []string
 	err          error
 	forErr       map[string]error
@@ -218,7 +223,9 @@ func (f *fakeCredentials) SeederStatus(_, _ string, stack manifest.Stack) (strin
 }
 
 func (f *fakeCredentials) For(_ context.Context, plane string, stack manifest.Stack) (map[string]string, error) {
+	f.mu.Lock()
 	f.calls = append(f.calls, plane+"/"+stack.Name)
+	f.mu.Unlock()
 	if err, ok := f.forErr[stack.Name]; ok && err != nil {
 		return nil, err
 	}
@@ -229,7 +236,9 @@ func (f *fakeCredentials) For(_ context.Context, plane string, stack manifest.St
 }
 
 func (f *fakeCredentials) DropSeeder(_ context.Context, plane, _ string, stack manifest.Stack) ([]string, error) {
+	f.mu.Lock()
 	f.dropCalls = append(f.dropCalls, plane+"/"+stack.Name)
+	f.mu.Unlock()
 	return f.dropNotes, f.dropErr
 }
 
@@ -415,13 +424,16 @@ func (f *fakeApprover) ApproveVerb(_ context.Context, verb, plane string, stack 
 }
 
 type fakeGuard struct {
+	mu    sync.Mutex
 	notes []string
 	err   error
 	calls []string
 }
 
 func (f *fakeGuard) Check(_ context.Context, stack manifest.Stack, _ map[string]string, planOutput string) ([]string, error) {
+	f.mu.Lock()
 	f.calls = append(f.calls, stack.Name+"|"+planOutput)
+	f.mu.Unlock()
 	return f.notes, f.err
 }
 

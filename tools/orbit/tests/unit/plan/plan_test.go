@@ -22,7 +22,7 @@ func TestDecide(t *testing.T) {
 		{"created", []plan.ServiceState{{Service: "svc", State: plan.StateCreated, Hash: "good"}}, plan.ActionStart, []string{"svc"}, false, true, "svc would start"},
 		{"exited with drift", []plan.ServiceState{{Service: "svc", State: plan.StateExited, Hash: "old"}}, plan.ActionRecreate, nil, true, true, "svc would recreate (config changed)"},
 		{"running clean", []plan.ServiceState{{Service: "svc", State: plan.StateRunning, Hash: "good"}}, plan.ActionNone, nil, false, true, "svc running — no action"},
-		{"running unhealthy", []plan.ServiceState{{Service: "svc", State: plan.StateRunning, Health: "unhealthy", Hash: "good"}}, plan.ActionNone, nil, false, true, "svc running (unhealthy) — no action"},
+		{"running unhealthy", []plan.ServiceState{{Service: "svc", State: plan.StateRunning, Health: "unhealthy", Hash: "good"}}, plan.ActionRecreate, nil, true, true, "svc would recreate (unhealthy)"},
 		{"running with drift", []plan.ServiceState{{Service: "svc", State: plan.StateRunning, Hash: "old"}}, plan.ActionRecreate, nil, true, true, "svc would recreate (config changed)"},
 		{"running without label", []plan.ServiceState{{Service: "svc", State: plan.StateRunning}}, plan.ActionRecreate, nil, true, true, "svc would recreate (config changed)"},
 	} {

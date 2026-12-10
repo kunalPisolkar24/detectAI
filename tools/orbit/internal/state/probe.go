@@ -38,5 +38,8 @@ func Probe(ctx context.Context, endpoint string) error {
 		return emulatorUnreachable(endpoint, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 500 {
+		return emulatorUnreachable(endpoint, fmt.Errorf("unexpected HTTP status %s from endpoint", resp.Status))
+	}
 	return nil
 }

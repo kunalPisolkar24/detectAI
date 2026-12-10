@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -13,7 +14,10 @@ import (
 
 type applyErrDriver struct{ err error }
 
-func (d applyErrDriver) Plan(_ context.Context, _ manifest.Stack, _ driver.Options) (driver.Result, error) {
+func (d applyErrDriver) Plan(_ context.Context, _ manifest.Stack, opts driver.Options) (driver.Result, error) {
+	if opts.PlanOut != "" {
+		_ = os.WriteFile(opts.PlanOut, []byte("fake saved plan"), 0o600)
+	}
 	return driver.Result{}, nil
 }
 

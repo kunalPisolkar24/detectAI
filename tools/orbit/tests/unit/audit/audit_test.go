@@ -106,10 +106,21 @@ func TestAuditFailures(t *testing.T) {
 func TestAuditSkipsStacksWithoutDashboards(t *testing.T) {
 	boards := &fakeBoards{err: errors.New("should not be called")}
 	notes, err := audit.New(boards).Check(context.Background(), manifest.Stack{Name: "infra"}, auditEnv())
-	if err != nil || len(notes) != 0 {
-		t.Fatalf("notes = %v, err = %v", notes, err)
+	if err != nil || len(notes) == 0 {
+		t.Fatalf("notes = %v, err = %v, want an explicit skip note", notes, err)
 	}
 	if boards.calls != 0 {
 		t.Errorf("no live call expected for a stack without dashboards: %d", boards.calls)
+	}
+}
+
+func TestAuditObservabilityWithoutTemplatesErrors(t *testing.T) {
+	boards := &fakeBoards{}
+	_, err := audit.New(boards).Check(context.Background(), manifest.Stack{Name: "observability", Slug: "observability", TerraformRoot: t.TempDir()}, auditEnv())
+	if err == nil {
+		t.Fatal("observability stack with no dashboard templates must error, not pass vacuously")
+	}
+	if boards.calls != 0 {
+		t.Errorf("no live call expected: %d", boards.calls)
 	}
 }

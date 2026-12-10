@@ -49,8 +49,8 @@ func TestCacheRejectsExpiredAndNearExpiry(t *testing.T) {
 			cache := carrier.Cache{Dir: t.TempDir()}
 			session := validSession(testRole)
 			session.ExpiresAt = tc.expires
-			if err := cache.Save(session); err != nil {
-				t.Fatal(err)
+			if err := cache.Save(session); err == nil {
+				t.Fatal("saving an expired/near-expiry session should fail")
 			}
 			if _, ok := cache.Load(testRole); ok {
 				t.Error("stale session was returned")

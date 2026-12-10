@@ -1,6 +1,7 @@
 package inject_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/inject"
@@ -55,6 +56,7 @@ func TestSourcesAndFormats(t *testing.T) {
 	m := loadManifest(t, `version: 1
 planes:
   aws: {}
+  floci: {endpoint: http://localhost:4566}
 defaults:
   region: ap-southeast-2
 layers:
@@ -66,7 +68,6 @@ layers:
         - {var: SLUG, manifest: slug}
         - {var: ENDPOINT, manifest: plane_endpoint}
         - {var: WITH_DEFAULT, values: MISSING, default: fallback}
-        - {var: SKIPPED, values: ALSO_MISSING}
         - {var: AS_JSON, value: "text", format: json}
         - {var: AS_CSV, values: LIST, format: csv_json}
     stacks:
@@ -75,7 +76,7 @@ layers:
         driver: terraform
 `)
 	loaded := values.Values{"API_KEY": "secret", "LIST": "a, b,,c"}
-	result, err := inject.Build(m, m.Stacks[0], loaded, "aws", "123")
+	result, err := inject.Build(m, m.Stacks[0], loaded, "floci", "000000000000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,11 +94,33 @@ layers:
 			t.Errorf("%s = %q, want %q", key, result.Env[key], expected)
 		}
 	}
-	if _, exists := result.Env["SKIPPED"]; exists {
-		t.Error("a rule with a missing source and no default must be skipped")
+	if got := result.Env["ENDPOINT"]; got != "http://localhost:4566" {
+		t.Errorf("ENDPOINT = %q, want the floci endpoint", got)
 	}
-	if _, exists := result.Env["ENDPOINT"]; exists {
-		t.Error("a missing plane endpoint must not set a var")
+}
+
+func TestUnresolvedRuleWithoutDefaultErrors(t *testing.T) {
+	m := loadManifest(t, `version: 1
+planes:
+  aws: {}
+layers:
+  - name: secrets
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+        inject:
+          - {var: SKIPPED, values: ALSO_MISSING}
+          - {var: ENDPOINT, manifest: plane_endpoint}
+`)
+	_, err := inject.Build(m, m.Stacks[0], values.Values{}, "aws", "123456789012")
+	if err == nil {
+		t.Fatal("unresolved rules without defaults must error, not silently skip")
+	}
+	for _, want := range []string{"SKIPPED", "ENDPOINT"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not name unresolved rule %s", err, want)
+		}
 	}
 }
 

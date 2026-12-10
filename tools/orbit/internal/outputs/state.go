@@ -27,13 +27,12 @@ type StateProvider struct {
 	Manifest  *manifest.Manifest
 	NewClient func(plane string, backend driver.Backend) (StateReader, error)
 
-	mu    sync.Mutex
-	cache map[string]map[string]json.RawMessage
+	mu       sync.Mutex
+	cache    map[string]map[string]json.RawMessage
+	inflight map[string]chan struct{}
 }
 
 func (p *StateProvider) Lookup(ctx context.Context, plane, account, stack, output, item string) (string, bool, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	all, err := p.outputs(ctx, plane, account, stack)
 	if err != nil {
 		return "", false, err
@@ -44,10 +43,10 @@ func (p *StateProvider) Lookup(ctx context.Context, plane, account, stack, outpu
 	}
 	var values map[string]string
 	if err := json.Unmarshal(raw, &values); err != nil {
-		return "", false, nil
+		return "", false, fmt.Errorf("output %s in stack %s is not a map of strings (catalog drift?): %w", output, stack, err)
 	}
 	value, ok := values[item]
-	if !ok {
+	if !ok || value == "" {
 		return "", false, nil
 	}
 	return value, true, nil
@@ -72,8 +71,32 @@ func cacheKey(plane, account, stackName string) string {
 
 func (p *StateProvider) outputs(ctx context.Context, plane, account, stackName string) (map[string]json.RawMessage, error) {
 	key := cacheKey(plane, account, stackName)
-	if cached, ok := p.cache[key]; ok {
-		return cached, nil
+	for {
+		p.mu.Lock()
+		cached, hit := p.cache[key]
+		done, flying := p.inflight[key]
+		if !flying && !hit {
+			if p.inflight == nil {
+				p.inflight = map[string]chan struct{}{}
+			}
+			done = make(chan struct{})
+			p.inflight[key] = done
+		}
+		p.mu.Unlock()
+		if hit {
+			return cached, nil
+		}
+		if flying {
+			<-done
+			continue
+		}
+		defer func() {
+			p.mu.Lock()
+			delete(p.inflight, key)
+			close(done)
+			p.mu.Unlock()
+		}()
+		break
 	}
 	stack, ok := p.Manifest.StackNamed(stackName)
 	if !ok {
@@ -90,7 +113,9 @@ func (p *StateProvider) outputs(ctx context.Context, plane, account, stackName s
 	})
 	if err != nil {
 		if isNotFound(err) {
-			return nil, nil
+			empty := map[string]json.RawMessage{}
+			p.store(key, empty)
+			return empty, nil
 		}
 		return nil, fmt.Errorf("read state for %s: %w", stackName, err)
 	}
@@ -98,9 +123,12 @@ func (p *StateProvider) outputs(ctx context.Context, plane, account, stackName s
 		return nil, fmt.Errorf("read state for %s: empty response body", stackName)
 	}
 	defer output.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(output.Body, 16<<20))
+	body, err := io.ReadAll(io.LimitReader(output.Body, (16<<20)+1))
 	if err != nil {
 		return nil, fmt.Errorf("read state for %s: %w", stackName, err)
+	}
+	if len(body) > 16<<20 {
+		return nil, fmt.Errorf("read state for %s: state exceeds 16MiB", stackName)
 	}
 	var state struct {
 		Outputs map[string]struct {
@@ -118,11 +146,17 @@ func (p *StateProvider) outputs(ctx context.Context, plane, account, stackName s
 		}
 		all[name] = raw
 	}
+	p.store(key, all)
+	return all, nil
+}
+
+func (p *StateProvider) store(key string, all map[string]json.RawMessage) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.cache == nil {
 		p.cache = map[string]map[string]json.RawMessage{}
 	}
 	p.cache[key] = all
-	return all, nil
 }
 
 func (p *StateProvider) client(plane string, backend driver.Backend) (StateReader, error) {
