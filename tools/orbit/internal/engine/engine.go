@@ -292,17 +292,24 @@ func (r *Runner) runLevels(
 		slices.Reverse(levels)
 	}
 	results := make([]Result, 0, len(works))
+	emitDone := func(result Result, aliases []string) {
+		r.emit(Event{Type: "done", Result: result})
+		for _, alias := range aliases {
+			copy := result
+			copy.Component = alias
+			r.emit(Event{Type: "done", Result: copy})
+		}
+	}
 	appendSkipped := func(from int, reason error) {
 		for li := from; li < len(levels); li++ {
 			for _, index := range levels[li] {
 				result := Result{Component: works[index].component.ID, Status: "skipped", Err: reason}
 				results = append(results, result)
-				r.emit(Event{Type: "done", Result: result})
+				emitDone(result, works[index].aliases)
 				for _, alias := range works[index].aliases {
 					copy := result
 					copy.Component = alias
 					results = append(results, copy)
-					r.emit(Event{Type: "done", Result: copy})
 				}
 			}
 		}
@@ -322,7 +329,11 @@ func (r *Runner) runLevels(
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				levelResults[slot] = r.runWork(ctx, works[index].component, plane, verb, account, works[index].targets, runOpts)
+				result := r.runWork(ctx, works[index].component, plane, verb, account, works[index].targets, runOpts)
+				levelResults[slot] = result
+				// Report completion as soon as this unit finishes,
+				// not when the slowest unit in the level does.
+				emitDone(result, works[index].aliases)
 			}()
 		}
 		wg.Wait()
@@ -330,12 +341,10 @@ func (r *Runner) runLevels(
 		for slot, index := range level {
 			result := levelResults[slot]
 			results = append(results, result)
-			r.emit(Event{Type: "done", Result: result})
 			for _, alias := range works[index].aliases {
 				copy := result
 				copy.Component = alias
 				results = append(results, copy)
-				r.emit(Event{Type: "done", Result: copy})
 			}
 			if result.Status == "failed" {
 				failed = true

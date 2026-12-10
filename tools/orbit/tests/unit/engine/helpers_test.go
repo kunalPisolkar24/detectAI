@@ -33,6 +33,7 @@ type fakeDriver struct {
 	failOn      string
 	stderr      string
 	delay       time.Duration
+	gates       map[string]chan struct{}
 	inflight    int
 	maxInflight int
 	onCall      func(verb string)
@@ -54,6 +55,9 @@ func (f *fakeDriver) record(verb string, stack manifest.Stack, opts driver.Optio
 	f.mu.Unlock()
 	if f.onCall != nil {
 		f.onCall(verb)
+	}
+	if gate, ok := f.gates[stack.Name]; ok {
+		<-gate
 	}
 	if delay > 0 {
 		time.Sleep(delay)
@@ -95,12 +99,22 @@ func loadManifest(t *testing.T, content string) *manifest.Manifest {
 type recordingProgress struct {
 	mu     sync.Mutex
 	events []engine.Event
+	onSend func(engine.Event)
 }
 
 func (r *recordingProgress) Send(event engine.Event) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.events = append(r.events, event)
+	r.mu.Unlock()
+	if r.onSend != nil {
+		r.onSend(event)
+	}
+}
+
+func (r *recordingProgress) snapshot() []engine.Event {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]engine.Event(nil), r.events...)
 }
 
 type composeCall struct {

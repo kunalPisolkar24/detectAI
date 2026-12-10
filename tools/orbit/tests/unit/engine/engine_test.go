@@ -1151,6 +1151,85 @@ func TestProgressEventsForGroupedComponents(t *testing.T) {
 	}
 }
 
+func TestProgressDoneEmittedPerUnitNotPerLevel(t *testing.T) {
+	m := loadManifest(t, parallelCatalog)
+	releaseInfra := make(chan struct{})
+	released := false
+	closeGate := func() {
+		if !released {
+			released = true
+			close(releaseInfra)
+		}
+	}
+	defer closeGate()
+
+	obsDone := make(chan struct{}, 1)
+	progress := &recordingProgress{onSend: func(event engine.Event) {
+		if event.Type == "done" && event.Result.Component == "obs" {
+			select {
+			case obsDone <- struct{}{}:
+			default:
+			}
+		}
+	}}
+	d := &fakeDriver{gates: map[string]chan struct{}{"infra": releaseInfra}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Progress = progress
+	components := selectComponents(t, m, "queue", "obs")
+
+	type runOutcome struct {
+		results []engine.Result
+		err     error
+	}
+	outcome := make(chan runOutcome, 1)
+	go func() {
+		results, err := r.Run(context.Background(), components, "floci", "plan", "000000000000")
+		outcome <- runOutcome{results: results, err: err}
+	}()
+
+	select {
+	case <-obsDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("obs done event was not emitted while infra was still running")
+	}
+	for _, event := range progress.snapshot() {
+		if event.Type == "done" && event.Result.Component == "queue" {
+			t.Error("queue done event emitted before infra finished")
+		}
+	}
+
+	closeGate()
+	var got runOutcome
+	select {
+	case got = <-outcome:
+	case <-time.After(10 * time.Second):
+		t.Fatal("run did not finish after releasing infra")
+	}
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	if len(got.results) != 2 {
+		t.Fatalf("results = %+v, want queue and obs", got.results)
+	}
+	for _, result := range got.results {
+		if result.Status != "planned" {
+			t.Errorf("%s status = %q, want planned", result.Component, result.Status)
+		}
+	}
+	if resultIndex(got.results, "queue") > resultIndex(got.results, "obs") {
+		t.Errorf("results should keep level order (queue before obs): %+v", got.results)
+	}
+	var doneOrder []string
+	for _, event := range progress.snapshot() {
+		if event.Type == "done" {
+			doneOrder = append(doneOrder, event.Result.Component)
+		}
+	}
+	if !reflect.DeepEqual(doneOrder, []string{"obs", "queue"}) {
+		t.Errorf("done order = %v, want obs emitted before queue", doneOrder)
+	}
+}
+
 func TestDriverFailureStops(t *testing.T) {
 	m := loadManifest(t, catalog)
 	d := &fakeDriver{failOn: "infra"}
