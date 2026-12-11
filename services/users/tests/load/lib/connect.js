@@ -199,29 +199,6 @@ export function loginUser({ baseUrl, apiKey, email, password, timeout, timeoutMs
   return result;
 }
 
-export function refreshToken({ baseUrl, apiKey, sessionId, timeout, timeoutMs, metrics, scenario }) {
-  const result = call({
-    baseUrl,
-    service: AUTH,
-    method: "Refresh",
-    body: {},
-    apiKey,
-    sessionId,
-    timeout,
-    timeoutMs,
-    metrics,
-    scenario,
-    op: "refresh",
-    checks: {
-      "status is 200": (r) => r.status === 200,
-      "carries an access token": (r) => jsonString(r, "accessToken") !== "",
-      "carries a positive expiry": (r) => (countField(r, "expiresIn") || 0) > 0,
-    },
-  });
-  result.accessToken = result.passed ? jsonString(result.res, "accessToken") : null;
-  return result;
-}
-
 // The burst-budget driver: malformed OAuthSignIn calls (no provider, no
 // proof) are rejected by the handler before any external verifier, Argon2,
 // or database work — but the rate limiter in front of the handler still
@@ -458,6 +435,34 @@ export function ingestEvent({ baseUrl, apiKey, event, timeout, timeoutMs, metric
   });
   result.inserted = result.passed ? boolField(result.res, "inserted") : null;
   return result;
+}
+
+// Ingest-side validation rejection: the event never reaches the store, so
+// the row scores on the expectation metric like other expected refusals.
+export function expectIngestRejection({ baseUrl, apiKey, event, timeout, metrics, scenario }) {
+  const payloadText = typeof event.payload === "string" ? event.payload : JSON.stringify(event.payload);
+  return expectRejection({
+    baseUrl,
+    service: PAYMENT,
+    method: "IngestEvent",
+    body: {
+      event_id: event.eventId,
+      environment: event.environment,
+      event_type: event.eventType,
+      occurred_at: event.occurredAtIso,
+      user_id: event.userId || "",
+      customer_id: event.customerId || "",
+      subscription_id: event.subscriptionId || "",
+      payload: b64encode(payloadText),
+    },
+    apiKey,
+    timeout,
+    metrics,
+    scenario,
+    op: "ingest",
+    expectedStatus: 400,
+    expectedCode: "invalid_argument",
+  });
 }
 
 export function processBatch({ baseUrl, apiKey, batchLimit, lease, timeout, timeoutMs, metrics, scenario }) {

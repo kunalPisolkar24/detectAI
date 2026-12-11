@@ -3,7 +3,6 @@ import { Counter, Rate, Trend } from "k6/metrics";
 const DEFAULT_OPS = [
   "register",
   "login",
-  "refresh",
   "getme",
   "getusage",
   "listsessions",

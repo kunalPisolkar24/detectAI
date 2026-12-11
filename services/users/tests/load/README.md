@@ -89,13 +89,14 @@ latency never owns the users thresholds.
 
 The smoke's lifecycle is the contract in one pass: register (plus duplicate and
 case-variant duplicate → 409), wrong-password and ghost logins (401), login, `GetMe`,
-`GetUsage` self-consistency, `ListSessions` (both sessions, `current` flag), double
-`Refresh`, revoke the first session (then 401), `Logout` (then 401), a foreign revoke
+`GetUsage` self-consistency, `ListSessions` (both sessions, `current` flag), repeated
+`GetMe` on the live session, revoke the first session (then 401), `Logout` (then 401), a foreign revoke
 pinned to current behavior (the DB row is untouched, but the cache layer negative-marks
 the victim session for a minute, so the victim is refused until it expires), and
 `LogoutAll` killing both sessions of its
 account via the epoch. The payments section drives the state machine through observable
-premium flips: an unknown-type event and a malformed payload change nothing; a
+premium flips: an unknown-type event changes nothing and a malformed payload is
+rejected at ingest; a
 customer-resolved subscription turns premium on; a stale (older `occurred_at`) cancel is
 ignored; a fresh cancel turns it off; recreate then `Sweep` turns it off again — with a
 duplicate `event_id` ingest asserting `inserted:false` along the way. The rejection
@@ -113,8 +114,8 @@ profile (`USERS_LOAD_MIX_*`):
 
 - **read** — `GetMe` (cold cache-aside fill), `GetUsage` (two uncached PG reads),
   `ListSessions`, `GetMe` again (warm hit)
-- **auth** — `Login` (credentials read + Argon2 verify + session insert), `Refresh`
-  (per-session lock + rotate update), `LogoutAll` (bulk revoke + epoch write)
+- **auth** — `Login` (credentials read + Argon2 verify + session insert), `GetMe`
+  (session lookup + touch), `LogoutAll` (bulk revoke + epoch write)
 - **session** — second `Login`, `ListSessions`, `RevokeSession` on the second session,
   `GetMe` on the first
 - **ingest** — two `IngestEvent` inserts with unique event ids
@@ -174,8 +175,8 @@ processing loops; `USERS_LOAD_CONTENT_BYTES`, `USERS_LOAD_ANALYZE_CHARS`, and
   call, not a DB op; validation refusals are covered (and drive the write-budget row).
 - Daily usage-limit refusal — reaching it needs 100 charges on one account, which
   contradicts the tiny local sizing; it is unit-tested.
-- Session expiry — the 720h TTL cannot be constructed in a run; the revoked-session
-  path exercises the same interceptor branch.
+- Session expiry — the 168h TTL (336h max lifetime) cannot be constructed in a run; the
+  revoked-session path exercises the same interceptor branch.
 - DB-down failure injection — destabilizes the local stacks the rig shares.
 
 Threshold breaches make k6 exit non-zero, and both commands propagate that to the shell
