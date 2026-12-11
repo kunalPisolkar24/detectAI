@@ -1366,8 +1366,8 @@ func (m *Model) phaseStart(id string) {
 		p.seeder = "done"
 		p.seederDetail = "session ready"
 	}
-	p.state = "running"
-	p.stateDetail = "working…"
+	// State transitions arrive as engine phase events (see
+	// updateProgress), not from component start/done.
 }
 
 func (m *Model) applyPhaseDone(result engine.Result) {
@@ -1428,31 +1428,9 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 			p.state = "skipped"
 			p.stateDetail = "kept"
 		}
-	case verb == "apply":
-		switch status {
-		case "failed":
-			p.state = "failed"
-			p.stateDetail = "not saved"
-		case "skipped":
-			p.state = "skipped"
-			p.stateDetail = "skipped"
-		default:
-			p.state = "done"
-			p.stateDetail = "snapshot saved"
-		}
-	default:
-		switch status {
-		case "failed":
-			p.state = "failed"
-			p.stateDetail = "check failed"
-		case "skipped":
-			p.state = "skipped"
-			p.stateDetail = "skipped"
-		default:
-			p.state = "done"
-			p.stateDetail = "ledger checked"
-		}
 	}
+	// Apply/plan state transitions come from engine phase events, so a
+	// fast compose unit finishing never ticks its stack's state.
 }
 
 func purgeDetail(result engine.Result) string {
@@ -1569,6 +1547,17 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 		return m, m.waitForEventGen(event.Gen)
 	case "output":
 		m.setLine(event.Component, event.Line)
+		return m, m.waitForEventGen(event.Gen)
+	case "phase":
+		if p := m.phaseForComponent(event.Component); p != nil {
+			if event.Line == "working…" {
+				p.state = "running"
+				p.stateDetail = event.Line
+			} else {
+				p.state = "done"
+				p.stateDetail = event.Line
+			}
+		}
 		return m, m.waitForEventGen(event.Gen)
 	case "done":
 		m.setStatus(event.Result.Component, resultStatus(event.Result))

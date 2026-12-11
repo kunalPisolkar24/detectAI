@@ -461,6 +461,8 @@ func (f *fakeGuard) Check(_ context.Context, stack manifest.Stack, _ map[string]
 }
 
 func calledStacks(f *fakeDriver) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	names := make([]string, 0, len(f.calls))
 	for _, call := range f.calls {
 		names = append(names, call.stack)

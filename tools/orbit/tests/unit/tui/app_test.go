@@ -1419,6 +1419,8 @@ func TestRunWindowFollowsTailUntilScrolledUp(t *testing.T) {
 	_ = app.View()
 	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
 	_ = app.View()
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "working…"})
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "ledger checked"})
 	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{
 		Component: "first", Status: "applied", Notes: numberedNotes("first-note", 12),
 	}})
@@ -1559,15 +1561,63 @@ func TestRunShowsSeederAndStateSections(t *testing.T) {
 
 	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
 	view := app.View().Content
-	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session ready", "STATES", "working…"} {
+	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session ready", "STATES"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("running view should show %q in the seeder/state sections: %q", want, view)
 		}
 	}
+	if strings.Contains(view, "working…") {
+		t.Errorf("state should stay pending until the engine phase event: %q", view)
+	}
 
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "working…"})
+	if view := app.View().Content; !strings.Contains(view, "working…") {
+		t.Errorf("phase event should show state working: %q", view)
+	}
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "ledger checked"})
 	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "planned"}})
 	if view := app.View().Content; !strings.Contains(view, "ledger checked") {
 		t.Errorf("finished stack should show its state checked: %q", view)
+	}
+}
+
+func TestRunLevelStartAndPhaseEventsDriveSpinnersAndStates(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app = resizeWindow(t, app, 100, 24)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	// One combined level start spins every component in the level.
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
+	view := stripANSI(app.View().Content)
+	if n := strings.Count(view, "running"); n != 2 {
+		t.Errorf("level start should mark both components running, found %d running rows: %q", n, view)
+	}
+
+	// A fast done alone never ticks its stack's state.
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "second", Status: "planned"}})
+	view = stripANSI(app.View().Content)
+	if n := strings.Count(view, "ledger checked"); n != 0 {
+		t.Errorf("done event should not tick state, found %d ledger-checked rows: %q", n, view)
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "second", Line: "ledger checked"})
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "snapshot saved"})
+	view = stripANSI(app.View().Content)
+	if n := strings.Count(view, "ledger checked"); n != 1 {
+		t.Errorf("phase event should tick only its own stack's state, found %d: %q", n, view)
+	}
+	if n := strings.Count(view, "snapshot saved"); n != 1 {
+		t.Errorf("snapshot phase should tick the first stack's state, found %d: %q", n, view)
 	}
 }
 

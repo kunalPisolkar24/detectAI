@@ -341,8 +341,12 @@ func (r *Runner) runLevels(
 			appendSkipped(levelIndex, err)
 			return results, nil
 		}
+		var ids []string
 		for _, index := range level {
-			ids := append([]string{works[index].component.ID}, works[index].aliases...)
+			ids = append(ids, works[index].component.ID)
+			ids = append(ids, works[index].aliases...)
+		}
+		if len(ids) > 0 {
 			r.emit(Event{Type: "start", Components: ids})
 		}
 		levelResults := make([]Result, len(level))
@@ -691,6 +695,7 @@ func (r *Runner) runWork(
 	}
 	var notes []string
 	if !skipRestore {
+		r.emit(Event{Type: "phase", Component: item.ID, Line: "working…"})
 		var err error
 		notes, err = r.Store.Restore(ctx, plane, stack.Slug, backend, env)
 		result.Notes = append(result.Notes, notes...)
@@ -699,6 +704,9 @@ func (r *Runner) runWork(
 			result.Err = err
 			return result
 		}
+		r.emit(Event{Type: "phase", Component: item.ID, Line: "ledger checked"})
+	} else {
+		r.emit(Event{Type: "phase", Component: item.ID, Line: "ledger checked"})
 	}
 	opts := driver.Options{Backend: backend, Env: env, Targets: targets}
 	var executed driver.Result
@@ -733,8 +741,11 @@ func (r *Runner) runWork(
 		if err != nil {
 			result.Status = "failed"
 			result.Err = err
-		} else if r.Outputs != nil {
-			r.Outputs.Invalidate(stack.Name)
+		} else {
+			r.emit(Event{Type: "phase", Component: item.ID, Line: "snapshot saved"})
+			if r.Outputs != nil {
+				r.Outputs.Invalidate(stack.Name)
+			}
 		}
 	}
 	if result.Status == "applied" && r.Auditor != nil && stack.IsObservability() {

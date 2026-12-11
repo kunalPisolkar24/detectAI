@@ -1188,19 +1188,25 @@ func TestProgressEventsForGroupedComponents(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if len(progress.events) != 3 {
-		t.Fatalf("events = %+v, want start + two done", progress.events)
-	}
-	start := progress.events[0]
-	if start.Type != "start" || !reflect.DeepEqual(start.Components, []string{"cache", "db"}) {
-		t.Errorf("start event = %+v", start)
-	}
-	for _, event := range progress.events[1:] {
-		if event.Type != "done" {
-			t.Errorf("event type = %q, want done", event.Type)
+	var starts, dones []engine.Event
+	for _, event := range progress.events {
+		switch event.Type {
+		case "start":
+			starts = append(starts, event)
+		case "done":
+			dones = append(dones, event)
 		}
 	}
-	if got := []string{progress.events[1].Result.Component, progress.events[2].Result.Component}; !reflect.DeepEqual(got, []string{"cache", "db"}) {
+	if len(starts) != 1 {
+		t.Fatalf("start events = %+v, want one combined start", starts)
+	}
+	if !reflect.DeepEqual(starts[0].Components, []string{"cache", "db"}) {
+		t.Errorf("start components = %v, want [cache db]", starts[0].Components)
+	}
+	if len(dones) != 2 {
+		t.Fatalf("done events = %+v, want two", dones)
+	}
+	if got := []string{dones[0].Result.Component, dones[1].Result.Component}; !reflect.DeepEqual(got, []string{"cache", "db"}) {
 		t.Errorf("done components = %v", got)
 	}
 }
@@ -1281,6 +1287,134 @@ func TestProgressDoneEmittedPerUnitNotPerLevel(t *testing.T) {
 	}
 	if !reflect.DeepEqual(doneOrder, []string{"obs", "queue"}) {
 		t.Errorf("done order = %v, want obs emitted before queue", doneOrder)
+	}
+}
+
+func TestLevelStartIsSingleEventAndPhasesComeFromTerraformWork(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "mongo", State: plan.StateExited, Hash: "abc"}},
+	}}
+	progress := &recordingProgress{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	r.Progress = progress
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue", "mongo"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "queue") != "applied" || statusOf(results, "mongo") != "applied" {
+		t.Fatalf("results = %+v, want queue and mongo applied", results)
+	}
+	events := progress.snapshot()
+	var starts []engine.Event
+	for _, event := range events {
+		if event.Type == "start" {
+			starts = append(starts, event)
+		}
+	}
+	if len(starts) != 1 {
+		t.Fatalf("start events = %+v, want one combined level start", starts)
+	}
+	startSet := map[string]bool{}
+	for _, id := range starts[0].Components {
+		startSet[id] = true
+	}
+	if len(startSet) != 2 || !startSet["queue"] || !startSet["mongo"] {
+		t.Errorf("level start components = %v, want queue and mongo", starts[0].Components)
+	}
+	var queuePhases []string
+	queueDoneAt, snapshotAt := -1, -1
+	for i, event := range events {
+		if event.Type == "phase" && event.Component == "mongo" {
+			t.Errorf("compose work emitted a phase event: %+v", event)
+		}
+		if event.Type == "phase" && event.Component == "queue" {
+			queuePhases = append(queuePhases, event.Line)
+			if event.Line == "snapshot saved" {
+				snapshotAt = i
+			}
+		}
+		if event.Type == "done" && event.Result.Component == "queue" {
+			queueDoneAt = i
+		}
+	}
+	if want := []string{"working…", "ledger checked", "snapshot saved"}; !reflect.DeepEqual(queuePhases, want) {
+		t.Errorf("queue phases = %v, want %v", queuePhases, want)
+	}
+	if snapshotAt < 0 || queueDoneAt < 0 || snapshotAt > queueDoneAt {
+		t.Errorf("snapshot phase should precede queue done (snapshot=%d done=%d)", snapshotAt, queueDoneAt)
+	}
+}
+
+func TestNextLevelDoesNotStartBeforePreviousLevelFinishes(t *testing.T) {
+	m := loadManifest(t, parallelCatalog)
+	gate := make(chan struct{})
+	released := false
+	closeGate := func() {
+		if !released {
+			released = true
+			close(gate)
+		}
+	}
+	defer closeGate()
+
+	obsDone := make(chan struct{}, 1)
+	progress := &recordingProgress{onSend: func(event engine.Event) {
+		if event.Type == "done" && event.Result.Component == "obs" {
+			select {
+			case obsDone <- struct{}{}:
+			default:
+			}
+		}
+	}}
+	d := &fakeDriver{gates: map[string]chan struct{}{"infra": gate}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Progress = progress
+
+	type runOutcome struct {
+		results []engine.Result
+		err     error
+	}
+	outcome := make(chan runOutcome, 1)
+	go func() {
+		results, err := r.Run(context.Background(), m.Components, "floci", "plan", "000000000000")
+		outcome <- runOutcome{results: results, err: err}
+	}()
+
+	select {
+	case <-obsDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("obs done was not emitted while infra was gated")
+	}
+	for _, stack := range calledStacks(d) {
+		if stack == "svc-a" || stack == "svc-b" || stack == "svc-c" {
+			t.Errorf("secrets stack %q started before the infra level finished", stack)
+		}
+	}
+
+	closeGate()
+	var got runOutcome
+	select {
+	case got = <-outcome:
+	case <-time.After(10 * time.Second):
+		t.Fatal("run did not finish after releasing infra")
+	}
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	doneAt := map[string]int{}
+	for i, event := range progress.snapshot() {
+		if event.Type == "done" {
+			doneAt[event.Result.Component] = i
+		}
+	}
+	if doneAt["queue"] > doneAt["a-secrets"] {
+		t.Errorf("secrets ticks must land after infra ticks (queue done=%d a-secrets done=%d)", doneAt["queue"], doneAt["a-secrets"])
 	}
 }
 
