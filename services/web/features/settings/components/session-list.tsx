@@ -29,7 +29,7 @@ export function SessionList() {
       {sessions.length === 0 ? (
         <p className="text-sm text-muted-foreground">No active sessions found.</p>
       ) : (
-        <ul className="divide-y rounded-xl border bg-card">
+        <ul className="scrollbar-thin max-h-72 divide-y overflow-y-auto overscroll-contain rounded-xl border bg-card">
           {sessions.map((session) => (
             <SessionRow
               key={session.id}
