@@ -5,8 +5,6 @@ package support
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
@@ -35,7 +33,6 @@ import (
 	paymenthandlers "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/oauth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/setup"
@@ -285,27 +282,15 @@ func NewStack(t testing.TB) *Stack {
 	cachedUsers := authcache.NewCachedUsers(repo, rd.Plane.Store, rd.Plane.Locker, policy, 3*time.Second, flights, telemetry)
 	cachedSessions := authcache.NewCachedSessions(repo, rd.Plane.Store, rd.Plane.Locker, policy, 3*time.Second, flights, telemetry)
 
-	seed := make([]byte, ed25519.SeedSize)
-	if _, err := rand.Read(seed); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	access, err := token.NewAccessIssuer(ed25519.NewKeyFromSeed(seed), 15*time.Minute)
-	if err != nil {
-		t.Fatalf("access issuer: %v", err)
-	}
-	refresh, err := token.NewRefreshTokens(720 * time.Hour)
-	if err != nil {
-		t.Fatalf("refresh tokens: %v", err)
-	}
 	verifier, err := oauth.New("integration-google-client-id")
 	if err != nil {
 		t.Fatalf("oauth verifier: %v", err)
 	}
 
 	locator := geo.Null{}
-	authService := auth.NewAuthService(cachedUsers, cachedSessions, password.New(), access, refresh, 15*time.Minute, rd.Plane.Locker, policy, locator)
+	authService := auth.NewAuthService(cachedUsers, cachedSessions, password.New(), 7*24*time.Hour, locator)
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
-	oauthService := auth.NewOAuthService(cachedUsers, repo, cachedSessions, verifier, refresh, locator)
+	oauthService := auth.NewOAuthService(cachedUsers, repo, cachedSessions, verifier, 7*24*time.Hour, locator)
 	paymentService := payments.NewPaymentService(repo, repo, repo, cachedUsers, telemetry)
 	usageService := usageservice.NewService(repo, repo, 100, telemetry)
 	chatsService := chatsservice.NewService(chatsclient.Null{})
@@ -325,7 +310,7 @@ func NewStack(t testing.TB) *Stack {
 		rateLimiter,
 		clientinfo.NewClientInfoInterceptor(),
 		clientinfo.NewClientInfoStreamingInterceptor(),
-		activity.NewSessionActivityInterceptor(repo, rd.Plane.Store, discard),
+		activity.NewSessionActivityInterceptor(repo, rd.Plane.Store, discard, 7*24*time.Hour, 14*24*time.Hour),
 		telemetry,
 	)
 

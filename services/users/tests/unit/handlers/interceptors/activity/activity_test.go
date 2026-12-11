@@ -38,12 +38,25 @@ func (fakeSessions) GetSessionByID(context.Context, uuid.UUID) (authmodels.Sessi
 	}}, nil
 }
 
-type fakeToucher struct{ calls int }
+type fakeToucher struct {
+	calls     int
+	seenAt    time.Time
+	expiresAt time.Time
+	maxAge    time.Duration
+}
 
-func (f *fakeToucher) TouchSession(context.Context, uuid.UUID, time.Time) (bool, error) {
+func (f *fakeToucher) TouchSession(_ context.Context, _ uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error) {
 	f.calls++
+	f.seenAt = seenAt
+	f.expiresAt = expiresAt
+	f.maxAge = maxAge
 	return true, nil
 }
+
+const (
+	testSessionTTL         = time.Hour
+	testSessionMaxLifetime = 2 * time.Hour
+)
 
 type fakeStore struct {
 	mu     sync.Mutex
@@ -120,7 +133,7 @@ func newServer(t *testing.T, toucher *fakeToucher, cacheStore *fakeStore) usersv
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
-		activity.NewSessionActivityInterceptor(toucher, cacheStore, slog.New(slog.DiscardHandler)),
+		activity.NewSessionActivityInterceptor(toucher, cacheStore, slog.New(slog.DiscardHandler), testSessionTTL, testSessionMaxLifetime),
 	)
 	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
@@ -150,6 +163,12 @@ func TestActivityTouchesOncePerWindow(t *testing.T) {
 	if toucher.calls != 1 {
 		t.Fatalf("touch calls = %d, want 1 (second call served by touch marker)", toucher.calls)
 	}
+	if want := toucher.seenAt.Add(testSessionTTL); !toucher.expiresAt.Equal(want) {
+		t.Fatalf("touch expiresAt = %v, want seenAt+TTL %v", toucher.expiresAt, want)
+	}
+	if toucher.maxAge != testSessionMaxLifetime {
+		t.Fatalf("touch maxAge = %v, want %v", toucher.maxAge, testSessionMaxLifetime)
+	}
 }
 
 func TestActivityTouchesDespiteCacheError(t *testing.T) {
@@ -168,7 +187,7 @@ func TestActivityTouchesDespiteCacheError(t *testing.T) {
 
 type errToucher struct{}
 
-func (errToucher) TouchSession(context.Context, uuid.UUID, time.Time) (bool, error) {
+func (errToucher) TouchSession(context.Context, uuid.UUID, time.Time, time.Time, time.Duration) (bool, error) {
 	return false, errors.New("touch failed")
 }
 
@@ -177,7 +196,7 @@ func TestActivityTouchErrorStillServes(t *testing.T) {
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
-		activity.NewSessionActivityInterceptor(toucher, newFakeStore(), slog.New(slog.DiscardHandler)),
+		activity.NewSessionActivityInterceptor(toucher, newFakeStore(), slog.New(slog.DiscardHandler), testSessionTTL, testSessionMaxLifetime),
 	)
 	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
@@ -198,7 +217,7 @@ func TestActivityMarkerWriteFailureStillTouches(t *testing.T) {
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
-		activity.NewSessionActivityInterceptor(toucher, store, slog.New(slog.DiscardHandler)),
+		activity.NewSessionActivityInterceptor(toucher, store, slog.New(slog.DiscardHandler), testSessionTTL, testSessionMaxLifetime),
 	)
 	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()

@@ -79,7 +79,6 @@ func (f *fakeStore) has(key string) bool {
 
 type fakeRepo struct {
 	mu               sync.Mutex
-	rotateErr        error
 	revokeErr        error
 	revokeAllErr     error
 	getByEmailErr    error
@@ -112,9 +111,6 @@ func newFakeRepo() *fakeRepo {
 func (f *fakeRepo) inc(method string) { f.calls[method]++ }
 
 func (f *fakeRepo) seedUser(user authmodels.User) {
-	if user.TokenVersion == 0 {
-		user.TokenVersion = 1
-	}
 	f.users[user.ID] = user
 	f.byEmail[user.Email] = user.ID
 }
@@ -156,7 +152,7 @@ func (f *fakeRepo) GetCredentialsByEmail(_ context.Context, email string) (authm
 		return authmodels.Credentials{}, models.ErrNotFound
 	}
 	user := f.users[id]
-	return authmodels.Credentials{UserID: user.ID, PasswordHash: user.PasswordHash.String, TokenVersion: user.TokenVersion}, nil
+	return authmodels.Credentials{UserID: user.ID, PasswordHash: user.PasswordHash.String}, nil
 }
 
 func (f *fakeRepo) UpdateUserProfile(_ context.Context, id uuid.UUID, name, firstName, lastName, image string) error {
@@ -246,27 +242,10 @@ func (f *fakeRepo) GetSessionByID(_ context.Context, id uuid.UUID) (authmodels.S
 	if !ok {
 		return authmodels.SessionLookup{}, models.ErrNotFound
 	}
-	return authmodels.SessionLookup{Session: session, TokenVersion: f.users[session.UserID].TokenVersion}, nil
+	return authmodels.SessionLookup{Session: session}, nil
 }
 
-func (f *fakeRepo) RotateSession(_ context.Context, id uuid.UUID, newHash []byte, _ int, newExpiresAt time.Time) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.rotateErr != nil {
-		return f.rotateErr
-	}
-	f.inc("RotateSession")
-	session, ok := f.sessions[id]
-	if !ok {
-		return models.ErrInvalidToken
-	}
-	session.TokenHash = newHash
-	session.ExpiresAt = newExpiresAt
-	f.sessions[id] = session
-	return nil
-}
-
-func (f *fakeRepo) TouchSession(_ context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
+func (f *fakeRepo) TouchSession(_ context.Context, id uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.inc("TouchSession")
@@ -275,6 +254,10 @@ func (f *fakeRepo) TouchSession(_ context.Context, id uuid.UUID, seenAt time.Tim
 		return false, nil
 	}
 	session.LastSeenAt = seenAt
+	session.ExpiresAt = expiresAt
+	if capAt := session.CreatedAt.Add(maxAge); capAt.Before(session.ExpiresAt) {
+		session.ExpiresAt = capAt
+	}
 	f.sessions[id] = session
 	return true, nil
 }
@@ -356,7 +339,7 @@ func testUser(email string) authmodels.User {
 
 func testSession(userID uuid.UUID) authmodels.Session {
 	return authmodels.Session{
-		ID: uuid.New(), UserID: userID, TokenHash: []byte("hash-" + uuid.NewString()),
+		ID: uuid.New(), UserID: userID,
 		ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(), DeviceType: "desktop",
 	}
 }
@@ -528,7 +511,8 @@ func TestCachedSessionsLifecycle(t *testing.T) {
 	repo.sessions[session.ID] = session
 	cached := newCachedSessions(repo, store)
 
-	touched, err := cached.TouchSession(ctx, session.ID, time.Now())
+	seenAt := time.Now()
+	touched, err := cached.TouchSession(ctx, session.ID, seenAt, seenAt.Add(7*24*time.Hour), 14*24*time.Hour)
 	if err != nil || !touched {
 		t.Fatalf("TouchSession = (%v, %v)", touched, err)
 	}
@@ -539,10 +523,6 @@ func TestCachedSessionsLifecycle(t *testing.T) {
 	deleted, err := cached.CleanupExpiredSessions(ctx, 10)
 	if err != nil || deleted != 1 {
 		t.Fatalf("CleanupExpiredSessions = (%d, %v), want 1", deleted, err)
-	}
-
-	if err := cached.RotateSession(ctx, session.ID, []byte("new-hash"), 1, time.Now().Add(2*time.Hour)); err != nil {
-		t.Fatalf("RotateSession: %v", err)
 	}
 
 	if err := cached.RevokeAllSessionsForUser(ctx, user.ID); err != nil {
@@ -742,10 +722,6 @@ func TestCachedSessionsRepoErrorBranches(t *testing.T) {
 	cached := newCachedSessions(repo, newFakeStore())
 	boom := errors.New("db down")
 
-	repo.rotateErr = boom
-	if err := cached.RotateSession(ctx, session.ID, []byte("x"), 1, time.Now().Add(time.Hour)); !errors.Is(err, boom) {
-		t.Fatalf("RotateSession error = %v, want boom", err)
-	}
 	repo.revokeErr = boom
 	if err := cached.RevokeSession(ctx, session.ID, user.ID); !errors.Is(err, boom) {
 		t.Fatalf("RevokeSession error = %v, want boom", err)
@@ -796,7 +772,7 @@ func TestCachedSessionsLockedDoubleCheckHit(t *testing.T) {
 		envelope := map[string]any{
 			"v": 2,
 			"e": "",
-			"l": authmodels.SessionLookup{Session: session, TokenVersion: 1},
+			"l": authmodels.SessionLookup{Session: session},
 		}
 		_ = store.Set(context.Background(), keys.DataKey(resource), envelope, time.Minute)
 	}}
@@ -886,7 +862,7 @@ func TestCachedSessionsVersionMismatchAndMissingMarker(t *testing.T) {
 	cached := newCachedSessions(repo, store)
 
 	resource := keys.SessionResource(session.ID.String())
-	stale := map[string]any{"v": 1, "e": "", "l": authmodels.SessionLookup{Session: session, TokenVersion: 1}}
+	stale := map[string]any{"v": 1, "e": "", "l": authmodels.SessionLookup{Session: session}}
 	if err := store.Set(ctx, keys.DataKey(resource), stale, time.Minute); err != nil {
 		t.Fatalf("seed stale envelope: %v", err)
 	}

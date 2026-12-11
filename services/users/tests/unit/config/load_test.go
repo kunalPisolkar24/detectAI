@@ -14,7 +14,6 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("REDIS_ENDPOINT", "redis://localhost:6379")
 	t.Setenv("API_KEY", "local-dev-api-key-16-chars")
 	t.Setenv("GOOGLE_CLIENT_ID", "test-google-client-id")
-	t.Setenv("TOKEN_SIGNING_KEY", "bG9jYWwtZGV2LW9ubHktc2lnbmluZy1zZWVkLTMyYng")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 }
 

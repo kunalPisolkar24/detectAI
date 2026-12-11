@@ -2,7 +2,6 @@ package auth_test
 
 import (
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -20,8 +19,6 @@ import (
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	usagemodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/usage"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
@@ -36,7 +33,6 @@ type fakeStore struct {
 	revokeErr  error
 	listErr    error
 	cleanupErr error
-	rotateErr  error
 	users      map[uuid.UUID]authmodels.User
 	byEmail    map[string]uuid.UUID
 	sessions   map[uuid.UUID]authmodels.Session
@@ -53,9 +49,6 @@ func newFakeStore() *fakeStore {
 }
 
 func (f *fakeStore) storeUser(user authmodels.User) {
-	if user.TokenVersion == 0 {
-		user.TokenVersion = 1
-	}
 	f.users[user.ID] = user
 	f.byEmail[user.Email] = user.ID
 }
@@ -91,7 +84,7 @@ func (f *fakeStore) GetCredentialsByEmail(_ context.Context, email string) (auth
 		return authmodels.Credentials{}, models.ErrNotFound
 	}
 	user := f.users[id]
-	return authmodels.Credentials{UserID: user.ID, PasswordHash: user.PasswordHash.String, TokenVersion: user.TokenVersion}, nil
+	return authmodels.Credentials{UserID: user.ID, PasswordHash: user.PasswordHash.String}, nil
 }
 
 func (f *fakeStore) UpdateUserProfile(_ context.Context, id uuid.UUID, name, firstName, lastName, image string) error {
@@ -170,26 +163,10 @@ func (f *fakeStore) GetSessionByID(_ context.Context, id uuid.UUID) (authmodels.
 	if !ok {
 		return authmodels.SessionLookup{}, models.ErrNotFound
 	}
-	return authmodels.SessionLookup{Session: session, TokenVersion: f.users[session.UserID].TokenVersion}, nil
+	return authmodels.SessionLookup{Session: session}, nil
 }
 
-func (f *fakeStore) RotateSession(_ context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.rotateErr != nil {
-		return f.rotateErr
-	}
-	session, ok := f.sessions[id]
-	if !ok || f.users[session.UserID].TokenVersion != expectedVersion {
-		return models.ErrInvalidToken
-	}
-	session.TokenHash = newHash
-	session.ExpiresAt = newExpiresAt
-	f.sessions[id] = session
-	return nil
-}
-
-func (f *fakeStore) TouchSession(_ context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
+func (f *fakeStore) TouchSession(_ context.Context, id uuid.UUID, seenAt, expiresAt time.Time, _ time.Duration) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	session, ok := f.sessions[id]
@@ -197,6 +174,7 @@ func (f *fakeStore) TouchSession(_ context.Context, id uuid.UUID, seenAt time.Ti
 		return false, nil
 	}
 	session.LastSeenAt = seenAt
+	session.ExpiresAt = expiresAt
 	f.sessions[id] = session
 	return true, nil
 }
@@ -329,21 +307,8 @@ func newStack(t *testing.T, verifier authsvc.OAuthVerifier) testStack {
 func newStackInternal(t *testing.T, verifier authsvc.OAuthVerifier, usageOverride *usageservice.Service) testStack {
 	t.Helper()
 	store := newFakeStore()
-	_, key, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatalf("GenerateKey: %v", err)
-	}
-	issuer, err := token.NewAccessIssuer(key, 15*time.Minute)
-	if err != nil {
-		t.Fatalf("NewAccessIssuer: %v", err)
-	}
-	refresh, err := token.NewRefreshTokens(time.Hour)
-	if err != nil {
-		t.Fatalf("NewRefreshTokens: %v", err)
-	}
-	policy := lock.NewPolicy(time.Minute)
-	authService := authsvc.NewAuthService(store, store, password.New(), issuer, refresh, 15*time.Minute, lock.Null{}, policy, geo.Null{})
-	oauthService := authsvc.NewOAuthService(store, store, store, verifier, refresh, geo.Null{})
+	authService := authsvc.NewAuthService(store, store, password.New(), time.Hour, geo.Null{})
+	oauthService := authsvc.NewOAuthService(store, store, store, verifier, time.Hour, geo.Null{})
 	invalidator := &fakeInvalidator{}
 	userService := authsvc.NewUserService(store, store, invalidator)
 
@@ -398,14 +363,6 @@ func TestAuthHandlerFlows(t *testing.T) {
 	loginResp, err := stack.auth.Login(ctx, loginReq)
 	if err != nil {
 		t.Fatalf("Login: %v", err)
-	}
-
-	refreshResp, err := stack.auth.Refresh(ctx, sessionReq(connect.NewRequest(&usersv1.RefreshRequest{}), loginResp.Msg.GetSessionId()))
-	if err != nil {
-		t.Fatalf("Refresh: %v", err)
-	}
-	if refreshResp.Msg.GetAccessToken() == "" || refreshResp.Msg.GetExpiresIn() != int64((15*time.Minute).Seconds()) {
-		t.Fatalf("refresh = %+v", refreshResp.Msg)
 	}
 
 	meReq := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), loginResp.Msg.GetSessionId())
@@ -506,9 +463,6 @@ func TestNilAuthServiceUnimplemented(t *testing.T) {
 	if _, err := handler.Login(context.Background(), connect.NewRequest(&usersv1.LoginRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Login error = %v, want unimplemented", err)
 	}
-	if _, err := handler.Refresh(context.Background(), connect.NewRequest(&usersv1.RefreshRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
-		t.Fatalf("Refresh error = %v, want unimplemented", err)
-	}
 	githubReq := connect.NewRequest(&usersv1.OAuthSignInRequest{Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GITHUB, Proof: &usersv1.OAuthSignInRequest_AccessToken{AccessToken: "tok"}})
 	if _, err := handler.OAuthSignIn(context.Background(), githubReq); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("OAuthSignIn error = %v, want unimplemented", err)
@@ -538,15 +492,6 @@ func TestNilUserServiceUnimplemented(t *testing.T) {
 	}
 	if _, err := handler.Cleanup(ctx, connect.NewRequest(&usersv1.CleanupRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Cleanup error = %v, want unimplemented", err)
-	}
-}
-
-func TestRefreshWithoutSessionHeader(t *testing.T) {
-	stack := newStack(t, fakeVerifier{})
-	req := connect.NewRequest(&usersv1.RefreshRequest{})
-	req.Header().Set("x-api-key", testAPIKey)
-	if _, err := stack.auth.Refresh(context.Background(), req); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Fatalf("Refresh without session error = %v, want unauthenticated", err)
 	}
 }
 
@@ -595,26 +540,25 @@ func TestOAuthSignInGitHubAndInvalidProvider(t *testing.T) {
 	}
 }
 
-func TestRefreshHandlerSessionHeaderBranches(t *testing.T) {
+func TestSessionHeaderBranches(t *testing.T) {
 	stack := newStack(t, fakeVerifier{})
 	ctx := context.Background()
 	registered := register(t, stack, "refresh@example.com")
 
-	bad := sessionReq(connect.NewRequest(&usersv1.RefreshRequest{}), "not-a-uuid")
-	if _, err := stack.auth.Refresh(ctx, bad); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Fatalf("Refresh malformed session header error = %v, want unauthenticated", err)
+	bad := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), "not-a-uuid")
+	if _, err := stack.users.GetMe(ctx, bad); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("GetMe malformed session header error = %v, want unauthenticated", err)
 	}
 
-	unknown := sessionReq(connect.NewRequest(&usersv1.RefreshRequest{}), uuid.NewString())
-	if _, err := stack.auth.Refresh(ctx, unknown); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Fatalf("Refresh unknown session error = %v, want unauthenticated", err)
+	unknown := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), uuid.NewString())
+	if _, err := stack.users.GetMe(ctx, unknown); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("GetMe unknown session error = %v, want unauthenticated", err)
 	}
 
-	ok := sessionReq(connect.NewRequest(&usersv1.RefreshRequest{}), registered.GetSessionId())
-	if _, err := stack.auth.Refresh(ctx, ok); err != nil {
-		t.Fatalf("Refresh valid: %v", err)
+	ok := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), registered.GetSessionId())
+	if _, err := stack.users.GetMe(ctx, ok); err != nil {
+		t.Fatalf("GetMe valid: %v", err)
 	}
-	_ = registered
 }
 
 func TestHandlerErrorBranches(t *testing.T) {
@@ -661,52 +605,11 @@ func TestHandlerErrorBranches(t *testing.T) {
 		}
 	})
 
-	t.Run("refresh rotate error is internal", func(t *testing.T) {
-		stack := newStack(t, fakeVerifier{})
-		registered := register(t, stack, "err4@example.com")
-		stack.store.rotateErr = boom
-		req := sessionReq(connect.NewRequest(&usersv1.RefreshRequest{}), registered.GetSessionId())
-		if _, err := stack.auth.Refresh(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
-			t.Fatalf("Refresh error = %v, want internal", err)
-		}
-	})
-}
-
-func TestRefreshHandlerDirectBadHeader(t *testing.T) {
-	store := newFakeStore()
-	_, key, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatalf("GenerateKey: %v", err)
-	}
-	issuer, err := token.NewAccessIssuer(key, time.Minute)
-	if err != nil {
-		t.Fatalf("NewAccessIssuer: %v", err)
-	}
-	refresh, err := token.NewRefreshTokens(time.Hour)
-	if err != nil {
-		t.Fatalf("NewRefreshTokens: %v", err)
-	}
-	authService := authsvc.NewAuthService(store, store, password.New(), issuer, refresh, time.Minute, lock.Null{}, lock.NewPolicy(time.Minute), geo.Null{})
-	handler := authhandlers.NewAuth(authService, nil)
-
-	if _, err := handler.Refresh(context.Background(), connect.NewRequest(&usersv1.RefreshRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Fatalf("Refresh without header error = %v, want unauthenticated", err)
-	}
 }
 
 func TestHandlerServiceErrorBranches(t *testing.T) {
 	ctx := context.Background()
 	boom := errors.New("store down")
-
-	t.Run("refresh rotate failure is internal", func(t *testing.T) {
-		stack := newStack(t, fakeVerifier{})
-		registered := register(t, stack, "roterr@example.com")
-		stack.store.rotateErr = boom
-		req := sessionReq(connect.NewRequest(&usersv1.RefreshRequest{}), registered.GetSessionId())
-		if _, err := stack.auth.Refresh(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
-			t.Fatalf("Refresh error = %v, want internal", err)
-		}
-	})
 
 	t.Run("revoke session failure is internal", func(t *testing.T) {
 		stack := newStack(t, fakeVerifier{})

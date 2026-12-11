@@ -42,7 +42,6 @@ func testSession(userID uuid.UUID, expiresAt time.Time) authmodels.Session {
 	return authmodels.Session{
 		ID:         uuid.New(),
 		UserID:     userID,
-		TokenHash:  []byte("token-hash-" + uuid.NewString()),
 		ExpiresAt:  expiresAt,
 		CreatedAt:  time.Now(),
 		DeviceType: "desktop",
@@ -124,17 +123,30 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 
 	now := time.Now()
-	touched, err := repo.TouchSession(ctx, session.ID, now)
+	touched, err := repo.TouchSession(ctx, session.ID, now, now.Add(7*24*time.Hour), 14*24*time.Hour)
 	if err != nil || !touched {
 		t.Fatalf("TouchSession = (%v, %v), want true", touched, err)
 	}
-
-	if err := repo.RotateSession(ctx, session.ID, []byte("rotated-hash"), lookup.TokenVersion, now.Add(2*time.Hour)); err != nil {
-		t.Fatalf("RotateSession: %v", err)
+	slid, err := repo.GetSessionByID(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("GetSessionByID after slide: %v", err)
 	}
-	rotated, err := repo.GetSessionByID(ctx, session.ID)
-	if err != nil || string(rotated.Session.TokenHash) != "rotated-hash" {
-		t.Fatalf("rotated session = (%s, %v)", rotated.Session.TokenHash, err)
+	if delta := slid.Session.ExpiresAt.Sub(slid.Session.CreatedAt); delta < 7*24*time.Hour-time.Minute || delta > 7*24*time.Hour+time.Minute {
+		t.Fatalf("slid expiry-created = %v, want ~7d", delta)
+	}
+
+	// A touch asking for +30d with a 1h max age clamps to created_at + 1h.
+	now = time.Now()
+	touched, err = repo.TouchSession(ctx, session.ID, now, now.Add(30*24*time.Hour), time.Hour)
+	if err != nil || !touched {
+		t.Fatalf("TouchSession clamp = (%v, %v), want true", touched, err)
+	}
+	clamped, err := repo.GetSessionByID(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("GetSessionByID after clamp: %v", err)
+	}
+	if delta := clamped.Session.ExpiresAt.Sub(clamped.Session.CreatedAt); delta < time.Hour-time.Minute || delta > time.Hour+time.Minute {
+		t.Fatalf("clamped expiry-created = %v, want ~1h", delta)
 	}
 
 	second := testSession(user.ID, time.Now().Add(time.Hour))

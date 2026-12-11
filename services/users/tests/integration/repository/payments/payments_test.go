@@ -36,7 +36,7 @@ func newRepoWithUser(t *testing.T) (*repository.Postgres, uuid.UUID) {
 		UpdatedAt:    time.Now(),
 	}
 	session := authmodels.Session{
-		ID: uuid.New(), UserID: user.ID, TokenHash: []byte("h"),
+		ID: uuid.New(), UserID: user.ID,
 		ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),
 		DeviceType: "desktop",
 	}

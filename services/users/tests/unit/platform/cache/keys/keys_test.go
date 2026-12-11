@@ -17,7 +17,6 @@ func TestKeyShapes(t *testing.T) {
 		{"user", keys.UserResource("u1"), "user:u1"},
 		{"session", keys.SessionResource("s1"), "session:s1"},
 		{"session epoch", keys.SessionEpochResource("u1"), "session_epoch:u1"},
-		{"refresh", keys.RefreshResource("r1"), "refresh:r1"},
 		{"lock", keys.LockKey("user:1"), "users:lock:user:1"},
 		{"miss", keys.MissKey("user:1"), "users:nf:user:1"},
 		{"flight", keys.FlightKey("user", "user:1"), "users:flight:user:user:1"},
