@@ -1664,6 +1664,36 @@ func TestStalePhaseEventFromPreviousRunIsDroppedAfterReapply(t *testing.T) {
 	}
 }
 
+func TestStaleGenerationEventRearmsWaiterForActiveRun(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	// A stale-generation event is dropped, but its delivery spent
+	// the one outstanding waitForEventGen: the model must arm a
+	// replacement waiter or no later event (including complete)
+	// can ever arrive and the run freezes on pending.
+	app, cmd := press(t, app, engine.Event{Type: "start", Components: []string{"first"}, Gen: 99})
+	if cmd == nil {
+		t.Fatal("stale event during an active run should re-arm the event waiter")
+	}
+	if view := stripANSI(app.View().Content); !strings.Contains(view, "pending") {
+		t.Errorf("stale start event should not mark the row running: %q", view)
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
+	if view := stripANSI(app.View().Content); !strings.Contains(view, "running") {
+		t.Errorf("current-run start event should mark the row running: %q", view)
+	}
+}
+
 func TestFlociPlanPreparesSessionOnly(t *testing.T) {
 	carrier := &fakeCarrier{}
 	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, carrier)

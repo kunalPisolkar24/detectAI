@@ -245,7 +245,11 @@ func (r *Runner) Run(
 	r.approveMu.Lock()
 	r.approveSeen = map[string]error{}
 	r.approveMu.Unlock()
-	if cp, ok := r.Progress.(ChannelProgress); ok && cp.Ctx == nil {
+	// Refresh unconditionally: the progress context carries this
+	// run's generation and cancellation. Keeping a previous run's
+	// (typically cancelled) context would stamp stale generations
+	// onto every event and randomly drop lifecycle events.
+	if cp, ok := r.Progress.(ChannelProgress); ok {
 		cp.Ctx = ctx
 		r.Progress = cp
 	}

@@ -1192,6 +1192,55 @@ func TestChannelProgressStampsRunGeneration(t *testing.T) {
 	}
 }
 
+func TestChannelProgressRefreshesContextAcrossRuns(t *testing.T) {
+	m := loadManifest(t, catalog)
+	ch := make(chan engine.Event, 128)
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Progress = engine.ChannelProgress{Ch: ch}
+
+	drain := func() []engine.Event {
+		var events []engine.Event
+		for {
+			select {
+			case event := <-ch:
+				events = append(events, event)
+			default:
+				return events
+			}
+		}
+	}
+
+	ctx1, cancel1 := context.WithCancel(engine.WithGen(context.Background(), 1))
+	if _, err := r.Run(ctx1, selectComponents(t, m, "queue"), "floci", "plan", "000000000000"); err != nil {
+		t.Fatal(err)
+	}
+	cancel1()
+	first := drain()
+	if len(first) == 0 {
+		t.Fatal("first run emitted no events")
+	}
+	for _, event := range first {
+		if event.Gen != 1 {
+			t.Fatalf("first run event gen = %d, want 1 (%+v)", event.Gen, event)
+		}
+	}
+
+	ctx2, cancel2 := context.WithCancel(engine.WithGen(context.Background(), 2))
+	defer cancel2()
+	if _, err := r.Run(ctx2, selectComponents(t, m, "queue"), "floci", "plan", "000000000000"); err != nil {
+		t.Fatal(err)
+	}
+	second := drain()
+	if len(second) != len(first) {
+		t.Fatalf("second run emitted %d events, want %d like the first: %+v", len(second), len(first), second)
+	}
+	for _, event := range second {
+		if event.Gen != 2 {
+			t.Fatalf("second run event gen = %d, want 2 (stale context from run 1): %+v", event.Gen, event)
+		}
+	}
+}
+
 func TestProgressEventsForGroupedComponents(t *testing.T) {
 	m := loadManifest(t, targetsCatalog)
 	progress := &recordingProgress{}

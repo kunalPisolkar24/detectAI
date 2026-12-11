@@ -388,6 +388,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case engine.Event:
 		if message.Gen != 0 && message.Gen != m.runGen {
+			// Drop the stale event but keep exactly one waiter
+			// armed for the active run: the delivery spent the
+			// previous waitForEventGen, so not re-arming here
+			// would freeze the run screen on pending forever.
+			if m.running {
+				return m, m.waitForEventGen(m.runGen)
+			}
 			return m, nil
 		}
 		return m.updateProgress(message)
