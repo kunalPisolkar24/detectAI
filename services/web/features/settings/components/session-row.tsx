@@ -61,7 +61,7 @@ export function SessionRow({ session, onRevoke, isRevoking, onSignOut, isSigning
   const location = locationLabel(session)
 
   return (
-    <li className="flex flex-wrap items-center gap-4 p-4">
+    <li className="flex flex-wrap items-center gap-4 p-4 max-md:flex-nowrap">
       <span
         className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
           session.current
@@ -79,70 +79,81 @@ export function SessionRow({ session, onRevoke, isRevoking, onSignOut, isSigning
       </span>
 
       <div className="min-w-0 flex-1 basis-48 space-y-1">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          <span className="truncate">{deviceLabel(session)}</span>
+        <p className="flex items-center justify-between gap-2 text-sm font-medium md:flex-wrap md:justify-start">
+          <span className="min-w-0 flex-1 truncate md:flex-initial">{deviceLabel(session)}</span>
           {session.current ? <Badge variant="brandSoft">Current</Badge> : null}
         </p>
         {location ? <p className="truncate text-xs text-muted-foreground">{location}</p> : null}
         <p className="text-xs text-muted-foreground">
-          {lastSeen ? `Last seen ${lastSeen}` : "Last seen unknown"}
-          {expires ? ` · Expires ${expires}` : ""}
+          <span className="block md:inline">
+            {lastSeen ? `Last seen ${lastSeen}` : "Last seen unknown"}
+          </span>
+          {expires ? (
+            <span className="block md:inline">
+              <span aria-hidden="true" className="hidden md:inline">
+                {" · "}
+              </span>
+              Expires {expires}
+            </span>
+          ) : null}
         </p>
       </div>
 
-      {session.current ? (
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button type="button" variant="outline" size="sm" disabled={isSigningOut}>
-              Sign out
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Sign out of this device?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {deviceLabel(session)} will be signed out. Your other sessions will stay signed in.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={isSigningOut}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                disabled={isSigningOut}
-                onClick={onSignOut}
-              >
-                {isSigningOut ? "Signing out..." : "Sign out"}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      ) : (
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button type="button" variant="outline" size="sm" disabled={isRevoking}>
-              Revoke
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Revoke this session?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {deviceLabel(session)} will be signed out immediately. This cannot be undone.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={isRevoking}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                disabled={isRevoking}
-                onClick={() => onRevoke(session)}
-              >
-                {isRevoking ? "Revoking..." : "Revoke session"}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
+      <div className="flex self-end md:self-center">
+        {session.current ? (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="outline" size="sm" disabled={isSigningOut}>
+                Sign out
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Sign out of this device?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {deviceLabel(session)} will be signed out. Your other sessions will stay signed in.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={isSigningOut}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={isSigningOut}
+                  onClick={onSignOut}
+                >
+                  {isSigningOut ? "Signing out..." : "Sign out"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        ) : (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="outline" size="sm" disabled={isRevoking}>
+                Revoke
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Revoke this session?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {deviceLabel(session)} will be signed out immediately. This cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={isRevoking}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={isRevoking}
+                  onClick={() => onRevoke(session)}
+                >
+                  {isRevoking ? "Revoking..." : "Revoke session"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </div>
     </li>
   )
 }
