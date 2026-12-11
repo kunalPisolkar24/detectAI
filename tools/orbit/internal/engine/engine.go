@@ -156,9 +156,29 @@ type ChannelProgress struct {
 	Ctx context.Context
 }
 
+type genContextKey struct{}
+
+// WithGen returns a context carrying a consumer's run generation.
+// Progress events emitted under it are stamped with that generation at
+// emission time, so stale events from a superseded run stay droppable.
+func WithGen(ctx context.Context, gen int) context.Context {
+	return context.WithValue(ctx, genContextKey{}, gen)
+}
+
+func genFromContext(ctx context.Context) int {
+	if ctx == nil {
+		return 0
+	}
+	gen, _ := ctx.Value(genContextKey{}).(int)
+	return gen
+}
+
 func (c ChannelProgress) Send(event Event) {
 	if c.Ch == nil {
 		return
+	}
+	if gen := genFromContext(c.Ctx); gen != 0 {
+		event.Gen = gen
 	}
 	// Output lines are high-volume and safe to drop; lifecycle events
 	// (start/done/complete) must never wedge a run on a full channel.

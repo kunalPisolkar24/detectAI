@@ -194,6 +194,7 @@ type Model struct {
 	ctx        context.Context
 	cancelRun  context.CancelFunc
 	runCtx     context.Context
+	runDone    chan struct{}
 	runGen     int
 	checkGen   int
 	stateGen   int
@@ -627,8 +628,12 @@ func (m *Model) startRun() tea.Cmd {
 	m.runGen++
 	gen := m.runGen
 	ctx, cancel := context.WithCancel(m.baseCtx())
+	ctx = engine.WithGen(ctx, gen)
 	m.cancelRun = cancel
 	m.runCtx = ctx
+	prevDone := m.runDone
+	done := make(chan struct{})
+	m.runDone = done
 	m.drainEvents()
 	m.running = true
 	m.finished = false
@@ -636,7 +641,7 @@ func (m *Model) startRun() tea.Cmd {
 	m.busyText = ""
 	m.prepareRun()
 	m.screen = screenRun
-	return tea.Batch(m.spin.Tick, m.waitForEventGen(gen), m.runCmdFor(gen, ctx))
+	return tea.Batch(m.spin.Tick, m.waitForEventGen(gen), m.runCmdFor(gen, ctx, prevDone, done))
 }
 
 func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
@@ -1329,7 +1334,6 @@ func (m *Model) waitForEventGen(gen int) tea.Cmd {
 	return func() tea.Msg {
 		select {
 		case event := <-events:
-			event.Gen = gen
 			return event
 		case <-ctx.Done():
 			return nil
@@ -1678,7 +1682,7 @@ func resultStatus(result engine.Result) string {
 	return "done"
 }
 
-func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
+func (m *Model) runCmdFor(gen int, ctx context.Context, prevDone, done chan struct{}) tea.Cmd {
 	selected, plane, verb := m.selectedComponents(), m.planeName(), verbs[m.verb]
 	selected = slices.DeleteFunc(slices.Clone(selected), func(component manifest.Component) bool {
 		return len(component.Planes) > 0 && !slices.Contains(component.Planes, plane)
@@ -1705,6 +1709,16 @@ func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
+		defer close(done)
+		// Single-flight: never overlap two engine runs on the shared
+		// Runner; a superseding run waits for the previous one to unwind.
+		if prevDone != nil {
+			select {
+			case <-prevDone:
+			case <-ctx.Done():
+				return nil
+			}
+		}
 		if carrier == nil {
 			return fail(fmt.Errorf("carrier is not wired"))
 		}

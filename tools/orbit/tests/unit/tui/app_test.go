@@ -1621,6 +1621,49 @@ func TestRunLevelStartAndPhaseEventsDriveSpinnersAndStates(t *testing.T) {
 	}
 }
 
+func TestStalePhaseEventFromPreviousRunIsDroppedAfterReapply(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app = resizeWindow(t, app, 100, 24)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
+
+	// Abandon the first apply and start a second one. Generations:
+	// startRun=1, cancel on Esc=2, second startRun=3.
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeyEsc})
+	if app.Screen() != "stacks" {
+		t.Fatalf("screen = %q, want stacks after Esc", app.Screen())
+	}
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run for the second apply", app.Screen())
+	}
+	if view := stripANSI(app.View().Content); strings.Contains(view, "ledger checked") {
+		t.Fatalf("second apply should start with state pending: %q", view)
+	}
+
+	// A late phase event stamped with the first run's generation (2
+	// after the cancel bump) must not tick the new run's state.
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "ledger checked", Gen: 2})
+	if view := stripANSI(app.View().Content); strings.Contains(view, "ledger checked") {
+		t.Errorf("stale phase event leaked into the second run: %q", view)
+	}
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "ledger checked", Gen: 3})
+	if view := stripANSI(app.View().Content); !strings.Contains(view, "ledger checked") {
+		t.Errorf("current-run phase event should tick state: %q", view)
+	}
+}
+
 func TestRunBarReachesHundredPercentOnCompleteEvent(t *testing.T) {
 	events := make(chan engine.Event, 8)
 	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})

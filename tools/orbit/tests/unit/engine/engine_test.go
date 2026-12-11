@@ -1178,6 +1178,20 @@ func TestSecretsOnlySelectionHasNoTargets(t *testing.T) {
 	}
 }
 
+func TestChannelProgressStampsRunGeneration(t *testing.T) {
+	ch := make(chan engine.Event, 2)
+	stamped := engine.ChannelProgress{Ch: ch, Ctx: engine.WithGen(context.Background(), 7)}
+	stamped.Send(engine.Event{Type: "phase", Component: "cache", Line: "ledger checked"})
+	if event := <-ch; event.Gen != 7 {
+		t.Errorf("generation = %d, want 7 stamped at emission", event.Gen)
+	}
+	plain := engine.ChannelProgress{Ch: ch}
+	plain.Send(engine.Event{Type: "phase", Component: "cache", Line: "ledger checked"})
+	if event := <-ch; event.Gen != 0 {
+		t.Errorf("generation = %d, want 0 without a generation context", event.Gen)
+	}
+}
+
 func TestProgressEventsForGroupedComponents(t *testing.T) {
 	m := loadManifest(t, targetsCatalog)
 	progress := &recordingProgress{}
