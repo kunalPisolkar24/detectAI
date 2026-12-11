@@ -17,11 +17,6 @@ export type AuthSession = {
   user: UsersServiceUser
 }
 
-export type AccessToken = {
-  accessToken: string
-  expiresIn: number
-}
-
 // End-user metadata forwarded to the users service so sessions are recorded
 // against the real client, not this BFF. The users service reads these as
 // X-Client-IP / X-Client-User-Agent.
@@ -116,12 +111,6 @@ export function oauthSignIn(input: OAuthSignInInput, clientInfo?: ClientInfo): P
       ? { provider: "OAUTH_PROVIDER_GOOGLE", idToken: input.idToken }
       : { provider: "OAUTH_PROVIDER_GITHUB", accessToken: input.accessToken }
   return call<AuthSession>(`${AUTH_PROCEDURES}/OAuthSignIn`, body, clientHeaders(clientInfo))
-}
-
-// Refresh slides the users-service session expiry forward. The session id
-// does not change, so callers can keep using it unchanged.
-export function refresh(sessionId: string): Promise<AccessToken> {
-  return call<AccessToken>(`${AUTH_PROCEDURES}/Refresh`, {}, { "X-Session-Id": sessionId })
 }
 
 export function getMe(sessionId: string): Promise<UsersServiceUser> {

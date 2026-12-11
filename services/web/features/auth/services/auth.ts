@@ -9,9 +9,9 @@ import {
 } from "@/features/auth/schemas/auth"
 import { isPreview } from "@/lib/config/env"
 import {
+  getMe,
   login,
   oauthSignIn,
-  refresh,
   register,
   UsersServiceError,
   type ClientInfo,
@@ -169,10 +169,11 @@ export async function authenticate(
   return exchange(values, registration, asText(credentials.turnstileToken), clientInfo)
 }
 
-// Slides the users-service session expiry forward. Throws UsersServiceError
+// Validates the users-service session via GetMe, which also slides its
+// expiry forward server-side on activity. Throws UsersServiceError
 // (code "unauthenticated") when the session is expired or revoked.
-export async function refreshUsersSession(sessionId: string): Promise<void> {
-  await refresh(sessionId)
+export async function validateUsersSession(sessionId: string): Promise<void> {
+  await getMe(sessionId)
 }
 
 function headerValue(headers: unknown, name: string): string | undefined {
