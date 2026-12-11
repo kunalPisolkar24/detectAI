@@ -46,10 +46,6 @@ func SessionEpochResource(userID string) string {
 	return "session_epoch:" + userID
 }
 
-func RefreshResource(id string) string {
-	return "refresh:" + id
-}
-
 func LockKey(resource string) string {
 	return keyPrefix + lockSegment + resource
 }

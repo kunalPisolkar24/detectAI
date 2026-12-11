@@ -4,7 +4,6 @@ package services
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -23,11 +22,6 @@ var (
 type AuthSession struct {
 	SessionID uuid.UUID
 	User      authmodels.User
-}
-
-type AccessToken struct {
-	Value     string
-	ExpiresIn time.Duration
 }
 
 type UserCacheInvalidator interface {

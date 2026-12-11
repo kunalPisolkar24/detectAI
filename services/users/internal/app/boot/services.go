@@ -30,7 +30,7 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 
 	cachedUsers := newCachedUsers(cfg, deps, policy, flights)
 	cachedSessions := newCachedSessions(cfg, deps, policy, flights)
-	authService := newAuthService(cfg, deps, cachedUsers, cachedSessions, policy)
+	authService := newAuthService(deps, cachedUsers, cachedSessions)
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 	oauthService := newOAuthService(deps, cachedUsers, cachedSessions)
 	paymentService := payments.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers, deps.telemetry)
@@ -72,13 +72,12 @@ func newCachedSessions(cfg config.Config, deps *dependencies, policy lock.Policy
 	)
 }
 
-func newAuthService(cfg config.Config, deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions, policy lock.Policy) *auth.AuthService {
+func newAuthService(deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions) *auth.AuthService {
 	return auth.NewAuthService(
-		users, sessions, password.New(), deps.access, deps.refresh,
-		cfg.AccessTokenTTL, deps.plane.Locker, policy, deps.locator,
+		users, sessions, password.New(), deps.locator,
 	)
 }
 
 func newOAuthService(deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions) *auth.OAuthService {
-	return auth.NewOAuthService(users, deps.repo, sessions, deps.verifier, deps.refresh, deps.locator)
+	return auth.NewOAuthService(users, deps.repo, sessions, deps.verifier, deps.locator)
 }

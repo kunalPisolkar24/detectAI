@@ -10,7 +10,6 @@ import (
 type Credentials struct {
 	UserID       uuid.UUID
 	PasswordHash string
-	TokenVersion int
 }
 
 type User struct {
@@ -22,7 +21,6 @@ type User struct {
 	Image           sql.NullString
 	EmailVerifiedAt sql.NullTime
 	PasswordHash    sql.NullString
-	TokenVersion    int
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }

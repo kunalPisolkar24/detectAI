@@ -60,10 +60,3 @@ func authSessionProto(session services.AuthSession) *usersv1.AuthSession {
 		User:      userProto(session.User),
 	}
 }
-
-func accessTokenProto(token services.AccessToken) *usersv1.AccessToken {
-	return &usersv1.AccessToken{
-		AccessToken: token.Value,
-		ExpiresIn:   int64(token.ExpiresIn.Seconds()),
-	}
-}

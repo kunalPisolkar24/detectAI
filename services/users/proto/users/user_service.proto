@@ -13,7 +13,6 @@ option go_package = "github.com/kunalPisolkar24/detectAI/services/users/proto/us
 service AuthService {
   rpc Register(RegisterRequest) returns (AuthSession);
   rpc Login(LoginRequest) returns (AuthSession);
-  rpc Refresh(RefreshRequest) returns (AccessToken);
   rpc OAuthSignIn(OAuthSignInRequest) returns (AuthSession);
 }
 
@@ -75,8 +74,6 @@ message LoginRequest {
   string email = 1;
   string password = 2;
 }
-
-message RefreshRequest {}
 
 message GetMeRequest {}
 
@@ -141,11 +138,6 @@ message User {
 message AuthSession {
   string session_id = 1;
   User user = 2;
-}
-
-message AccessToken {
-  string access_token = 1;
-  int64 expires_in = 2;
 }
 
 message IngestEventRequest {

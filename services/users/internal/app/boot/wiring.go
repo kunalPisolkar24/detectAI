@@ -8,7 +8,6 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/oauth"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/setup"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/chats"
@@ -24,8 +23,6 @@ type dependencies struct {
 	dbClient        *db.Client
 	repo            *repository.Postgres
 	plane           setup.Plane
-	access          token.AccessIssuer
-	refresh         *token.RefreshTokens
 	verifier        *oauth.Verifier
 	locator         geo.Locator
 	chatsClient     chats.Client
@@ -41,14 +38,6 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 
 	plane := connectCache(ctx, cfg, lifecycle)
 
-	access, err := newAccessIssuer(cfg)
-	if err != nil {
-		return nil, err
-	}
-	refresh, err := newRefreshTokens(cfg)
-	if err != nil {
-		return nil, err
-	}
 	verifier, err := newOAuthVerifier(cfg)
 	if err != nil {
 		return nil, err
@@ -70,8 +59,6 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 		dbClient:        dbClient,
 		repo:            newRepository(dbClient),
 		plane:           plane,
-		access:          access,
-		refresh:         refresh,
 		verifier:        verifier,
 		locator:         locator,
 		chatsClient:     chatsClient,
@@ -130,22 +117,6 @@ func connectCache(ctx context.Context, cfg config.Config, lifecycle *lifecycle) 
 	plane, disconnect := setup.New(ctx, cfg.RedisEndpoint)
 	lifecycle.add("redis", disconnect)
 	return plane
-}
-
-func newAccessIssuer(cfg config.Config) (token.AccessIssuer, error) {
-	access, err := token.NewAccessIssuer(cfg.TokenPrivateKey, cfg.AccessTokenTTL)
-	if err != nil {
-		return nil, fmt.Errorf("boot: access token issuer: %w", err)
-	}
-	return access, nil
-}
-
-func newRefreshTokens(cfg config.Config) (*token.RefreshTokens, error) {
-	refresh, err := token.NewRefreshTokens(cfg.RefreshTokenTTL)
-	if err != nil {
-		return nil, fmt.Errorf("boot: refresh tokens: %w", err)
-	}
-	return refresh, nil
 }
 
 func newOAuthVerifier(cfg config.Config) (*oauth.Verifier, error) {

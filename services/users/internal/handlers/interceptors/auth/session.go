@@ -34,7 +34,6 @@ var authenticatedProcedures = map[string]bool{
 	usersv1connect.UserServiceLogoutAllProcedure:            true,
 	usersv1connect.UserServiceListSessionsProcedure:         true,
 	usersv1connect.UserServiceRevokeSessionProcedure:        true,
-	usersv1connect.AuthServiceRefreshProcedure:              true,
 	usersv1connect.ChatServiceCreateChatProcedure:           true,
 	usersv1connect.ChatServiceGetChatProcedure:              true,
 	usersv1connect.ChatServiceListChatsProcedure:            true,

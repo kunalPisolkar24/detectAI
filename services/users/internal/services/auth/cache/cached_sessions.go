@@ -84,20 +84,6 @@ func (s *CachedSessions) CreateSession(ctx context.Context, session authmodels.S
 	return err
 }
 
-func (s *CachedSessions) RotateSession(ctx context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error {
-	resource := keys.SessionResource(id.String())
-	return s.write(ctx, resource, func(ctx context.Context) error {
-		_, err := within(ctx, s.queryTimeout, func(ctx context.Context) (struct{}, error) {
-			return struct{}{}, s.repo.RotateSession(ctx, id, newHash, expectedVersion, newExpiresAt)
-		})
-		if err != nil {
-			return err
-		}
-		s.invalidate(ctx, keys.DataKey(resource), keys.MissKey(resource))
-		return nil
-	})
-}
-
 func (s *CachedSessions) TouchSession(ctx context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
 	return within(ctx, s.queryTimeout, func(ctx context.Context) (bool, error) {
 		return s.repo.TouchSession(ctx, id, seenAt)

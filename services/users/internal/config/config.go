@@ -2,8 +2,6 @@
 package config
 
 import (
-	"crypto/ed25519"
-	"encoding/base64"
 	"fmt"
 	"math"
 	"net/url"
@@ -20,9 +18,6 @@ type Config struct {
 	GoogleClientID      string
 	DatabaseURL         string
 	RedisEndpoint       string
-	TokenPrivateKey     ed25519.PrivateKey
-	AccessTokenTTL      time.Duration
-	RefreshTokenTTL     time.Duration
 	QueryTimeout        time.Duration
 	LockTTL             time.Duration
 	RateLimitReadMax    int
@@ -47,8 +42,6 @@ const (
 	defaultPort              = 8090
 	defaultDrain             = 5 * time.Second
 	minCredentialChars       = 16
-	defaultAccessTokenTTL    = 15 * time.Minute
-	defaultRefreshTokenTTL   = 720 * time.Hour
 	defaultQueryTimeout      = 3 * time.Second
 	defaultLockTTL           = 10 * time.Second
 	lockTTLSlack             = time.Second
@@ -59,14 +52,12 @@ const (
 	defaultUsageDailyLimit   = 100
 )
 
-// Resolve reads one plane source: PORT, API_KEY and TOKEN_SIGNING_KEY fail the
-// boot, while an unreadable DRAIN_TIMEOUT falls back to the safe default.
+// Resolve reads one plane source: PORT and API_KEY fail the boot, while an
+// unreadable DRAIN_TIMEOUT falls back to the safe default.
 func Resolve(source Source) (Config, error) {
 	cfg := Config{
 		Port:              defaultPort,
 		DrainTimeout:      defaultDrain,
-		AccessTokenTTL:    defaultAccessTokenTTL,
-		RefreshTokenTTL:   defaultRefreshTokenTTL,
 		QueryTimeout:      defaultQueryTimeout,
 		LockTTL:           defaultLockTTL,
 		RateLimitReadMax:  defaultRateLimitReadMax,
@@ -98,15 +89,6 @@ func Resolve(source Source) (Config, error) {
 		return Config{}, err
 	}
 	if err := resolveGoogleClientID(source, &cfg); err != nil {
-		return Config{}, err
-	}
-	if err := resolveTokenSigningKey(source, &cfg); err != nil {
-		return Config{}, err
-	}
-	if err := resolveDuration(source, "ACCESS_TOKEN_TTL", &cfg.AccessTokenTTL); err != nil {
-		return Config{}, err
-	}
-	if err := resolveDuration(source, "REFRESH_TOKEN_TTL", &cfg.RefreshTokenTTL); err != nil {
 		return Config{}, err
 	}
 	if err := resolveDuration(source, "QUERY_TIMEOUT", &cfg.QueryTimeout); err != nil {
@@ -295,21 +277,6 @@ func resolveGoogleClientID(source Source, cfg *Config) error {
 		return fmt.Errorf("config: GOOGLE_CLIENT_ID is required; set it in infra/environments/.env (dev) or the SSM plane (prod)")
 	}
 	cfg.GoogleClientID = strings.TrimSpace(raw)
-	return nil
-}
-
-// resolveTokenSigningKey reads the base64url Ed25519 seed; both token keys are
-// derived from it so no public key material has to be provisioned separately.
-func resolveTokenSigningKey(source Source, cfg *Config) error {
-	raw, ok := source.Get("TOKEN_SIGNING_KEY")
-	if !ok {
-		return fmt.Errorf("config: TOKEN_SIGNING_KEY is required; set it in infra/environments/.env (dev) or the secrets plane (prod)")
-	}
-	seed, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(seed) != ed25519.SeedSize {
-		return fmt.Errorf("config: TOKEN_SIGNING_KEY must be a base64url-encoded %d-byte seed", ed25519.SeedSize)
-	}
-	cfg.TokenPrivateKey = ed25519.NewKeyFromSeed(seed)
 	return nil
 }
 

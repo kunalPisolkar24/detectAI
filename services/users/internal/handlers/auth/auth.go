@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
-	authintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	client "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/client"
 
 	"connectrpc.com/connect"
@@ -48,21 +47,6 @@ func (a *Auth) Login(ctx context.Context, req *connect.Request[usersv1.LoginRequ
 		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(authSessionProto(session)), nil
-}
-
-func (a *Auth) Refresh(ctx context.Context, req *connect.Request[usersv1.RefreshRequest]) (*connect.Response[usersv1.AccessToken], error) {
-	if a.auth == nil {
-		return nil, apierrors.Unimplemented()
-	}
-	id, err := authintercept.SessionID(req.Header())
-	if err != nil {
-		return nil, err
-	}
-	token, err := a.auth.Refresh(ctx, id)
-	if err != nil {
-		return nil, apierrors.ConnectError(err)
-	}
-	return connect.NewResponse(accessTokenProto(token)), nil
 }
 
 func (a *Auth) OAuthSignIn(ctx context.Context, req *connect.Request[usersv1.OAuthSignInRequest]) (*connect.Response[usersv1.AuthSession], error) {

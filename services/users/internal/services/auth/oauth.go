@@ -13,7 +13,6 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
@@ -24,12 +23,11 @@ type OAuthVerifier interface {
 }
 
 type OAuthService struct {
-	users         repository.UserRepository
-	identities    repository.AuthIdentityRepository
-	sessions      repository.SessionRepository
-	verifier      OAuthVerifier
-	refreshTokens *token.RefreshTokens
-	locator       geo.Locator
+	users      repository.UserRepository
+	identities repository.AuthIdentityRepository
+	sessions   repository.SessionRepository
+	verifier   OAuthVerifier
+	locator    geo.Locator
 }
 
 func NewOAuthService(
@@ -37,19 +35,17 @@ func NewOAuthService(
 	identities repository.AuthIdentityRepository,
 	sessions repository.SessionRepository,
 	verifier OAuthVerifier,
-	refreshTokens *token.RefreshTokens,
 	locator geo.Locator,
 ) *OAuthService {
 	if locator == nil {
 		locator = geo.Null{}
 	}
 	return &OAuthService{
-		users:         users,
-		identities:    identities,
-		sessions:      sessions,
-		verifier:      verifier,
-		refreshTokens: refreshTokens,
-		locator:       locator,
+		users:      users,
+		identities: identities,
+		sessions:   sessions,
+		verifier:   verifier,
+		locator:    locator,
 	}
 }
 
@@ -123,7 +119,7 @@ func (s *OAuthService) linkAndSignIn(ctx context.Context, user authmodels.User, 
 
 func (s *OAuthService) registerAndSignIn(ctx context.Context, provider authmodels.Provider, profile authmodels.OAuthProfile, email string, client authmodels.ClientInfo) (services.AuthSession, error) {
 	userID := uuid.New()
-	session, err := newSession(ctx, s.refreshTokens, userID, client, s.locator)
+	session, err := newSession(ctx, userID, client, s.locator)
 	if err != nil {
 		return services.AuthSession{}, err
 	}
@@ -161,7 +157,7 @@ func (s *OAuthService) existingIdentitySession(ctx context.Context, provider aut
 }
 
 func (s *OAuthService) newSessionFor(ctx context.Context, user authmodels.User, client authmodels.ClientInfo) (services.AuthSession, error) {
-	session, err := newSession(ctx, s.refreshTokens, user.ID, client, s.locator)
+	session, err := newSession(ctx, user.ID, client, s.locator)
 	if err != nil {
 		return services.AuthSession{}, err
 	}
