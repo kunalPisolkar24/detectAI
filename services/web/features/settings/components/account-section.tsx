@@ -56,13 +56,11 @@ export function AccountSection() {
         </div>
 
         <div className="space-y-3">
-          <h3 className="text-base font-semibold">Active sessions</h3>
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h3 className="text-base font-semibold">Active sessions</h3>
+            <SignOutControls />
+          </div>
           <SessionList />
-        </div>
-
-        <div className="space-y-3 border-t pt-6">
-          <h3 className="text-base font-semibold">Sign out</h3>
-          <SignOutControls />
         </div>
       </div>
     </SettingsSection>
