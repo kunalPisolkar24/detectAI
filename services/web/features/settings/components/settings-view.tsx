@@ -16,18 +16,18 @@ export function SettingsView() {
     <div className="w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <h1 className="font-display text-2xl font-medium sm:text-3xl">Settings</h1>
 
-      <div className="mt-8 flex flex-col gap-8 md:flex-row">
+      <div className="mt-8 flex flex-col gap-8 lg:flex-row">
         <SettingsNav
           active={activeSection}
           onChange={setActiveSection}
           orientation="vertical"
-          className="hidden w-60 shrink-0 self-start md:flex"
+          className="hidden w-60 shrink-0 self-start lg:flex"
         />
         <SettingsNav
           active={activeSection}
           onChange={setActiveSection}
           orientation="horizontal"
-          className="md:hidden"
+          className="lg:hidden"
         />
 
         <FadeIn key={activeSection} duration={0.3} y={8} className="min-w-0 flex-1">
