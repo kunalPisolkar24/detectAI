@@ -48,8 +48,6 @@ const (
 	AuthServiceRegisterProcedure = "/users.v1.AuthService/Register"
 	// AuthServiceLoginProcedure is the fully-qualified name of the AuthService's Login RPC.
 	AuthServiceLoginProcedure = "/users.v1.AuthService/Login"
-	// AuthServiceRefreshProcedure is the fully-qualified name of the AuthService's Refresh RPC.
-	AuthServiceRefreshProcedure = "/users.v1.AuthService/Refresh"
 	// AuthServiceOAuthSignInProcedure is the fully-qualified name of the AuthService's OAuthSignIn RPC.
 	AuthServiceOAuthSignInProcedure = "/users.v1.AuthService/OAuthSignIn"
 	// UserServiceGetMeProcedure is the fully-qualified name of the UserService's GetMe RPC.
@@ -108,7 +106,6 @@ const (
 type AuthServiceClient interface {
 	Register(context.Context, *connect.Request[users.RegisterRequest]) (*connect.Response[users.AuthSession], error)
 	Login(context.Context, *connect.Request[users.LoginRequest]) (*connect.Response[users.AuthSession], error)
-	Refresh(context.Context, *connect.Request[users.RefreshRequest]) (*connect.Response[users.AccessToken], error)
 	OAuthSignIn(context.Context, *connect.Request[users.OAuthSignInRequest]) (*connect.Response[users.AuthSession], error)
 }
 
@@ -135,12 +132,6 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("Login")),
 			connect.WithClientOptions(opts...),
 		),
-		refresh: connect.NewClient[users.RefreshRequest, users.AccessToken](
-			httpClient,
-			baseURL+AuthServiceRefreshProcedure,
-			connect.WithSchema(authServiceMethods.ByName("Refresh")),
-			connect.WithClientOptions(opts...),
-		),
 		oAuthSignIn: connect.NewClient[users.OAuthSignInRequest, users.AuthSession](
 			httpClient,
 			baseURL+AuthServiceOAuthSignInProcedure,
@@ -154,7 +145,6 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 type authServiceClient struct {
 	register    *connect.Client[users.RegisterRequest, users.AuthSession]
 	login       *connect.Client[users.LoginRequest, users.AuthSession]
-	refresh     *connect.Client[users.RefreshRequest, users.AccessToken]
 	oAuthSignIn *connect.Client[users.OAuthSignInRequest, users.AuthSession]
 }
 
@@ -168,11 +158,6 @@ func (c *authServiceClient) Login(ctx context.Context, req *connect.Request[user
 	return c.login.CallUnary(ctx, req)
 }
 
-// Refresh calls users.v1.AuthService.Refresh.
-func (c *authServiceClient) Refresh(ctx context.Context, req *connect.Request[users.RefreshRequest]) (*connect.Response[users.AccessToken], error) {
-	return c.refresh.CallUnary(ctx, req)
-}
-
 // OAuthSignIn calls users.v1.AuthService.OAuthSignIn.
 func (c *authServiceClient) OAuthSignIn(ctx context.Context, req *connect.Request[users.OAuthSignInRequest]) (*connect.Response[users.AuthSession], error) {
 	return c.oAuthSignIn.CallUnary(ctx, req)
@@ -182,7 +167,6 @@ func (c *authServiceClient) OAuthSignIn(ctx context.Context, req *connect.Reques
 type AuthServiceHandler interface {
 	Register(context.Context, *connect.Request[users.RegisterRequest]) (*connect.Response[users.AuthSession], error)
 	Login(context.Context, *connect.Request[users.LoginRequest]) (*connect.Response[users.AuthSession], error)
-	Refresh(context.Context, *connect.Request[users.RefreshRequest]) (*connect.Response[users.AccessToken], error)
 	OAuthSignIn(context.Context, *connect.Request[users.OAuthSignInRequest]) (*connect.Response[users.AuthSession], error)
 }
 
@@ -205,12 +189,6 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("Login")),
 		connect.WithHandlerOptions(opts...),
 	)
-	authServiceRefreshHandler := connect.NewUnaryHandler(
-		AuthServiceRefreshProcedure,
-		svc.Refresh,
-		connect.WithSchema(authServiceMethods.ByName("Refresh")),
-		connect.WithHandlerOptions(opts...),
-	)
 	authServiceOAuthSignInHandler := connect.NewUnaryHandler(
 		AuthServiceOAuthSignInProcedure,
 		svc.OAuthSignIn,
@@ -223,8 +201,6 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceRegisterHandler.ServeHTTP(w, r)
 		case AuthServiceLoginProcedure:
 			authServiceLoginHandler.ServeHTTP(w, r)
-		case AuthServiceRefreshProcedure:
-			authServiceRefreshHandler.ServeHTTP(w, r)
 		case AuthServiceOAuthSignInProcedure:
 			authServiceOAuthSignInHandler.ServeHTTP(w, r)
 		default:
@@ -242,10 +218,6 @@ func (UnimplementedAuthServiceHandler) Register(context.Context, *connect.Reques
 
 func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[users.LoginRequest]) (*connect.Response[users.AuthSession], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.AuthService.Login is not implemented"))
-}
-
-func (UnimplementedAuthServiceHandler) Refresh(context.Context, *connect.Request[users.RefreshRequest]) (*connect.Response[users.AccessToken], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.AuthService.Refresh is not implemented"))
 }
 
 func (UnimplementedAuthServiceHandler) OAuthSignIn(context.Context, *connect.Request[users.OAuthSignInRequest]) (*connect.Response[users.AuthSession], error) {

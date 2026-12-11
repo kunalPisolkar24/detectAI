@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -19,10 +20,11 @@ import (
 )
 
 type AuthService struct {
-	users    repository.UserRepository
-	sessions repository.SessionRepository
-	hasher   password.Hasher
-	locator  geo.Locator
+	users      repository.UserRepository
+	sessions   repository.SessionRepository
+	hasher     password.Hasher
+	sessionTTL time.Duration
+	locator    geo.Locator
 }
 
 func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstName, lastName string, client authmodels.ClientInfo) (services.AuthSession, error) {
@@ -43,7 +45,7 @@ func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstNam
 		LastName:     sql.NullString{String: lastName, Valid: lastName != ""},
 		PasswordHash: sql.NullString{String: hash, Valid: true},
 	}
-	session, err := newSession(ctx, user.ID, client, s.locator)
+	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL)
 	if err != nil {
 		return services.AuthSession{}, err
 	}
@@ -85,7 +87,7 @@ func (s *AuthService) Login(ctx context.Context, email, rawPassword string, clie
 		return services.AuthSession{}, err
 	}
 
-	session, err := newSession(ctx, user.ID, client, s.locator)
+	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL)
 	if err != nil {
 		return services.AuthSession{}, err
 	}
@@ -96,7 +98,7 @@ func (s *AuthService) Login(ctx context.Context, email, rawPassword string, clie
 	return services.AuthSession{SessionID: session.ID, User: user}, nil
 }
 
-func newSession(ctx context.Context, userID uuid.UUID, client authmodels.ClientInfo, locator geo.Locator) (authmodels.Session, error) {
+func newSession(ctx context.Context, userID uuid.UUID, client authmodels.ClientInfo, locator geo.Locator, sessionTTL time.Duration) (authmodels.Session, error) {
 	location, err := locator.Locate(ctx, client.IPAddress)
 	if err != nil {
 		slog.WarnContext(ctx, "services: geo lookup failed", "error", err)
@@ -105,6 +107,7 @@ func newSession(ctx context.Context, userID uuid.UUID, client authmodels.ClientI
 	return authmodels.Session{
 		ID:             uuid.New(),
 		UserID:         userID,
+		ExpiresAt:      time.Now().UTC().Add(sessionTTL),
 		IPAddress:      client.IPAddress,
 		UserAgent:      client.UserAgent,
 		Browser:        client.Browser,

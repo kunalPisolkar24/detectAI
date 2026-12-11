@@ -27,6 +27,7 @@ type OAuthService struct {
 	identities repository.AuthIdentityRepository
 	sessions   repository.SessionRepository
 	verifier   OAuthVerifier
+	sessionTTL time.Duration
 	locator    geo.Locator
 }
 
@@ -35,6 +36,7 @@ func NewOAuthService(
 	identities repository.AuthIdentityRepository,
 	sessions repository.SessionRepository,
 	verifier OAuthVerifier,
+	sessionTTL time.Duration,
 	locator geo.Locator,
 ) *OAuthService {
 	if locator == nil {
@@ -45,6 +47,7 @@ func NewOAuthService(
 		identities: identities,
 		sessions:   sessions,
 		verifier:   verifier,
+		sessionTTL: sessionTTL,
 		locator:    locator,
 	}
 }
@@ -119,7 +122,7 @@ func (s *OAuthService) linkAndSignIn(ctx context.Context, user authmodels.User, 
 
 func (s *OAuthService) registerAndSignIn(ctx context.Context, provider authmodels.Provider, profile authmodels.OAuthProfile, email string, client authmodels.ClientInfo) (services.AuthSession, error) {
 	userID := uuid.New()
-	session, err := newSession(ctx, userID, client, s.locator)
+	session, err := newSession(ctx, userID, client, s.locator, s.sessionTTL)
 	if err != nil {
 		return services.AuthSession{}, err
 	}
@@ -157,7 +160,7 @@ func (s *OAuthService) existingIdentitySession(ctx context.Context, provider aut
 }
 
 func (s *OAuthService) newSessionFor(ctx context.Context, user authmodels.User, client authmodels.ClientInfo) (services.AuthSession, error) {
-	session, err := newSession(ctx, user.ID, client, s.locator)
+	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL)
 	if err != nil {
 		return services.AuthSession{}, err
 	}

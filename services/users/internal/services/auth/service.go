@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"time"
+
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
@@ -11,16 +13,18 @@ func NewAuthService(
 	users repository.UserRepository,
 	sessions repository.SessionRepository,
 	hasher password.Hasher,
+	sessionTTL time.Duration,
 	locator geo.Locator,
 ) *AuthService {
 	if locator == nil {
 		locator = geo.Null{}
 	}
 	return &AuthService{
-		users:    users,
-		sessions: sessions,
-		hasher:   hasher,
-		locator:  locator,
+		users:      users,
+		sessions:   sessions,
+		hasher:     hasher,
+		sessionTTL: sessionTTL,
+		locator:    locator,
 	}
 }
 

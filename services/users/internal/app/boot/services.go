@@ -30,9 +30,9 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 
 	cachedUsers := newCachedUsers(cfg, deps, policy, flights)
 	cachedSessions := newCachedSessions(cfg, deps, policy, flights)
-	authService := newAuthService(deps, cachedUsers, cachedSessions)
+	authService := newAuthService(cfg, deps, cachedUsers, cachedSessions)
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
-	oauthService := newOAuthService(deps, cachedUsers, cachedSessions)
+	oauthService := newOAuthService(cfg, deps, cachedUsers, cachedSessions)
 	paymentService := payments.NewPaymentService(deps.repo, deps.repo, deps.repo, cachedUsers, deps.telemetry)
 	chatsService := chatsservice.NewService(deps.chatsClient)
 	usageService := usageservice.NewService(deps.repo, deps.repo, cfg.UsageDailyLimit, deps.telemetry)
@@ -42,7 +42,7 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	rateLimiter := ratelimit.NewRateLimiter(deps.plane.Limiter, limits, slog.Default(), deps.telemetry)
 	clientInfo := client.NewClientInfoInterceptor()
 	clientInfoStreaming := client.NewClientInfoStreamingInterceptor()
-	activityInterceptor := activity.NewSessionActivityInterceptor(deps.repo, deps.plane.Store, slog.Default())
+	activityInterceptor := activity.NewSessionActivityInterceptor(deps.repo, deps.plane.Store, slog.Default(), cfg.SessionTTL, cfg.SessionMaxLifetime)
 	return router.New(
 		deps.dbClient,
 		authhandlers.NewAuth(authService, oauthService),
@@ -72,12 +72,12 @@ func newCachedSessions(cfg config.Config, deps *dependencies, policy lock.Policy
 	)
 }
 
-func newAuthService(deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions) *auth.AuthService {
+func newAuthService(cfg config.Config, deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions) *auth.AuthService {
 	return auth.NewAuthService(
-		users, sessions, password.New(), deps.locator,
+		users, sessions, password.New(), cfg.SessionTTL, deps.locator,
 	)
 }
 
-func newOAuthService(deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions) *auth.OAuthService {
-	return auth.NewOAuthService(users, deps.repo, sessions, deps.verifier, deps.locator)
+func newOAuthService(cfg config.Config, deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions) *auth.OAuthService {
+	return auth.NewOAuthService(users, deps.repo, sessions, deps.verifier, cfg.SessionTTL, deps.locator)
 }

@@ -18,6 +18,8 @@ type Config struct {
 	GoogleClientID      string
 	DatabaseURL         string
 	RedisEndpoint       string
+	SessionTTL          time.Duration
+	SessionMaxLifetime  time.Duration
 	QueryTimeout        time.Duration
 	LockTTL             time.Duration
 	RateLimitReadMax    int
@@ -39,32 +41,36 @@ type Config struct {
 }
 
 const (
-	defaultPort              = 8090
-	defaultDrain             = 5 * time.Second
-	minCredentialChars       = 16
-	defaultQueryTimeout      = 3 * time.Second
-	defaultLockTTL           = 10 * time.Second
-	lockTTLSlack             = time.Second
-	defaultRateLimitReadMax  = 120
-	defaultRateLimitWriteMax = 20
-	defaultChatsTimeout      = 10 * time.Second
-	defaultInferenceTimeout  = 60 * time.Second
-	defaultUsageDailyLimit   = 100
+	defaultPort               = 8090
+	defaultDrain              = 5 * time.Second
+	minCredentialChars        = 16
+	defaultSessionTTL         = 7 * 24 * time.Hour
+	defaultSessionMaxLifetime = 14 * 24 * time.Hour
+	defaultQueryTimeout       = 3 * time.Second
+	defaultLockTTL            = 10 * time.Second
+	lockTTLSlack              = time.Second
+	defaultRateLimitReadMax   = 120
+	defaultRateLimitWriteMax  = 20
+	defaultChatsTimeout       = 10 * time.Second
+	defaultInferenceTimeout   = 60 * time.Second
+	defaultUsageDailyLimit    = 100
 )
 
 // Resolve reads one plane source: PORT and API_KEY fail the boot, while an
 // unreadable DRAIN_TIMEOUT falls back to the safe default.
 func Resolve(source Source) (Config, error) {
 	cfg := Config{
-		Port:              defaultPort,
-		DrainTimeout:      defaultDrain,
-		QueryTimeout:      defaultQueryTimeout,
-		LockTTL:           defaultLockTTL,
-		RateLimitReadMax:  defaultRateLimitReadMax,
-		RateLimitWriteMax: defaultRateLimitWriteMax,
-		ChatsTimeout:      defaultChatsTimeout,
-		InferenceTimeout:  defaultInferenceTimeout,
-		UsageDailyLimit:   defaultUsageDailyLimit,
+		Port:               defaultPort,
+		DrainTimeout:       defaultDrain,
+		SessionTTL:         defaultSessionTTL,
+		SessionMaxLifetime: defaultSessionMaxLifetime,
+		QueryTimeout:       defaultQueryTimeout,
+		LockTTL:            defaultLockTTL,
+		RateLimitReadMax:   defaultRateLimitReadMax,
+		RateLimitWriteMax:  defaultRateLimitWriteMax,
+		ChatsTimeout:       defaultChatsTimeout,
+		InferenceTimeout:   defaultInferenceTimeout,
+		UsageDailyLimit:    defaultUsageDailyLimit,
 	}
 	if raw, ok := source.Get("PORT"); ok {
 		port, err := strconv.Atoi(strings.TrimSpace(raw))
@@ -93,6 +99,15 @@ func Resolve(source Source) (Config, error) {
 	}
 	if err := resolveDuration(source, "QUERY_TIMEOUT", &cfg.QueryTimeout); err != nil {
 		return Config{}, err
+	}
+	if err := resolveDuration(source, "SESSION_TTL", &cfg.SessionTTL); err != nil {
+		return Config{}, err
+	}
+	if err := resolveDuration(source, "SESSION_MAX_LIFETIME", &cfg.SessionMaxLifetime); err != nil {
+		return Config{}, err
+	}
+	if cfg.SessionMaxLifetime < cfg.SessionTTL {
+		return Config{}, fmt.Errorf("config: SESSION_MAX_LIFETIME (%s) must be at least SESSION_TTL (%s)", cfg.SessionMaxLifetime, cfg.SessionTTL)
 	}
 	if err := resolveDuration(source, "LOCK_TTL", &cfg.LockTTL); err != nil {
 		return Config{}, err

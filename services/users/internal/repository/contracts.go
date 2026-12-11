@@ -59,7 +59,7 @@ type SessionRepository interface {
 	RegisterOAuthUser(ctx context.Context, user authmodels.User, session authmodels.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider authmodels.Provider, providerAccountID string) error
 	CreateSession(ctx context.Context, session authmodels.Session) error
 	GetSessionByID(ctx context.Context, id uuid.UUID) (authmodels.SessionLookup, error)
-	TouchSession(ctx context.Context, id uuid.UUID, seenAt time.Time) (bool, error)
+	TouchSession(ctx context.Context, id uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error)
 	ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error)
 	RevokeSession(ctx context.Context, id, userID uuid.UUID) error
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error

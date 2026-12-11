@@ -106,10 +106,12 @@ func (r *AuthStore) GetSessionByID(ctx context.Context, id uuid.UUID) (authmodel
 	}, nil
 }
 
-func (r *AuthStore) TouchSession(ctx context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
+func (r *AuthStore) TouchSession(ctx context.Context, id uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error) {
 	touched, err := r.queries.TouchSession(ctx, sqlc.TouchSessionParams{
-		ID:     id,
-		SeenAt: pgutil.Timestamp(seenAt),
+		ID:        id,
+		SeenAt:    pgutil.Timestamp(seenAt),
+		ExpiresAt: pgutil.Timestamp(expiresAt),
+		MaxAge:    pgutil.Interval(maxAge),
 	})
 	if err != nil {
 		return false, pgutil.Wrap("touch session", err, nil, nil)

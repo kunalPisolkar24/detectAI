@@ -13,7 +13,7 @@ const (
 	SessionTTL      = 5 * time.Minute
 	SessionEpochTTL = 24 * time.Hour
 	NegativeTTL     = time.Minute
-	SessionTouchTTL = time.Minute
+	SessionTouchTTL = 6 * time.Hour
 	GeoIPTTL        = 24 * time.Hour
 
 	keyPrefix        = "users:"

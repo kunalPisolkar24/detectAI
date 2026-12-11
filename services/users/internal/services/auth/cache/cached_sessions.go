@@ -84,9 +84,9 @@ func (s *CachedSessions) CreateSession(ctx context.Context, session authmodels.S
 	return err
 }
 
-func (s *CachedSessions) TouchSession(ctx context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
+func (s *CachedSessions) TouchSession(ctx context.Context, id uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error) {
 	return within(ctx, s.queryTimeout, func(ctx context.Context) (bool, error) {
-		return s.repo.TouchSession(ctx, id, seenAt)
+		return s.repo.TouchSession(ctx, id, seenAt, expiresAt, maxAge)
 	})
 }
 
