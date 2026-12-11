@@ -25,6 +25,21 @@ export type Usage = {
   premium: boolean
 }
 
+// proto3 JSON omits zero-valued scalars, and int64 fields arrive as strings,
+// so the wire shape has absent or string counts where Usage has numbers.
+type UsageResponse = {
+  dailyCount?: number | string
+  totalCount?: number | string
+  remaining?: number | string
+  dailyLimit?: number | string
+  premium?: boolean
+}
+
+function toCount(value: number | string | undefined): number {
+  const count = Number(value ?? 0)
+  return Number.isFinite(count) ? count : 0
+}
+
 export type SessionSummary = {
   id: string
   createdAt?: string
@@ -142,10 +157,18 @@ export function getMe(sessionId: string): Promise<UsersServiceUser> {
   })
 }
 
-export function getUsage(sessionId: string): Promise<Usage> {
-  return call<Usage>(`${USER_PROCEDURES}/GetUsage`, {}, {
+export async function getUsage(sessionId: string): Promise<Usage> {
+  const usage = await call<UsageResponse>(`${USER_PROCEDURES}/GetUsage`, {}, {
     "X-Session-Id": sessionId,
   })
+
+  return {
+    dailyCount: toCount(usage.dailyCount),
+    totalCount: toCount(usage.totalCount),
+    remaining: toCount(usage.remaining),
+    dailyLimit: toCount(usage.dailyLimit),
+    premium: usage.premium ?? false,
+  }
 }
 
 export function listSessions(
