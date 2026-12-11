@@ -26,15 +26,32 @@ interface SessionRowProps {
   isSigningOut: boolean
 }
 
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1)
+}
+
 function deviceLabel(session: UserSession): string {
-  const browser = [session.browser, session.browserVersion].filter(Boolean).join(" ")
-  const parts = [session.deviceType, session.os, browser].filter(Boolean)
+  const deviceType = session.deviceType ? capitalize(session.deviceType) : ""
+  const parts = [deviceType, session.os, session.browser].filter(Boolean)
   return parts.length > 0 ? parts.join(" · ") : "Unknown device"
+}
+
+function formatIpAddress(ipAddress: string): string {
+  if (ipAddress === "::1") return "127.0.0.1"
+
+  const mappedPrefix = "::ffff:"
+  if (ipAddress.startsWith(mappedPrefix)) {
+    const ipv4 = ipAddress.slice(mappedPrefix.length)
+    if (ipv4.includes(".")) return ipv4
+  }
+
+  return ipAddress
 }
 
 function locationLabel(session: UserSession): string {
   const place = [session.city, session.countryCode].filter(Boolean).join(", ")
-  return [place, session.ipAddress].filter(Boolean).join(" · ")
+  const ipAddress = session.ipAddress ? formatIpAddress(session.ipAddress) : ""
+  return [place, ipAddress].filter(Boolean).join(" · ")
 }
 
 export function SessionRow({ session, onRevoke, isRevoking, onSignOut, isSigningOut }: SessionRowProps) {
