@@ -28,12 +28,10 @@ $$;
 CREATE OR REPLACE FUNCTION users_get_credentials_by_email(p_email text)
 RETURNS TABLE (
     id uuid,
-    password_hash text,
-    token_version integer
+    password_hash text
 ) LANGUAGE sql AS $$
-    SELECT a.user_id, coalesce(a.password_hash, ''), u.token_version
+    SELECT a.user_id, coalesce(a.password_hash, '')
     FROM auth_identities a
-    JOIN users u ON u.id = a.user_id
     WHERE a.provider = 'credential' AND a.provider_account_id = lower(p_email);
 $$;
 

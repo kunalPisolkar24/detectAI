@@ -6,7 +6,6 @@ CREATE TABLE IF NOT EXISTS users (
     last_name          text,
     image              text,
     email_verified_at  timestamptz,
-    token_version      integer NOT NULL DEFAULT 0,
     created_at         timestamptz NOT NULL DEFAULT now(),
     updated_at         timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT users_email_key UNIQUE (email)
@@ -33,12 +32,11 @@ RETURNS TABLE (
     last_name text,
     image text,
     email_verified_at timestamptz,
-    token_version integer,
     created_at timestamptz,
     updated_at timestamptz
 ) LANGUAGE sql AS $$
     SELECT u.id, u.email, u.name, u.first_name, u.last_name, u.image,
-           u.email_verified_at, u.token_version, u.created_at, u.updated_at
+           u.email_verified_at, u.created_at, u.updated_at
     FROM users u
     WHERE u.id = p_id;
 $$;
@@ -52,12 +50,11 @@ RETURNS TABLE (
     last_name text,
     image text,
     email_verified_at timestamptz,
-    token_version integer,
     created_at timestamptz,
     updated_at timestamptz
 ) LANGUAGE sql AS $$
     SELECT u.id, u.email, u.name, u.first_name, u.last_name, u.image,
-           u.email_verified_at, u.token_version, u.created_at, u.updated_at
+           u.email_verified_at, u.created_at, u.updated_at
     FROM users u
     WHERE u.email = lower(p_email);
 $$;

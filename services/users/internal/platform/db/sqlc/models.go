@@ -122,7 +122,6 @@ type PaymentTransaction struct {
 type Session struct {
 	ID             uuid.UUID
 	UserID         uuid.UUID
-	TokenHash      []byte
 	ExpiresAt      pgtype.Timestamptz
 	RevokedAt      pgtype.Timestamptz
 	IpAddress      *netip.Addr
@@ -155,7 +154,6 @@ type User struct {
 	LastName        pgtype.Text
 	Image           pgtype.Text
 	EmailVerifiedAt pgtype.Timestamptz
-	TokenVersion    int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 }

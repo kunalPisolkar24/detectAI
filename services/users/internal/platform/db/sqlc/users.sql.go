@@ -23,21 +23,19 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 
 const getCredentialsByEmail = `-- name: GetCredentialsByEmail :one
 SELECT c.id::uuid AS id,
-       c.password_hash::text AS password_hash,
-       c.token_version::integer AS token_version
+       c.password_hash::text AS password_hash
 FROM users_get_credentials_by_email($1) AS c
 `
 
 type GetCredentialsByEmailRow struct {
 	ID           uuid.UUID
 	PasswordHash string
-	TokenVersion int32
 }
 
 func (q *Queries) GetCredentialsByEmail(ctx context.Context, email string) (GetCredentialsByEmailRow, error) {
 	row := q.db.QueryRow(ctx, getCredentialsByEmail, email)
 	var i GetCredentialsByEmailRow
-	err := row.Scan(&i.ID, &i.PasswordHash, &i.TokenVersion)
+	err := row.Scan(&i.ID, &i.PasswordHash)
 	return i, err
 }
 
@@ -49,7 +47,6 @@ SELECT u.id::uuid AS id,
        u.last_name::text AS last_name,
        u.image::text AS image,
        u.email_verified_at::timestamptz AS email_verified_at,
-       u.token_version::integer AS token_version,
        u.created_at::timestamptz AS created_at,
        u.updated_at::timestamptz AS updated_at
 FROM users_get_by_email($1) AS u
@@ -63,7 +60,6 @@ type GetUserByEmailRow struct {
 	LastName        string
 	Image           string
 	EmailVerifiedAt pgtype.Timestamptz
-	TokenVersion    int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 }
@@ -79,7 +75,6 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (GetUserByEm
 		&i.LastName,
 		&i.Image,
 		&i.EmailVerifiedAt,
-		&i.TokenVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -94,7 +89,6 @@ SELECT u.id::uuid AS id,
        u.last_name::text AS last_name,
        u.image::text AS image,
        u.email_verified_at::timestamptz AS email_verified_at,
-       u.token_version::integer AS token_version,
        u.created_at::timestamptz AS created_at,
        u.updated_at::timestamptz AS updated_at
 FROM users_get_by_id($1) AS u
@@ -108,7 +102,6 @@ type GetUserByIDRow struct {
 	LastName        string
 	Image           string
 	EmailVerifiedAt pgtype.Timestamptz
-	TokenVersion    int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 }
@@ -124,7 +117,6 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow
 		&i.LastName,
 		&i.Image,
 		&i.EmailVerifiedAt,
-		&i.TokenVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

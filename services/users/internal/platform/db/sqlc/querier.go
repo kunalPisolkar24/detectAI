@@ -44,7 +44,6 @@ type Querier interface {
 	ReleasePaymentEvent(ctx context.Context, eventID string) error
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
-	RotateSession(ctx context.Context, arg RotateSessionParams) (bool, error)
 	SetEmailVerified(ctx context.Context, arg SetEmailVerifiedParams) error
 	SetPaymentEventStatus(ctx context.Context, arg SetPaymentEventStatusParams) error
 	TouchSession(ctx context.Context, arg TouchSessionParams) (bool, error)

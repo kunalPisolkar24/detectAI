@@ -9,7 +9,6 @@ SELECT register_user(
     sqlc.arg(name),
     sqlc.arg(image),
     sqlc.arg(session_id),
-    sqlc.arg(token_hash),
     sqlc.arg(expires_at),
     sqlc.arg(ip_address),
     sqlc.arg(user_agent),
@@ -34,7 +33,6 @@ SELECT register_oauth_user(
     sqlc.arg(provider),
     sqlc.arg(provider_account_id),
     sqlc.arg(session_id),
-    sqlc.arg(token_hash),
     sqlc.arg(expires_at),
     sqlc.arg(ip_address),
     sqlc.arg(user_agent),
@@ -50,7 +48,6 @@ SELECT register_oauth_user(
 SELECT sessions_create(
     sqlc.arg(id),
     sqlc.arg(user_id),
-    sqlc.arg(token_hash),
     sqlc.arg(expires_at),
     sqlc.arg(ip_address),
     sqlc.arg(user_agent),
@@ -65,12 +62,10 @@ SELECT sessions_create(
 -- name: GetSessionByID :one
 SELECT s.id::uuid AS id,
        s.user_id::uuid AS user_id,
-       s.token_hash::bytea AS token_hash,
        s.expires_at::timestamptz AS expires_at,
        s.revoked_at::timestamptz AS revoked_at,
        s.created_at::timestamptz AS created_at,
        s.updated_at::timestamptz AS updated_at,
-       s.token_version::integer AS token_version,
        coalesce(s.ip_address, '0.0.0.0'::inet)::inet AS ip_address,
        s.user_agent::text AS user_agent,
        s.browser::text AS browser,
@@ -82,16 +77,13 @@ SELECT s.id::uuid AS id,
        s.last_seen_at::timestamptz AS last_seen_at
 FROM sessions_get_by_id(sqlc.arg(id)) AS s;
 
--- name: RotateSession :one
-SELECT sessions_rotate(
-    sqlc.arg(id),
-    sqlc.arg(new_hash),
-    sqlc.arg(expected_version),
-    sqlc.arg(new_expires_at)
-);
-
 -- name: TouchSession :one
-SELECT sessions_touch(sqlc.arg(id), sqlc.arg(seen_at));
+SELECT sessions_touch(
+    sqlc.arg(id),
+    sqlc.arg(seen_at),
+    sqlc.arg(expires_at),
+    sqlc.arg(max_age)
+);
 
 -- name: ListSessionsForUser :many
 SELECT s.id::uuid AS id,

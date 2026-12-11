@@ -36,15 +36,13 @@ SELECT sessions_create(
     $8,
     $9,
     $10,
-    $11,
-    $12
+    $11
 )
 `
 
 type CreateSessionParams struct {
 	ID             uuid.UUID
 	UserID         uuid.UUID
-	TokenHash      []byte
 	ExpiresAt      pgtype.Timestamptz
 	IpAddress      netip.Addr
 	UserAgent      string
@@ -60,7 +58,6 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	_, err := q.db.Exec(ctx, createSession,
 		arg.ID,
 		arg.UserID,
-		arg.TokenHash,
 		arg.ExpiresAt,
 		arg.IpAddress,
 		arg.UserAgent,
@@ -77,12 +74,10 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 const getSessionByID = `-- name: GetSessionByID :one
 SELECT s.id::uuid AS id,
        s.user_id::uuid AS user_id,
-       s.token_hash::bytea AS token_hash,
        s.expires_at::timestamptz AS expires_at,
        s.revoked_at::timestamptz AS revoked_at,
        s.created_at::timestamptz AS created_at,
        s.updated_at::timestamptz AS updated_at,
-       s.token_version::integer AS token_version,
        coalesce(s.ip_address, '0.0.0.0'::inet)::inet AS ip_address,
        s.user_agent::text AS user_agent,
        s.browser::text AS browser,
@@ -98,12 +93,10 @@ FROM sessions_get_by_id($1) AS s
 type GetSessionByIDRow struct {
 	ID             uuid.UUID
 	UserID         uuid.UUID
-	TokenHash      []byte
 	ExpiresAt      pgtype.Timestamptz
 	RevokedAt      pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
-	TokenVersion   int32
 	IpAddress      netip.Addr
 	UserAgent      string
 	Browser        string
@@ -121,12 +114,10 @@ func (q *Queries) GetSessionByID(ctx context.Context, id uuid.UUID) (GetSessionB
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
-		&i.TokenHash,
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.TokenVersion,
 		&i.IpAddress,
 		&i.UserAgent,
 		&i.Browser,
@@ -225,8 +216,7 @@ SELECT register_oauth_user(
     $17,
     $18,
     $19,
-    $20,
-    $21
+    $20
 )
 `
 
@@ -242,7 +232,6 @@ type RegisterOAuthUserParams struct {
 	Provider          string
 	ProviderAccountID string
 	SessionID         uuid.UUID
-	TokenHash         []byte
 	ExpiresAt         pgtype.Timestamptz
 	IpAddress         netip.Addr
 	UserAgent         string
@@ -267,7 +256,6 @@ func (q *Queries) RegisterOAuthUser(ctx context.Context, arg RegisterOAuthUserPa
 		arg.Provider,
 		arg.ProviderAccountID,
 		arg.SessionID,
-		arg.TokenHash,
 		arg.ExpiresAt,
 		arg.IpAddress,
 		arg.UserAgent,
@@ -300,8 +288,7 @@ SELECT register_user(
     $15,
     $16,
     $17,
-    $18,
-    $19
+    $18
 )
 `
 
@@ -315,7 +302,6 @@ type RegisterUserParams struct {
 	Name           string
 	Image          string
 	SessionID      uuid.UUID
-	TokenHash      []byte
 	ExpiresAt      pgtype.Timestamptz
 	IpAddress      netip.Addr
 	UserAgent      string
@@ -338,7 +324,6 @@ func (q *Queries) RegisterUser(ctx context.Context, arg RegisterUserParams) erro
 		arg.Name,
 		arg.Image,
 		arg.SessionID,
-		arg.TokenHash,
 		arg.ExpiresAt,
 		arg.IpAddress,
 		arg.UserAgent,
@@ -375,8 +360,8 @@ func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) er
 	return err
 }
 
-const rotateSession = `-- name: RotateSession :one
-SELECT sessions_rotate(
+const touchSession = `-- name: TouchSession :one
+SELECT sessions_touch(
     $1,
     $2,
     $3,
@@ -384,36 +369,20 @@ SELECT sessions_rotate(
 )
 `
 
-type RotateSessionParams struct {
-	ID              uuid.UUID
-	NewHash         []byte
-	ExpectedVersion int32
-	NewExpiresAt    pgtype.Timestamptz
-}
-
-func (q *Queries) RotateSession(ctx context.Context, arg RotateSessionParams) (bool, error) {
-	row := q.db.QueryRow(ctx, rotateSession,
-		arg.ID,
-		arg.NewHash,
-		arg.ExpectedVersion,
-		arg.NewExpiresAt,
-	)
-	var sessions_rotate bool
-	err := row.Scan(&sessions_rotate)
-	return sessions_rotate, err
-}
-
-const touchSession = `-- name: TouchSession :one
-SELECT sessions_touch($1, $2)
-`
-
 type TouchSessionParams struct {
-	ID     uuid.UUID
-	SeenAt pgtype.Timestamptz
+	ID        uuid.UUID
+	SeenAt    pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	MaxAge    pgtype.Interval
 }
 
 func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) (bool, error) {
-	row := q.db.QueryRow(ctx, touchSession, arg.ID, arg.SeenAt)
+	row := q.db.QueryRow(ctx, touchSession,
+		arg.ID,
+		arg.SeenAt,
+		arg.ExpiresAt,
+		arg.MaxAge,
+	)
 	var sessions_touch bool
 	err := row.Scan(&sessions_touch)
 	return sessions_touch, err
