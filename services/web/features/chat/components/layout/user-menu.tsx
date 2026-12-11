@@ -9,8 +9,8 @@ import {
   LogIn,
   LogOut,
   Moon,
+  Settings,
   Sun,
-  User,
 } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -126,8 +126,8 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
         {isAuthenticated ? (
           <>
             <DropdownMenuItem onSelect={() => router.push("/profile")}>
-              <User />
-              Profile
+              <Settings />
+              Settings
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => router.push("/upgrade")}>
               <CircleFadingArrowUp />
