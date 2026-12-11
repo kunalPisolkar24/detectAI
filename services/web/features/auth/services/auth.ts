@@ -8,7 +8,16 @@ import {
   type SignupValues,
 } from "@/features/auth/schemas/auth"
 import { isPreview } from "@/lib/config/env"
-import { login, oauthSignIn, register, UsersServiceError } from "@/lib/users/client"
+import {
+  login,
+  oauthSignIn,
+  refresh,
+  register,
+  UsersServiceError,
+  type ClientInfo,
+} from "@/lib/users/client"
+
+export type { ClientInfo }
 
 export type AuthCredentials = {
   email?: unknown
@@ -96,6 +105,7 @@ async function exchange(
   values: SignupValues | LoginValues,
   registration: boolean,
   turnstileToken: string,
+  clientInfo?: ClientInfo,
 ): Promise<AuthenticatedUser> {
   const { verified } = await verifyTurnstileAction(turnstileToken)
   if (!verified) fail("captcha_failed")
@@ -104,13 +114,16 @@ async function exchange(
 
   const session =
     registration && "firstName" in values && "lastName" in values
-      ? await register({
-          email,
-          password: values.password,
-          firstName: values.firstName,
-          lastName: values.lastName,
-        }).catch((error: unknown) => serviceFailure(error, true))
-      : await login({ email, password: values.password }).catch((error: unknown) =>
+      ? await register(
+          {
+            email,
+            password: values.password,
+            firstName: values.firstName,
+            lastName: values.lastName,
+          },
+          clientInfo,
+        ).catch((error: unknown) => serviceFailure(error, true))
+      : await login({ email, password: values.password }, clientInfo).catch((error: unknown) =>
           serviceFailure(error, false),
         )
 
@@ -146,11 +159,47 @@ function previewUser(
   return { id, email, name, image: null, sessionId: `preview:${id}` }
 }
 
-export async function authenticate(credentials: AuthCredentials): Promise<AuthenticatedUser> {
+export async function authenticate(
+  credentials: AuthCredentials,
+  clientInfo?: ClientInfo,
+): Promise<AuthenticatedUser> {
   const registration = credentials.intent === "signup"
   const values = parseCredentials(credentials, registration)
   if (isPreview) return previewUser(values, registration, credentials)
-  return exchange(values, registration, asText(credentials.turnstileToken))
+  return exchange(values, registration, asText(credentials.turnstileToken), clientInfo)
+}
+
+// Slides the users-service session expiry forward. Throws UsersServiceError
+// (code "unauthenticated") when the session is expired or revoked.
+export async function refreshUsersSession(sessionId: string): Promise<void> {
+  await refresh(sessionId)
+}
+
+function headerValue(headers: unknown, name: string): string | undefined {
+  if (!headers || typeof headers !== "object") return undefined
+  const getter = (headers as { get?: unknown }).get
+  if (typeof getter === "function") {
+    const value = (getter as (key: string) => string | null).call(headers, name)
+    return value ?? undefined
+  }
+  const record = headers as Record<string, string | string[] | undefined>
+  const value = record[name] ?? record[name.toLowerCase()]
+  return Array.isArray(value) ? value[0] : value
+}
+
+// Extracts end-user IP/UA from an Auth.js callback request, mirroring the
+// precedence the users service applies to forwarded headers.
+export function clientInfoFromRequest(request: unknown): ClientInfo | undefined {
+  if (!request || typeof request !== "object") return undefined
+  const headers = (request as { headers?: unknown }).headers
+  const forwardedFor = headerValue(headers, "x-forwarded-for")
+  const ipAddress =
+    headerValue(headers, "x-client-ip") ??
+    forwardedFor?.split(",")[0]?.trim() ??
+    headerValue(headers, "x-real-ip")
+  const userAgent = headerValue(headers, "user-agent")
+  if (!ipAddress && !userAgent) return undefined
+  return { ipAddress, userAgent }
 }
 
 export type OAuthAccount = {
@@ -159,7 +208,10 @@ export type OAuthAccount = {
   access_token?: string | null
 }
 
-export async function authenticateOAuth(account: OAuthAccount): Promise<AuthenticatedUser> {
+export async function authenticateOAuth(
+  account: OAuthAccount,
+  clientInfo?: ClientInfo,
+): Promise<AuthenticatedUser> {
   const input =
     account.provider === "google" && account.id_token
       ? ({ provider: "google", idToken: account.id_token } as const)
@@ -168,7 +220,7 @@ export async function authenticateOAuth(account: OAuthAccount): Promise<Authenti
         : null
   if (!input) fail("verification_failed")
 
-  const session = await oauthSignIn(input).catch(oauthServiceFailure)
+  const session = await oauthSignIn(input, clientInfo).catch(oauthServiceFailure)
   const user = session.user
   const name =
     user.name?.trim() ||
