@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -41,6 +42,8 @@ type fakeS3 struct {
 	listErr       error
 	deleted       []string
 	bucketDeleted bool
+
+	endlessTruncated bool
 }
 
 type purgePage struct {
@@ -96,6 +99,16 @@ func (f *fakeS3) PutObject(_ context.Context, params *s3.PutObjectInput, _ ...fu
 func (f *fakeS3) ListObjectVersions(_ context.Context, _ *s3.ListObjectVersionsInput, _ ...func(*s3.Options)) (*s3.ListObjectVersionsOutput, error) {
 	if f.listErr != nil {
 		return nil, f.listErr
+	}
+	if f.endlessTruncated {
+		f.listCalls++
+		marker := "k" + strconv.Itoa(f.listCalls)
+		truncated := true
+		return &s3.ListObjectVersionsOutput{
+			IsTruncated:         &truncated,
+			NextKeyMarker:       &marker,
+			NextVersionIdMarker: &marker,
+		}, nil
 	}
 	if f.listCalls >= len(f.pages) {
 		return &s3.ListObjectVersionsOutput{}, nil

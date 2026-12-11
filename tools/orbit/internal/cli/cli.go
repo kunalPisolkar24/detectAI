@@ -560,6 +560,12 @@ func (d *Deps) authenticate(ctx context.Context, stacks []manifest.Stack, plane,
 	if plane == "floci" && verb == "plan" {
 		prepare = d.Carrier.PrepareSessionOnly
 	}
+	if verb == "destroy" {
+		// A destroy never needs a converged seeder: session-only
+		// assumes existing roles without recreating dropped ones
+		// just for cleanup to delete them again.
+		prepare = d.Carrier.PrepareSessionOnly
+	}
 	if err := prepare(ctx, stacks, plane, account, serial, token); err != nil {
 		fmt.Fprintf(d.Stderr, "error: %v\n", err)
 		return "", 1

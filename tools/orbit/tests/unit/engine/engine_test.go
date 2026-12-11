@@ -2305,6 +2305,191 @@ func TestDestroyWithoutLedgerReportsSkipped(t *testing.T) {
 	}
 }
 
+func TestDestroyWithUnverifiableLedgerSkipsTerraformAndReportsAlreadyGone(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{
+		statusErr:    errors.New("s3 wedged"),
+		purgeOutcome: state.PurgeOutcome{AlreadyGone: true, Notes: []string{"note: state bucket detectai-infra-tfstate-000000000000 is already gone"}},
+	}
+	creds := &fakeCredentials{dropNotes: []string{"seeder role detectai-infra-seeder already gone"}}
+	d := &fakeDriver{}
+	ensurer := &fakeEnsurer{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Store = store
+	r.Credentials = creds
+	r.Ensurer = ensurer
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "queue"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "skipped" || results[0].Err != nil {
+		t.Fatalf("results = %+v, want one skipped component with no error", results)
+	}
+	if len(calledStacks(d)) != 0 {
+		t.Errorf("terraform destroy should not run against an unverifiable ledger: %v", calledStacks(d))
+	}
+	if len(ensurer.calls) != 0 {
+		t.Errorf("bucket should not be created when the ledger is unverifiable: %+v", ensurer.calls)
+	}
+	if !storeVerb(store, "purge") {
+		t.Errorf("purge should still run when the ledger is unverifiable: %+v", store.calls)
+	}
+	if len(creds.dropCalls) != 1 {
+		t.Errorf("drop should still run when the ledger is unverifiable: %v", creds.dropCalls)
+	}
+	if results[0].Cleanup.Purge != "ok" || !results[0].StateAlreadyGone {
+		t.Errorf("cleanup = %+v alreadyGone=%v, want purge ok with already gone", results[0].Cleanup, results[0].StateAlreadyGone)
+	}
+}
+
+func TestDestroyWithUnverifiableLedgerFailsWhenPurgeDeletesBucket(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{
+		statusErr:    errors.New("s3 wedged"),
+		purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (0 object versions)"}},
+	}
+	creds := &fakeCredentials{dropNotes: []string{"seeder role detectai-infra-seeder already gone"}}
+	d := &fakeDriver{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Store = store
+	r.Credentials = creds
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "queue"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("results = %+v, want one failed component", results)
+	}
+	if results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "could not be verified") {
+		t.Errorf("err = %v, want unverifiable ledger error", results[0].Err)
+	}
+	if len(calledStacks(d)) != 0 {
+		t.Errorf("terraform destroy should not run against an unverifiable ledger: %v", calledStacks(d))
+	}
+	if results[0].Cleanup.Purge != "ok" {
+		t.Errorf("cleanup purge = %q, want ok (purge ran even though terraform did not)", results[0].Cleanup.Purge)
+	}
+}
+
+func TestFlociDestroyStampsCleanupOntoComposeSibling(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+	}}
+	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (0 object versions)"}}}
+	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-infra-seeder"}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	r.Store = store
+	r.Credentials = creds
+
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue", "cache", "mongo"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "mongo") != "skipped" {
+		t.Fatalf("mongo status = %q, want skipped (results = %+v)", statusOf(results, "mongo"), results)
+	}
+	result := results[resultIndex(results, "mongo")]
+	if result.Cleanup.Purge != "ok" || result.Cleanup.DropSeeder != "ok" {
+		t.Errorf("cleanup = %+v, want the Terraform sibling's outcome stamped onto mongo", result.Cleanup)
+	}
+	purges := 0
+	for _, call := range store.calls {
+		if call.verb == "purge" {
+			purges++
+		}
+	}
+	if purges != 1 {
+		t.Errorf("purge calls = %d, want exactly 1: %+v", purges, store.calls)
+	}
+	if len(creds.dropCalls) != 1 {
+		t.Errorf("drop calls = %v, want exactly 1", creds.dropCalls)
+	}
+}
+
+const composeOnlyCatalog = `version: 1
+planes:
+  floci: {endpoint: http://localhost:4566}
+  aws: {}
+  dev: {}
+defaults:
+  region: ap-southeast-2
+schema:
+  resources:
+    atlas_cluster:
+      planes: [aws]
+      tf_var: atlas_clusters
+      tf_var_shape: values
+      attributes:
+        keys: {type: list, required: true}
+layers:
+  - name: infra
+    stacks:
+      - name: mongoonly
+        slug: mongoonly
+        driver: terraform
+    components:
+      - id: mongo
+        label: Mongo
+        stack: mongoonly
+        resources:
+          - type: atlas_cluster
+            name: m
+            attributes:
+              keys: [api_key]
+        compose: infra/docker/mongo/compose.yml
+`
+
+func TestComposeOnlyDestroyRunsCleanupOnce(t *testing.T) {
+	m := loadManifest(t, composeOnlyCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+	}}
+	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-mongoonly-tfstate-000000000000 (0 object versions)"}}}
+	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-mongoonly-seeder"}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	r.Store = store
+	r.Credentials = creds
+
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "mongo"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "mongo") != "skipped" {
+		t.Fatalf("mongo status = %q, want skipped (results = %+v)", statusOf(results, "mongo"), results)
+	}
+	result := results[resultIndex(results, "mongo")]
+	if result.Cleanup.Purge != "ok" || result.Cleanup.DropSeeder != "ok" {
+		t.Errorf("cleanup = %+v, want purge and drop recorded for the compose-only stack", result.Cleanup)
+	}
+	purges := 0
+	for _, call := range store.calls {
+		if call.verb == "purge" {
+			purges++
+		}
+	}
+	if purges != 1 {
+		t.Errorf("purge calls = %d, want exactly 1: %+v", purges, store.calls)
+	}
+	if len(creds.dropCalls) != 1 {
+		t.Errorf("drop calls = %v, want exactly 1", creds.dropCalls)
+	}
+}
+
 func TestAuditFailureFailsApply(t *testing.T) {
 	tfRoot := t.TempDir()
 	m := loadManifest(t, strings.ReplaceAll(recoverCatalog, "TFROOT_PLACEHOLDER", tfRoot))

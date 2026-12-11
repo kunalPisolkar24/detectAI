@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -81,16 +82,25 @@ func (a *Assumer) emulatorRegion() string {
 	return "ap-southeast-2"
 }
 
+func (a *Assumer) emulatorConfig() aws.Config {
+	return aws.Config{
+		Region:      a.emulatorRegion(),
+		Credentials: credentials.NewStaticCredentialsProvider("test", "test", ""),
+		HTTPClient:  &http.Client{Timeout: 15 * time.Second},
+		Retryer: func() aws.Retryer {
+			return retry.NewStandard(func(o *retry.StandardOptions) {
+				o.MaxAttempts = 2
+			})
+		},
+	}
+}
+
 func (a *Assumer) emulatorIAM() IAMAPI {
 	endpoint := a.planeEndpoint("floci")
 	if endpoint == "" {
 		return nil
 	}
-	cfg := aws.Config{
-		Region:      a.emulatorRegion(),
-		Credentials: credentials.NewStaticCredentialsProvider("test", "test", ""),
-		HTTPClient:  &http.Client{Timeout: 30 * time.Second},
-	}
+	cfg := a.emulatorConfig()
 	return iam.NewFromConfig(cfg, func(o *iam.Options) {
 		o.BaseEndpoint = aws.String(endpoint)
 	})
@@ -101,11 +111,7 @@ func (a *Assumer) emulatorSTS() AssumeRoleAPI {
 	if endpoint == "" {
 		return nil
 	}
-	cfg := aws.Config{
-		Region:      a.emulatorRegion(),
-		Credentials: credentials.NewStaticCredentialsProvider("test", "test", ""),
-		HTTPClient:  &http.Client{Timeout: 30 * time.Second},
-	}
+	cfg := a.emulatorConfig()
 	return sts.NewFromConfig(cfg, func(o *sts.Options) {
 		o.BaseEndpoint = aws.String(endpoint)
 	})
@@ -432,7 +438,11 @@ func (a *Assumer) DropSeeder(ctx context.Context, plane, account string, stack m
 		}
 		return []string{fmt.Sprintf("note: seeder role %s is not dropped on plane %q", stack.SeederRole, plane)}, nil
 	}
-	if exists, err := a.roleExists(ctx, plane, stack.SeederRole); err == nil && !exists {
+	exists, err := a.roleExists(ctx, plane, stack.SeederRole)
+	if err != nil {
+		return nil, fmt.Errorf("check seeder role %s: %w", stack.SeederRole, err)
+	}
+	if !exists {
 		if err := a.Cache.Clear(roleARN(account, stack.SeederRole)); err != nil {
 			return nil, err
 		}

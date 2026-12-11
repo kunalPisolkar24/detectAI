@@ -99,6 +99,10 @@ func (m *Model) renderBar() string {
 	return m.bar.View()
 }
 
+// prepareTimeout bounds carrier session preparation before a run so a
+// wedged emulator route cannot freeze the run screen on pending.
+const prepareTimeout = 90 * time.Second
+
 type runResultMsg struct {
 	results []engine.Result
 	err     error
@@ -1400,7 +1404,6 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 	if p == nil {
 		return
 	}
-	status := resultStatus(result)
 	verb := verbs[m.verb]
 	if verb == "destroy" {
 		if m.phaseDrop {
@@ -1414,12 +1417,9 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 			case result.Cleanup.DropSeeder != "":
 				p.seeder = "failed"
 				p.seederDetail = "drop failed: " + errorSummary(result.Cleanup.DropSeeder)
-			case status == "failed":
+			default:
 				p.seeder = "skipped"
 				p.seederDetail = "not attempted"
-			default:
-				p.seeder = "done"
-				p.seederDetail = "dropped"
 			}
 		} else {
 			p.seeder = "skipped"
@@ -1442,12 +1442,9 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 			case result.Cleanup.Purge != "":
 				p.state = "failed"
 				p.stateDetail = "not purged: " + errorSummary(result.Cleanup.Purge)
-			case status == "failed":
+			default:
 				p.state = "skipped"
 				p.stateDetail = "not attempted"
-			default:
-				p.state = "done"
-				p.stateDetail = purgeDetail(result)
 			}
 		} else {
 			p.state = "skipped"
@@ -1623,6 +1620,21 @@ func (m *Model) mergeResults(results []engine.Result) {
 		m.setError(result.Component, result)
 		m.applyPhaseDone(result)
 	}
+	// A finished run must never leave rows pending: an early failure
+	// (e.g. session preparation) produces no per-component results.
+	for i := range m.runItems {
+		if m.runItems[i].status != "pending" && m.runItems[i].status != "running" {
+			continue
+		}
+		m.runItems[i].status = "failed"
+		if m.runItems[i].detail == "" {
+			if m.runErr != nil {
+				m.runItems[i].detail = errorSummary(m.runErr.Error())
+			} else {
+				m.runItems[i].detail = "run finished without a result for this component"
+			}
+		}
+	}
 	m.done = 0
 	for _, item := range m.runItems {
 		if item.status != "pending" && item.status != "running" {
@@ -1746,31 +1758,55 @@ func (m *Model) runCmdFor(gen int, ctx context.Context, prevDone, done chan stru
 		if runner == nil {
 			return fail(fmt.Errorf("runner is not wired"))
 		}
+		runPrepare := func(fn func(context.Context, []manifest.Stack, string, string, string, string) error, list []manifest.Stack) error {
+			if len(list) == 0 {
+				return nil
+			}
+			prepareCtx, cancelPrepare := context.WithTimeout(ctx, prepareTimeout)
+			defer cancelPrepare()
+			return fn(prepareCtx, list, plane, account, serial, token)
+		}
 		// A destroy with no ledger needs no session: preparing would
 		// recreate seeder roles only for cleanup to drop them again.
-		prepareStacks := stacks
-		if verb == "destroy" && stateOps != nil {
-			// Bound the pre-pass: on a fresh emulator the status reads
-			// can stall, and a timeout simply keeps the full prepare.
-			statusCtx, cancelStatus := context.WithTimeout(ctx, 10*time.Second)
-			views, perr := stateOps.StateStatus(statusCtx, plane, account, stacks)
-			cancelStatus()
-			if perr == nil {
-				byName := make(map[string]engine.StackState, len(views))
-				for _, view := range views {
-					byName[view.Stack] = view
-				}
-				var subset []manifest.Stack
-				for _, s := range stacks {
-					view, ok := byName[s.Name]
-					if !ok || view.LedgerPresent || view.Err != "" {
-						subset = append(subset, s)
+		// A stack whose ledger cannot be verified gets a session-only
+		// prepare instead of converging a role: it assumes an existing
+		// role and creates nothing, and the engine re-probes the
+		// ledger before deciding whether terraform destroy can run.
+		if verb == "destroy" {
+			var presentStacks, unknownStacks []manifest.Stack
+			if stateOps != nil {
+				// Bound the pre-pass: on a fresh emulator the status
+				// reads can stall.
+				statusCtx, cancelStatus := context.WithTimeout(ctx, 10*time.Second)
+				views, perr := stateOps.StateStatus(statusCtx, plane, account, stacks)
+				cancelStatus()
+				if perr == nil {
+					byName := make(map[string]engine.StackState, len(views))
+					for _, view := range views {
+						byName[view.Stack] = view
 					}
+					for _, s := range stacks {
+						view, ok := byName[s.Name]
+						switch {
+						case !ok || view.Err != "":
+							unknownStacks = append(unknownStacks, s)
+						case view.LedgerPresent:
+							presentStacks = append(presentStacks, s)
+						}
+					}
+				} else {
+					unknownStacks = append(unknownStacks, stacks...)
 				}
-				prepareStacks = subset
+			} else {
+				unknownStacks = append(unknownStacks, stacks...)
 			}
-		}
-		if len(prepareStacks) > 0 {
+			if err := runPrepare(carrier.Prepare, presentStacks); err != nil {
+				return fail(err)
+			}
+			if err := runPrepare(carrier.PrepareSessionOnly, unknownStacks); err != nil {
+				return fail(err)
+			}
+		} else if len(stacks) > 0 {
 			// A read-only plan on the emulator needs no converged
 			// seeder session (static test credentials serve it);
 			// converging one on a fresh emulator can stall the run.
@@ -1778,7 +1814,7 @@ func (m *Model) runCmdFor(gen int, ctx context.Context, prevDone, done chan stru
 			if plane == "floci" && verb == "plan" {
 				prepare = carrier.PrepareSessionOnly
 			}
-			if err := prepare(ctx, prepareStacks, plane, account, serial, token); err != nil {
+			if err := runPrepare(prepare, stacks); err != nil {
 				return fail(err)
 			}
 		}

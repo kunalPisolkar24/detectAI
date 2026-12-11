@@ -21,6 +21,11 @@ import (
 
 const keepSnapshots = 10
 
+// maxVersionListPages bounds version-list pagination so a misbehaving
+// emulator returning fresh truncation markers forever cannot loop a
+// status or purge run indefinitely.
+const maxVersionListPages = 1000
+
 type snapshotMeta struct {
 	Slug    string `json:"slug"`
 	Plane   string `json:"plane"`
@@ -209,7 +214,13 @@ func countLedgerVersions(ctx context.Context, client Client, backend driver.Back
 	count := 0
 	var keyMarker, versionIDMarker *string
 	seenMarkers := map[string]bool{}
-	for {
+	for pages := 0; ; pages++ {
+		if pages >= maxVersionListPages {
+			return 0, fmt.Errorf("list state versions in %s: pagination did not converge after %d pages", backend.Bucket, maxVersionListPages)
+		}
+		if err := ctx.Err(); err != nil {
+			return 0, fmt.Errorf("list state versions in %s: %w", backend.Bucket, err)
+		}
 		page, err := client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{
 			Bucket:          aws.String(backend.Bucket),
 			Prefix:          aws.String(backend.Key),

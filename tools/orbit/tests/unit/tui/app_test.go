@@ -96,8 +96,8 @@ func TestRunShowsCompletion(t *testing.T) {
 	if len(carrier.checks) != 1 || carrier.checks[0].plane != "aws" {
 		t.Errorf("carrier checks = %+v", carrier.checks)
 	}
-	if len(carrier.prepares) != 1 || carrier.prepares[0].account != "123456789012" {
-		t.Errorf("carrier prepares = %+v", carrier.prepares)
+	if len(carrier.prepares) != 0 || len(carrier.sessionOnlyPrepares) != 1 || carrier.sessionOnlyPrepares[0].account != "123456789012" {
+		t.Errorf("destroy should session-prepare, never converge: prepares=%+v sessionOnly=%+v", carrier.prepares, carrier.sessionOnlyPrepares)
 	}
 	if view := app.View().Content; !strings.Contains(view, "destroy completed successfully") {
 		t.Errorf("run view does not show completion: %q", view)
@@ -1842,6 +1842,7 @@ func TestRunSkippedResultShowsCrossCircle(t *testing.T) {
 func TestRunDestroySectionsShowPurgeAndDrop(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{
 		Component: "first", Status: "destroyed", PurgedVersions: 2, LocalSnapshotsRemoved: 3,
+		Cleanup: engine.CleanupOutcome{Purge: "ok", DropSeeder: "ok", LocalSnapshots: "ok"},
 		Notes: []string{
 			"purged state bucket detectai-first-tfstate-000000000000 (2 object versions)",
 			"removed 3 local snapshots for first/floci",
@@ -2026,6 +2027,63 @@ func TestRunDestroyWithNoLedgerSkipsPrepareAndShowsAlreadyGone(t *testing.T) {
 		if strings.Contains(view, dup) {
 			t.Errorf("destroy view should not claim %q when nothing existed: %q", dup, view)
 		}
+	}
+}
+
+func TestDestroyWithUnverifiableLedgerUsesSessionOnlyPrepare(t *testing.T) {
+	carrier := &fakeCarrier{}
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "skipped"}}}
+	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first", Err: "emulator unreachable at http://localhost:4566"}}}
+	app := tui.New(loadCatalogContent(t, seederCatalog), runner, carrier)
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	if len(carrier.prepares) != 0 {
+		t.Errorf("destroy with unverifiable ledger must not converge a seeder: %+v", carrier.prepares)
+	}
+	if len(carrier.sessionOnlyPrepares) != 1 || len(carrier.sessionOnlyPrepares[0].stacks) != 1 || carrier.sessionOnlyPrepares[0].stacks[0] != "first" {
+		t.Errorf("destroy with unverifiable ledger should session-prepare first: %+v", carrier.sessionOnlyPrepares)
+	}
+	if len(runner.components) == 0 {
+		t.Errorf("runner should still run the destroy: components=%v", runner.components)
+	}
+}
+
+func TestDestroyPrepareFailureLeavesNoPendingRows(t *testing.T) {
+	carrier := &fakeCarrier{prepareErr: errors.New("boom prepare")}
+	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true}}}
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, carrier)
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+	view := stripANSI(app.View().Content)
+	if strings.Contains(view, "pending") {
+		t.Errorf("finished run view should not show pending rows: %q", view)
+	}
+	if !strings.Contains(view, "failed") {
+		t.Errorf("finished view should show the failed preparation: %q", view)
 	}
 }
 

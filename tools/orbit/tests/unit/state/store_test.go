@@ -340,6 +340,25 @@ func TestPurgeMissingBucketIsAlreadyGone(t *testing.T) {
 	}
 }
 
+func TestStatusPaginationDoesNotConverge(t *testing.T) {
+	client := &fakeS3{endlessTruncated: true}
+	_, err := storeWith(client, t.TempDir()).Status(context.Background(), "floci", "observability", testBackend(), nil)
+	if err == nil || !strings.Contains(err.Error(), "did not converge") {
+		t.Fatalf("err = %v, want pagination convergence error", err)
+	}
+}
+
+func TestPurgePaginationDoesNotConverge(t *testing.T) {
+	client := &fakeS3{endlessTruncated: true}
+	_, err := storeWith(client, t.TempDir()).Purge(context.Background(), "floci", "observability", testBackend(), nil)
+	if err == nil || !strings.Contains(err.Error(), "did not converge") {
+		t.Fatalf("err = %v, want pagination convergence error", err)
+	}
+	if client.bucketDeleted {
+		t.Error("bucket delete should not run when version listing never converges")
+	}
+}
+
 func TestPurgeRemovesLocalSnapshots(t *testing.T) {
 	dir := t.TempDir()
 	folder := filepath.Join(dir, "observability", "floci")
