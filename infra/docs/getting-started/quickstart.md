@@ -85,7 +85,7 @@ graph LR
     PLAN -.->|"Atlas is skipped on Floci (AWS only)"| APPLY
 ```
 
-**Read the plan before applying.** Floci emulates the AWS fabrics, and Atlas has no emulator at all: tfctl declares `[[atlas]]` for the AWS plane but ignores it on Floci, so local plans never call MongoDB Cloud. Aurora Serverless v2 is only partially modeled by the emulator, so the committed ledger is verified with read-only plans, not applies. To stop planning Aurora locally, comment its header in `infra.toml`.
+**Read the plan before applying.** Floci emulates the AWS fabrics, and Atlas has no emulator at all: tfctl declares `[[atlas]]` for the AWS plane but ignores it on Floci, so local plans never call MongoDB Cloud. When applying through orbit instead, a component whose resources Terraform cannot run on the plane (mongo on Floci) runs its Docker compose twin. Aurora Serverless v2 is only partially modeled by the emulator, so the committed ledger is verified with read-only plans, not applies. To stop planning Aurora locally, comment its header in `infra.toml`.
 
 ## Working without a plane
 

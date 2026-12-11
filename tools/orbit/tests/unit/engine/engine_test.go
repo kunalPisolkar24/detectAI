@@ -154,6 +154,49 @@ layers:
           - {key: QUEUE_URL, stack: infra, output: queue_urls, item: q}
 `
 
+const flociComposeCatalog = `version: 1
+planes:
+  aws: {}
+  floci: {endpoint: http://localhost:4566}
+  dev: {}
+defaults:
+  region: ap-southeast-2
+schema:
+  resources:
+    sqs_queue:
+      tf_module: queues
+      tf_var: queues
+      attributes:
+        name: {type: string, required: true}
+    mongodbatlas_cluster:
+      planes: [aws]
+      tf_module: atlas
+      tf_var: atlas_clusters
+      attributes:
+        name: {type: string, required: true}
+layers:
+  - name: infra
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: queue
+        label: Queue
+        stack: infra
+        resources:
+          - {type: sqs_queue, name: q}
+        provides: [queue_urls]
+        compose: infra/docker/elasticmq/compose.yml
+      - id: mongo
+        label: Mongo
+        stack: infra
+        resources:
+          - {type: mongodbatlas_cluster, name: detectai-dev-mongo}
+        provides: [atlas_connection_uris]
+        compose: infra/docker/mongo/compose.yml
+`
+
 const parallelCatalog = `version: 1
 planes:
   aws: {}
@@ -1227,6 +1270,94 @@ func TestProgressDoneEmittedPerUnitNotPerLevel(t *testing.T) {
 	}
 	if !reflect.DeepEqual(doneOrder, []string{"obs", "queue"}) {
 		t.Errorf("done order = %v, want obs emitted before queue", doneOrder)
+	}
+}
+
+func TestFlociApplySubstitutesDockerForUnsupportedComponent(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "mongo", State: plan.StateExited, Hash: "abc"}},
+	}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue", "mongo"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "mongo") != "applied" {
+		t.Errorf("mongo status = %q, want applied via its Docker twin (results = %+v)", statusOf(results, "mongo"), results)
+	}
+	if statusOf(results, "queue") != "applied" {
+		t.Errorf("queue status = %q, want applied via Terraform (results = %+v)", statusOf(results, "queue"), results)
+	}
+	if len(compose.calls) != 1 || compose.calls[0].verb != "apply" || compose.calls[0].component != "mongo" {
+		t.Fatalf("compose calls = %+v, want one apply for mongo only", compose.calls)
+	}
+	// Guarded apply plans then applies for the queue work; both calls
+	// carry only the queues target, never an Atlas one.
+	if got := calledStacks(d); !reflect.DeepEqual(got, []string{"infra", "infra"}) {
+		t.Fatalf("driver stacks = %v, want plan+apply for queue only", got)
+	}
+	for _, call := range d.calls {
+		if want := []string{"module.queues[0]"}; !reflect.DeepEqual(call.targets, want) {
+			t.Errorf("driver %s targets = %v, want %v (no atlas target on floci)", call.verb, call.targets, want)
+		}
+	}
+}
+
+func TestFlociPlanSubstitutesDockerWithoutRunning(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "mongo", State: plan.StateRunning, Health: "healthy", Hash: "abc"}},
+	}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "mongo"), "floci", "plan", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 0 {
+		t.Fatalf("plan should not run compose: %+v", compose.calls)
+	}
+	if len(d.calls) != 0 {
+		t.Fatalf("plan should not run the Terraform driver for mongo on floci: %+v", d.calls)
+	}
+	if len(results) != 1 || results[0].Status != "planned" {
+		t.Fatalf("results = %+v, want one planned mongo", results)
+	}
+}
+
+func TestFlociDestroySubstitutesDockerForUnsupportedComponent(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "mongo", State: plan.StateRunning, Health: "healthy", Hash: "abc"}},
+	}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "mongo"), "floci", "destroy", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 1 || compose.calls[0].verb != "destroy" || compose.calls[0].component != "mongo" {
+		t.Fatalf("compose calls = %+v, want one destroy for mongo", compose.calls)
+	}
+	if len(d.calls) != 0 {
+		t.Fatalf("destroy should not run the Terraform driver for mongo on floci: %+v", d.calls)
+	}
+	if statusOf(results, "mongo") != "destroyed" {
+		t.Errorf("mongo status = %q, want destroyed (results = %+v)", statusOf(results, "mongo"), results)
 	}
 }
 

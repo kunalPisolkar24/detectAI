@@ -262,7 +262,7 @@ func (r *Runner) validateWiring(components []manifest.Component, plane string) e
 		if len(item.Planes) > 0 && !slices.Contains(item.Planes, plane) {
 			continue
 		}
-		if plane == "dev" && item.Compose != "" {
+		if useCompose(r.Manifest, item, plane) {
 			needCompose = true
 		} else {
 			needDriver = true
@@ -443,6 +443,22 @@ func (r *Runner) emit(event Event) {
 	}
 }
 
+// useCompose reports whether a component runs via its Docker compose
+// twin on this plane: always on dev, otherwise when Terraform cannot
+// run any of its resources there (e.g. Atlas-backed mongo on floci).
+func useCompose(m *manifest.Manifest, item manifest.Component, plane string) bool {
+	if item.Compose == "" {
+		return false
+	}
+	if plane == "dev" {
+		return true
+	}
+	if m == nil {
+		return false
+	}
+	return len(item.Resources) > 0 && len(manifest.ResourcesForPlane(m, item.Resources, plane)) == 0
+}
+
 func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string) ([]work, error) {
 	groups := make([]work, 0, len(ordered))
 	byKey := map[string]int{}
@@ -452,7 +468,7 @@ func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string)
 			continue
 		}
 		key := item.Stack
-		if plane == "dev" && item.Compose != "" {
+		if useCompose(m, item, plane) {
 			key = item.ID
 		}
 		if index, ok := byKey[key]; ok {
@@ -566,7 +582,7 @@ func (r *Runner) runWork(
 	ledgerAbsent := false
 	var probeBackend driver.Backend
 	var probeEnv map[string]string
-	if verb == "destroy" && !(plane == "dev" && item.Compose != "") {
+	if verb == "destroy" && !useCompose(r.Manifest, item, plane) {
 		if pb, pe, perr := r.prepareBackend(ctx, stack, plane, account); perr == nil {
 			probeBackend, probeEnv = pb, pe
 			if status, serr := r.Store.Status(ctx, plane, stack.Slug, pb, pe); serr == nil && !status.LedgerPresent {
@@ -603,7 +619,7 @@ func (r *Runner) runWork(
 		}
 	}
 
-	if plane == "dev" && item.Compose != "" {
+	if useCompose(r.Manifest, item, plane) {
 		return r.runComposeWork(ctx, item, verb, env, result)
 	}
 	if !ledgerAbsent {
