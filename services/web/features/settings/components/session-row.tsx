@@ -1,6 +1,6 @@
 "use client"
 
-import { MonitorSmartphone } from "lucide-react"
+import { Monitor, Smartphone, Tablet } from "lucide-react"
 
 import {
   AlertDialog,
@@ -55,20 +55,33 @@ function locationLabel(session: UserSession): string {
 }
 
 export function SessionRow({ session, onRevoke, isRevoking, onSignOut, isSigningOut }: SessionRowProps) {
+  const deviceType = session.deviceType.toLowerCase()
   const lastSeen = formatDateTime(session.lastSeenAt)
   const expires = formatDateTime(session.expiresAt)
   const location = locationLabel(session)
 
   return (
     <li className="flex flex-wrap items-center gap-4 p-4">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
-        <MonitorSmartphone className="size-5" aria-hidden="true" />
+      <span
+        className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
+          session.current
+            ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+            : "bg-secondary text-muted-foreground"
+        }`}
+      >
+        {deviceType.includes("mobile") ? (
+          <Smartphone className="size-5" aria-hidden="true" />
+        ) : deviceType.includes("tablet") ? (
+          <Tablet className="size-5" aria-hidden="true" />
+        ) : (
+          <Monitor className="size-5" aria-hidden="true" />
+        )}
       </span>
 
       <div className="min-w-0 flex-1 basis-48 space-y-1">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
           <span className="truncate">{deviceLabel(session)}</span>
-          {session.current ? <Badge variant="secondary">Current</Badge> : null}
+          {session.current ? <Badge variant="brandSoft">Current</Badge> : null}
         </p>
         {location ? <p className="truncate text-xs text-muted-foreground">{location}</p> : null}
         <p className="text-xs text-muted-foreground">

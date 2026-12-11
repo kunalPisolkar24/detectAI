@@ -59,10 +59,12 @@ export function UsageStats({ usage }: UsageStatsProps) {
       </div>
 
       <div className="rounded-lg bg-secondary/50 p-4">
-        <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+        <p className="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
           Lifetime scans
         </p>
-        <p className="mt-1 text-2xl font-bold tabular-nums">{usage.totalCount.toLocaleString()}</p>
+        <p className="mt-1 font-display text-3xl leading-none font-medium tabular-nums">
+          {usage.totalCount.toLocaleString()}
+        </p>
       </div>
     </div>
   )

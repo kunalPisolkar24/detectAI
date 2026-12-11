@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Calendar } from "lucide-react"
+import { BadgeCheck, Calendar, CircleAlert } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -98,13 +98,19 @@ export function ProfileSection() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   {user.emailVerified ? (
-                    <Badge variant="secondary">Email verified</Badge>
+                    <Badge variant="success">
+                      <BadgeCheck aria-hidden="true" />
+                      Email verified
+                    </Badge>
                   ) : (
-                    <Badge variant="outline">Email not verified</Badge>
+                    <Badge variant="outline">
+                      <CircleAlert aria-hidden="true" />
+                      Email not verified
+                    </Badge>
                   )}
                   {memberSince ? (
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Calendar className="size-3.5" aria-hidden="true" />
+                      <Calendar className="size-4" aria-hidden="true" />
                       Member since {memberSince}
                     </span>
                   ) : null}

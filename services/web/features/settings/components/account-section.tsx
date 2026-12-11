@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react"
 
-import { BadgeCheck } from "lucide-react"
+import { BadgeCheck, CircleAlert } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { SessionList } from "@/features/settings/components/session-list"
@@ -13,8 +13,8 @@ import { formatDate } from "@/features/settings/utils/format-date"
 
 function DetailCard({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg border bg-card p-4">
-      <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">{label}</p>
+    <div className="rounded-xl border bg-card p-4">
+      <p className="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">{label}</p>
       <div className="mt-1.5 text-sm font-medium break-words">{children}</div>
     </div>
   )
@@ -38,12 +38,15 @@ export function AccountSection() {
                 <span className="flex flex-wrap items-center gap-2">
                   <span>{user.email}</span>
                   {user.emailVerified ? (
-                    <Badge variant="secondary">
+                    <Badge variant="success">
                       <BadgeCheck aria-hidden="true" />
                       Verified
                     </Badge>
                   ) : (
-                    <Badge variant="outline">Not verified</Badge>
+                    <Badge variant="outline">
+                      <CircleAlert aria-hidden="true" />
+                      Not verified
+                    </Badge>
                   )}
                 </span>
               </DetailCard>
