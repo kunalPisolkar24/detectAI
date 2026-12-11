@@ -13,7 +13,7 @@ export function SettingsView() {
   const [activeSection, setActiveSection] = useState<SettingsSectionId>("profile")
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
 
       <div className="mt-8 flex flex-col gap-8 md:flex-row">
