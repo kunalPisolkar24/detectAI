@@ -2,6 +2,9 @@
 
 import type { ReactNode } from "react"
 
+import { BadgeCheck } from "lucide-react"
+
+import { Badge } from "@/components/ui/badge"
 import { SessionList } from "@/features/settings/components/session-list"
 import { SettingsSection } from "@/features/settings/components/settings-section"
 import { SignOutControls } from "@/features/settings/components/sign-out-controls"
@@ -31,14 +34,20 @@ export function AccountSection() {
             <p className="text-sm text-destructive">Unable to load account details.</p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
-              <DetailCard label="Email">{user.email}</DetailCard>
+              <DetailCard label="Email">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>{user.email}</span>
+                  {user.emailVerified ? (
+                    <Badge variant="secondary">
+                      <BadgeCheck aria-hidden="true" />
+                      Verified
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline">Not verified</Badge>
+                  )}
+                </span>
+              </DetailCard>
               <DetailCard label="Member since">{formatDate(user.createdAt) ?? "—"}</DetailCard>
-              <DetailCard label="Email status">
-                {user.emailVerified ? "Verified" : "Not verified"}
-              </DetailCard>
-              <DetailCard label="User ID">
-                <span className="font-mono text-xs break-all">{user.id}</span>
-              </DetailCard>
             </div>
           )}
         </div>
