@@ -1313,6 +1313,12 @@ func (m *Model) prepareRun() {
 		if st, ok := m.stackByName(item.stack); ok {
 			phase.slug = st.Slug
 			phase.role = st.SeederRole
+			// Carrier Prepare runs before the first engine event;
+			// show the seeder working instead of a frozen pending.
+			if plane != "dev" && phase.role != "" {
+				phase.seeder = "running"
+				phase.seederDetail = "working…"
+			}
 		}
 		m.phases = append(m.phases, phase)
 	}
@@ -1745,7 +1751,14 @@ func (m *Model) runCmdFor(gen int, ctx context.Context, prevDone, done chan stru
 			}
 		}
 		if len(prepareStacks) > 0 {
-			if err := carrier.Prepare(ctx, prepareStacks, plane, account, serial, token); err != nil {
+			// A read-only plan on the emulator needs no converged
+			// seeder session (static test credentials serve it);
+			// converging one on a fresh emulator can stall the run.
+			prepare := carrier.Prepare
+			if plane == "floci" && verb == "plan" {
+				prepare = carrier.PrepareSessionOnly
+			}
+			if err := prepare(ctx, prepareStacks, plane, account, serial, token); err != nil {
 				return fail(err)
 			}
 		}

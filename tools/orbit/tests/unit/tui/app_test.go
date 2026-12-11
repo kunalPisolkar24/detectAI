@@ -250,16 +250,16 @@ func TestMFAPromptFlowsIntoPrepare(t *testing.T) {
 
 	app, cmd := press(t, app, key(tea.KeyEnter))
 	_ = drainCmd(t, app, cmd)
-	if len(carrier.prepares) != 1 {
-		t.Fatalf("prepares = %+v", carrier.prepares)
+	if len(carrier.sessionOnlyPrepares) != 1 {
+		t.Fatalf("session-only prepares = %+v", carrier.sessionOnlyPrepares)
 	}
-	if carrier.prepares[0].token != "123456" || carrier.prepares[0].serial != carrier.serial {
-		t.Errorf("prepare = %+v", carrier.prepares[0])
+	if carrier.sessionOnlyPrepares[0].token != "123456" || carrier.sessionOnlyPrepares[0].serial != carrier.serial {
+		t.Errorf("prepare = %+v", carrier.sessionOnlyPrepares[0])
 	}
 }
 
 func TestPrepareErrorSurfaces(t *testing.T) {
-	carrier := &fakeCarrier{prepareErr: errors.New("assume denied")}
+	carrier := &fakeCarrier{sessionOnlyErr: errors.New("assume denied")}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
@@ -1566,7 +1566,7 @@ func TestRunShowsSeederAndStateSections(t *testing.T) {
 			t.Errorf("running view should show %q in the seeder/state sections: %q", want, view)
 		}
 	}
-	if strings.Contains(view, "working…") {
+	if states := view[strings.Index(view, "STATES"):]; strings.Contains(states, "working…") {
 		t.Errorf("state should stay pending until the engine phase event: %q", view)
 	}
 
@@ -1661,6 +1661,30 @@ func TestStalePhaseEventFromPreviousRunIsDroppedAfterReapply(t *testing.T) {
 	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "ledger checked", Gen: 3})
 	if view := stripANSI(app.View().Content); !strings.Contains(view, "ledger checked") {
 		t.Errorf("current-run phase event should tick state: %q", view)
+	}
+}
+
+func TestFlociPlanPreparesSessionOnly(t *testing.T) {
+	carrier := &fakeCarrier{}
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, carrier)
+	app = resizeWindow(t, app, 100, 24)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+	// Before the first engine event the seeder phase already shows
+	// carrier preparation in flight instead of a frozen pending.
+	if view := stripANSI(app.View().Content); !strings.Contains(view, "working…") {
+		t.Errorf("run view should show seeder working during prepare: %q", view)
+	}
+	app = drainCmd(t, app, cmd)
+	if len(carrier.sessionOnlyPrepares) != 1 || len(carrier.prepares) != 0 {
+		t.Errorf("floci plan should prepare session-only: sessionOnly=%+v prepares=%+v", carrier.sessionOnlyPrepares, carrier.prepares)
 	}
 }
 

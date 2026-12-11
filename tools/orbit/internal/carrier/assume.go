@@ -89,6 +89,7 @@ func (a *Assumer) emulatorIAM() IAMAPI {
 	cfg := aws.Config{
 		Region:      a.emulatorRegion(),
 		Credentials: credentials.NewStaticCredentialsProvider("test", "test", ""),
+		HTTPClient:  &http.Client{Timeout: 30 * time.Second},
 	}
 	return iam.NewFromConfig(cfg, func(o *iam.Options) {
 		o.BaseEndpoint = aws.String(endpoint)
@@ -103,6 +104,7 @@ func (a *Assumer) emulatorSTS() AssumeRoleAPI {
 	cfg := aws.Config{
 		Region:      a.emulatorRegion(),
 		Credentials: credentials.NewStaticCredentialsProvider("test", "test", ""),
+		HTTPClient:  &http.Client{Timeout: 30 * time.Second},
 	}
 	return sts.NewFromConfig(cfg, func(o *sts.Options) {
 		o.BaseEndpoint = aws.String(endpoint)

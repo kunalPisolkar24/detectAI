@@ -23,6 +23,7 @@ type Runner interface {
 type Carrier interface {
 	Check(ctx context.Context, stacks []manifest.Stack, plane string) (account, serial string, needsToken bool, err error)
 	Prepare(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error
+	PrepareSessionOnly(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) error
 	Clear(ctx context.Context, stacks []manifest.Stack, plane, account string) ([]string, error)
 	Refresh(ctx context.Context, stacks []manifest.Stack, plane, account, serial, token string) ([]string, error)
 }
@@ -175,7 +176,7 @@ func (d *Deps) runTerraformVerb(ctx context.Context, verb string, args []string)
 		d.Approval.ConfirmFor(verb, plane, stacks)
 	}
 
-	account, code := d.authenticate(ctx, stacks, plane)
+	account, code := d.authenticate(ctx, stacks, plane, verb)
 	if code != 0 {
 		return code
 	}
@@ -241,7 +242,7 @@ func (d *Deps) runVerify(ctx context.Context, args []string) int {
 	if err := d.validatePlane(plane); err != nil {
 		return d.usageError(err)
 	}
-	account, code := d.authenticate(ctx, stacks, plane)
+	account, code := d.authenticate(ctx, stacks, plane, "")
 	if code != 0 {
 		return code
 	}
@@ -310,7 +311,7 @@ func (d *Deps) runState(ctx context.Context, args []string) int {
 			d.Approval.ConfirmFor("recover", plane, stacks)
 		}
 	}
-	account, code := d.authenticate(ctx, stacks, plane)
+	account, code := d.authenticate(ctx, stacks, plane, "")
 	if code != 0 {
 		return code
 	}
@@ -457,7 +458,7 @@ func (d *Deps) runDropSeeder(ctx context.Context, args []string) int {
 		fmt.Fprintf(d.Stderr, "error: state operations are not wired\n")
 		return 1
 	}
-	account, code := d.authenticate(ctx, stacks, plane)
+	account, code := d.authenticate(ctx, stacks, plane, "")
 	if code != 0 {
 		return code
 	}
@@ -541,7 +542,7 @@ func splitFlags(args []string, stringFlags, boolFlags []string) (map[string]stri
 	return strs, bools, positional, nil
 }
 
-func (d *Deps) authenticate(ctx context.Context, stacks []manifest.Stack, plane string) (string, int) {
+func (d *Deps) authenticate(ctx context.Context, stacks []manifest.Stack, plane, verb string) (string, int) {
 	if d.Carrier == nil {
 		fmt.Fprintf(d.Stderr, "error: carrier is not wired\n")
 		return "", 1
@@ -555,7 +556,11 @@ func (d *Deps) authenticate(ctx context.Context, stacks []manifest.Stack, plane 
 	if code != 0 {
 		return "", code
 	}
-	if err := d.Carrier.Prepare(ctx, stacks, plane, account, serial, token); err != nil {
+	prepare := d.Carrier.Prepare
+	if plane == "floci" && verb == "plan" {
+		prepare = d.Carrier.PrepareSessionOnly
+	}
+	if err := prepare(ctx, stacks, plane, account, serial, token); err != nil {
 		fmt.Fprintf(d.Stderr, "error: %v\n", err)
 		return "", 1
 	}

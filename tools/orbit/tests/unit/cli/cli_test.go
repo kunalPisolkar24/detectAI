@@ -70,6 +70,7 @@ type fakeCarrier struct {
 	checkErr     error
 	prepareErr   error
 	prepares     []string
+	sessionOnly  []string
 	refreshes    []string
 	clearNotes   []string
 	refreshNotes []string
@@ -88,6 +89,11 @@ func (f *fakeCarrier) Check(_ context.Context, _ []manifest.Stack, plane string)
 
 func (f *fakeCarrier) Prepare(_ context.Context, _ []manifest.Stack, _, _, _, token string) error {
 	f.prepares = append(f.prepares, token)
+	return f.prepareErr
+}
+
+func (f *fakeCarrier) PrepareSessionOnly(_ context.Context, _ []manifest.Stack, _, _, _, token string) error {
+	f.sessionOnly = append(f.sessionOnly, token)
 	return f.prepareErr
 }
 
@@ -216,6 +222,19 @@ func TestPlanDispatch(t *testing.T) {
 	if !strings.Contains(h.stdout.String(), "note: ok") || !strings.Contains(h.stdout.String(), "db planned") {
 		t.Errorf("stdout = %q", h.stdout.String())
 	}
+	if len(h.carrier.sessionOnly) != 1 || len(h.carrier.prepares) != 0 {
+		t.Errorf("floci plan should prepare session-only: sessionOnly=%v prepares=%v", h.carrier.sessionOnly, h.carrier.prepares)
+	}
+}
+
+func TestFlociApplyUsesFullPrepare(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("apply", "--plane", "floci", "--yes", "db"); code != 0 {
+		t.Fatalf("code = %d, stderr = %s", code, h.stderr.String())
+	}
+	if len(h.carrier.prepares) != 1 || len(h.carrier.sessionOnly) != 0 {
+		t.Errorf("floci apply should fully prepare: prepares=%v sessionOnly=%v", h.carrier.prepares, h.carrier.sessionOnly)
+	}
 }
 
 func TestApplyRequiresYesWhenApprovalNeeded(t *testing.T) {
@@ -283,8 +302,8 @@ func TestMFATokenFromEnvAndStdin(t *testing.T) {
 	if code := h.run("plan", "db"); code != 0 {
 		t.Fatalf("code = %d, stderr = %s", code, h.stderr.String())
 	}
-	if len(h.carrier.prepares) != 1 || h.carrier.prepares[0] != "123456" {
-		t.Errorf("prepares = %v, want the env token", h.carrier.prepares)
+	if len(h.carrier.sessionOnly) != 1 || h.carrier.sessionOnly[0] != "123456" {
+		t.Errorf("session-only prepares = %v, want the env token", h.carrier.sessionOnly)
 	}
 
 	h2 := newHarness(t)
@@ -293,8 +312,8 @@ func TestMFATokenFromEnvAndStdin(t *testing.T) {
 	if code := h2.run("plan", "db"); code != 0 {
 		t.Fatalf("code = %d, stderr = %s", code, h2.stderr.String())
 	}
-	if len(h2.carrier.prepares) != 1 || h2.carrier.prepares[0] != "654321" {
-		t.Errorf("prepares = %v, want the stdin token", h2.carrier.prepares)
+	if len(h2.carrier.sessionOnly) != 1 || h2.carrier.sessionOnly[0] != "654321" {
+		t.Errorf("session-only prepares = %v, want the stdin token", h2.carrier.sessionOnly)
 	}
 
 	h3 := newHarness(t)
