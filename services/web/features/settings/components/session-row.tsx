@@ -1,0 +1,90 @@
+"use client"
+
+import { MonitorSmartphone } from "lucide-react"
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import type { UserSession } from "@/features/settings/types/settings"
+import { formatDateTime } from "@/features/settings/utils/format-date"
+
+interface SessionRowProps {
+  session: UserSession
+  onRevoke: (session: UserSession) => void
+  isRevoking: boolean
+}
+
+function deviceLabel(session: UserSession): string {
+  const browser = [session.browser, session.browserVersion].filter(Boolean).join(" ")
+  const parts = [session.deviceType, session.os, browser].filter(Boolean)
+  return parts.length > 0 ? parts.join(" · ") : "Unknown device"
+}
+
+function locationLabel(session: UserSession): string {
+  const place = [session.city, session.countryCode].filter(Boolean).join(", ")
+  return [place, session.ipAddress].filter(Boolean).join(" · ")
+}
+
+export function SessionRow({ session, onRevoke, isRevoking }: SessionRowProps) {
+  const lastSeen = formatDateTime(session.lastSeenAt)
+  const expires = formatDateTime(session.expiresAt)
+  const location = locationLabel(session)
+
+  return (
+    <li className="flex flex-wrap items-center gap-4 p-4">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
+        <MonitorSmartphone className="size-5" aria-hidden="true" />
+      </span>
+
+      <div className="min-w-0 flex-1 basis-48 space-y-1">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          <span className="truncate">{deviceLabel(session)}</span>
+          {session.current ? <Badge variant="secondary">Current</Badge> : null}
+        </p>
+        {location ? <p className="truncate text-xs text-muted-foreground">{location}</p> : null}
+        <p className="text-xs text-muted-foreground">
+          {lastSeen ? `Last seen ${lastSeen}` : "Last seen unknown"}
+          {expires ? ` · Expires ${expires}` : ""}
+        </p>
+      </div>
+
+      {!session.current ? (
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button type="button" variant="outline" size="sm" disabled={isRevoking}>
+              Revoke
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Revoke this session?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {deviceLabel(session)} will be signed out immediately. This cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isRevoking}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={isRevoking}
+                onClick={() => onRevoke(session)}
+              >
+                {isRevoking ? "Revoking..." : "Revoke session"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
+    </li>
+  )
+}

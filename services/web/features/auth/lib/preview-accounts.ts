@@ -19,6 +19,7 @@ type NewAccount = {
 
 export class PreviewAccountExistsError extends Error {}
 export class PreviewInvalidPasswordError extends Error {}
+export class PreviewAccountNotFoundError extends Error {}
 
 class PreviewAuthDB extends Dexie {
   accounts!: Table<PreviewAccount, string>
@@ -84,6 +85,25 @@ export async function createPreviewAccount(input: NewAccount): Promise<PreviewAc
     ...input,
     firstName: input.firstName.trim() || namesFromEmail(input.email).firstName,
     lastName: input.lastName.trim() || namesFromEmail(input.email).lastName,
+  })
+}
+
+export async function updatePreviewAccount(
+  email: string,
+  input: { firstName: string; lastName: string },
+): Promise<PreviewAccount> {
+  const normalized = normalizeEmail(email)
+  const firstName = input.firstName.trim()
+  const lastName = input.lastName.trim()
+  const name = `${firstName} ${lastName}`.trim()
+  const db = getDB()
+
+  return db.transaction("rw", db.accounts, async () => {
+    const existing = await db.accounts.get(normalized)
+    if (!existing) throw new PreviewAccountNotFoundError()
+
+    await db.accounts.update(normalized, { firstName, lastName, name })
+    return { ...existing, firstName, lastName, name }
   })
 }
 

@@ -17,6 +17,29 @@ export type AuthSession = {
   user: UsersServiceUser
 }
 
+export type Usage = {
+  dailyCount: number
+  totalCount: number
+  remaining: number
+  dailyLimit: number
+  premium: boolean
+}
+
+export type SessionSummary = {
+  id: string
+  createdAt?: string
+  lastSeenAt?: string
+  expiresAt?: string
+  ipAddress?: string
+  browser?: string
+  browserVersion?: string
+  os?: string
+  deviceType?: string
+  countryCode?: string
+  city?: string
+  current?: boolean
+}
+
 // End-user metadata forwarded to the users service so sessions are recorded
 // against the real client, not this BFF. The users service reads these as
 // X-Client-IP / X-Client-User-Agent.
@@ -117,6 +140,33 @@ export function getMe(sessionId: string): Promise<UsersServiceUser> {
   return call<UsersServiceUser>(`${USER_PROCEDURES}/GetMe`, {}, {
     "X-Session-Id": sessionId,
   })
+}
+
+export function getUsage(sessionId: string): Promise<Usage> {
+  return call<Usage>(`${USER_PROCEDURES}/GetUsage`, {}, {
+    "X-Session-Id": sessionId,
+  })
+}
+
+export function listSessions(
+  sessionId: string,
+): Promise<{ sessions: SessionSummary[] }> {
+  return call<{ sessions: SessionSummary[] }>(
+    `${USER_PROCEDURES}/ListSessions`,
+    {},
+    { "X-Session-Id": sessionId },
+  )
+}
+
+export function revokeSession(
+  sessionId: string,
+  targetSessionId: string,
+): Promise<void> {
+  return call<object>(
+    `${USER_PROCEDURES}/RevokeSession`,
+    { sessionId: targetSessionId },
+    { "X-Session-Id": sessionId },
+  ).then(() => undefined)
 }
 
 export async function logout(sessionId: string): Promise<void> {

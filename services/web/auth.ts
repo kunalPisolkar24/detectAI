@@ -80,8 +80,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
     async jwt(params) {
-      const { token, user, account } = params
+      const { token, user, account, trigger, session: sessionUpdate } = params
       const request = (params as { request?: unknown }).request
+      if (trigger === "update") {
+        const name = (sessionUpdate as { name?: unknown } | undefined)?.name
+        if (typeof name === "string" && name.trim()) {
+          token.name = name
+        }
+      }
       if (account && (account.provider === "google" || account.provider === "github")) {
         const oauthUser = await authenticateOAuth(account, clientInfoFromRequest(request))
         token.sessionId = oauthUser.sessionId

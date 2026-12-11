@@ -24,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { useLogout } from "@/features/profile/hooks/use-logout"
+import { useLogout } from "@/features/settings/hooks/use-logout"
 import { publicEnv } from "@/lib/config/public-env"
 
 type UserMenuProps = {
@@ -125,7 +125,7 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
 
         {isAuthenticated ? (
           <>
-            <DropdownMenuItem onSelect={() => router.push("/profile")}>
+            <DropdownMenuItem onSelect={() => router.push("/settings")}>
               <Settings />
               Settings
             </DropdownMenuItem>
