@@ -22,6 +22,8 @@ interface SessionRowProps {
   session: UserSession
   onRevoke: (session: UserSession) => void
   isRevoking: boolean
+  onSignOut: () => void
+  isSigningOut: boolean
 }
 
 function deviceLabel(session: UserSession): string {
@@ -35,7 +37,7 @@ function locationLabel(session: UserSession): string {
   return [place, session.ipAddress].filter(Boolean).join(" · ")
 }
 
-export function SessionRow({ session, onRevoke, isRevoking }: SessionRowProps) {
+export function SessionRow({ session, onRevoke, isRevoking, onSignOut, isSigningOut }: SessionRowProps) {
   const lastSeen = formatDateTime(session.lastSeenAt)
   const expires = formatDateTime(session.expiresAt)
   const location = locationLabel(session)
@@ -58,7 +60,33 @@ export function SessionRow({ session, onRevoke, isRevoking }: SessionRowProps) {
         </p>
       </div>
 
-      {!session.current ? (
+      {session.current ? (
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button type="button" variant="outline" size="sm" disabled={isSigningOut}>
+              Sign out
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Sign out of this device?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {deviceLabel(session)} will be signed out. Your other sessions will stay signed in.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isSigningOut}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={isSigningOut}
+                onClick={onSignOut}
+              >
+                {isSigningOut ? "Signing out..." : "Sign out"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : (
         <AlertDialog>
           <AlertDialogTrigger asChild>
             <Button type="button" variant="outline" size="sm" disabled={isRevoking}>
@@ -84,7 +112,7 @@ export function SessionRow({ session, onRevoke, isRevoking }: SessionRowProps) {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      ) : null}
+      )}
     </li>
   )
 }

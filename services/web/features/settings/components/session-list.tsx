@@ -2,10 +2,12 @@
 
 import { Button } from "@/components/ui/button"
 import { SessionRow } from "@/features/settings/components/session-row"
+import { useLogout } from "@/features/settings/hooks/use-logout"
 import { useSessions } from "@/features/settings/hooks/use-sessions"
 
 export function SessionList() {
   const { sessions, isPending, error, refetch, revoke, revokingId, revokeError } = useSessions()
+  const logout = useLogout()
 
   if (isPending) {
     return <p className="text-sm text-muted-foreground">Loading sessions...</p>
@@ -34,12 +36,17 @@ export function SessionList() {
               session={session}
               onRevoke={revoke}
               isRevoking={revokingId === session.id}
+              onSignOut={() => logout.logout()}
+              isSigningOut={logout.isPending}
             />
           ))}
         </ul>
       )}
       {revokeError ? (
         <p className="text-sm text-destructive">Unable to revoke that session. Please try again.</p>
+      ) : null}
+      {logout.errorMessage ? (
+        <p className="text-sm text-destructive">{logout.errorMessage}</p>
       ) : null}
     </div>
   )
