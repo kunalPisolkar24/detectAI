@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { getToken } from "next-auth/jwt"
 
-import { env, isPreview } from "@/lib/config/env"
+import { env } from "@/lib/config/env"
 import { UsersServiceError } from "@/lib/users/client"
 
 function unauthorized(): NextResponse {
@@ -11,13 +11,6 @@ function unauthorized(): NextResponse {
 async function readSessionId(request: Request): Promise<string | null> {
   const token = await getToken({ req: request, secret: env.auth.secret })
   return typeof token?.sessionId === "string" ? token.sessionId : null
-}
-
-// Preview sessions never exist in the users service, so calls against them
-// must not be forwarded there. The prefix check keeps this true even when a
-// stale or mixed build disagrees with the server about the env type.
-export function isPreviewSession(sessionId: string): boolean {
-  return isPreview || sessionId.startsWith("preview:")
 }
 
 export async function withAuth(

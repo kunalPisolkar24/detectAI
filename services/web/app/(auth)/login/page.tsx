@@ -2,7 +2,6 @@ import type { Metadata } from "next"
 
 import { LoginForm } from "@/features/auth/components/login"
 import { AUTH_ERROR_MESSAGES } from "@/features/auth/constants"
-import { isPreview } from "@/lib/config/env"
 
 export const instant = false
 
@@ -31,10 +30,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
     code ?? (errorType === "OAuthCallbackError" ? "service_unavailable" : errorType)
 
   return (
-    <LoginForm
-      callbackUrl={first(params.callbackUrl)}
-      initialError={messageFor(messageCode)}
-      showSocial={!isPreview}
-    />
+    <LoginForm callbackUrl={first(params.callbackUrl)} initialError={messageFor(messageCode)} />
   )
 }

@@ -34,4 +34,3 @@ export const env = {
 
 export const isProd = parsed.envType === "prod"
 export const isDev = parsed.envType === "dev"
-export const isPreview = parsed.envType === "preview"

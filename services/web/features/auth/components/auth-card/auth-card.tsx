@@ -14,7 +14,6 @@ interface AuthCardProps {
   backHref: string
   backLabel: string
   children: ReactNode
-  showSocial?: boolean
   callbackUrl?: string
 }
 
@@ -24,25 +23,22 @@ export function AuthCard({
   backHref,
   backLabel,
   children,
-  showSocial = true,
   callbackUrl,
 }: AuthCardProps) {
   return (
     <GlassPanel elevated className="w-full">
       <div className="space-y-6 p-6">
         <AuthHeader label={label} title={title} />
-        {showSocial && (
-          <div className="space-y-4">
-            <SocialButtons callbackUrl={callbackUrl} />
-            <div className="flex items-center gap-3">
-              <GradientDivider className="flex-1" />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                {AUTH_COPY.social.divider}
-              </span>
-              <GradientDivider className="flex-1" />
-            </div>
+        <div className="space-y-4">
+          <SocialButtons callbackUrl={callbackUrl} />
+          <div className="flex items-center gap-3">
+            <GradientDivider className="flex-1" />
+            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              {AUTH_COPY.social.divider}
+            </span>
+            <GradientDivider className="flex-1" />
           </div>
-        )}
+        </div>
         {children}
         <AuthFooter label={backLabel} href={backHref} />
       </div>

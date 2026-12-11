@@ -25,7 +25,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useLogout } from "@/features/settings/hooks/use-logout"
-import { publicEnv } from "@/lib/config/public-env"
 
 type UserMenuProps = {
   collapsed?: boolean
@@ -109,11 +108,6 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
               <span className="truncate text-sm font-medium">
                 {user?.name ?? "Guest"}
               </span>
-              {publicEnv.envType === "preview" ? (
-                <span className="rounded-full bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-500">
-                  Preview
-                </span>
-              ) : null}
             </span>
             <span className="truncate text-xs text-muted-foreground">
               {user?.email ?? "Not signed in"}

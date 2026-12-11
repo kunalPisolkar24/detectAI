@@ -8,12 +8,10 @@ import { Button } from "@/components/ui/button"
 import { SettingsSection } from "@/features/settings/components/settings-section"
 import { UsageStats } from "@/features/settings/components/usage-stats"
 import { useUsage } from "@/features/settings/hooks/use-usage"
-import { publicEnv } from "@/lib/config/public-env"
 
 export function BillingSection() {
   const router = useRouter()
   const { usage, isPending, error, refetch } = useUsage()
-  const isPreview = publicEnv.envType === "preview"
 
   return (
     <SettingsSection title="Billing" description="Your current plan and usage.">
@@ -83,9 +81,7 @@ export function BillingSection() {
                   <CreditCard className="size-5" aria-hidden="true" />
                 </span>
                 <p className="max-w-sm text-sm text-muted-foreground">
-                  {isPreview
-                    ? "Preview mode — no real payment method is stored."
-                    : "No payment method on file."}
+                  No payment method on file.
                 </p>
               </div>
             </div>

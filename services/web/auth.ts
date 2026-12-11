@@ -9,7 +9,7 @@ import {
   clientInfoFromRequest,
   validateUsersSession,
 } from "@/features/auth/services/auth"
-import { env, isDev, isPreview } from "@/lib/config/env"
+import { env, isDev } from "@/lib/config/env"
 import { UsersServiceError } from "@/lib/users/client"
 
 type TokenUser = {
@@ -31,8 +31,7 @@ type SessionToken = {
 // the local token. Transient failures keep the session and retry on the
 // next window.
 async function validateUsersSessionIfDue(token: SessionToken): Promise<boolean> {
-  if (isPreview || typeof token.sessionId !== "string") return false
-  if (token.sessionId.startsWith("preview:")) return false
+  if (typeof token.sessionId !== "string") return false
 
   const now = Math.floor(Date.now() / 1000)
   const lastCheckedAt = typeof token.usersCheckedAt === "number" ? token.usersCheckedAt : 0
@@ -60,23 +59,19 @@ const credentials = Credentials({
     lastName: { label: "Last Name" },
     intent: { label: "Intent" },
     turnstileToken: { label: "Turnstile token" },
-    previewAccountId: { label: "Preview Account ID" },
-    previewAccountName: { label: "Preview Account Name" },
   },
   authorize: (credentials, request) => authenticate(credentials, clientInfoFromRequest(request)),
 })
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: isPreview
-    ? [credentials]
-    : [
-        GitHub({ clientId: env.auth.github.id, clientSecret: env.auth.github.secret }),
-        Google({ clientId: env.auth.google.id, clientSecret: env.auth.google.secret }),
-        credentials,
-      ],
+  providers: [
+    GitHub({ clientId: env.auth.github.id, clientSecret: env.auth.github.secret }),
+    Google({ clientId: env.auth.google.id, clientSecret: env.auth.google.secret }),
+    credentials,
+  ],
   session: { strategy: "jwt" },
   secret: env.auth.secret,
-  trustHost: isDev || isPreview,
+  trustHost: isDev,
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
     async jwt(params) {
