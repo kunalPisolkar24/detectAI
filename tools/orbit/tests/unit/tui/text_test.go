@@ -59,6 +59,36 @@ func TestRunViewTruncatesLongErrorAndNotesAtNarrowWidth(t *testing.T) {
 	}
 }
 
+func TestRunViewCapsLongSingleLineErrorAtWideWidth(t *testing.T) {
+	longErr := errors.New("--purge-state " + strings.Repeat("some longer explanation detail ", 12))
+	runner := &fakeRunner{results: []engine.Result{{
+		Component: "first",
+		Stack:     "first",
+		Status:    "failed",
+		Err:       longErr,
+	}}}
+	app := tui.New(loadCatalog(t), runner, &fakeCarrier{})
+	app = resizeWindow(t, app, 200, 24)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	view := stripANSI(app.View().Content)
+	if strings.Contains(view, strings.Repeat("some longer explanation detail ", 6)) {
+		t.Errorf("full long error leaked into the wide run view: %q", view)
+	}
+	for _, line := range strings.Split(view, "\n") {
+		if n := len([]rune(strings.TrimRight(line, " "))); n > 140 {
+			t.Errorf("rendered line exceeds the error cap budget (%d runes): %q", n, line)
+		}
+	}
+}
+
 func TestCheckErrorDoesNotRenderDummyRunScreen(t *testing.T) {
 	carrier := &fakeCarrier{checkErr: errors.New("identity exploded repeatedly " + strings.Repeat("detail ", 30))}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)

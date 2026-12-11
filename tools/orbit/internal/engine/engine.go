@@ -101,6 +101,12 @@ type Runner struct {
 	Outputs  OutputInvalidator
 	Graph    *component.Graph
 	Progress Progress
+
+	// approveMu/approveSeen dedupe one-shot approvals per run: parallel
+	// work units for one stack (e.g. infra Terraform + mongo compose on
+	// floci) share a single confirmation. Reset at the start of Run.
+	approveMu   sync.Mutex
+	approveSeen map[string]error
 }
 
 type Result struct {
@@ -196,6 +202,9 @@ func (r *Runner) Run(
 	if err := r.validateWiring(components, plane); err != nil {
 		return nil, err
 	}
+	r.approveMu.Lock()
+	r.approveSeen = map[string]error{}
+	r.approveMu.Unlock()
 	if cp, ok := r.Progress.(ChannelProgress); ok && cp.Ctx == nil {
 		cp.Ctx = ctx
 		r.Progress = cp
@@ -221,10 +230,23 @@ func (r *Runner) Run(
 		return nil, err
 	}
 	if verb == "destroy" && (runOpts.Destroy.PurgeState || runOpts.Destroy.DropSeeder || runOpts.Destroy.ForceDelete) {
+		// A stack counts as wholly selected when its Terraform work is
+		// untargeted. Compose-substituted works on non-dev planes ride
+		// along with that work; on their own they never satisfy the guard.
+		whole := map[string]bool{}
 		for _, item := range works {
-			if len(item.targets) > 0 {
-				return nil, fmt.Errorf("--purge-state, --drop-seeder and --force-delete require destroying the whole %q stack, not selected components (%s)", item.component.Stack, strings.Join(item.targets, ", "))
+			if len(item.targets) == 0 && !useCompose(r.Manifest, item.component, plane) {
+				whole[item.component.Stack] = true
 			}
+		}
+		for _, item := range works {
+			if len(item.targets) == 0 {
+				continue
+			}
+			if plane != "dev" && useCompose(r.Manifest, item.component, plane) && whole[item.component.Stack] {
+				continue
+			}
+			return nil, fmt.Errorf("--purge-state needs the whole %q stack", item.component.Stack)
 		}
 	}
 	return r.runLevels(ctx, graph, works, plane, verb, account, runOpts)
@@ -443,6 +465,23 @@ func (r *Runner) emit(event Event) {
 	}
 }
 
+// approveOnce consumes a stack's one-shot confirmation at most once per
+// run, so parallel work units for the same stack share the grant.
+func (r *Runner) approveOnce(ctx context.Context, verb, plane string, stack manifest.Stack) error {
+	key := verb + "\x00" + plane + "\x00" + stack.Name
+	r.approveMu.Lock()
+	defer r.approveMu.Unlock()
+	if r.approveSeen == nil {
+		r.approveSeen = map[string]error{}
+	}
+	if err, ok := r.approveSeen[key]; ok {
+		return err
+	}
+	err := r.Approver.ApproveVerb(ctx, verb, plane, stack)
+	r.approveSeen[key] = err
+	return err
+}
+
 // useCompose reports whether a component runs via its Docker compose
 // twin on this plane: always on dev, otherwise when Terraform cannot
 // run any of its resources there (e.g. Atlas-backed mongo on floci).
@@ -480,7 +519,7 @@ func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string)
 		groups = append(groups, work{component: item, components: []manifest.Component{item}})
 	}
 	for i := range groups {
-		targets, err := targetsFor(m, groups[i].components)
+		targets, err := targetsFor(m, groups[i].components, plane)
 		if err != nil {
 			return nil, err
 		}
@@ -489,7 +528,7 @@ func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string)
 	return groups, nil
 }
 
-func targetsFor(m *manifest.Manifest, selected []manifest.Component) ([]string, error) {
+func targetsFor(m *manifest.Manifest, selected []manifest.Component, plane string) ([]string, error) {
 	modules := map[string]bool{}
 	for _, component := range selected {
 		for module := range modulesFor(m, component) {
@@ -505,18 +544,23 @@ func targetsFor(m *manifest.Manifest, selected []manifest.Component) ([]string, 
 			for _, resource := range component.Resources {
 				schema, ok := m.Schema.Resources[resource.Type]
 				if !ok || schema.TFVarShape != "values" {
-					return nil, fmt.Errorf("component %q resource type %q has no terraform module mapping; refusing to widen a targeted operation to the whole %q stack", component.ID, resource.Type, component.Stack)
+					return nil, fmt.Errorf("component %q resource type %q has no module mapping; refusing to widen to whole %q stack", component.ID, resource.Type, component.Stack)
 				}
 			}
 		}
 		return nil, nil
 	}
+	// The full set is what Terraform will run for this stack on this
+	// plane: components substituted to compose and resources the plane
+	// does not support (e.g. Atlas on floci) never join it.
 	full := map[string]bool{}
 	for _, component := range m.Components {
-		if component.Stack != selected[0].Stack {
+		if component.Stack != selected[0].Stack || useCompose(m, component, plane) {
 			continue
 		}
-		for module := range modulesFor(m, component) {
+		probe := component
+		probe.Resources = manifest.ResourcesForPlane(m, component.Resources, plane)
+		for module := range modulesFor(m, probe) {
 			full[module] = true
 		}
 	}
@@ -612,7 +656,7 @@ func (r *Runner) runWork(
 			result.Err = fmt.Errorf("confirmation approval is not wired for %s on stack %q", verb, stack.Name)
 			return result
 		}
-		if err := r.Approver.ApproveVerb(ctx, verb, plane, stack); err != nil {
+		if err := r.approveOnce(ctx, verb, plane, stack); err != nil {
 			result.Status = "failed"
 			result.Err = err
 			return result

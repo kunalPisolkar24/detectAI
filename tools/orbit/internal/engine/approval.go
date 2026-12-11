@@ -73,7 +73,7 @@ func (a *Approval) ApproveVerb(ctx context.Context, verb, plane string, stack ma
 	defer a.mu.Unlock()
 	key := approvalKey(verb, plane, stack.Name)
 	if a.confirmed == nil || !a.confirmed[key] {
-		return fmt.Errorf("%s on plane %q for stack %q requires confirmation", verb, plane, stack.Name)
+		return fmt.Errorf("%s on %q stack %q needs confirmation", verb, plane, stack.Name)
 	}
 	delete(a.confirmed, key)
 	return nil

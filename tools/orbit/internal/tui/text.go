@@ -9,6 +9,7 @@ import (
 
 const (
 	maxErrorLines  = 3
+	maxErrorRunes  = 100
 	maxNotesShown  = 4
 	defaultTermW   = 80
 	minLabelCol    = 12
@@ -86,9 +87,13 @@ func longestRunes(items []string) int {
 	return longest
 }
 
-// leanErrorLines caps error text to maxLines lines plus a "+N more" tail.
+// leanErrorLines caps error text to maxLines lines plus a "+N more" tail,
+// with each kept line limited to maxErrorRunes.
 func leanErrorLines(text string, maxLines int) []string {
 	lines := errorLines(text)
+	for i := range lines {
+		lines[i] = truncateLine(lines[i], maxErrorRunes)
+	}
 	if len(lines) <= maxLines {
 		return lines
 	}
@@ -96,16 +101,17 @@ func leanErrorLines(text string, maxLines int) []string {
 	return append(out, fmt.Sprintf("+%d more lines", len(lines)-maxLines))
 }
 
-// errorSummary reduces error text to its first line plus a count of the rest.
+// errorSummary reduces error text to its first line (capped at
+// maxErrorRunes) plus a count of the rest.
 func errorSummary(text string) string {
 	lines := errorLines(text)
 	switch len(lines) {
 	case 0:
-		return strings.TrimSpace(text)
+		return truncateLine(strings.TrimSpace(text), maxErrorRunes)
 	case 1:
-		return lines[0]
+		return truncateLine(lines[0], maxErrorRunes)
 	default:
-		return fmt.Sprintf("%s (+%d more lines)", lines[0], len(lines)-1)
+		return fmt.Sprintf("%s (+%d more lines)", truncateLine(lines[0], maxErrorRunes), len(lines)-1)
 	}
 }
 

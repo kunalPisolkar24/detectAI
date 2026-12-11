@@ -168,6 +168,11 @@ schema:
       tf_var: queues
       attributes:
         name: {type: string, required: true}
+    elasticache_serverless:
+      tf_module: elasticache
+      tf_var: cache_clusters
+      attributes:
+        name: {type: string, required: true}
     mongodbatlas_cluster:
       planes: [aws]
       tf_module: atlas
@@ -188,6 +193,12 @@ layers:
           - {type: sqs_queue, name: q}
         provides: [queue_urls]
         compose: infra/docker/elasticmq/compose.yml
+      - id: cache
+        label: Cache
+        stack: infra
+        resources:
+          - {type: elasticache_serverless, name: c}
+        provides: [cache_endpoint_urls]
       - id: mongo
         label: Mongo
         stack: infra
@@ -1656,7 +1667,7 @@ func TestApprovalGate(t *testing.T) {
 		t.Errorf("floci plain approve = %v", err)
 	}
 	err := approval.Approve(context.Background(), "aws", plain)
-	if err == nil || !strings.Contains(err.Error(), "requires confirmation") {
+	if err == nil || !strings.Contains(err.Error(), "needs confirmation") {
 		t.Errorf("aws approve = %v, want confirmation error", err)
 	}
 	if err := approval.Approve(context.Background(), "floci", observability); err == nil {
