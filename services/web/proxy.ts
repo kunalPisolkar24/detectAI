@@ -15,7 +15,7 @@ const PUBLIC_PAGES = new Set([
   "/terms",
 ])
 
-const PROTECTED_PAGES = new Set(["/chat", "/profile", "/settings"])
+const PROTECTED_PAGES = new Set(["/chat", "/settings"])
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
@@ -48,7 +48,6 @@ export const config = {
     "/support",
     "/terms",
     "/chat",
-    "/profile",
     "/settings",
   ],
 }
