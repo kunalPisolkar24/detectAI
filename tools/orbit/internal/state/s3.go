@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
@@ -138,6 +139,14 @@ func newClient(plane string, backend driver.Backend, env map[string]string) (Cli
 	}
 	var opts []func(*s3.Options)
 	if backend.Endpoint != "" {
+		// Emulator calls are local: fail fast instead of stacking
+		// long HTTP timeouts behind SDK retries on a fresh emulator.
+		cfg.HTTPClient = &http.Client{Timeout: 15 * time.Second}
+		cfg.Retryer = func() aws.Retryer {
+			return retry.NewStandard(func(o *retry.StandardOptions) {
+				o.MaxAttempts = 2
+			})
+		}
 		opts = append(opts, func(o *s3.Options) {
 			o.BaseEndpoint = aws.String(backend.Endpoint)
 			o.UsePathStyle = true

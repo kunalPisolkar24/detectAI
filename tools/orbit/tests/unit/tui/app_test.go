@@ -1679,12 +1679,40 @@ func TestFlociPlanPreparesSessionOnly(t *testing.T) {
 	}
 	// Before the first engine event the seeder phase already shows
 	// carrier preparation in flight instead of a frozen pending.
-	if view := stripANSI(app.View().Content); !strings.Contains(view, "working…") {
-		t.Errorf("run view should show seeder working during prepare: %q", view)
+	if view := stripANSI(app.View().Content); !strings.Contains(view, "working…") || !strings.Contains(view, "preparing sessions") {
+		t.Errorf("run view should show preparation in flight: %q", view)
 	}
 	app = drainCmd(t, app, cmd)
 	if len(carrier.sessionOnlyPrepares) != 1 || len(carrier.prepares) != 0 {
 		t.Errorf("floci plan should prepare session-only: sessionOnly=%+v prepares=%+v", carrier.sessionOnlyPrepares, carrier.prepares)
+	}
+}
+
+func TestDestroyWithNoLedgerSkipsPrepare(t *testing.T) {
+	carrier := &fakeCarrier{}
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "destroyed"}}}
+	app := tui.New(loadCatalog(t), runner, carrier)
+	app.SetState(&fakeState{view: []engine.StackState{{Stack: "first", LedgerPresent: false}}})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "destroy-options" {
+		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
+	}
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "run" {
+		t.Fatalf("screen after submitting options = %q, want run", app.Screen())
+	}
+	if len(carrier.prepares) != 0 || len(carrier.sessionOnlyPrepares) != 0 {
+		t.Errorf("destroy with no ledger should skip carrier prepare: prepares=%+v sessionOnly=%+v", carrier.prepares, carrier.sessionOnlyPrepares)
+	}
+	if len(runner.components) == 0 {
+		t.Errorf("runner should still run the destroy: components=%v", runner.components)
 	}
 }
 

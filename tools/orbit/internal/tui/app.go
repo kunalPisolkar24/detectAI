@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/progress"
@@ -638,7 +639,10 @@ func (m *Model) startRun() tea.Cmd {
 	m.running = true
 	m.finished = false
 	m.busy = true
-	m.busyText = ""
+	m.busyText = "preparing sessions"
+	if verbs[m.verb] == "destroy" {
+		m.busyText = "checking state"
+	}
 	m.prepareRun()
 	m.screen = screenRun
 	return tea.Batch(m.spin.Tick, m.waitForEventGen(gen), m.runCmdFor(gen, ctx, prevDone, done))
@@ -1347,6 +1351,17 @@ func (m *Model) waitForEventGen(gen int) tea.Cmd {
 	}
 }
 
+// awaitingStart reports whether no engine start event has landed yet
+// (all rows still pending), while pre-run preparation may be in flight.
+func (m *Model) awaitingStart() bool {
+	for _, item := range m.runItems {
+		if item.status != "pending" {
+			return false
+		}
+	}
+	return len(m.runItems) > 0
+}
+
 func (m *Model) phaseForComponent(id string) *stackPhase {
 	for _, item := range m.runItems {
 		if item.id != id {
@@ -1735,7 +1750,12 @@ func (m *Model) runCmdFor(gen int, ctx context.Context, prevDone, done chan stru
 		// recreate seeder roles only for cleanup to drop them again.
 		prepareStacks := stacks
 		if verb == "destroy" && stateOps != nil {
-			if views, perr := stateOps.StateStatus(ctx, plane, account, stacks); perr == nil {
+			// Bound the pre-pass: on a fresh emulator the status reads
+			// can stall, and a timeout simply keeps the full prepare.
+			statusCtx, cancelStatus := context.WithTimeout(ctx, 10*time.Second)
+			views, perr := stateOps.StateStatus(statusCtx, plane, account, stacks)
+			cancelStatus()
+			if perr == nil {
 				byName := make(map[string]engine.StackState, len(views))
 				for _, view := range views {
 					byName[view.Stack] = view
@@ -1873,6 +1893,9 @@ func (m *Model) View() tea.View {
 			verb = strings.ToUpper(verb[:1]) + verb[1:]
 		}
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render(fmt.Sprintf("%s on %s", verb, m.planeName())))
+		if m.busy && !m.finished && m.awaitingStart() {
+			b.WriteString(m.busyLine())
+		}
 		runLabels := make([]string, 0, len(m.runItems))
 		for _, item := range m.runItems {
 			runLabels = append(runLabels, item.label)
