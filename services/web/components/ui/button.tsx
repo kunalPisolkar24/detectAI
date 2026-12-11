@@ -31,7 +31,7 @@ const buttonVariants = cva(
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         account:
           "h-auto min-h-10 justify-start gap-3 rounded-lg px-2 py-1.5",
-        "cta-sm": "h-9 gap-1.5 px-2.5 text-2xl",
+        "cta-sm": "h-9 gap-1.5 px-5 text-2xl",
         cta: "h-11 gap-1.5 px-2.5 text-2xl",
         model: "h-11 gap-1.5 px-2.5 text-2xl font-display",
         hero: "h-12 gap-2 px-8 text-3xl hover:scale-105 active:scale-95",

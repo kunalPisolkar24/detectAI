@@ -67,8 +67,13 @@ export function BillingSection() {
                     </p>
                   </>
                 ) : (
-                  <Button type="button" variant="brand" onClick={() => router.push("/upgrade")}>
-                    Upgrade plan
+                  <Button
+                    type="button"
+                    variant="brand"
+                    size="cta-sm"
+                    onClick={() => router.push("/upgrade")}
+                  >
+                    Upgrade now
                   </Button>
                 )}
               </div>
