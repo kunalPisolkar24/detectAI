@@ -1,5 +1,6 @@
 import { env } from "@/lib/config/env"
-import { ConnectError, createConnectClient } from "@/lib/connect/client"
+import { createConnectClient } from "@/lib/connect/client"
+import { ConnectError } from "@/lib/connect/errors"
 
 export type UsersServiceUser = {
   id: string
