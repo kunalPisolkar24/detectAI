@@ -4,27 +4,14 @@ import type { NextRequest } from "next/server"
 import { getToken } from "next-auth/jwt"
 
 import { signIn } from "@/auth"
+import { isRedirectError } from "@/app/api/utils/is-redirect-error"
 import { env } from "@/lib/config/env"
-import type { OAuthProvider } from "@/lib/users/client"
 import {
   encodeLinkIntent,
+  isProvider,
   LINK_INTENT_COOKIE,
   LINK_INTENT_MAX_AGE_SECONDS,
 } from "@/lib/users/link-intent"
-
-function isProvider(value: string | null): value is OAuthProvider {
-  return value === "google" || value === "github"
-}
-
-function isRedirectError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "digest" in error &&
-    typeof error.digest === "string" &&
-    error.digest.startsWith("NEXT_REDIRECT")
-  )
-}
 
 // Entry point for linking from Settings. Records the linking intent in a
 // short-lived cookie, then hands off to the NextAuth OAuth flow (provider
