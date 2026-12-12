@@ -1,0 +1,265 @@
+{
+  "name": "detectai-scheduler (dev)",
+  "description": "Dev view for scheduler (deployment.environment = dev): session cleanup, payment sweep, payment-events cleanup and batch processing against the users service (cron service mode or Lambda via EventBridge). service.name = scheduler. Dev twin of detectai-scheduler (prod), kept widget-for-widget in sync (only the deployment.environment filter differs).",
+  "permissions": "PUBLIC_READ_WRITE",
+  "pages": [
+    {
+      "name": "Scheduler",
+      "description": "Job executions, outcomes, durations, downstream users RPCs and work processed per run",
+      "widgets": [
+        {
+          "title": "Runs in window (dev)",
+          "layout": { "column": 1, "row": 1, "height": 3, "width": 3 },
+          "visualization": { "id": "viz.gauge" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT sum(`scheduler_jobs_total`) AS `runs` WHERE service.name = 'scheduler' AND deployment.environment = 'dev'" }
+            ],
+            "limit": 1000
+          }
+        },
+        {
+          "title": "Error share (dev)",
+          "layout": { "column": 4, "row": 1, "height": 3, "width": 3 },
+          "visualization": { "id": "viz.gauge" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT 100 * sum(`scheduler_job_failures_total`) / sum(`scheduler_jobs_total`) AS `error %` WHERE service.name = 'scheduler' AND deployment.environment = 'dev'" }
+            ],
+            "thresholds": { "alert": { "value": 10 }, "warning": { "value": 1 } },
+            "limit": 100
+          }
+        },
+        {
+          "title": "Job p95 (dev)",
+          "layout": { "column": 7, "row": 1, "height": 3, "width": 3 },
+          "visualization": { "id": "viz.gauge" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT percentile(`scheduler_job_duration_seconds`, 95) AS `p95 s` WHERE service.name = 'scheduler' AND deployment.environment = 'dev'" }
+            ],
+            "limit": 120
+          }
+        },
+        {
+          "title": "Downstream failures in window (dev)",
+          "layout": { "column": 10, "row": 1, "height": 3, "width": 3 },
+          "visualization": { "id": "viz.gauge" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT sum(`scheduler_downstream_requests_total`) AS `failures` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' AND code != 'ok'" }
+            ],
+            "thresholds": { "alert": { "value": 5 }, "warning": { "value": 1 } },
+            "limit": 100
+          }
+        },
+        {
+          "title": "Executions by job (dev)",
+          "layout": { "column": 1, "row": 2, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.area" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT sum(`scheduler_jobs_total`) AS `runs` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' FACET job TIMESERIES AUTO LIMIT 10" }
+            ],
+            "yAxisLeft": { "zero": true },
+            "chartStyles": { "lineInterpolation": "smooth", "gradient": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Outcomes by status (dev)",
+          "layout": { "column": 7, "row": 2, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.stacked-bar" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT sum(`scheduler_jobs_total`) AS `runs` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' FACET status TIMESERIES AUTO LIMIT 4" }
+            ],
+            "facet": { "showOtherSeries": false },
+            "chartStyles": { "gradient": { "enabled": true }, "seriesOrder": "original", "stacked": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Job duration p50/p95/p99 (dev)",
+          "layout": { "column": 1, "row": 3, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.area" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT percentile(`scheduler_job_duration_seconds`, 50, 95, 99) WHERE service.name = 'scheduler' AND deployment.environment = 'dev' TIMESERIES AUTO" }
+            ],
+            "yAxisLeft": { "zero": true },
+            "chartStyles": { "lineInterpolation": "smooth", "gradient": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Failures by job (dev)",
+          "layout": { "column": 7, "row": 3, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.area" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT sum(`scheduler_job_failures_total`) AS `failures` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' FACET job TIMESERIES AUTO LIMIT 10" }
+            ],
+            "yAxisLeft": { "zero": true },
+            "chartStyles": { "lineInterpolation": "smooth", "gradient": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Downstream requests by code (dev)",
+          "layout": { "column": 1, "row": 4, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.stacked-bar" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT sum(`scheduler_downstream_requests_total`) AS `requests` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' FACET code TIMESERIES AUTO LIMIT 10" }
+            ],
+            "facet": { "showOtherSeries": false },
+            "chartStyles": { "gradient": { "enabled": true }, "seriesOrder": "original", "stacked": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Downstream duration p50/p95/p99 by procedure (dev)",
+          "layout": { "column": 7, "row": 4, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.area" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT percentile(`scheduler_downstream_duration_seconds`, 50, 95, 99) WHERE service.name = 'scheduler' AND deployment.environment = 'dev' FACET procedure TIMESERIES AUTO LIMIT 10" }
+            ],
+            "yAxisLeft": { "zero": true },
+            "chartStyles": { "lineInterpolation": "smooth", "gradient": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Work processed (dev)",
+          "layout": { "column": 1, "row": 5, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.area" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Log SELECT sum(deleted) AS `sessions deleted`, sum(canceled) AS `subscriptions canceled`, sum(applied) AS `events applied`, sum(orphaned) AS `events orphaned` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' AND message = 'job completed' TIMESERIES AUTO" }
+            ],
+            "yAxisLeft": { "zero": true },
+            "chartStyles": { "lineInterpolation": "smooth", "gradient": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Payment batch outcomes (dev)",
+          "layout": { "column": 7, "row": 5, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.stacked-bar" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Log SELECT sum(applied) AS `applied`, sum(stale) AS `stale`, sum(ignored) AS `ignored`, sum(retried) AS `retried`, sum(orphaned) AS `orphaned` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' AND message = 'job completed' AND job = 'payment-events-process' TIMESERIES AUTO" }
+            ],
+            "facet": { "showOtherSeries": false },
+            "chartStyles": { "gradient": { "enabled": true }, "seriesOrder": "original", "stacked": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Last run per job (dev)",
+          "layout": { "column": 1, "row": 6, "height": 3, "width": 12 },
+          "visualization": { "id": "viz.table" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Span SELECT latest(timestamp) AS `last run`, count(*) AS `runs`, percentile(duration.ms, 95) AS `p95 ms`, max(duration.ms) AS `max ms` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' AND name = 'job' FACET job LIMIT 10" }
+            ]
+          }
+        },
+        {
+          "title": "Job outcomes summary (dev)",
+          "layout": { "column": 1, "row": 7, "height": 3, "width": 12 },
+          "visualization": { "id": "viz.table" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Metric SELECT sum(`scheduler_jobs_total`) AS `runs`, average(`scheduler_job_duration_seconds`) AS `avg s`, max(`scheduler_job_duration_seconds`) AS `max s` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' FACET job, status LIMIT 20" }
+            ]
+          }
+        },
+        {
+          "title": "Service versions reporting (dev)",
+          "layout": { "column": 1, "row": 8, "height": 3, "width": 12 },
+          "visualization": { "id": "viz.table" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Span SELECT count(*) AS spans FACET service.name, service.version WHERE deployment.environment = 'dev' AND service.name = 'scheduler' LIMIT 20" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Logs",
+      "description": "Error-first log stream, job completions with work counters, volume and slow jobs",
+      "widgets": [
+        {
+          "title": "Error and warn log stream (latest 100) (dev)",
+          "layout": { "column": 1, "row": 1, "height": 4, "width": 12 },
+          "visualization": { "id": "viz.table" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Log SELECT timestamp, `severity.text`, message, job, `trace.id` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' AND `severity.text` IN ('ERROR', 'WARN') LIMIT 100" }
+            ]
+          }
+        },
+        {
+          "title": "Job completions (latest 100) (dev)",
+          "layout": { "column": 1, "row": 2, "height": 4, "width": 12 },
+          "visualization": { "id": "viz.table" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Log SELECT timestamp, job, status, duration_ms, deleted, canceled, applied, stale, ignored, retried, orphaned, `trace.id` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' AND message = 'job completed' LIMIT 100" }
+            ]
+          }
+        },
+        {
+          "title": "Log volume by level (click legend to isolate) (dev)",
+          "layout": { "column": 1, "row": 3, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.area" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Log SELECT count(*) WHERE service.name = 'scheduler' AND deployment.environment = 'dev' FACET `severity.text` TIMESERIES AUTO LIMIT 10" }
+            ],
+            "yAxisLeft": { "zero": true },
+            "chartStyles": { "lineInterpolation": "smooth", "gradient": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Errors by message (dev)",
+          "layout": { "column": 7, "row": 3, "height": 3, "width": 6 },
+          "visualization": { "id": "viz.stacked-bar" },
+          "rawConfiguration": {
+            "legend": { "enabled": true },
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Log SELECT count(*) WHERE service.name = 'scheduler' AND deployment.environment = 'dev' AND `severity.text` IN ('ERROR', 'WARN') FACET message TIMESERIES AUTO" }
+            ],
+            "facet": { "showOtherSeries": false },
+            "chartStyles": { "gradient": { "enabled": true }, "seriesOrder": "original", "stacked": { "enabled": true } }
+          }
+        },
+        {
+          "title": "Recent errors and warnings (dev)",
+          "layout": { "column": 1, "row": 4, "height": 3, "width": 12 },
+          "visualization": { "id": "viz.table" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Log SELECT count(*) AS n, latest(message) AS sample, latest(`trace.id`) AS `sample trace` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' AND `severity.text` IN ('ERROR', 'WARN') FACET message LIMIT 20" }
+            ]
+          }
+        },
+        {
+          "title": "Slow jobs over 10s (dev)",
+          "layout": { "column": 1, "row": 5, "height": 3, "width": 12 },
+          "visualization": { "id": "viz.table" },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              { "accountId": ${account_id}, "query": "FROM Span SELECT timestamp, name, job, duration.ms, `trace.id` WHERE service.name = 'scheduler' AND deployment.environment = 'dev' AND name = 'job' AND duration.ms > 10000 LIMIT 100" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

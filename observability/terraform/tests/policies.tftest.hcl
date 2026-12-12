@@ -11,8 +11,8 @@ run "policies_fanout" {
   command = plan
 
   assert {
-    condition     = length(module.alerts.policies) == 7
-    error_message = "Seven policies: web, payment_webhook, workers, inference, document_parser, chats, pipeline."
+    condition     = length(module.alerts.policies) == 8
+    error_message = "Eight policies: web, payment_webhook, workers, inference, document_parser, chats, scheduler, pipeline."
   }
 
   assert {

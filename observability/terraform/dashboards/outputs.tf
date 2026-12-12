@@ -16,6 +16,8 @@ locals {
     "document-parser-dev" = module.document_parser_dev
     chats                 = module.chats
     "chats-dev"           = module.chats_dev
+    scheduler             = module.scheduler
+    "scheduler-dev"       = module.scheduler_dev
   }
 }
 

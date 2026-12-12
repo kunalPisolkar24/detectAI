@@ -9,6 +9,7 @@ locals {
     inference       = "inference"
     document_parser = "document-parser"
     chats           = "chats"
+    scheduler       = "scheduler"
     pipeline        = "pipeline"
   }
 }

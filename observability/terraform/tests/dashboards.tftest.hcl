@@ -11,8 +11,8 @@ run "boards_render" {
   command = plan
 
   assert {
-    condition     = length(module.dashboards.boards) == 14
-    error_message = "Expected 14 boards: 8 prod + 6 dev twins."
+    condition     = length(module.dashboards.boards) == 16
+    error_message = "Expected 16 boards: 9 prod + 7 dev twins."
   }
 
   assert {
@@ -33,11 +33,19 @@ run "boards_render" {
     error_message = "Chats board must have exactly two pages: Chat Service and Logs."
   }
 
+  assert {
+    condition = (
+      [for p in jsondecode(module.dashboards.boards["scheduler"].json).pages : p.name] ==
+      ["Scheduler", "Logs"]
+    )
+    error_message = "Scheduler board must have exactly two pages: Scheduler and Logs."
+  }
+
   # Twin contract part 1: every dev twin keeps its prod board's pages,
   # page-for-page. Drift here means one side lost coverage.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference"] :
+      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler"] :
       [for p in jsondecode(module.dashboards.boards[base].json).pages : p.name] ==
       [for p in jsondecode(module.dashboards.boards["${base}-dev"].json).pages : p.name]
     ])
@@ -47,7 +55,7 @@ run "boards_render" {
   # Twin contract part 2: same panel count on every page of every twin.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference"] :
+      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler"] :
       alltrue([
         for i in range(length(jsondecode(module.dashboards.boards[base].json).pages)) :
         length(jsondecode(module.dashboards.boards[base].json).pages[i].widgets) ==
@@ -61,7 +69,7 @@ run "boards_render" {
   # document-parser's twin reorders by design; the other four match exactly.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "document-parser", "chats", "inference"] :
+      for base in ["web", "payment-webhook", "document-parser", "chats", "inference", "scheduler"] :
       alltrue([
         for i in range(length(jsondecode(module.dashboards.boards[base].json).pages)) :
         sort([for w in jsondecode(module.dashboards.boards[base].json).pages[i].widgets : w.title]) ==
@@ -75,20 +83,20 @@ run "boards_render" {
   # order with the " (dev)" suffix on twin titles.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "chats", "inference"] :
+      for base in ["web", "payment-webhook", "chats", "inference", "scheduler"] :
       alltrue([
         for i in range(length(jsondecode(module.dashboards.boards[base].json).pages)) :
         [for w in jsondecode(module.dashboards.boards[base].json).pages[i].widgets : w.title] ==
         [for w in jsondecode(module.dashboards.boards["${base}-dev"].json).pages[i].widgets : trimsuffix(w.title, " (dev)")]
       ])
     ])
-    error_message = "web, payment-webhook, chats and inference twins must keep the prod panel order."
+    error_message = "web, payment-webhook, chats, inference and scheduler twins must keep the prod panel order."
   }
 
   # A regenerated twin must not silently drop the marker from a panel title.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference"] :
+      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler"] :
       alltrue([
         for p in jsondecode(module.dashboards.boards["${base}-dev"].json).pages :
         alltrue([for w in p.widgets : endswith(w.title, " (dev)")])
