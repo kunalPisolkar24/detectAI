@@ -69,7 +69,7 @@ func (f fakeSubscriptions) ListPaymentSubscriptionsForUser(context.Context, uuid
 
 func newClient(t *testing.T, usage *usageservice.Service) usersv1connect.UserServiceClient {
 	t.Helper()
-	handler := authhandlers.NewUser(nil, usage)
+	handler := authhandlers.NewUser(nil, usage, nil)
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),

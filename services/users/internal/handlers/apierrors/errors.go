@@ -30,6 +30,8 @@ func ConnectError(err error) error {
 		code, message = connect.CodeUnauthenticated, "authentication failed"
 	case errors.Is(err, services.ErrOAuthEmailUnverified):
 		code, message, oauthCode = connect.CodeFailedPrecondition, "email unverified", "email_unverified"
+	case errors.Is(err, services.ErrOAuthEmailMismatch):
+		code, message, oauthCode = connect.CodeFailedPrecondition, "email mismatch", "email_mismatch"
 	case errors.Is(err, services.ErrOAuthProviderLinked):
 		code, message, oauthCode = connect.CodeAlreadyExists, "already exists", "provider_linked"
 	case errors.Is(err, models.ErrEmailTaken), errors.Is(err, models.ErrConflict):

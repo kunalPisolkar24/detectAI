@@ -301,7 +301,7 @@ func NewStack(t testing.TB) *Stack {
 	engine := router.New(
 		pg.Client,
 		authhandlers.NewAuth(authService, oauthService),
-		authhandlers.NewUser(userService, usageService),
+		authhandlers.NewUser(userService, usageService, oauthService),
 		paymenthandlers.NewPayment(paymentService),
 		chathandlers.NewChat(chatsService),
 		inferencehandlers.NewInference(inferenceService),

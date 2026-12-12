@@ -161,6 +161,47 @@ func TestRegisterLoginGetMeLogout(t *testing.T) {
 	_ = sessionID
 }
 
+func TestUpdateProfileAndLinkedAccountsRouter(t *testing.T) {
+	s := newStack(t)
+	ctx := context.Background()
+	sessionID := registerUser(t, s, "rename@example.com")
+
+	listed, err := s.users().ListLinkedAccounts(ctx, withAuth(connect.NewRequest(&usersv1.ListLinkedAccountsRequest{}), sessionID))
+	if err != nil || len(listed.Msg.GetAccounts()) != 0 {
+		t.Fatalf("ListLinkedAccounts = (%+v, %v), want empty for credential user", listed.Msg, err)
+	}
+
+	updated, err := s.users().UpdateProfile(ctx, withAuth(connect.NewRequest(&usersv1.UpdateProfileRequest{FirstName: "Grace", LastName: "Hopper"}), sessionID))
+	if err != nil {
+		t.Fatalf("UpdateProfile: %v", err)
+	}
+	if updated.Msg.GetName() != "Grace Hopper" || updated.Msg.GetFirstName() != "Grace" || updated.Msg.GetLastName() != "Hopper" {
+		t.Fatalf("updated user = %+v", updated.Msg)
+	}
+
+	meResp, err := s.users().GetMe(ctx, withAuth(connect.NewRequest(&usersv1.GetMeRequest{}), sessionID))
+	if err != nil || meResp.Msg.GetName() != "Grace Hopper" {
+		t.Fatalf("GetMe after UpdateProfile = (%+v, %v)", meResp.Msg, err)
+	}
+
+	badUpdate := withAuth(connect.NewRequest(&usersv1.UpdateProfileRequest{FirstName: "", LastName: "Hopper"}), sessionID)
+	if _, err := s.users().UpdateProfile(ctx, badUpdate); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("UpdateProfile empty first name error = %v, want invalid_argument", err)
+	}
+
+	if _, err := s.users().UpdateProfile(ctx, withAuth(connect.NewRequest(&usersv1.UpdateProfileRequest{FirstName: "Grace", LastName: "Hopper"}), "")); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("UpdateProfile without session error = %v, want unauthenticated", err)
+	}
+
+	linkReq := withAuth(connect.NewRequest(&usersv1.LinkOAuthAccountRequest{
+		Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+		Proof:    &usersv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
+	}), "")
+	if _, err := s.users().LinkOAuthAccount(ctx, linkReq); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("LinkOAuthAccount without session error = %v, want unauthenticated", err)
+	}
+}
+
 func TestFacadesWithoutDownstreamConfigured(t *testing.T) {
 	s := newStack(t)
 	ctx := context.Background()

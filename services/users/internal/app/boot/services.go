@@ -46,7 +46,7 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	return router.New(
 		deps.dbClient,
 		authhandlers.NewAuth(authService, oauthService),
-		authhandlers.NewUser(userService, usageService),
+		authhandlers.NewUser(userService, usageService, oauthService),
 		paymenthandlers.NewPayment(paymentService),
 		chathandlers.NewChat(chatsService),
 		inferencehandlers.NewInference(inferenceService),

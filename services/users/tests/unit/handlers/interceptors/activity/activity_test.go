@@ -128,6 +128,18 @@ func (stubUserHandler) Cleanup(context.Context, *connect.Request[usersv1.Cleanup
 	return nil, stubErr
 }
 
+func (stubUserHandler) UpdateProfile(context.Context, *connect.Request[usersv1.UpdateProfileRequest]) (*connect.Response[usersv1.User], error) {
+	return nil, stubErr
+}
+
+func (stubUserHandler) ListLinkedAccounts(context.Context, *connect.Request[usersv1.ListLinkedAccountsRequest]) (*connect.Response[usersv1.ListLinkedAccountsResponse], error) {
+	return nil, stubErr
+}
+
+func (stubUserHandler) LinkOAuthAccount(context.Context, *connect.Request[usersv1.LinkOAuthAccountRequest]) (*connect.Response[usersv1.ListLinkedAccountsResponse], error) {
+	return nil, stubErr
+}
+
 func newServer(t *testing.T, toucher *fakeToucher, cacheStore *fakeStore) usersv1connect.UserServiceClient {
 	t.Helper()
 	interceptors := connect.WithInterceptors(

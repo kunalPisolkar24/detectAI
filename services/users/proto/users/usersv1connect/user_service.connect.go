@@ -64,6 +64,15 @@ const (
 	// UserServiceRevokeSessionProcedure is the fully-qualified name of the UserService's RevokeSession
 	// RPC.
 	UserServiceRevokeSessionProcedure = "/users.v1.UserService/RevokeSession"
+	// UserServiceUpdateProfileProcedure is the fully-qualified name of the UserService's UpdateProfile
+	// RPC.
+	UserServiceUpdateProfileProcedure = "/users.v1.UserService/UpdateProfile"
+	// UserServiceListLinkedAccountsProcedure is the fully-qualified name of the UserService's
+	// ListLinkedAccounts RPC.
+	UserServiceListLinkedAccountsProcedure = "/users.v1.UserService/ListLinkedAccounts"
+	// UserServiceLinkOAuthAccountProcedure is the fully-qualified name of the UserService's
+	// LinkOAuthAccount RPC.
+	UserServiceLinkOAuthAccountProcedure = "/users.v1.UserService/LinkOAuthAccount"
 	// UserServiceCleanupProcedure is the fully-qualified name of the UserService's Cleanup RPC.
 	UserServiceCleanupProcedure = "/users.v1.UserService/Cleanup"
 	// PaymentServiceIngestEventProcedure is the fully-qualified name of the PaymentService's
@@ -232,6 +241,9 @@ type UserServiceClient interface {
 	LogoutAll(context.Context, *connect.Request[users.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error)
 	ListSessions(context.Context, *connect.Request[users.ListSessionsRequest]) (*connect.Response[users.ListSessionsResponse], error)
 	RevokeSession(context.Context, *connect.Request[users.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error)
+	UpdateProfile(context.Context, *connect.Request[users.UpdateProfileRequest]) (*connect.Response[users.User], error)
+	ListLinkedAccounts(context.Context, *connect.Request[users.ListLinkedAccountsRequest]) (*connect.Response[users.ListLinkedAccountsResponse], error)
+	LinkOAuthAccount(context.Context, *connect.Request[users.LinkOAuthAccountRequest]) (*connect.Response[users.ListLinkedAccountsResponse], error)
 	Cleanup(context.Context, *connect.Request[users.CleanupRequest]) (*connect.Response[users.CleanupResponse], error)
 }
 
@@ -282,6 +294,24 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("RevokeSession")),
 			connect.WithClientOptions(opts...),
 		),
+		updateProfile: connect.NewClient[users.UpdateProfileRequest, users.User](
+			httpClient,
+			baseURL+UserServiceUpdateProfileProcedure,
+			connect.WithSchema(userServiceMethods.ByName("UpdateProfile")),
+			connect.WithClientOptions(opts...),
+		),
+		listLinkedAccounts: connect.NewClient[users.ListLinkedAccountsRequest, users.ListLinkedAccountsResponse](
+			httpClient,
+			baseURL+UserServiceListLinkedAccountsProcedure,
+			connect.WithSchema(userServiceMethods.ByName("ListLinkedAccounts")),
+			connect.WithClientOptions(opts...),
+		),
+		linkOAuthAccount: connect.NewClient[users.LinkOAuthAccountRequest, users.ListLinkedAccountsResponse](
+			httpClient,
+			baseURL+UserServiceLinkOAuthAccountProcedure,
+			connect.WithSchema(userServiceMethods.ByName("LinkOAuthAccount")),
+			connect.WithClientOptions(opts...),
+		),
 		cleanup: connect.NewClient[users.CleanupRequest, users.CleanupResponse](
 			httpClient,
 			baseURL+UserServiceCleanupProcedure,
@@ -293,13 +323,16 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // userServiceClient implements UserServiceClient.
 type userServiceClient struct {
-	getMe         *connect.Client[users.GetMeRequest, users.User]
-	getUsage      *connect.Client[users.GetUsageRequest, users.Usage]
-	logout        *connect.Client[users.LogoutRequest, emptypb.Empty]
-	logoutAll     *connect.Client[users.LogoutAllRequest, emptypb.Empty]
-	listSessions  *connect.Client[users.ListSessionsRequest, users.ListSessionsResponse]
-	revokeSession *connect.Client[users.RevokeSessionRequest, emptypb.Empty]
-	cleanup       *connect.Client[users.CleanupRequest, users.CleanupResponse]
+	getMe              *connect.Client[users.GetMeRequest, users.User]
+	getUsage           *connect.Client[users.GetUsageRequest, users.Usage]
+	logout             *connect.Client[users.LogoutRequest, emptypb.Empty]
+	logoutAll          *connect.Client[users.LogoutAllRequest, emptypb.Empty]
+	listSessions       *connect.Client[users.ListSessionsRequest, users.ListSessionsResponse]
+	revokeSession      *connect.Client[users.RevokeSessionRequest, emptypb.Empty]
+	updateProfile      *connect.Client[users.UpdateProfileRequest, users.User]
+	listLinkedAccounts *connect.Client[users.ListLinkedAccountsRequest, users.ListLinkedAccountsResponse]
+	linkOAuthAccount   *connect.Client[users.LinkOAuthAccountRequest, users.ListLinkedAccountsResponse]
+	cleanup            *connect.Client[users.CleanupRequest, users.CleanupResponse]
 }
 
 // GetMe calls users.v1.UserService.GetMe.
@@ -332,6 +365,21 @@ func (c *userServiceClient) RevokeSession(ctx context.Context, req *connect.Requ
 	return c.revokeSession.CallUnary(ctx, req)
 }
 
+// UpdateProfile calls users.v1.UserService.UpdateProfile.
+func (c *userServiceClient) UpdateProfile(ctx context.Context, req *connect.Request[users.UpdateProfileRequest]) (*connect.Response[users.User], error) {
+	return c.updateProfile.CallUnary(ctx, req)
+}
+
+// ListLinkedAccounts calls users.v1.UserService.ListLinkedAccounts.
+func (c *userServiceClient) ListLinkedAccounts(ctx context.Context, req *connect.Request[users.ListLinkedAccountsRequest]) (*connect.Response[users.ListLinkedAccountsResponse], error) {
+	return c.listLinkedAccounts.CallUnary(ctx, req)
+}
+
+// LinkOAuthAccount calls users.v1.UserService.LinkOAuthAccount.
+func (c *userServiceClient) LinkOAuthAccount(ctx context.Context, req *connect.Request[users.LinkOAuthAccountRequest]) (*connect.Response[users.ListLinkedAccountsResponse], error) {
+	return c.linkOAuthAccount.CallUnary(ctx, req)
+}
+
 // Cleanup calls users.v1.UserService.Cleanup.
 func (c *userServiceClient) Cleanup(ctx context.Context, req *connect.Request[users.CleanupRequest]) (*connect.Response[users.CleanupResponse], error) {
 	return c.cleanup.CallUnary(ctx, req)
@@ -345,6 +393,9 @@ type UserServiceHandler interface {
 	LogoutAll(context.Context, *connect.Request[users.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error)
 	ListSessions(context.Context, *connect.Request[users.ListSessionsRequest]) (*connect.Response[users.ListSessionsResponse], error)
 	RevokeSession(context.Context, *connect.Request[users.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error)
+	UpdateProfile(context.Context, *connect.Request[users.UpdateProfileRequest]) (*connect.Response[users.User], error)
+	ListLinkedAccounts(context.Context, *connect.Request[users.ListLinkedAccountsRequest]) (*connect.Response[users.ListLinkedAccountsResponse], error)
+	LinkOAuthAccount(context.Context, *connect.Request[users.LinkOAuthAccountRequest]) (*connect.Response[users.ListLinkedAccountsResponse], error)
 	Cleanup(context.Context, *connect.Request[users.CleanupRequest]) (*connect.Response[users.CleanupResponse], error)
 }
 
@@ -391,6 +442,24 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("RevokeSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceUpdateProfileHandler := connect.NewUnaryHandler(
+		UserServiceUpdateProfileProcedure,
+		svc.UpdateProfile,
+		connect.WithSchema(userServiceMethods.ByName("UpdateProfile")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceListLinkedAccountsHandler := connect.NewUnaryHandler(
+		UserServiceListLinkedAccountsProcedure,
+		svc.ListLinkedAccounts,
+		connect.WithSchema(userServiceMethods.ByName("ListLinkedAccounts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceLinkOAuthAccountHandler := connect.NewUnaryHandler(
+		UserServiceLinkOAuthAccountProcedure,
+		svc.LinkOAuthAccount,
+		connect.WithSchema(userServiceMethods.ByName("LinkOAuthAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
 	userServiceCleanupHandler := connect.NewUnaryHandler(
 		UserServiceCleanupProcedure,
 		svc.Cleanup,
@@ -411,6 +480,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceListSessionsHandler.ServeHTTP(w, r)
 		case UserServiceRevokeSessionProcedure:
 			userServiceRevokeSessionHandler.ServeHTTP(w, r)
+		case UserServiceUpdateProfileProcedure:
+			userServiceUpdateProfileHandler.ServeHTTP(w, r)
+		case UserServiceListLinkedAccountsProcedure:
+			userServiceListLinkedAccountsHandler.ServeHTTP(w, r)
+		case UserServiceLinkOAuthAccountProcedure:
+			userServiceLinkOAuthAccountHandler.ServeHTTP(w, r)
 		case UserServiceCleanupProcedure:
 			userServiceCleanupHandler.ServeHTTP(w, r)
 		default:
@@ -444,6 +519,18 @@ func (UnimplementedUserServiceHandler) ListSessions(context.Context, *connect.Re
 
 func (UnimplementedUserServiceHandler) RevokeSession(context.Context, *connect.Request[users.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.RevokeSession is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) UpdateProfile(context.Context, *connect.Request[users.UpdateProfileRequest]) (*connect.Response[users.User], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.UpdateProfile is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) ListLinkedAccounts(context.Context, *connect.Request[users.ListLinkedAccountsRequest]) (*connect.Response[users.ListLinkedAccountsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.ListLinkedAccounts is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) LinkOAuthAccount(context.Context, *connect.Request[users.LinkOAuthAccountRequest]) (*connect.Response[users.ListLinkedAccountsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UserService.LinkOAuthAccount is not implemented"))
 }
 
 func (UnimplementedUserServiceHandler) Cleanup(context.Context, *connect.Request[users.CleanupRequest]) (*connect.Response[users.CleanupResponse], error) {

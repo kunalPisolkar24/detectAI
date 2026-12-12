@@ -66,19 +66,22 @@ func (a *Auth) OAuthSignIn(ctx context.Context, req *connect.Request[usersv1.OAu
 }
 
 func oauthInput(req *usersv1.OAuthSignInRequest) (authmodels.Provider, string, error) {
-	invalid := connect.NewError(connect.CodeInvalidArgument, errors.New("invalid argument"))
 	if req == nil {
-		return "", "", invalid
+		return "", "", connect.NewError(connect.CodeInvalidArgument, errors.New("invalid argument"))
 	}
-	switch req.GetProvider() {
+	return oauthCredential(req.GetProvider(), req.GetIdToken(), req.GetAccessToken())
+}
+
+func oauthCredential(provider usersv1.OAuthProvider, idToken, accessToken string) (authmodels.Provider, string, error) {
+	switch provider {
 	case usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE:
-		if token := req.GetIdToken(); token != "" {
-			return authmodels.ProviderGoogle, token, nil
+		if idToken != "" {
+			return authmodels.ProviderGoogle, idToken, nil
 		}
 	case usersv1.OAuthProvider_OAUTH_PROVIDER_GITHUB:
-		if token := req.GetAccessToken(); token != "" {
-			return authmodels.ProviderGitHub, token, nil
+		if accessToken != "" {
+			return authmodels.ProviderGitHub, accessToken, nil
 		}
 	}
-	return "", "", invalid
+	return "", "", connect.NewError(connect.CodeInvalidArgument, errors.New("invalid argument"))
 }

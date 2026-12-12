@@ -19,12 +19,13 @@ import (
 type User struct {
 	users *authsvc.UserService
 	usage *usageservice.Service
+	oauth *authsvc.OAuthService
 }
 
 var _ usersv1connect.UserServiceHandler = (*User)(nil)
 
-func NewUser(users *authsvc.UserService, usage *usageservice.Service) *User {
-	return &User{users: users, usage: usage}
+func NewUser(users *authsvc.UserService, usage *usageservice.Service, oauth *authsvc.OAuthService) *User {
+	return &User{users: users, usage: usage, oauth: oauth}
 }
 
 func (u *User) GetUsage(ctx context.Context, req *connect.Request[usersv1.GetUsageRequest]) (*connect.Response[usersv1.Usage], error) {
@@ -125,6 +126,55 @@ func (u *User) RevokeSession(ctx context.Context, req *connect.Request[usersv1.R
 		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&emptypb.Empty{}), nil
+}
+
+func (u *User) UpdateProfile(ctx context.Context, req *connect.Request[usersv1.UpdateProfileRequest]) (*connect.Response[usersv1.User], error) {
+	if u.users == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, ok := authintercept.UserIDFrom(ctx)
+	if !ok {
+		return nil, apierrors.Unauthenticated()
+	}
+	user, err := u.users.UpdateProfile(ctx, userID, req.Msg.GetFirstName(), req.Msg.GetLastName())
+	if err != nil {
+		return nil, apierrors.ConnectError(err)
+	}
+	return connect.NewResponse(userProto(user)), nil
+}
+
+func (u *User) ListLinkedAccounts(ctx context.Context, req *connect.Request[usersv1.ListLinkedAccountsRequest]) (*connect.Response[usersv1.ListLinkedAccountsResponse], error) {
+	if u.oauth == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, ok := authintercept.UserIDFrom(ctx)
+	if !ok {
+		return nil, apierrors.Unauthenticated()
+	}
+	linked, err := u.oauth.ListLinkedAccounts(ctx, userID)
+	if err != nil {
+		return nil, apierrors.ConnectError(err)
+	}
+	return connect.NewResponse(&usersv1.ListLinkedAccountsResponse{Accounts: linkedAccountsProto(linked)}), nil
+}
+
+func (u *User) LinkOAuthAccount(ctx context.Context, req *connect.Request[usersv1.LinkOAuthAccountRequest]) (*connect.Response[usersv1.ListLinkedAccountsResponse], error) {
+	if u.oauth == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, ok := authintercept.UserIDFrom(ctx)
+	if !ok {
+		return nil, apierrors.Unauthenticated()
+	}
+	provider, credential, err := oauthCredential(req.Msg.GetProvider(), req.Msg.GetIdToken(), req.Msg.GetAccessToken())
+	if err != nil {
+		return nil, err
+	}
+	linked, err := u.oauth.Link(ctx, userID, provider, credential)
+	if err != nil {
+		return nil, apierrors.ConnectError(err)
+	}
+	return connect.NewResponse(&usersv1.ListLinkedAccountsResponse{Accounts: linkedAccountsProto(linked)}), nil
 }
 
 func (u *User) Cleanup(ctx context.Context, req *connect.Request[usersv1.CleanupRequest]) (*connect.Response[usersv1.CleanupResponse], error) {

@@ -23,6 +23,7 @@ func TestConnectErrorMapping(t *testing.T) {
 		{"invalid credentials", services.ErrInvalidCredentials, connect.CodeUnauthenticated, ""},
 		{"invalid token", models.ErrInvalidToken, connect.CodeUnauthenticated, ""},
 		{"email unverified", services.ErrOAuthEmailUnverified, connect.CodeFailedPrecondition, "email_unverified"},
+		{"email mismatch", services.ErrOAuthEmailMismatch, connect.CodeFailedPrecondition, "email_mismatch"},
 		{"provider linked", services.ErrOAuthProviderLinked, connect.CodeAlreadyExists, "provider_linked"},
 		{"email taken", models.ErrEmailTaken, connect.CodeAlreadyExists, ""},
 		{"conflict", models.ErrConflict, connect.CodeAlreadyExists, ""},

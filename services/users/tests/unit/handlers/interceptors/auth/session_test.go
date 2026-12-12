@@ -23,6 +23,12 @@ import (
 
 var testUserID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 
+func authedRequest[T any](req *connect.Request[T]) *connect.Request[T] {
+	req.Header().Set("x-api-key", "test-api-key-0123456789")
+	req.Header().Set("X-Session-Id", uuid.NewString())
+	return req
+}
+
 type modeSessions struct {
 	mode string
 }
@@ -80,6 +86,18 @@ func (stubUserHandler) RevokeSession(context.Context, *connect.Request[usersv1.R
 }
 
 func (stubUserHandler) Cleanup(context.Context, *connect.Request[usersv1.CleanupRequest]) (*connect.Response[usersv1.CleanupResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+}
+
+func (stubUserHandler) UpdateProfile(context.Context, *connect.Request[usersv1.UpdateProfileRequest]) (*connect.Response[usersv1.User], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+}
+
+func (stubUserHandler) ListLinkedAccounts(context.Context, *connect.Request[usersv1.ListLinkedAccountsRequest]) (*connect.Response[usersv1.ListLinkedAccountsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+}
+
+func (stubUserHandler) LinkOAuthAccount(context.Context, *connect.Request[usersv1.LinkOAuthAccountRequest]) (*connect.Response[usersv1.ListLinkedAccountsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
 }
 
@@ -150,6 +168,43 @@ func TestSessionInterceptorNilLookup(t *testing.T) {
 	req.Header().Set("X-Session-Id", uuid.NewString())
 	if _, err := client.GetMe(context.Background(), req); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("nil lookup GetMe error = %v, want unauthenticated", err)
+	}
+}
+
+func TestSessionInterceptorProtectsProfileProcedures(t *testing.T) {
+	build := func(t *testing.T, mode string) usersv1connect.UserServiceClient {
+		t.Helper()
+		interceptors := connect.WithInterceptors(
+			auth.NewAPIKeyInterceptor("test-api-key-0123456789", observability.NullTelemetry{}),
+			auth.NewUserAuthInterceptor(modeSessions{mode: mode}, observability.NullTelemetry{}),
+		)
+		path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+		mux := http.NewServeMux()
+		mux.Handle(path, handler)
+		server := httptest.NewServer(mux)
+		t.Cleanup(server.Close)
+		return usersv1connect.NewUserServiceClient(server.Client(), server.URL)
+	}
+	revoked := build(t, "revoked")
+	if _, err := revoked.UpdateProfile(context.Background(), authedRequest(connect.NewRequest(&usersv1.UpdateProfileRequest{}))); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("UpdateProfile with revoked session error = %v, want unauthenticated", err)
+	}
+	if _, err := revoked.ListLinkedAccounts(context.Background(), authedRequest(connect.NewRequest(&usersv1.ListLinkedAccountsRequest{}))); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("ListLinkedAccounts with revoked session error = %v, want unauthenticated", err)
+	}
+	if _, err := revoked.LinkOAuthAccount(context.Background(), authedRequest(connect.NewRequest(&usersv1.LinkOAuthAccountRequest{}))); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("LinkOAuthAccount with revoked session error = %v, want unauthenticated", err)
+	}
+
+	valid := build(t, "valid")
+	if _, err := valid.UpdateProfile(context.Background(), authedRequest(connect.NewRequest(&usersv1.UpdateProfileRequest{}))); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("UpdateProfile with valid session error = %v, want stub unimplemented", err)
+	}
+	if _, err := valid.ListLinkedAccounts(context.Background(), authedRequest(connect.NewRequest(&usersv1.ListLinkedAccountsRequest{}))); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("ListLinkedAccounts with valid session error = %v, want stub unimplemented", err)
+	}
+	if _, err := valid.LinkOAuthAccount(context.Background(), authedRequest(connect.NewRequest(&usersv1.LinkOAuthAccountRequest{}))); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("LinkOAuthAccount with valid session error = %v, want stub unimplemented", err)
 	}
 }
 

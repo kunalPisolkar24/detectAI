@@ -301,7 +301,7 @@ func newStackInternal(t *testing.T, verifier authsvc.OAuthVerifier, usageOverrid
 	mux := http.NewServeMux()
 	authPath, authHandler := usersv1connect.NewAuthServiceHandler(authhandlers.NewAuth(authService, oauthService), interceptors)
 	mux.Handle(authPath, authHandler)
-	userPath, userHandler := usersv1connect.NewUserServiceHandler(authhandlers.NewUser(userService, usageOverride), interceptors)
+	userPath, userHandler := usersv1connect.NewUserServiceHandler(authhandlers.NewUser(userService, usageOverride, oauthService), interceptors)
 	mux.Handle(userPath, userHandler)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
@@ -452,7 +452,7 @@ func TestNilAuthServiceUnimplemented(t *testing.T) {
 }
 
 func TestNilUserServiceUnimplemented(t *testing.T) {
-	handler := authhandlers.NewUser(nil, nil)
+	handler := authhandlers.NewUser(nil, nil, nil)
 	ctx := context.Background()
 	if _, err := handler.GetUsage(ctx, connect.NewRequest(&usersv1.GetUsageRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("GetUsage error = %v, want unimplemented", err)
@@ -474,6 +474,15 @@ func TestNilUserServiceUnimplemented(t *testing.T) {
 	}
 	if _, err := handler.Cleanup(ctx, connect.NewRequest(&usersv1.CleanupRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Cleanup error = %v, want unimplemented", err)
+	}
+	if _, err := handler.UpdateProfile(ctx, connect.NewRequest(&usersv1.UpdateProfileRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("UpdateProfile error = %v, want unimplemented", err)
+	}
+	if _, err := handler.ListLinkedAccounts(ctx, connect.NewRequest(&usersv1.ListLinkedAccountsRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("ListLinkedAccounts error = %v, want unimplemented", err)
+	}
+	if _, err := handler.LinkOAuthAccount(ctx, connect.NewRequest(&usersv1.LinkOAuthAccountRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("LinkOAuthAccount error = %v, want unimplemented", err)
 	}
 }
 
@@ -519,6 +528,110 @@ func TestOAuthSignInGitHubAndInvalidProvider(t *testing.T) {
 	bad.Header().Set("x-api-key", testAPIKey)
 	if _, err := stack.auth.OAuthSignIn(ctx, bad); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("unspecified provider error = %v, want invalid_argument", err)
+	}
+}
+
+func TestProfileAndLinkedAccountHandlers(t *testing.T) {
+	ctx := context.Background()
+	profile := authmodels.OAuthProfile{
+		Provider: authmodels.ProviderGoogle, ProviderAccountID: "google-1",
+		Email: "ada@example.com", EmailVerified: true,
+		FirstName: "Ada", LastName: "Lovelace", Name: "Ada Lovelace",
+	}
+	stack := newStack(t, fakeVerifier{profile: profile})
+	registered := register(t, stack, "ada@example.com")
+	sessionID := registered.GetSessionId()
+
+	listReq := sessionReq(connect.NewRequest(&usersv1.ListLinkedAccountsRequest{}), sessionID)
+	listed, err := stack.users.ListLinkedAccounts(ctx, listReq)
+	if err != nil || len(listed.Msg.GetAccounts()) != 0 {
+		t.Fatalf("ListLinkedAccounts = (%+v, %v), want empty", listed.Msg, err)
+	}
+
+	updateReq := sessionReq(connect.NewRequest(&usersv1.UpdateProfileRequest{FirstName: "Grace", LastName: "Hopper"}), sessionID)
+	updated, err := stack.users.UpdateProfile(ctx, updateReq)
+	if err != nil {
+		t.Fatalf("UpdateProfile: %v", err)
+	}
+	if updated.Msg.GetName() != "Grace Hopper" || updated.Msg.GetFirstName() != "Grace" || updated.Msg.GetLastName() != "Hopper" {
+		t.Fatalf("updated user = %+v", updated.Msg)
+	}
+	meResp, err := stack.users.GetMe(ctx, sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), sessionID))
+	if err != nil || meResp.Msg.GetName() != "Grace Hopper" {
+		t.Fatalf("GetMe after UpdateProfile = (%+v, %v)", meResp.Msg, err)
+	}
+
+	badUpdate := sessionReq(connect.NewRequest(&usersv1.UpdateProfileRequest{FirstName: "", LastName: "Hopper"}), sessionID)
+	if _, err := stack.users.UpdateProfile(ctx, badUpdate); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("UpdateProfile empty first name error = %v, want invalid_argument", err)
+	}
+
+	noSessionUpdate := connect.NewRequest(&usersv1.UpdateProfileRequest{FirstName: "Grace", LastName: "Hopper"})
+	noSessionUpdate.Header().Set("x-api-key", testAPIKey)
+	if _, err := stack.users.UpdateProfile(ctx, noSessionUpdate); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("UpdateProfile without session error = %v, want unauthenticated", err)
+	}
+
+	linkReq := sessionReq(connect.NewRequest(&usersv1.LinkOAuthAccountRequest{
+		Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+		Proof:    &usersv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
+	}), sessionID)
+	linkedResp, err := stack.users.LinkOAuthAccount(ctx, linkReq)
+	if err != nil {
+		t.Fatalf("LinkOAuthAccount: %v", err)
+	}
+	accounts := linkedResp.Msg.GetAccounts()
+	if len(accounts) != 1 || accounts[0].GetProvider() != usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE || accounts[0].GetProviderEmail() != "ada@example.com" || accounts[0].GetConnectedAt() == nil {
+		t.Fatalf("linked accounts = %+v", accounts)
+	}
+
+	listed, err = stack.users.ListLinkedAccounts(ctx, sessionReq(connect.NewRequest(&usersv1.ListLinkedAccountsRequest{}), sessionID))
+	if err != nil || len(listed.Msg.GetAccounts()) != 1 {
+		t.Fatalf("ListLinkedAccounts after link = (%+v, %v), want 1", listed.Msg, err)
+	}
+
+	meResp, err = stack.users.GetMe(ctx, sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), sessionID))
+	if err != nil || !meResp.Msg.GetEmailVerified() {
+		t.Fatalf("GetMe after link = (%+v, %v), want email verified", meResp.Msg, err)
+	}
+
+	badLink := sessionReq(connect.NewRequest(&usersv1.LinkOAuthAccountRequest{
+		Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+	}), sessionID)
+	if _, err := stack.users.LinkOAuthAccount(ctx, badLink); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("LinkOAuthAccount without token error = %v, want invalid_argument", err)
+	}
+
+	noSessionLink := connect.NewRequest(&usersv1.LinkOAuthAccountRequest{
+		Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+		Proof:    &usersv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
+	})
+	noSessionLink.Header().Set("x-api-key", testAPIKey)
+	if _, err := stack.users.LinkOAuthAccount(ctx, noSessionLink); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("LinkOAuthAccount without session error = %v, want unauthenticated", err)
+	}
+}
+
+func TestLinkOAuthAccountEmailMismatch(t *testing.T) {
+	ctx := context.Background()
+	profile := authmodels.OAuthProfile{
+		Provider: authmodels.ProviderGoogle, ProviderAccountID: "google-1",
+		Email: "other@example.com", EmailVerified: true,
+	}
+	stack := newStack(t, fakeVerifier{profile: profile})
+	registered := register(t, stack, "ada@example.com")
+
+	linkReq := sessionReq(connect.NewRequest(&usersv1.LinkOAuthAccountRequest{
+		Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+		Proof:    &usersv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
+	}), registered.GetSessionId())
+	_, err := stack.users.LinkOAuthAccount(ctx, linkReq)
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("LinkOAuthAccount mismatch error = %v, want failed_precondition", err)
+	}
+	var connectErr *connect.Error
+	if !errors.As(err, &connectErr) || connectErr.Meta().Get("oauth-error") != "email_mismatch" {
+		t.Fatalf("LinkOAuthAccount mismatch meta = %v, want oauth-error email_mismatch", err)
 	}
 }
 
@@ -639,7 +752,7 @@ func TestLogoutInvalidatorFailureStillSucceeds(t *testing.T) {
 func TestUserHandlerDirectUnauthenticatedBranches(t *testing.T) {
 	store := newFakeStore()
 	usageSvc := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{})
-	handler := authhandlers.NewUser(authsvc.NewUserService(store, store, fakeInvalidator{}), usageSvc)
+	handler := authhandlers.NewUser(authsvc.NewUserService(store, store, fakeInvalidator{}), usageSvc, nil)
 	ctx := context.Background()
 
 	if _, err := handler.GetMe(ctx, connect.NewRequest(&usersv1.GetMeRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {

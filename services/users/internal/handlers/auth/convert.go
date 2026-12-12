@@ -54,6 +54,33 @@ func sessionProto(session authmodels.SessionSummary, currentID uuid.UUID) *users
 	}
 }
 
+func providerProto(provider authmodels.Provider) usersv1.OAuthProvider {
+	switch provider {
+	case authmodels.ProviderGoogle:
+		return usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE
+	case authmodels.ProviderGitHub:
+		return usersv1.OAuthProvider_OAUTH_PROVIDER_GITHUB
+	default:
+		return usersv1.OAuthProvider_OAUTH_PROVIDER_UNSPECIFIED
+	}
+}
+
+func linkedAccountProto(identity authmodels.Identity) *usersv1.LinkedAccount {
+	return &usersv1.LinkedAccount{
+		Provider:      providerProto(identity.Provider),
+		ProviderEmail: identity.ProviderEmail.String,
+		ConnectedAt:   timestamppb.New(identity.CreatedAt),
+	}
+}
+
+func linkedAccountsProto(identities []authmodels.Identity) []*usersv1.LinkedAccount {
+	items := make([]*usersv1.LinkedAccount, 0, len(identities))
+	for _, identity := range identities {
+		items = append(items, linkedAccountProto(identity))
+	}
+	return items
+}
+
 func authSessionProto(session services.AuthSession) *usersv1.AuthSession {
 	return &usersv1.AuthSession{
 		SessionId: session.SessionID.String(),

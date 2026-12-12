@@ -37,6 +37,9 @@ service UserService {
   rpc LogoutAll(LogoutAllRequest) returns (google.protobuf.Empty);
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
   rpc RevokeSession(RevokeSessionRequest) returns (google.protobuf.Empty);
+  rpc UpdateProfile(UpdateProfileRequest) returns (User);
+  rpc ListLinkedAccounts(ListLinkedAccountsRequest) returns (ListLinkedAccountsResponse);
+  rpc LinkOAuthAccount(LinkOAuthAccountRequest) returns (ListLinkedAccountsResponse);
   rpc Cleanup(CleanupRequest) returns (CleanupResponse);
 }
 
@@ -99,6 +102,31 @@ message ListSessionsResponse {
 
 message RevokeSessionRequest {
   string session_id = 1;
+}
+
+message UpdateProfileRequest {
+  string first_name = 1;
+  string last_name = 2;
+}
+
+message ListLinkedAccountsRequest {}
+
+message LinkOAuthAccountRequest {
+  OAuthProvider provider = 1;
+  oneof proof {
+    string id_token = 2;
+    string access_token = 3;
+  }
+}
+
+message LinkedAccount {
+  OAuthProvider provider = 1;
+  string provider_email = 2;
+  google.protobuf.Timestamp connected_at = 3;
+}
+
+message ListLinkedAccountsResponse {
+  repeated LinkedAccount accounts = 1;
 }
 
 message Session {
