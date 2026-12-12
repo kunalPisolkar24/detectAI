@@ -2,7 +2,7 @@
 # envs/.env, resolves the state plane (PLANE=floci|aws, default floci — the
 # same contract as document-parser) and drives terraform.
 
-.PHONY: check plan apply auto-apply destroy audit session-clear session-refresh state-backup state-restore state-status recover-state help-newrelic
+.PHONY: env check plan apply auto-apply destroy audit session-clear session-refresh state-backup state-restore state-status recover-state help-newrelic
 
 TFCTL := poetry -C $(abspath ../tools/tfctl) run tfctl
 AUDIT := python3 -B $(CURDIR)/scripts/board_audit.py
@@ -18,6 +18,7 @@ endif
 
 help-newrelic:
 	@echo "  New Relic (mk/newrelic.mk):"
+	@echo "    env          create envs/.env from envs/.env.example if missing"
 	@echo "    check        validate envs/.env, preview the plane, resolve the account live, audit the boards"
 	@echo "    audit        census the account's boards against the declared templates - fails on duplicates"
 	@echo "    plan         terraform plan on the PLANE (floci by default; PLANE=aws rides real AWS)"
@@ -31,6 +32,10 @@ help-newrelic:
 	@echo "    session-clear    drop this stack's cached carrier session (other stacks untouched)"
 	@echo "    session-refresh  drop and re-mint this stack's carrier session (MFA on real AWS)"
 	@echo ""
+
+env:
+	@test -f envs/.env || cp envs/.env.example envs/.env
+	@echo "envs/.env ready (edit envs/.env to fill NEW_RELIC_API_KEY)"
 
 check:
 	$(TFCTL) --stack-dir $(CURDIR) $(PLANE_FLAG) check
