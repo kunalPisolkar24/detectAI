@@ -85,12 +85,12 @@ export function SessionRow({ session, onRevoke, isRevoking, onSignOut, isSigning
         </p>
         {location ? <p className="truncate text-xs text-muted-foreground">{location}</p> : null}
         <p className="text-xs text-muted-foreground">
-          <span className="block md:inline">
+          <span className="block lg:inline">
             {lastSeen ? `Last seen ${lastSeen}` : "Last seen unknown"}
           </span>
           {expires ? (
-            <span className="block md:inline">
-              <span aria-hidden="true" className="hidden md:inline">
+            <span className="block lg:inline">
+              <span aria-hidden="true" className="hidden lg:inline">
                 {" · "}
               </span>
               Expires {expires}
