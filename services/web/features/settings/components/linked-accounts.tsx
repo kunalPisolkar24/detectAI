@@ -42,8 +42,8 @@ export function LinkedAccounts({ email }: { email?: string }) {
 
           return (
             <li key={provider.id} className="flex flex-wrap items-center gap-4 p-4">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
-                <HugeiconsIcon icon={provider.icon} size={20} aria-hidden="true" className="size-5" />
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-purple-500/50 bg-purple-500/10 text-purple-600 dark:border-purple-400/50 dark:bg-purple-500/20 dark:text-purple-400">
+                <HugeiconsIcon icon={provider.icon} size={24} aria-hidden="true" className="size-6" />
               </span>
 
               <div className="min-w-0 flex-1 basis-48 space-y-1">
