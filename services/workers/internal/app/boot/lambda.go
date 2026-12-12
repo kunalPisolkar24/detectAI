@@ -66,14 +66,17 @@ func handleBatch(ctx context.Context, core *Core, cfg config.Config, event event
 	started := time.Now()
 	trackCtx, end := core.Obs.TrackJob(ctx, consumer.Name())
 	failed := processor.Process(trackCtx, consumer, msgs, cfg.IngestTimeout)
-	end()
+	elapsed := time.Since(started)
 
 	status := observability.JobSuccess
 	if len(failed) > 0 {
 		status = observability.JobError
 		core.Obs.RecordFailure(consumer.Name(), "message_failed")
 	}
-	core.Obs.RecordJob(consumer.Name(), status, time.Since(started))
+	core.Obs.RecordJob(consumer.Name(), status, elapsed)
+	slog.InfoContext(trackCtx, "batch completed", "consumer", consumer.Name(), "status", status,
+		"messages", len(msgs), "succeeded", len(msgs)-len(failed), "failed", len(failed), "duration_ms", elapsed.Milliseconds())
+	end()
 	return batchFailures(failed), nil
 }
 

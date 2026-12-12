@@ -1,14 +1,17 @@
 package boot_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -35,6 +38,15 @@ func setDevEnv(t *testing.T, baseURL string) {
 
 func strPtr(s string) *string { return &s }
 
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
 func sqsEvent(arn string) events.SQSEvent {
 	return events.SQSEvent{Records: []events.SQSMessage{{
 		MessageId:      "m1",
@@ -60,12 +72,18 @@ func TestLambdaHandlerProcessesKnownQueue(t *testing.T) {
 	setDevEnv(t, server.URL)
 
 	handler := boot.LambdaHandler()
+	logs := captureLogs(t)
 	resp, err := handler(context.Background(), sqsEvent(paymentsARN))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(resp.BatchItemFailures) != 0 {
 		t.Fatalf("failures = %+v, want none", resp.BatchItemFailures)
+	}
+	for _, want := range []string{`"msg":"batch completed"`, `"consumer":"payments"`, `"status":"success"`, `"messages":1`, `"succeeded":1`, `"failed":0`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("batch log missing %s: %s", want, logs.String())
+		}
 	}
 	if hits != 1 {
 		t.Fatalf("users hits = %d, want 1", hits)

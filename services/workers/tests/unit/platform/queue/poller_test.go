@@ -1,8 +1,11 @@
 package queue_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -52,6 +55,15 @@ func (f *fakeQueue) DeleteBatch(_ context.Context, msgs []queue.Message) error {
 
 type stubConsumer struct{ failID string }
 
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
 func (s stubConsumer) Name() string { return "stub" }
 func (s stubConsumer) Handle(_ context.Context, msg contracts.Message) error {
 	if msg.ID == s.failID {
@@ -66,6 +78,7 @@ func TestPollerDeletesOnlySuccesses(t *testing.T) {
 		{ID: "m2", ReceiptHandle: "r2"},
 		{ID: "m3", ReceiptHandle: "r3"},
 	}}}
+	logs := captureLogs(t)
 	poller := queue.NewPoller(fq, stubConsumer{failID: "m2"}, 10, time.Millisecond, time.Millisecond, time.Second, observability.NullTelemetry{})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -76,6 +89,11 @@ func TestPollerDeletesOnlySuccesses(t *testing.T) {
 	defer fq.mu.Unlock()
 	if len(fq.deleted) != 2 || fq.deleted[0] != "m1" || fq.deleted[1] != "m3" {
 		t.Fatalf("deleted = %v, want [m1 m3] (failed m2 left for redelivery)", fq.deleted)
+	}
+	for _, want := range []string{`"msg":"batch completed"`, `"consumer":"stub"`, `"status":"error"`, `"messages":3`, `"succeeded":2`, `"failed":1`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("batch log missing %s: %s", want, logs.String())
+		}
 	}
 	if fq.receives == 0 {
 		t.Fatal("poller never received")
