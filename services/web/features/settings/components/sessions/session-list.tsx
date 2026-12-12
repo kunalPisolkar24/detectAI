@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { SessionRow } from "@/features/settings/components/session-row"
+import { SessionRow } from "@/features/settings/components/sessions/session-row"
 import { useLogout } from "@/features/settings/hooks/use-logout"
 import { useSessions } from "@/features/settings/hooks/use-sessions"
 

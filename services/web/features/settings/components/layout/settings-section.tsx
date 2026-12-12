@@ -1,10 +1,4 @@
-import type { ReactNode } from "react"
-
-interface SettingsSectionProps {
-  title: string
-  description: string
-  children: ReactNode
-}
+import type { SettingsSectionProps } from "@/features/settings/components/layout/interfaces"
 
 export function SettingsSection({ title, description, children }: SettingsSectionProps) {
   return (

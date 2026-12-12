@@ -1,22 +1,9 @@
 "use client"
 
-import { CreditCard, MonitorSmartphone, User } from "lucide-react"
 import { cn } from "cn"
 
-import type { SettingsSectionId } from "@/features/settings/types/settings"
-
-const SECTIONS: { id: SettingsSectionId; label: string; icon: typeof User }[] = [
-  { id: "profile", label: "Profile", icon: User },
-  { id: "account", label: "Account", icon: MonitorSmartphone },
-  { id: "billing", label: "Billing", icon: CreditCard },
-]
-
-interface SettingsNavProps {
-  active: SettingsSectionId
-  onChange: (section: SettingsSectionId) => void
-  orientation?: "vertical" | "horizontal"
-  className?: string
-}
+import { SECTIONS } from "@/features/settings/components/layout/constants"
+import type { SettingsNavProps } from "@/features/settings/components/layout/interfaces"
 
 export function SettingsNav({
   active,

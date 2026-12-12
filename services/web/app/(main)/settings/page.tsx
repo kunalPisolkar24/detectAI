@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 
-import { SettingsView } from "@/features/settings/components/settings-view"
+import { SettingsView } from "@/features/settings/components/layout/settings-view"
 
 export const metadata: Metadata = {
   title: "Settings | Detect AI",

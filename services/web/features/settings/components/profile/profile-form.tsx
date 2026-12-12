@@ -14,18 +14,10 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import {
-  ProfileFormSchema,
-  type ProfileFormValues,
-} from "@/features/settings/schemas/profile-form"
+import { ProfileFormSchema } from "@/features/settings/schemas/profile-form"
+import type { ProfileFormValues } from "@/features/settings/schemas/types"
 
-interface ProfileFormProps {
-  initialValues: ProfileFormValues
-  onSubmit: (values: ProfileFormValues) => void
-  onCancel: () => void
-  isPending: boolean
-  errorMessage: string | null
-}
+import type { ProfileFormProps } from "@/features/settings/components/profile/interfaces"
 
 export function ProfileForm({
   initialValues,

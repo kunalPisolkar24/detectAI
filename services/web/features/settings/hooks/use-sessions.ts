@@ -3,12 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
-import { toUserSession, type UserSession } from "@/features/settings/types/settings"
-import type { SessionSummary } from "@/lib/users/client"
-
-type SessionsResponse = {
-  sessions: SessionSummary[]
-}
+import type { SessionsResponse } from "@/features/settings/hooks/types"
+import type { UserSession } from "@/features/settings/types"
+import { toUserSession } from "@/features/settings/utils/to-user-session"
 
 export function useSessions() {
   const queryClient = useQueryClient()

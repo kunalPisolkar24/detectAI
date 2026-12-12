@@ -3,11 +3,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
-import type { UsageView } from "@/features/settings/types/settings"
-
-type UsageResponse = {
-  usage: UsageView
-}
+import type { UsageResponse } from "@/features/settings/hooks/types"
+import type { Usage } from "@/lib/users/client"
 
 export function useUsage() {
   const queryClient = useQueryClient()
@@ -15,7 +12,7 @@ export function useUsage() {
   const query = useQuery({
     queryKey: ["usage"],
     staleTime: 60_000,
-    queryFn: (): Promise<UsageView> =>
+    queryFn: (): Promise<Usage> =>
       fetchAuthedJson<UsageResponse>("/api/usage", queryClient).then((data) => data.usage),
   })
 

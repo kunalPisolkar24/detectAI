@@ -4,12 +4,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useSession } from "next-auth/react"
 
 import { AuthedFetchError, fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
-import type { ProfileFormValues } from "@/features/settings/schemas/profile-form"
-import type { UserProfile } from "@/features/settings/types/settings"
-
-type MeResponse = {
-  user: UserProfile
-}
+import type { MeResponse } from "@/features/settings/hooks/types"
+import type { ProfileFormValues } from "@/features/settings/schemas/types"
+import type { UserProfile } from "@/features/settings/types"
 
 export function useUpdateProfile() {
   const queryClient = useQueryClient()

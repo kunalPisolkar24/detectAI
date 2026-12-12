@@ -3,12 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { signOut } from "next-auth/react"
 
-const LOGOUT_ENDPOINTS = {
-  logout: "/api/session/logout",
-  logoutAll: "/api/session/logout-all",
-} as const
-
-const LOGOUT_ERROR = "Unable to sign out. Please try again."
+import { LOGOUT_ENDPOINTS, LOGOUT_ERROR } from "@/features/settings/hooks/constants"
 
 export function useLogout() {
   const queryClient = useQueryClient()

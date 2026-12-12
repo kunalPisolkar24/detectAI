@@ -3,11 +3,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
-import type { UserProfile } from "@/features/settings/types/settings"
-
-type MeResponse = {
-  user: UserProfile
-}
+import type { MeResponse } from "@/features/settings/hooks/types"
+import type { UserProfile } from "@/features/settings/types"
 
 export function useMe() {
   const queryClient = useQueryClient()

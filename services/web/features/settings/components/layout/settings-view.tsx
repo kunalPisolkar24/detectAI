@@ -4,11 +4,11 @@ import { useEffect, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import { FadeIn } from "@/components/motion/fade-in"
-import { AccountSection } from "@/features/settings/components/account-section"
-import { BillingSection } from "@/features/settings/components/billing-section"
-import { ProfileSection } from "@/features/settings/components/profile-section"
-import { SettingsNav } from "@/features/settings/components/settings-sidebar"
-import type { SettingsSectionId } from "@/features/settings/types/settings"
+import { AccountSection } from "@/features/settings/components/account/account-section"
+import { BillingSection } from "@/features/settings/components/billing/billing-section"
+import { SettingsNav } from "@/features/settings/components/layout/settings-sidebar"
+import { ProfileSection } from "@/features/settings/components/profile/profile-section"
+import type { SettingsSectionId } from "@/features/settings/types"
 
 export function SettingsView() {
   const searchParams = useSearchParams()
