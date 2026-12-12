@@ -1,5 +1,5 @@
 import type { OAuthAccount } from "@/features/auth/services/types"
-import type { OAuthSignInInput } from "@/lib/users/client"
+import type { OAuthSignInInput } from "@/lib/users/types"
 
 export function oauthInputFromAccount(account: OAuthAccount): OAuthSignInInput | null {
   return account.provider === "google" && account.id_token

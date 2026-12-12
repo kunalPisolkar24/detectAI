@@ -8,7 +8,7 @@ import { signIn } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { AUTH_COPY, AUTH_ERROR_MESSAGES } from "@/features/auth/constants"
-import type { OAuthProvider } from "@/lib/users/client"
+import type { OAuthProvider } from "@/lib/users/types"
 
 import type { SocialButtonsProps } from "./interfaces"
 

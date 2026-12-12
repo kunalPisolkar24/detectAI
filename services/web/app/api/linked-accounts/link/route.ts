@@ -6,12 +6,8 @@ import { getToken } from "next-auth/jwt"
 import { signIn } from "@/auth"
 import { isRedirectError } from "@/app/api/utils/is-redirect-error"
 import { env } from "@/lib/config/env"
-import {
-  encodeLinkIntent,
-  isProvider,
-  LINK_INTENT_COOKIE,
-  LINK_INTENT_MAX_AGE_SECONDS,
-} from "@/lib/users/link-intent"
+import { LINK_INTENT_COOKIE, LINK_INTENT_MAX_AGE_SECONDS } from "@/lib/users/constants"
+import { encodeLinkIntent, isProvider } from "@/lib/users/link-intent"
 
 // Entry point for linking from Settings. Records the linking intent in a
 // short-lived cookie, then hands off to the NextAuth OAuth flow (provider

@@ -1,4 +1,4 @@
-import type { LinkedAccount } from "@/lib/users/client"
+import type { LinkedAccount } from "@/lib/users/types"
 
 export type AuthCredentials = {
   email?: unknown

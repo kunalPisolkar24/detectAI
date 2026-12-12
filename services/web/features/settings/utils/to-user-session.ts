@@ -1,5 +1,5 @@
 import type { UserSession } from "@/features/settings/types"
-import type { SessionSummary } from "@/lib/users/client"
+import type { SessionSummary } from "@/lib/users/types"
 
 export function toUserSession(summary: SessionSummary): UserSession {
   return {

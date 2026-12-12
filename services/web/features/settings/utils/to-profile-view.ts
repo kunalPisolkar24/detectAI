@@ -1,5 +1,5 @@
 import type { UserProfile } from "@/features/settings/types"
-import type { UsersServiceUser } from "@/lib/users/client"
+import type { UsersServiceUser } from "@/lib/users/types"
 
 export function toProfileView(user: UsersServiceUser): UserProfile {
   const name =

@@ -2,11 +2,10 @@ import { NextResponse } from "next/server"
 import { getToken } from "next-auth/jwt"
 
 import { env } from "@/lib/config/env"
-import { UsersServiceError } from "@/lib/users/client"
 
-function unauthorized(): NextResponse {
-  return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-}
+import { UsersServiceError } from "./errors"
+import type { WithAuthOptions } from "./interfaces"
+import { unauthorized } from "./utils/unauthorized"
 
 async function readSessionId(request: Request): Promise<string | null> {
   const token = await getToken({ req: request, secret: env.auth.secret })
@@ -16,7 +15,7 @@ async function readSessionId(request: Request): Promise<string | null> {
 export async function withAuth(
   request: Request,
   handler: (sessionId: string) => Promise<Response>,
-  options?: { onUsersError?: (error: UsersServiceError) => Response | null },
+  options?: WithAuthOptions,
 ): Promise<Response> {
   const sessionId = await readSessionId(request)
   if (!sessionId) return unauthorized()

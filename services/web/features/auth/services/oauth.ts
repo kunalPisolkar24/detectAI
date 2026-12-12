@@ -6,11 +6,8 @@ import type {
 } from "@/features/auth/services/types"
 import { oauthInputFromAccount } from "@/features/auth/utils/oauth-input-from-account"
 import { toAuthenticatedUser } from "@/features/auth/utils/to-authenticated-user"
-import {
-  linkOAuthAccount as linkOAuthAccountRpc,
-  oauthSignIn,
-  type ClientInfo,
-} from "@/lib/users/client"
+import { linkOAuthAccount as linkOAuthAccountRpc, oauthSignIn } from "@/lib/users/client"
+import type { ClientInfo } from "@/lib/users/types"
 
 // Links the provider account to the already signed-in users session. Unlike
 // authenticateOAuth this never creates a new users session.

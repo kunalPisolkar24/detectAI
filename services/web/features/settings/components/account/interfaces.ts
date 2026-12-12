@@ -1,6 +1,6 @@
 import type { GoogleIcon } from "@hugeicons/core-free-icons"
 
-import type { LinkedAccount, OAuthProvider } from "@/lib/users/client"
+import type { LinkedAccount, OAuthProvider } from "@/lib/users/types"
 
 export interface LinkedAccountProvider {
   id: OAuthProvider

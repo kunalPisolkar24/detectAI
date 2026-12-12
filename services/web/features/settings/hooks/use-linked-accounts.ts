@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
 import type { LinkedAccountsResponse } from "@/features/settings/hooks/types"
-import type { LinkedAccount, OAuthProvider } from "@/lib/users/client"
+import type { LinkedAccount, OAuthProvider } from "@/lib/users/types"
 
 export function useLinkedAccounts() {
   const queryClient = useQueryClient()

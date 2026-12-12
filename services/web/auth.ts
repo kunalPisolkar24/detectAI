@@ -9,7 +9,7 @@ import { authenticate } from "@/features/auth/services/credentials"
 import { authenticateOAuth, linkOAuthAccount } from "@/features/auth/services/oauth"
 import { validateUsersSession } from "@/features/auth/services/session"
 import { env, isDev } from "@/lib/config/env"
-import { UsersServiceError } from "@/lib/users/client"
+import { UsersServiceError } from "@/lib/users/errors"
 import { readLinkIntent } from "@/lib/users/link-intent"
 
 type TokenUser = {

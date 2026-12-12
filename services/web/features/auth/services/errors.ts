@@ -1,7 +1,7 @@
 import { CredentialsSignin } from "next-auth"
 
 import type { LinkOAuthErrorKey } from "@/features/auth/services/types"
-import { UsersServiceError } from "@/lib/users/client"
+import { UsersServiceError } from "@/lib/users/errors"
 
 export function fail(code: string): never {
   const error = new CredentialsSignin()

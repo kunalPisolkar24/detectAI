@@ -1,5 +1,5 @@
 import { headerValue } from "@/features/auth/utils/header-value"
-import type { ClientInfo } from "@/lib/users/client"
+import type { ClientInfo } from "@/lib/users/types"
 
 // Extracts end-user IP/UA from an Auth.js callback request, mirroring the
 // precedence the users service applies to forwarded headers.

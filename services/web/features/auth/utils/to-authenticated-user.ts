@@ -1,5 +1,5 @@
 import type { AuthenticatedUser } from "@/features/auth/services/types"
-import type { AuthSession } from "@/lib/users/client"
+import type { AuthSession } from "@/lib/users/types"
 
 export function toAuthenticatedUser(
   session: AuthSession,

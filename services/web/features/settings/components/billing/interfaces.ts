@@ -1,4 +1,4 @@
-import type { Usage } from "@/lib/users/client"
+import type { Usage } from "@/lib/users/types"
 
 export interface UsageStatsProps {
   usage: Usage

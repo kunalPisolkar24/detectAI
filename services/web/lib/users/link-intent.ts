@@ -1,7 +1,5 @@
-import type { OAuthProvider } from "@/lib/users/client"
-
-export const LINK_INTENT_COOKIE = "detectai-oauth-link"
-export const LINK_INTENT_MAX_AGE_SECONDS = 600
+import { LINK_INTENT_COOKIE, LINK_INTENT_MAX_AGE_SECONDS } from "./constants"
+import type { OAuthProvider } from "./types"
 
 export function isProvider(value: string | null): value is OAuthProvider {
   return value === "google" || value === "github"

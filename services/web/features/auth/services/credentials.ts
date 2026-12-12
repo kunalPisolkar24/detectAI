@@ -5,7 +5,8 @@ import { fail, serviceFailure } from "@/features/auth/services/errors"
 import type { AuthCredentials, AuthenticatedUser } from "@/features/auth/services/types"
 import { asText } from "@/features/auth/utils/as-text"
 import { toAuthenticatedUser } from "@/features/auth/utils/to-authenticated-user"
-import { login, register, type ClientInfo } from "@/lib/users/client"
+import { login, register } from "@/lib/users/client"
+import type { ClientInfo } from "@/lib/users/types"
 
 function parseCredentials(
   credentials: AuthCredentials,
