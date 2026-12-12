@@ -66,15 +66,3 @@ RETURNS TABLE (
     FROM auth_identities a
     WHERE a.user_id = p_user_id;
 $$;
-
-CREATE OR REPLACE FUNCTION auth_identities_update_email(p_id uuid, p_provider_email text)
-RETURNS void LANGUAGE sql AS $$
-    UPDATE auth_identities a
-    SET provider_email = lower(p_provider_email), updated_at = now()
-    WHERE a.id = p_id;
-$$;
-
-CREATE OR REPLACE FUNCTION auth_identities_delete(p_id uuid)
-RETURNS void LANGUAGE sql AS $$
-    DELETE FROM auth_identities a WHERE a.id = p_id;
-$$;

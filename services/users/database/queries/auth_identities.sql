@@ -27,9 +27,3 @@ SELECT a.id::uuid AS id,
        a.created_at::timestamptz AS created_at,
        a.updated_at::timestamptz AS updated_at
 FROM auth_identities_for_user(sqlc.arg(user_id)) AS a;
-
--- name: UpdateAuthIdentityEmail :exec
-SELECT auth_identities_update_email(sqlc.arg(id), sqlc.arg(provider_email));
-
--- name: DeleteAuthIdentity :exec
-SELECT auth_identities_delete(sqlc.arg(id));

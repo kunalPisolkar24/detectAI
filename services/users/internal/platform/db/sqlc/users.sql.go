@@ -12,15 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const deleteUser = `-- name: DeleteUser :exec
-SELECT users_delete($1)
-`
-
-func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteUser, id)
-	return err
-}
-
 const getCredentialsByEmail = `-- name: GetCredentialsByEmail :one
 SELECT c.id::uuid AS id,
        c.password_hash::text AS password_hash

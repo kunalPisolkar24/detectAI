@@ -38,6 +38,3 @@ SELECT users_update_profile(
 
 -- name: SetEmailVerified :exec
 SELECT users_set_email_verified(sqlc.arg(id), sqlc.arg(verified_at));
-
--- name: DeleteUser :exec
-SELECT users_delete(sqlc.arg(id));

@@ -203,7 +203,7 @@ CREATE OR REPLACE FUNCTION sessions_touch(
     SELECT EXISTS (SELECT 1 FROM touched);
 $$;
 
-CREATE OR REPLACE FUNCTION sessions_list_for_user(p_user_id uuid)
+CREATE OR REPLACE FUNCTION sessions_list_for_user(p_user_id uuid, p_current_id uuid)
 RETURNS TABLE (
     id uuid,
     created_at timestamptz,
@@ -225,5 +225,5 @@ RETURNS TABLE (
     WHERE s.user_id = p_user_id
       AND s.revoked_at IS NULL
       AND s.expires_at > now()
-    ORDER BY s.last_seen_at DESC;
+    ORDER BY (s.id = p_current_id) DESC, s.last_seen_at DESC, s.expires_at ASC, s.created_at DESC;
 $$;

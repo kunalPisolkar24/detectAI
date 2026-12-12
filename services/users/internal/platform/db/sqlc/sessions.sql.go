@@ -144,8 +144,13 @@ SELECT s.id::uuid AS id,
        s.device_type::text AS device_type,
        s.country_code::text AS country_code,
        s.city::text AS city
-FROM sessions_list_for_user($1) AS s
+FROM sessions_list_for_user($1, $2) AS s
 `
+
+type ListSessionsForUserParams struct {
+	UserID    uuid.UUID
+	CurrentID uuid.UUID
+}
 
 type ListSessionsForUserRow struct {
 	ID             uuid.UUID
@@ -162,8 +167,8 @@ type ListSessionsForUserRow struct {
 	City           string
 }
 
-func (q *Queries) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsForUserRow, error) {
-	rows, err := q.db.Query(ctx, listSessionsForUser, userID)
+func (q *Queries) ListSessionsForUser(ctx context.Context, arg ListSessionsForUserParams) ([]ListSessionsForUserRow, error) {
+	rows, err := q.db.Query(ctx, listSessionsForUser, arg.UserID, arg.CurrentID)
 	if err != nil {
 		return nil, err
 	}

@@ -67,10 +67,10 @@ CREATE OR REPLACE FUNCTION users_update_profile(
     p_image text
 ) RETURNS void LANGUAGE sql AS $$
     UPDATE users u
-    SET name = coalesce(p_name, u.name),
-        first_name = coalesce(p_first_name, u.first_name),
-        last_name = coalesce(p_last_name, u.last_name),
-        image = coalesce(p_image, u.image),
+    SET name = coalesce(NULLIF(p_name, ''), u.name),
+        first_name = coalesce(NULLIF(p_first_name, ''), u.first_name),
+        last_name = coalesce(NULLIF(p_last_name, ''), u.last_name),
+        image = coalesce(NULLIF(p_image, ''), u.image),
         updated_at = now()
     WHERE u.id = p_id;
 $$;
@@ -80,9 +80,4 @@ RETURNS void LANGUAGE sql AS $$
     UPDATE users u
     SET email_verified_at = p_verified_at, updated_at = now()
     WHERE u.id = p_id;
-$$;
-
-CREATE OR REPLACE FUNCTION users_delete(p_id uuid)
-RETURNS void LANGUAGE sql AS $$
-    DELETE FROM users u WHERE u.id = p_id;
 $$;

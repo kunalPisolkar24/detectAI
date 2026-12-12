@@ -1,4 +1,4 @@
-DROP FUNCTION IF EXISTS sessions_list_for_user(uuid);
+DROP FUNCTION IF EXISTS sessions_list_for_user(uuid, uuid);
 DROP FUNCTION IF EXISTS sessions_touch(uuid, timestamptz, timestamptz, interval);
 DROP FUNCTION IF EXISTS sessions_cleanup_expired(integer);
 DROP FUNCTION IF EXISTS sessions_revoke_all_for_user(uuid);

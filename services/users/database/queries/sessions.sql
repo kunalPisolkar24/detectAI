@@ -98,7 +98,7 @@ SELECT s.id::uuid AS id,
        s.device_type::text AS device_type,
        s.country_code::text AS country_code,
        s.city::text AS city
-FROM sessions_list_for_user(sqlc.arg(user_id)) AS s;
+FROM sessions_list_for_user(sqlc.arg(user_id), sqlc.arg(current_id)) AS s;
 
 -- name: RevokeSession :exec
 SELECT sessions_revoke(sqlc.arg(id), sqlc.arg(user_id));
