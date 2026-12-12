@@ -49,7 +49,7 @@ Start here:
 
 ```
 observability/             the stack root (this component)
-├── Makefile + mk/      make targets: offline tests + New Relic flows (terraform ones -chdir into terraform/)
+├── Makefile + mk/      make targets: offline tests + env bootstrap (terraform ones -chdir into terraform/); publishing runs in the Orbit TUI
 ├── envs/               .env values file (template in .env.example)
 ├── docs/               this documentation
 └── terraform/          the Terraform root
@@ -65,17 +65,16 @@ observability/             the stack root (this component)
 ```bash
 # Offline — no key, no network needed
 make env && make fmt init validate test
+```
 
-# Against New Relic
-make check        # validate envs/.env, preview the plane, resolve the account live
-make plan         # terraform plan
-make apply        # terraform apply (auto-approves on the emulator plane)
-make auto-apply   # plan then apply in one run, stopping at the first failure
-make destroy      # terraform destroy, auto-approved on both planes
+Publishing to New Relic runs in the Orbit TUI from the repo root (plane
+`floci`, component `observability`): check validates `envs/.env` and resolves
+the account live, plan/apply publish (apply is duplicate-guarded and audited),
+and the state popup covers backup/restore/recover plus session upkeep scoped
+to this stack.
 
-# Session upkeep — scoped to this stack, other stacks' sessions untouched
-make session-clear    # drop the cached carrier triplet
-make session-refresh  # drop and re-mint it (MFA on real AWS)
+```bash
+make -C tools/orbit run
 ```
 
 ## Related Files

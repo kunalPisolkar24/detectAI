@@ -10,16 +10,12 @@ This page documents the **detectai-scheduler** board: what it shows and which al
 | Dev twin | yes — same pages, ` (dev)` on every title, filters `deployment.environment = 'dev'` |
 | Built from | `dashboards/scheduler/{prod,dev}.tftpl` · `alerts/scheduler.tf` |
 
-## Publish status: built, not yet applied
+## Publish status: published
 
-The board and alert conditions are committed as code and pass the offline gate
-(`make fmt init validate test`), but they are **not yet published** to New
-Relic. Publishing is deliberately deferred while the stack driver transitions
-from tfctl to orbit and the local Floci state ledger is inaccessible: applying
-through tfctl now would create resources under state the replacement driver
-may not adopt, risking duplicate boards. When publishing resumes, re-read the
-driver wiring in `mk/newrelic.mk`, run `make check` (state status + board
-audit), recover state by import if the ledger is missing, and only then apply.
+The board and its alert conditions are published to New Relic. Publishing
+resumed once the stack moved to Orbit: the Floci state ledger was recovered
+from the pre-migration snapshot into Orbit's snapshot store, the apply ran
+under Orbit's plan guard, and the post-apply board audit is clean.
 
 Note the scheduler stamps `deployment.environment` itself from `ENV_TYPE`,
 which accepts only `dev` or `prod` — so the prod board reads `prod` data and

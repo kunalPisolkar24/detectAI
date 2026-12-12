@@ -8,8 +8,8 @@ terraform {
     }
   }
 
-  # One backend shape; tfctl (the observability kind) resolves the plane per
-  # run (--aws for real AWS, floci otherwise) and injects the config through a
-  # generated -backend-config file. No local-file state.
+  # One backend shape; Orbit resolves the plane per run (floci or aws) and
+  # injects the config through a generated -backend-config file. No
+  # local-file state.
   backend "s3" {}
 }

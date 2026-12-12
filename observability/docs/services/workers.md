@@ -10,15 +10,13 @@ This page documents the **detectai-workers** board: what it shows and which aler
 | Dev twin | yes — same pages, ` (dev)` on every title, filters `deployment.environment = 'dev'` |
 | Built from | `dashboards/workers/{prod,dev}.tftpl` · `alerts/workers.tf` |
 
-## Publish status: built, not yet applied
+## Publish status: published
 
-The board and alert conditions pass the offline gate (`make fmt init validate
-test`) but are **not yet published** to New Relic. Publishing is deferred while
-the stack driver transitions from tfctl to orbit (the tfctl stack declaration
-has been removed) and the Floci state ledger is inaccessible. When publishing
-resumes, re-read the driver wiring under `mk/`, run the equivalent of `check`
-(state status + board audit), recover state by import if the ledger is missing,
-and only then apply. See the scheduler tour for the same note.
+The replacement board and its alert conditions are published to New Relic.
+Publishing resumed once the stack moved to Orbit: the Floci state ledger was
+recovered from the pre-migration snapshot into Orbit's snapshot store, the
+apply ran under Orbit's plan guard, and the post-apply board audit is clean.
+See the scheduler tour for the same note.
 
 This board replaces the previous 8-page board, which charted the retired
 TypeScript workers (`worker-analytics`, `worker-cron`, `worker-payments`,
