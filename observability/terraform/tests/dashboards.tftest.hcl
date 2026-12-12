@@ -16,8 +16,11 @@ run "boards_render" {
   }
 
   assert {
-    condition     = length(jsondecode(module.dashboards.boards["workers"].json).pages) == 8
-    error_message = "workers board must have 8 pages."
+    condition = (
+      [for p in jsondecode(module.dashboards.boards["workers"].json).pages : p.name] ==
+      ["Workers", "Logs"]
+    )
+    error_message = "workers board must have exactly two pages: Workers and Logs."
   }
 
   assert {
@@ -69,7 +72,7 @@ run "boards_render" {
   # document-parser's twin reorders by design; the other four match exactly.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "document-parser", "chats", "inference", "scheduler"] :
+      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler"] :
       alltrue([
         for i in range(length(jsondecode(module.dashboards.boards[base].json).pages)) :
         sort([for w in jsondecode(module.dashboards.boards[base].json).pages[i].widgets : w.title]) ==
@@ -83,14 +86,14 @@ run "boards_render" {
   # order with the " (dev)" suffix on twin titles.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "chats", "inference", "scheduler"] :
+      for base in ["web", "payment-webhook", "workers", "chats", "inference", "scheduler"] :
       alltrue([
         for i in range(length(jsondecode(module.dashboards.boards[base].json).pages)) :
         [for w in jsondecode(module.dashboards.boards[base].json).pages[i].widgets : w.title] ==
         [for w in jsondecode(module.dashboards.boards["${base}-dev"].json).pages[i].widgets : trimsuffix(w.title, " (dev)")]
       ])
     ])
-    error_message = "web, payment-webhook, chats, inference and scheduler twins must keep the prod panel order."
+    error_message = "web, payment-webhook, workers, chats, inference and scheduler twins must keep the prod panel order."
   }
 
   # A regenerated twin must not silently drop the marker from a panel title.
@@ -103,17 +106,6 @@ run "boards_render" {
       ])
     ])
     error_message = "Every dev twin panel title must end with \" (dev)\"."
-  }
-
-  # Workers' one deliberate deviation: the Payments page swaps prod's
-  # "Paddle API latency and cancels" (needs a real Paddle call) for the rig's
-  # cancel path.
-  assert {
-    condition = (
-      contains([for w in one([for p in jsondecode(module.dashboards.boards["workers"].json).pages : p if p.name == "Payments"]).widgets : w.title], "Paddle API latency and cancels") &&
-      contains([for w in one([for p in jsondecode(module.dashboards.boards["workers-dev"].json).pages : p if p.name == "Payments"]).widgets : trimsuffix(w.title, " (dev)")], "Cancel events/min")
-    )
-    error_message = "workers Payments page must swap the Paddle panel for the cancel-path panel in dev."
   }
 
   # The AI inference panels are split per model on purpose: one faceted chart

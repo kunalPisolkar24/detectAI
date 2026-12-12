@@ -1,76 +1,44 @@
-# Workers: cross-worker error share, cron sweeper lag, dead-letter growth and
-# broker connectivity (the scrape-fed counters the FROM Metric panels chart).
-module "workers_error_rate" {
+# Workers: batch failures from the jobs counter, and the per-message failure
+# share from the runner's batch completed log. Durations stay short: batches
+# are sparse under low load, so a failure is a spike inside one aggregation
+# window, not a sustained rate.
+module "workers_job_failures" {
   source = "../modules/alert-condition"
 
   account_id  = var.account_id
   policy_id   = newrelic_alert_policy.area["workers"].id
-  name        = "Worker error share high"
-  description = "Any worker's span error share over 10 minutes. Covers analytics, payments and cron."
-  query       = "FROM Span SELECT percentage(count(*), WHERE error = true) AS `error %` WHERE service.name LIKE 'worker-%' AND deployment.environment = '${var.environment}'"
-
-  critical = {
-    operator    = "above"
-    threshold   = 2
-    duration    = 600
-    occurrences = "ALL"
-  }
-}
-
-# Sweeps run every CRON_CHECK_INTERVAL_MS (15m default) with jitter, so a lag
-# above 2x the interval means a stalled sweeper. Read as a gauge, not tick
-# counts, so it still fires when log delivery is what broke. Keeps 24h.
-module "cron_expiry_lag" {
-  source = "../modules/alert-condition"
-
-  account_id                   = var.account_id
-  policy_id                    = newrelic_alert_policy.area["workers"].id
-  name                         = "Cron expiry lag high"
-  description                  = "Oldest expired subscription has waited over 30 minutes (2x the default 15m sweep interval)."
-  query                        = "FROM Metric SELECT latest(worker_cron_expiry_lag_seconds) AS lag_seconds WHERE service = 'worker-cron' AND deployment.environment = '${var.environment}'"
-  violation_time_limit_seconds = 86400
-
-  critical = {
-    operator    = "above"
-    threshold   = 1800
-    duration    = 900
-    occurrences = "ALL"
-  }
-}
-
-module "workers_dead_letter_growth" {
-  source = "../modules/alert-condition"
-
-  account_id  = var.account_id
-  policy_id   = newrelic_alert_policy.area["workers"].id
-  name        = "Workers dead-lettering messages"
-  description = "Any worker is sending messages to the DLQ. Usually UserNotFoundError or an invalid subscription state transition."
-  query       = "FROM Metric SELECT rate(sum(worker_dead_lettered_total), 1 minute) AS dlq_per_minute WHERE deployment.environment = '${var.environment}'"
+  name        = "Workers job failures"
+  description = "Any payment batch recorded a failed message (workers_job_failures_total above zero)."
+  query       = "FROM Metric SELECT sum(`workers_job_failures_total`) AS `failures` WHERE service.name = 'workers' AND deployment.environment = '${var.environment}'"
 
   critical = {
     operator    = "above"
     threshold   = 0
-    duration    = 300
+    duration    = 180
     occurrences = "ALL"
   }
 }
 
-# Gauges need a fill to survive quiet scrape windows: an absent series must
-# read as connected-forever, not as an alertless gap.
-module "workers_broker_disconnected" {
+module "workers_message_failure_share" {
   source = "../modules/alert-condition"
 
   account_id  = var.account_id
   policy_id   = newrelic_alert_policy.area["workers"].id
-  name        = "Workers disconnected from RabbitMQ"
-  description = "Any queue-consuming worker reports rabbitmq_connection_status below 1. Consumers cannot make progress while disconnected."
-  query       = "FROM Metric SELECT min(rabbitmq_connection_status) AS connected WHERE service IN ('worker-analytics', 'worker-payments') AND deployment.environment = '${var.environment}'"
-  fill        = 1
+  name        = "Workers message failure share high"
+  description = "Failed messages as a share of all messages across completed payment batches (failed / (succeeded + failed) on the batch completed log)."
+  query       = "FROM Log SELECT 100 * sum(failed) / (sum(succeeded) + sum(failed)) AS `failure %` WHERE service.name = 'workers' AND deployment.environment = '${var.environment}' AND message = 'batch completed'"
+
+  warning = {
+    operator    = "above"
+    threshold   = 10
+    duration    = 300
+    occurrences = "ALL"
+  }
 
   critical = {
-    operator    = "below"
-    threshold   = 1
-    duration    = 120
+    operator    = "above"
+    threshold   = 25
+    duration    = 300
     occurrences = "ALL"
   }
 }
