@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -45,7 +46,10 @@ func (m *Model) footerText() string {
 	case screenVerb:
 		return "↑/↓ move · pgup/pgdn scroll · enter continue · s state · esc back · q quit"
 	case screenState:
-		return "↑/↓ snapshot · pgup/pgdn scroll · b backup · r restore · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
+		if m.stateMenuOpen {
+			return "↑/↓ move · enter select · b/r/i/v/c/f run · esc close"
+		}
+		return "↑/↓ snapshot · pgup/pgdn scroll · x actions · esc back · q quit"
 	case screenQuit, screenApplyConfirm, screenStateConfirm:
 		return "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	case screenMFA:
@@ -176,6 +180,8 @@ type Model struct {
 	stateVerify      map[string][]secretsverify.Row
 	stateErr         string
 	stateCursor      int
+	stateMenuOpen    bool
+	stateMenuCursor  int
 	restorePath      string
 	restoreStack     string
 	destroyOptions   engine.DestroyOptions
@@ -359,6 +365,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		return m.resize(message)
 	case tea.MouseWheelMsg:
+		if m.stateMenuOpen {
+			return m, nil
+		}
 		if m.height == 0 {
 			return m, nil
 		}
@@ -431,6 +440,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.updateStateConfirm(message)
+		}
+		if m.screen == screenState && m.stateMenuOpen && message.String() != "ctrl+c" {
+			return m.updateStateMenuKey(message)
 		}
 		if m.screen == screenMFA && m.form != nil && !isGlobalKey(message) {
 			return m.updateForm(message)
@@ -925,6 +937,195 @@ func (m *Model) updateDestroyOptions(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+type stateMenuItem struct {
+	id      string
+	label   string
+	hint    string
+	detail  string
+	enabled bool
+}
+
+func (m *Model) cursorSnapshot() (engine.SnapshotInfo, bool) {
+	idx := 0
+	for _, view := range m.stateView {
+		for _, snapshot := range displaySnapshots(view.Snapshots) {
+			if idx == m.stateCursor {
+				return snapshot, true
+			}
+			idx++
+		}
+	}
+	return engine.SnapshotInfo{}, false
+}
+
+func (m *Model) stateMenuItems() []stateMenuItem {
+	refs := m.snapshotRefs()
+	restoreDetail := "no snapshots"
+	if len(refs) > 0 {
+		if snapshot, ok := m.cursorSnapshot(); ok {
+			restoreDetail = filepath.Base(snapshot.Path)
+			if snapshot.Serial > 0 {
+				restoreDetail += fmt.Sprintf(" · serial %d", snapshot.Serial)
+			}
+			if snapshot.Latest {
+				restoreDetail += " · latest"
+			}
+		} else {
+			restoreDetail = filepath.Base(refs[0].path)
+		}
+	}
+	return []stateMenuItem{
+		{id: "backup", label: "Backup", hint: "b", enabled: true},
+		{id: "restore", label: "Restore", hint: "r", detail: restoreDetail, enabled: len(refs) > 0},
+		{id: "recover", label: "Import · recover", hint: "i", enabled: true},
+		{id: "verify", label: "Verify", hint: "v", enabled: true},
+		{id: "clear", label: "Clear session", hint: "c", enabled: true},
+		{id: "refresh", label: "Refresh session", hint: "f", enabled: true},
+	}
+}
+
+func (m *Model) openStateMenu() {
+	m.stateMenuOpen = true
+	m.stateMenuCursor = 0
+	for i, item := range m.stateMenuItems() {
+		if item.enabled {
+			m.stateMenuCursor = i
+			break
+		}
+	}
+}
+
+func (m *Model) closeStateMenu() {
+	m.stateMenuOpen = false
+}
+
+func (m *Model) moveStateMenu(delta int) {
+	items := m.stateMenuItems()
+	if len(items) == 0 {
+		return
+	}
+	if m.stateMenuCursor < 0 || m.stateMenuCursor >= len(items) {
+		m.stateMenuCursor = 0
+	}
+	for range len(items) {
+		m.stateMenuCursor = (m.stateMenuCursor + delta + len(items)) % len(items)
+		if items[m.stateMenuCursor].enabled {
+			return
+		}
+	}
+}
+
+func (m *Model) updateStateMenuKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := msg.Key().Code
+	items := m.stateMenuItems()
+	if m.stateMenuCursor < 0 || m.stateMenuCursor >= len(items) {
+		m.stateMenuCursor = 0
+	}
+	switch key {
+	case tea.KeyUp:
+		m.moveStateMenu(-1)
+	case tea.KeyDown:
+		m.moveStateMenu(1)
+	case tea.KeyEnter:
+		if item := items[m.stateMenuCursor]; item.enabled {
+			return m, m.dispatchStateMenuAction(item.id)
+		}
+	case tea.KeyEsc, 'x', 'q':
+		m.closeStateMenu()
+	case 'b', 'r', 'i', 'v', 'c', 'f':
+		for _, item := range items {
+			if item.hint == string(key) && item.enabled {
+				return m, m.dispatchStateMenuAction(item.id)
+			}
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) dispatchStateMenuAction(id string) tea.Cmd {
+	m.closeStateMenu()
+	switch id {
+	case "backup":
+		return m.openStateConfirm("backup", "Backup state on "+m.planeName()+"?", "Backup")
+	case "restore":
+		return m.openStateRestoreConfirm()
+	case "recover":
+		return m.openRecoverConfirm()
+	case "verify":
+		return m.withBusy("verifying", m.verifyStateCmd())
+	case "clear":
+		return m.openStateConfirm("clear", "Clear cached sessions on "+m.planeName()+"?", "Clear")
+	case "refresh":
+		return m.openStateConfirm("refresh", "Refresh session on "+m.planeName()+"?", "Refresh")
+	}
+	return nil
+}
+
+func (m *Model) renderStateMenu() string {
+	items := m.stateMenuItems()
+	compact := m.vp.Height() > 0 && m.vp.Height() < 10
+	labels := make([]string, 0, len(items))
+	for _, item := range items {
+		labels = append(labels, item.label)
+	}
+	labelW := longestRunes(labels)
+	detailBudget := m.textWidth() - labelW - 14
+	if detailBudget < 0 {
+		detailBudget = 0
+	}
+	var lines []string
+	if !compact {
+		lines = append(lines, mutedStyle.Render("ACTIONS"))
+	}
+	for i, item := range items {
+		if i == 4 && !compact {
+			lines = append(lines, mutedStyle.Render(strings.Repeat("─", max(8, labelW))))
+		}
+		detail := ""
+		if item.detail != "" && detailBudget > 0 {
+			if truncated := truncateLine(item.detail, detailBudget); truncated != "" {
+				detail = "  " + truncated
+			}
+		}
+		label := padCol(item.label, labelW)
+		hint := "[" + item.hint + "]"
+		if !item.enabled {
+			lines = append(lines, mutedStyle.Render(menuCursorText(i == m.stateMenuCursor)+label+" "+hint+detail))
+			continue
+		}
+		cursor := "  "
+		if i == m.stateMenuCursor {
+			cursor = cursorStyle.Render("> ")
+		}
+		row := cursor + label + " " + mutedStyle.Render(hint)
+		if detail != "" {
+			row += mutedStyle.Render(detail)
+		}
+		lines = append(lines, row)
+	}
+	return menuBoxStyle.Render(strings.Join(lines, "\n"))
+}
+
+func menuCursorText(selected bool) string {
+	if selected {
+		return "> "
+	}
+	return "  "
+}
+
+func overlayCentered(content, overlay string, width, height int) string {
+	if width <= 0 || height <= 0 {
+		return content
+	}
+	x := max(0, (width-lipgloss.Width(overlay))/2)
+	y := max(0, (height-lipgloss.Height(overlay))/2)
+	compositor := lipgloss.NewCompositor(
+		lipgloss.NewLayer(content),
+		lipgloss.NewLayer(overlay).X(x).Y(y).Z(1),
+	)
+	return compositor.Render()
+}
+
 func (m *Model) openStateRestoreConfirm() tea.Cmd {
 	refs := m.snapshotRefs()
 	if len(refs) == 0 {
@@ -971,11 +1172,18 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.stateRestore = false
 			m.confirmAction = ""
 			m.screen = screenState
-			if action == "recover" {
+			switch action {
+			case "recover":
 				if m.approval != nil {
 					m.approval.ConfirmFor("recover", m.planeName(), m.selectedStacks())
 				}
 				return m, m.withBusy("recovering state", m.recoverStateCmd())
+			case "backup":
+				return m, m.withBusy("backing up", m.backupStateCmd())
+			case "clear":
+				return m, m.withBusy("clearing session", m.clearStateCmd())
+			case "refresh":
+				return m, m.withBusy("refreshing session", m.startRefresh())
 			}
 			return m, m.withBusy("restoring snapshot", m.restoreStateCmd())
 		}
@@ -988,6 +1196,7 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) cancelStateConfirm() {
 	m.screen = screenState
+	m.stateMenuOpen = false
 	m.confirm = nil
 	m.stateRestore = false
 	m.confirmAction = ""
@@ -1119,18 +1328,8 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.stateCursor = (m.stateCursor + 1) % len(refs)
 				m.followCursor = true
 			}
-		case 'b':
-			return m, m.withBusy("backing up", m.backupStateCmd())
-		case 'r':
-			return m, m.openStateRestoreConfirm()
-		case 'i':
-			return m, m.openRecoverConfirm()
-		case 'v':
-			return m, m.withBusy("verifying", m.verifyStateCmd())
-		case 'c':
-			return m, m.withBusy("clearing session", m.clearStateCmd())
-		case 'f':
-			return m, m.withBusy("refreshing session", m.startRefresh())
+		case 'x':
+			m.openStateMenu()
 		}
 	case screenRun:
 		switch key {
@@ -1206,6 +1405,7 @@ func (m *Model) back() {
 		m.cancelStateConfirm()
 	case screenState:
 		m.stateGen++
+		m.stateMenuOpen = false
 		m.screen = screenVerb
 		m.cursor = m.verb
 	case screenDestroyOptions:
@@ -2116,12 +2316,28 @@ func (m *Model) View() tea.View {
 	if m.height > 0 {
 		footer = m.fit(footer)
 	}
+	menuOpen := m.screen == screenState && m.stateMenuOpen
+	var menu string
+	if menuOpen {
+		menu = m.renderStateMenu()
+	}
 	if m.height == 0 {
+		if menuOpen {
+			fmt.Fprintf(&b, "\n%s\n", menu)
+		}
 		fmt.Fprintf(&b, "\n%s", mutedStyle.Render(footer))
 		return tea.NewView(b.String())
 	}
+	overlayFits := menuOpen && lipgloss.Height(menu) <= m.vp.Height() && lipgloss.Width(menu) <= m.vp.Width()
+	if menuOpen && !overlayFits {
+		fmt.Fprintf(&b, "\n%s\n", menu)
+	}
 	m.syncViewport(b.String(), cursorLine)
-	view := tea.NewView(m.vp.View() + "\n" + mutedStyle.Render(footer))
+	content := m.vp.View()
+	if overlayFits {
+		content = overlayCentered(content, menu, m.vp.Width(), m.vp.Height())
+	}
+	view := tea.NewView(content + "\n" + mutedStyle.Render(footer))
 	view.MouseMode = tea.MouseModeCellMotion
 	return view
 }
