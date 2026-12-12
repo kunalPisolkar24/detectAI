@@ -1,0 +1,80 @@
+import { verifyTurnstileAction } from "@/features/auth/actions/verify-turnstile"
+import {
+  LoginSchema,
+  SignupSchema,
+  type LoginValues,
+  type SignupValues,
+} from "@/features/auth/schemas/auth"
+import { fail, serviceFailure } from "@/features/auth/services/errors"
+import {
+  toAuthenticatedUser,
+  type AuthCredentials,
+  type AuthenticatedUser,
+} from "@/features/auth/services/types"
+import { login, register, type ClientInfo } from "@/lib/users/client"
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : ""
+}
+
+function parseCredentials(
+  credentials: AuthCredentials,
+  registration: boolean,
+): SignupValues | LoginValues {
+  if (registration) {
+    const parsed = SignupSchema.safeParse({
+      email: credentials.email,
+      password: credentials.password,
+      confirmPassword: credentials.confirmPassword,
+      firstName: credentials.firstName,
+      lastName: credentials.lastName,
+    })
+    if (!parsed.success) fail("invalid_credentials")
+    return parsed.data
+  }
+
+  const parsed = LoginSchema.safeParse({
+    email: credentials.email,
+    password: credentials.password,
+  })
+  if (!parsed.success) fail("invalid_credentials")
+  return parsed.data
+}
+
+async function exchange(
+  values: SignupValues | LoginValues,
+  registration: boolean,
+  turnstileToken: string,
+  clientInfo?: ClientInfo,
+): Promise<AuthenticatedUser> {
+  const { verified } = await verifyTurnstileAction(turnstileToken)
+  if (!verified) fail("captcha_failed")
+
+  const email = values.email.trim().toLowerCase()
+
+  const session =
+    registration && "firstName" in values && "lastName" in values
+      ? await register(
+          {
+            email,
+            password: values.password,
+            firstName: values.firstName,
+            lastName: values.lastName,
+          },
+          clientInfo,
+        ).catch((error: unknown) => serviceFailure(error, true))
+      : await login({ email, password: values.password }, clientInfo).catch((error: unknown) =>
+          serviceFailure(error, false),
+        )
+
+  return toAuthenticatedUser(session, email)
+}
+
+export async function authenticate(
+  credentials: AuthCredentials,
+  clientInfo?: ClientInfo,
+): Promise<AuthenticatedUser> {
+  const registration = credentials.intent === "signup"
+  const values = parseCredentials(credentials, registration)
+  return exchange(values, registration, asText(credentials.turnstileToken), clientInfo)
+}

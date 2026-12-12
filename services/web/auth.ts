@@ -4,13 +4,10 @@ import Credentials from "next-auth/providers/credentials"
 import GitHub from "next-auth/providers/github"
 import Google from "next-auth/providers/google"
 
-import {
-  authenticate,
-  authenticateOAuth,
-  clientInfoFromRequest,
-  linkOAuthAccount,
-  validateUsersSession,
-} from "@/features/auth/services/auth"
+import { clientInfoFromRequest } from "@/features/auth/services/client-info"
+import { authenticate } from "@/features/auth/services/credentials"
+import { authenticateOAuth, linkOAuthAccount } from "@/features/auth/services/oauth"
+import { validateUsersSession } from "@/features/auth/services/session"
 import { env, isDev } from "@/lib/config/env"
 import { UsersServiceError } from "@/lib/users/client"
 import { readLinkIntent } from "@/lib/users/link-intent"
