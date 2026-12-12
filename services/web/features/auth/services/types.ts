@@ -1,4 +1,4 @@
-import type { AuthSession, LinkedAccount } from "@/lib/users/client"
+import type { LinkedAccount } from "@/lib/users/client"
 
 export type AuthCredentials = {
   email?: unknown
@@ -16,25 +16,6 @@ export type AuthenticatedUser = {
   name: string
   image?: string | null
   sessionId: string
-}
-
-export function toAuthenticatedUser(
-  session: AuthSession,
-  fallbackEmail: string,
-): AuthenticatedUser {
-  const user = session.user
-  const name =
-    user.name?.trim() ||
-    [user.firstName, user.lastName].filter(Boolean).join(" ").trim() ||
-    fallbackEmail
-
-  return {
-    id: user.id,
-    email: user.email,
-    name,
-    image: user.image ?? null,
-    sessionId: session.sessionId,
-  }
 }
 
 export type OAuthAccount = {

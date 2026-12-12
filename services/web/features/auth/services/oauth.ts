@@ -1,24 +1,16 @@
 import { fail, linkErrorKey, oauthServiceFailure } from "@/features/auth/services/errors"
-import {
-  toAuthenticatedUser,
-  type AuthenticatedUser,
-  type LinkOAuthResult,
-  type OAuthAccount,
+import type {
+  AuthenticatedUser,
+  LinkOAuthResult,
+  OAuthAccount,
 } from "@/features/auth/services/types"
+import { oauthInputFromAccount } from "@/features/auth/utils/oauth-input-from-account"
+import { toAuthenticatedUser } from "@/features/auth/utils/to-authenticated-user"
 import {
   linkOAuthAccount as linkOAuthAccountRpc,
   oauthSignIn,
   type ClientInfo,
-  type OAuthSignInInput,
 } from "@/lib/users/client"
-
-function oauthInputFromAccount(account: OAuthAccount): OAuthSignInInput | null {
-  return account.provider === "google" && account.id_token
-    ? { provider: "google", idToken: account.id_token }
-    : account.provider === "github" && account.access_token
-      ? { provider: "github", accessToken: account.access_token }
-      : null
-}
 
 // Links the provider account to the already signed-in users session. Unlike
 // authenticateOAuth this never creates a new users session.

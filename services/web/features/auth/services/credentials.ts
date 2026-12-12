@@ -2,16 +2,10 @@ import { verifyTurnstileAction } from "@/features/auth/actions/verify-turnstile"
 import { LoginSchema, SignupSchema } from "@/features/auth/schemas/auth"
 import type { LoginValues, SignupValues } from "@/features/auth/schemas/types"
 import { fail, serviceFailure } from "@/features/auth/services/errors"
-import {
-  toAuthenticatedUser,
-  type AuthCredentials,
-  type AuthenticatedUser,
-} from "@/features/auth/services/types"
+import type { AuthCredentials, AuthenticatedUser } from "@/features/auth/services/types"
+import { asText } from "@/features/auth/utils/as-text"
+import { toAuthenticatedUser } from "@/features/auth/utils/to-authenticated-user"
 import { login, register, type ClientInfo } from "@/lib/users/client"
-
-function asText(value: unknown): string {
-  return typeof value === "string" ? value : ""
-}
 
 function parseCredentials(
   credentials: AuthCredentials,
