@@ -7,7 +7,7 @@ import { BadgeCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useLinkedAccounts } from "@/features/settings/hooks/use-linked-accounts"
-import { formatDate } from "@/features/settings/utils/format-date"
+import { formatDate, formatShortDate } from "@/features/settings/utils/format-date"
 import type { OAuthProvider } from "@/lib/users/client"
 
 const PROVIDERS: { id: OAuthProvider; label: string; icon: typeof GoogleIcon }[] = [
@@ -15,7 +15,7 @@ const PROVIDERS: { id: OAuthProvider; label: string; icon: typeof GoogleIcon }[]
   { id: "github", label: "GitHub", icon: Github01Icon },
 ]
 
-export function LinkedAccounts({ email }: { email?: string }) {
+export function LinkedAccounts() {
   const { accounts, isPending, error, refetch, link } = useLinkedAccounts()
 
   if (isPending) {
@@ -39,6 +39,7 @@ export function LinkedAccounts({ email }: { email?: string }) {
         {PROVIDERS.map((provider) => {
           const connected = accounts.find((account) => account.provider === provider.id)
           const connectedOn = connected ? formatDate(connected.connectedAt) : null
+          const connectedOnShort = connected ? formatShortDate(connected.connectedAt) : null
 
           return (
             <li key={provider.id} className="flex flex-wrap items-center gap-4 p-4">
@@ -57,16 +58,15 @@ export function LinkedAccounts({ email }: { email?: string }) {
                   ) : null}
                 </p>
                 {connected ? (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {connected.providerEmail}
-                    {connectedOn ? ` · Connected ${connectedOn}` : ""}
-                  </p>
+                  connectedOn ? (
+                    <p className="truncate text-xs text-muted-foreground">
+                      Connected{" "}
+                      <span className="hidden md:inline">{connectedOn}</span>
+                      <span className="md:hidden">{connectedOnShort}</span>
+                    </p>
+                  ) : null
                 ) : (
-                  <p className="text-xs text-muted-foreground">
-                    {email
-                      ? `Connect the ${provider.label} account with email ${email}.`
-                      : `Not connected.`}
-                  </p>
+                  <p className="text-xs text-muted-foreground">Not connected.</p>
                 )}
               </div>
 

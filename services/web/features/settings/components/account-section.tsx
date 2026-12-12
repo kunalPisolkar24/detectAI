@@ -74,7 +74,7 @@ export function AccountSection() {
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Linked accounts</h3>
           {linkError ? <ErrorPill className="mx-0">{linkError}</ErrorPill> : null}
-          <LinkedAccounts email={user?.email} />
+          <LinkedAccounts />
         </div>
 
         <div className="space-y-3">
