@@ -27,6 +27,7 @@ const keepSnapshots = 10
 const maxVersionListPages = 1000
 
 type snapshotMeta struct {
+	Project string `json:"project"`
 	Slug    string `json:"slug"`
 	Plane   string `json:"plane"`
 	Serial  int    `json:"serial"`
@@ -36,19 +37,73 @@ type snapshotMeta struct {
 type LedgerStore struct {
 	NewClient func(plane string, backend driver.Backend, env map[string]string) (Client, error)
 	Dir       string
+	Project   string
 	Now       func() time.Time
 }
 
-func NewLedgerStore() (*LedgerStore, error) {
-	home, err := os.UserHomeDir()
+// ProjectRoot returns the per-project orbit data directory:
+// $XDG_DATA_HOME/orbit/<project>, or ~/.local/share/orbit/<project> when
+// XDG_DATA_HOME is unset.
+func ProjectRoot(project string) (string, error) {
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("locate home directory: %w", err)
+		}
+		base = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(base, "orbit", project), nil
+}
+
+func NewLedgerStore(project string) (*LedgerStore, error) {
+	if !validPathComponent(project) {
+		return nil, fmt.Errorf("invalid project %q", project)
+	}
+	root, err := ProjectRoot(project)
 	if err != nil {
-		return nil, fmt.Errorf("locate home directory: %w", err)
+		return nil, err
+	}
+	if err := migrateLegacyState(root); err != nil {
+		return nil, err
 	}
 	return &LedgerStore{
 		NewClient: newClient,
-		Dir:       filepath.Join(home, ".local", "share", "orbit", "state"),
+		Dir:       filepath.Join(root, "state"),
+		Project:   project,
 		Now:       func() time.Time { return time.Now().UTC() },
 	}, nil
+}
+
+// migrateLegacyState renames the pre-project snapshot directory
+// (<data>/orbit/state) to <data>/orbit/<project>/state on first use. When
+// the target already exists both trees are left alone so neither project's
+// snapshots are silently merged or discarded.
+func migrateLegacyState(root string) error {
+	legacy := filepath.Join(filepath.Dir(root), "state")
+	target := filepath.Join(root, "state")
+	info, err := os.Stat(legacy)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect legacy state directory %s: %w", legacy, err)
+	}
+	if !info.IsDir() {
+		return nil
+	}
+	if _, err := os.Stat(target); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect state directory %s: %w", target, err)
+	}
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return fmt.Errorf("create project state directory %s: %w", root, err)
+	}
+	if err := os.Rename(legacy, target); err != nil {
+		return fmt.Errorf("migrate legacy state directory %s to %s: %w", legacy, target, err)
+	}
+	return nil
 }
 
 func validPathComponent(value string) bool {
@@ -58,6 +113,9 @@ func validPathComponent(value string) bool {
 func (s *LedgerStore) validateStore(slug, plane string) error {
 	if s.Dir == "" {
 		return fmt.Errorf("state snapshot directory is not configured")
+	}
+	if s.Project != "" && !validPathComponent(s.Project) {
+		return fmt.Errorf("invalid project %q", s.Project)
 	}
 	if !validPathComponent(slug) {
 		return fmt.Errorf("invalid stack slug %q", slug)
@@ -103,7 +161,7 @@ func (s *LedgerStore) Restore(ctx context.Context, plane, slug string, backend d
 	if err := validateState(state); err != nil {
 		return nil, fmt.Errorf("local snapshot %s: %w", latest, err)
 	}
-	if err := validateMeta(latest, slug, plane, state); err != nil {
+	if err := validateMeta(latest, s.Project, slug, plane, state); err != nil {
 		return nil, err
 	}
 	_, err = client.PutObject(ctx, &s3.PutObjectInput{
@@ -190,7 +248,7 @@ func (s *LedgerStore) Status(ctx context.Context, plane, slug string, backend dr
 		}
 		// Surface provenance problems instead of listing unrestorable
 		// snapshots as healthy.
-		if data, err := os.ReadFile(path); err != nil || validateMeta(path, slug, plane, data) != nil {
+		if data, err := os.ReadFile(path); err != nil || validateMeta(path, s.Project, slug, plane, data) != nil {
 			snapshot.Invalid = true
 		}
 		found = append(found, located{info: snapshot, mod: info.ModTime()})
@@ -293,7 +351,7 @@ func (s *LedgerStore) RestoreFrom(ctx context.Context, plane, slug string, backe
 	if err := validateState(state); err != nil {
 		return nil, fmt.Errorf("local snapshot %s: %w", path, err)
 	}
-	if err := validateMeta(path, slug, plane, state); err != nil {
+	if err := validateMeta(path, s.Project, slug, plane, state); err != nil {
 		return nil, err
 	}
 
@@ -432,6 +490,7 @@ func (s *LedgerStore) save(slug, plane string, state []byte) (string, int, strin
 		return "", 0, "", fmt.Errorf("write snapshot %s: %w", path, err)
 	}
 	meta, err := json.MarshalIndent(snapshotMeta{
+		Project: s.Project,
 		Slug:    slug,
 		Plane:   plane,
 		Serial:  doc.Serial,
@@ -511,7 +570,7 @@ func validateState(state []byte) error {
 	return nil
 }
 
-func validateMeta(path, slug, plane string, state []byte) error {
+func validateMeta(path, project, slug, plane string, state []byte) error {
 	data, err := os.ReadFile(strings.TrimSuffix(path, ".tfstate") + ".meta.json")
 	if os.IsNotExist(err) {
 		return fmt.Errorf("snapshot %s has no metadata file; refusing to restore a state file without provenance: the .meta.json written beside it by orbit is required", path)
@@ -522,6 +581,9 @@ func validateMeta(path, slug, plane string, state []byte) error {
 	var meta snapshotMeta
 	if err := json.Unmarshal(data, &meta); err != nil {
 		return fmt.Errorf("invalid snapshot metadata: %w", err)
+	}
+	if meta.Project != "" && meta.Project != project {
+		return fmt.Errorf("snapshot belongs to project %q, not %q", meta.Project, project)
 	}
 	if meta.Slug != slug {
 		return fmt.Errorf("snapshot belongs to stack %q, not %q", meta.Slug, slug)

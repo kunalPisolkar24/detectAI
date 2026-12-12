@@ -69,7 +69,11 @@ func main() {
 		fail(fmt.Errorf("load AWS config: %w", err))
 	}
 	stsClient := sts.NewFromConfig(awsConfig)
-	cache := carrier.Cache{Dir: filepath.Join(m.Dir, "tools", "orbit", ".session-cache")}
+	projectRoot, err := state.ProjectRoot(m.Project)
+	if err != nil {
+		fail(err)
+	}
+	cache := carrier.Cache{Dir: filepath.Join(projectRoot, "sessions")}
 	assumer := &carrier.Assumer{
 		Identity: stsClient,
 		STS:      stsClient,
@@ -79,7 +83,7 @@ func main() {
 	}
 
 	provider := &outputs.StateProvider{Manifest: m}
-	store, err := state.NewLedgerStore()
+	store, err := state.NewLedgerStore(m.Project)
 	if err != nil {
 		fail(err)
 	}

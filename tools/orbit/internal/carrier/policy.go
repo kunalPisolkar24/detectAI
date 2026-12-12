@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/driver"
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
 
@@ -80,7 +81,8 @@ func expandResources(m *manifest.Manifest, stack manifest.Stack, templates []str
 		"${account}", account,
 		"${region}", region,
 		"${slug}", stack.Slug,
-		"${bucket}", "detectai-"+stack.Slug+"-tfstate-"+account,
+		"${project}", m.Project,
+		"${bucket}", driver.BucketName(m.Project, stack.Slug, account),
 	)
 	out := make([]string, 0, len(templates))
 	for _, template := range templates {

@@ -10,6 +10,7 @@ import (
 
 func TestRulePrecedenceAndPlaneFilter(t *testing.T) {
 	m := loadManifest(t, `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -52,8 +53,37 @@ layers:
 	}
 }
 
+func TestProjectManifestSource(t *testing.T) {
+	m := loadManifest(t, `version: 1
+project: otherproj
+planes:
+  aws: {}
+layers:
+  - name: secrets
+    defaults:
+      inject:
+        - {var: TF_VAR_project, manifest: project}
+        - {var: TF_VAR_SLUG, manifest: slug}
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+`)
+	result, err := inject.Build(m, m.Stacks[0], values.Values{}, "aws", "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Env["TF_VAR_project"] != "otherproj" {
+		t.Errorf("TF_VAR_project = %q, want otherproj", result.Env["TF_VAR_project"])
+	}
+	if result.Env["TF_VAR_SLUG"] != "svc" {
+		t.Errorf("TF_VAR_SLUG = %q, want svc", result.Env["TF_VAR_SLUG"])
+	}
+}
+
 func TestSourcesAndFormats(t *testing.T) {
 	m := loadManifest(t, `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -101,6 +131,7 @@ layers:
 
 func TestUnresolvedRuleWithoutDefaultErrors(t *testing.T) {
 	m := loadManifest(t, `version: 1
+project: detectai
 planes:
   aws: {}
 layers:
@@ -126,6 +157,7 @@ layers:
 
 func TestLedgerUsesSchemaVariableAndAttributes(t *testing.T) {
 	m := loadManifest(t, `version: 1
+project: detectai
 planes:
   aws: {}
 schema:
@@ -166,6 +198,7 @@ layers:
 
 func TestValuesShapeUsesDeclaredKeys(t *testing.T) {
 	m := loadManifest(t, `version: 1
+project: detectai
 planes:
   aws: {}
 schema:
@@ -208,6 +241,7 @@ layers:
 
 func TestLedgerFiltersResourcesByPlane(t *testing.T) {
 	m := loadManifest(t, `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {}
@@ -250,6 +284,7 @@ layers:
 
 func TestBackendDerivation(t *testing.T) {
 	m := loadManifest(t, `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}

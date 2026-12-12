@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -64,6 +65,9 @@ func decode(r io.Reader) (*Manifest, error) {
 }
 
 func flatten(m *Manifest) {
+	expand := func(value string) string {
+		return strings.ReplaceAll(value, "${project}", m.Project)
+	}
 	for _, layer := range m.Layers {
 		for i := range layer.Stacks {
 			stack := &layer.Stacks[i]
@@ -71,12 +75,19 @@ func flatten(m *Manifest) {
 			rules = append(rules, layer.Defaults.Inject...)
 			stack.Inject = append(rules, stack.Inject...)
 			stack.RecoveryWindow = layer.Defaults.RecoveryWindow
+			stack.SeederRole = expand(stack.SeederRole)
 			m.Stacks = append(m.Stacks, *stack)
 		}
 		for i := range layer.Components {
 			component := &layer.Components[i]
 			component.Layer = layer.Name
 			component.Planes = append([]string{}, layer.Planes...)
+			for j := range component.Resources {
+				component.Resources[j].Name = expand(component.Resources[j].Name)
+			}
+			for j := range component.Consumes {
+				component.Consumes[j].Item = expand(component.Consumes[j].Item)
+			}
 			m.Components = append(m.Components, *component)
 		}
 	}

@@ -15,6 +15,7 @@ import (
 )
 
 const catalog = `version: 1
+project: detectai
 planes:
   floci: {endpoint: http://localhost:4566}
   aws: {}

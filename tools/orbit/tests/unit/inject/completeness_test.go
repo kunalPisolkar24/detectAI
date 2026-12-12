@@ -10,6 +10,7 @@ import (
 )
 
 const completenessCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
 schema:

@@ -13,6 +13,7 @@ import (
 )
 
 const twoModuleCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}

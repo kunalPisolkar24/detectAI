@@ -22,6 +22,7 @@ import (
 )
 
 const catalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -87,6 +88,7 @@ layers:
 `
 
 const devCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -155,6 +157,7 @@ layers:
 `
 
 const flociComposeCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -209,6 +212,7 @@ layers:
 `
 
 const parallelCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -293,6 +297,7 @@ layers:
 `
 
 const ruleCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
 defaults:
@@ -324,6 +329,7 @@ layers:
 `
 
 const sharedStackCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   dev: {}
@@ -369,6 +375,7 @@ func emptySource(_ context.Context, _ manifest.Stack, _ values.LoadContext) (val
 }
 
 const targetsCatalog = `version: 1
+project: detectai
 planes: {aws: {}}
 defaults:
   region: ap-southeast-2
@@ -2081,6 +2088,7 @@ func TestBackupRestoreIgnoreBrokenValues(t *testing.T) {
 }
 
 const recoverCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -2466,6 +2474,7 @@ func TestFlociDestroyStampsCleanupOntoComposeSibling(t *testing.T) {
 }
 
 const composeOnlyCatalog = `version: 1
+project: detectai
 planes:
   floci: {endpoint: http://localhost:4566}
   aws: {}
@@ -2578,6 +2587,7 @@ func TestAuditFailureFailsApply(t *testing.T) {
 }
 
 const secretsCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}

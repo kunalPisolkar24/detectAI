@@ -10,6 +10,7 @@ import (
 
 func testCatalog() *manifest.Manifest {
 	return &manifest.Manifest{
+		Project: "detectai",
 		Planes: map[string]manifest.PlaneConfig{
 			"dev":   {},
 			"floci": {Endpoint: "http://localhost:4566"},

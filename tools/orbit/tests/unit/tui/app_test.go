@@ -502,6 +502,7 @@ func TestCompletionShowsSkipped(t *testing.T) {
 
 func TestDependencyAutoSelection(t *testing.T) {
 	const depsCatalog = `version: 1
+project: detectai
 planes: {floci: {}, aws: {}, dev: {}}
 layers:
   - name: infra
@@ -534,6 +535,7 @@ layers:
 
 func TestSelectionScreenFiltersByPlane(t *testing.T) {
 	const planeCatalog = `version: 1
+project: detectai
 planes: {floci: {}, aws: {}, dev: {}}
 layers:
   - name: infra
@@ -1688,6 +1690,7 @@ func manyComponentsCatalog(t *testing.T, n int) string {
 	t.Helper()
 	var b strings.Builder
 	b.WriteString(`version: 1
+project: detectai
 planes: {floci: {}, aws: {}, dev: {}}
 layers:
   - name: infra
@@ -1877,6 +1880,7 @@ func TestMFAFormSurvivesResize(t *testing.T) {
 }
 
 const seederCatalog = `version: 1
+project: detectai
 planes: {floci: {}, aws: {}, dev: {}}
 layers:
   - name: infra

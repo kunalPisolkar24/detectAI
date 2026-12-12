@@ -26,14 +26,14 @@ var (
 var validLayers = map[string]bool{"infra": true, "secrets": true, "deployment": true, "observability": true}
 
 var manifestSources = map[string]bool{
-	"region": true, "slug": true, "recovery_window": true, "plane_endpoint": true,
+	"region": true, "slug": true, "project": true, "recovery_window": true, "plane_endpoint": true,
 }
 
 var injectFormats = map[string]bool{"": true, "raw": true, "json": true, "csv_json": true}
 
-// Bucket names are detectai-<slug>-tfstate-<12-digit account>: 63-char S3
-// limit leaves 33 chars for the slug.
-const maxSlugLength = 33
+// Bucket names are <project>-<slug>-tfstate-<12-digit account>: the
+// project and slug lengths must together fit the 63-character S3 limit.
+const maxBucketLength = 63
 
 type refCheck struct {
 	field string
@@ -197,6 +197,11 @@ func (v *validator) manifest() {
 	m := v.m
 	if m.Version != 1 {
 		v.add("version", "must be 1, got %d", m.Version)
+	}
+	if m.Project == "" {
+		v.add("project", "is required")
+	} else if !slugRE.MatchString(m.Project) {
+		v.add("project", "%q must be lowercase letters, digits and hyphens", m.Project)
 	}
 	if len(m.Layers) == 0 {
 		v.add("layers", "at least one layer is required")
@@ -376,8 +381,8 @@ func (v *validator) stack(i int, stack Stack) {
 			v.add(base+".slug", "duplicate slug %q", stack.Slug)
 		}
 		v.seenSlugs[stack.Slug] = true
-		if len(stack.Slug) > maxSlugLength {
-			v.add(base+".slug", "must be at most %d characters", maxSlugLength)
+		if bucketLen := len(v.m.Project) + 1 + len(stack.Slug) + len("-tfstate-") + 12; bucketLen > maxBucketLength {
+			v.add(base+".slug", "state bucket name %q would be %d characters, over the %d-character S3 limit", v.m.Project+"-"+stack.Slug+"-tfstate-xxxxxxxxxxxx", bucketLen, maxBucketLength)
 		}
 		if !slugRE.MatchString(stack.Slug) {
 			v.add(base+".slug", "%q must be lowercase letters, digits and hyphens", stack.Slug)
@@ -393,6 +398,9 @@ func (v *validator) stack(i int, stack Stack) {
 	}
 	if stack.SeederRole != "" && !roleRE.MatchString(stack.SeederRole) {
 		v.add(base+".seeder_role", "%q is not an IAM role name", stack.SeederRole)
+	}
+	if len(stack.SeederRole) > 64 {
+		v.add(base+".seeder_role", "must be at most 64 characters")
 	}
 	v.injectRules(base+".inject", stack.Inject)
 }
@@ -832,7 +840,7 @@ func (v *validator) policyStatements(base string, statements []PolicyStatement) 
 			for _, match := range matches {
 				token := match[0]
 				switch {
-				case token == "${account}" || token == "${region}" || token == "${slug}" || token == "${bucket}":
+				case token == "${account}" || token == "${region}" || token == "${slug}" || token == "${project}" || token == "${bucket}":
 				case strings.HasPrefix(token, "${resources:") && strings.HasSuffix(token, "}"):
 					resourceTokens++
 					typeName := strings.TrimSuffix(strings.TrimPrefix(token, "${resources:"), "}")

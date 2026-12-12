@@ -85,6 +85,8 @@ func resolveSource(
 		return m.Defaults.Region, m.Defaults.Region != ""
 	case rule.Manifest == "slug":
 		return stack.Slug, stack.Slug != ""
+	case rule.Manifest == "project":
+		return m.Project, m.Project != ""
 	case rule.Manifest == "recovery_window":
 		return strconv.Itoa(stack.RecoveryWindow), true
 	case rule.Manifest == "plane_endpoint":

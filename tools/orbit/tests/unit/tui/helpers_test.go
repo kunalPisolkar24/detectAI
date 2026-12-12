@@ -16,6 +16,7 @@ import (
 )
 
 const catalog = `version: 1
+project: detectai
 planes:
   floci: {}
   aws: {}

@@ -68,6 +68,7 @@ func TestParseExportQuotesAndHashInValue(t *testing.T) {
 func TestEnvFileSourceResolvesFromManifestRoot(t *testing.T) {
 	dir := t.TempDir()
 	manifestPath := writeFile(t, dir, "orbit.yaml", `version: 1
+project: detectai
 layers:
   - name: secrets
     stacks:
