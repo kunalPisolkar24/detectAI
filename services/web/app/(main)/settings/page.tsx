@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import type { Metadata } from "next"
 
 import { SettingsView } from "@/features/settings/components/settings-view"
@@ -10,7 +11,9 @@ export const metadata: Metadata = {
 export default function SettingsPage() {
   return (
     <main className="flex-1 overflow-y-auto">
-      <SettingsView />
+      <Suspense>
+        <SettingsView />
+      </Suspense>
     </main>
   )
 }

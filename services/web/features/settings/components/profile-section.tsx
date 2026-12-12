@@ -31,7 +31,6 @@ export function ProfileSection() {
     isPending: isSaving,
     errorMessage,
     reset: resetUpdate,
-    isEditable,
   } = useUpdateProfile()
   const [isEditing, setIsEditing] = useState(false)
 
@@ -90,7 +89,6 @@ export function ProfileSection() {
                     variant="outline"
                     size="sm"
                     onClick={() => setIsEditing(true)}
-                    disabled={!isEditable}
                   >
                     Edit profile
                   </Button>
@@ -115,12 +113,6 @@ export function ProfileSection() {
                     </span>
                   ) : null}
                 </div>
-
-                {!isEditable ? (
-                  <p className="text-xs text-muted-foreground">
-                    Profile editing is coming soon.
-                  </p>
-                ) : null}
               </>
             )}
           </div>

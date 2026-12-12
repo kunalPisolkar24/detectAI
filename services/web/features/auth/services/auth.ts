@@ -9,11 +9,14 @@ import {
 } from "@/features/auth/schemas/auth"
 import {
   getMe,
+  linkOAuthAccount as linkOAuthAccountRpc,
   login,
   oauthSignIn,
   register,
   UsersServiceError,
   type ClientInfo,
+  type LinkedAccount,
+  type OAuthSignInInput,
 } from "@/lib/users/client"
 
 export type { ClientInfo }
@@ -61,6 +64,8 @@ function oauthServiceFailure(error: unknown): never {
       case "verification_failed":
       case "unauthenticated":
         fail("verification_failed")
+      case "email_mismatch":
+        fail("email_mismatch")
       case "email_unverified":
       case "failed_precondition":
         fail("email_unverified")
@@ -188,16 +193,72 @@ export type OAuthAccount = {
   access_token?: string | null
 }
 
+function oauthInputFromAccount(account: OAuthAccount): OAuthSignInInput | null {
+  return account.provider === "google" && account.id_token
+    ? { provider: "google", idToken: account.id_token }
+    : account.provider === "github" && account.access_token
+      ? { provider: "github", accessToken: account.access_token }
+      : null
+}
+
+export type LinkOAuthErrorKey =
+  | "verification_failed"
+  | "email_unverified"
+  | "email_mismatch"
+  | "provider_linked"
+  | "invalid_argument"
+  | "session_expired"
+  | "service_unavailable"
+
+export type LinkOAuthResult =
+  | { ok: true; accounts: LinkedAccount[] }
+  | { ok: false; key: LinkOAuthErrorKey }
+
+function linkErrorKey(error: unknown): LinkOAuthErrorKey {
+  if (error instanceof UsersServiceError) {
+    switch (error.oauthError ?? error.code) {
+      case "verification_failed":
+        return "verification_failed"
+      case "email_mismatch":
+        return "email_mismatch"
+      case "email_unverified":
+      case "failed_precondition":
+        return "email_unverified"
+      case "provider_linked":
+      case "already_exists":
+        return "provider_linked"
+      case "invalid_argument":
+        return "invalid_argument"
+      case "unauthenticated":
+        return "session_expired"
+    }
+  }
+  console.error("oauth account linking failed", error)
+  return "service_unavailable"
+}
+
+// Links the provider account to the already signed-in users session. Unlike
+// authenticateOAuth this never creates a new users session.
+export async function linkOAuthAccount(
+  account: OAuthAccount,
+  sessionId: string,
+): Promise<LinkOAuthResult> {
+  const input = oauthInputFromAccount(account)
+  if (!input) return { ok: false, key: "verification_failed" }
+
+  try {
+    const accounts = await linkOAuthAccountRpc(sessionId, input)
+    return { ok: true, accounts }
+  } catch (error) {
+    return { ok: false, key: linkErrorKey(error) }
+  }
+}
+
 export async function authenticateOAuth(
   account: OAuthAccount,
   clientInfo?: ClientInfo,
 ): Promise<AuthenticatedUser> {
-  const input =
-    account.provider === "google" && account.id_token
-      ? ({ provider: "google", idToken: account.id_token } as const)
-      : account.provider === "github" && account.access_token
-        ? ({ provider: "github", accessToken: account.access_token } as const)
-        : null
+  const input = oauthInputFromAccount(account)
   if (!input) fail("verification_failed")
 
   const session = await oauthSignIn(input, clientInfo).catch(oauthServiceFailure)

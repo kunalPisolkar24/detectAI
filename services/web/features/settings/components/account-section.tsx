@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { BadgeCheck, CircleAlert } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { LinkedAccounts } from "@/features/settings/components/linked-accounts"
 import { SessionList } from "@/features/settings/components/session-list"
 import { SettingsSection } from "@/features/settings/components/settings-section"
 import { SignOutControls } from "@/features/settings/components/sign-out-controls"
@@ -24,7 +25,10 @@ export function AccountSection() {
   const { data: user, isPending, error } = useMe()
 
   return (
-    <SettingsSection title="Account" description="Account details, active sessions, and sign-out.">
+    <SettingsSection
+      title="Account"
+      description="Account details, linked accounts, active sessions, and sign-out."
+    >
       <div className="space-y-8">
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Account details</h3>
@@ -53,6 +57,11 @@ export function AccountSection() {
               <DetailCard label="Member since">{formatDate(user.createdAt) ?? "—"}</DetailCard>
             </div>
           )}
+        </div>
+
+        <div className="space-y-3">
+          <h3 className="text-base font-semibold">Linked accounts</h3>
+          <LinkedAccounts email={user?.email} />
         </div>
 
         <div className="space-y-3">

@@ -1,4 +1,5 @@
 import NextAuth from "next-auth"
+import { getToken } from "next-auth/jwt"
 import Credentials from "next-auth/providers/credentials"
 import GitHub from "next-auth/providers/github"
 import Google from "next-auth/providers/google"
@@ -7,10 +8,12 @@ import {
   authenticate,
   authenticateOAuth,
   clientInfoFromRequest,
+  linkOAuthAccount,
   validateUsersSession,
 } from "@/features/auth/services/auth"
 import { env, isDev } from "@/lib/config/env"
 import { UsersServiceError } from "@/lib/users/client"
+import { readLinkIntent } from "@/lib/users/link-intent"
 
 type TokenUser = {
   id?: string
@@ -63,7 +66,11 @@ const credentials = Credentials({
   authorize: (credentials, request) => authenticate(credentials, clientInfoFromRequest(request)),
 })
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+// The lazy config form gives callbacks the current request. The OAuth
+// linking flow needs it: the intent cookie set by the link start endpoint
+// and the previous session token both arrive on the provider callback
+// request, while the jwt/signIn callback params carry neither.
+export const { handlers, auth, signIn, signOut } = NextAuth((request) => ({
   providers: [
     GitHub({ clientId: env.auth.github.id, clientSecret: env.auth.github.secret }),
     Google({ clientId: env.auth.google.id, clientSecret: env.auth.google.secret }),
@@ -74,9 +81,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: isDev,
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
+    async signIn({ account }) {
+      if (!account || (account.provider !== "google" && account.provider !== "github")) {
+        return true
+      }
+
+      const intent = readLinkIntent(request?.headers.get("cookie"))
+      if (!intent || intent !== account.provider) return true
+
+      const existing = request ? await getToken({ req: request, secret: env.auth.secret }) : null
+      const existingSessionId =
+        typeof existing?.sessionId === "string" ? existing.sessionId : null
+      if (!existingSessionId) return true
+
+      const result = await linkOAuthAccount(account, existingSessionId)
+      return result.ok
+        ? `/settings?link=linked&provider=${account.provider}`
+        : `/settings?link_error=${result.key}&provider=${account.provider}`
+    },
     async jwt(params) {
       const { token, user, account, trigger, session: sessionUpdate } = params
-      const request = (params as { request?: unknown }).request
+      const requestFromParams = (params as { request?: unknown }).request
+      const clientInfo = clientInfoFromRequest(requestFromParams ?? request)
       if (trigger === "update") {
         const name = (sessionUpdate as { name?: unknown } | undefined)?.name
         if (typeof name === "string" && name.trim()) {
@@ -84,7 +110,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
       }
       if (account && (account.provider === "google" || account.provider === "github")) {
-        const oauthUser = await authenticateOAuth(account, clientInfoFromRequest(request))
+        const oauthUser = await authenticateOAuth(account, clientInfo)
         token.sessionId = oauthUser.sessionId
         token.usersCheckedAt = Math.floor(Date.now() / 1000)
         token.sub = oauthUser.id
@@ -113,4 +139,4 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return session
     },
   },
-})
+}))

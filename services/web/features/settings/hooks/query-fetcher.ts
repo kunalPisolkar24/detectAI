@@ -1,6 +1,16 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { signOut } from "next-auth/react"
 
+export class AuthedFetchError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message)
+    this.name = "AuthedFetchError"
+  }
+}
+
 export async function fetchAuthedJson<T>(
   url: string,
   queryClient: QueryClient,
@@ -12,8 +22,12 @@ export async function fetchAuthedJson<T>(
     // JWT is still valid; end the local session instead of dead-ending.
     queryClient.removeQueries()
     await signOut({ callbackUrl: "/login" })
-    throw new Error("Unable to load data")
+    throw new AuthedFetchError("Unable to load data")
   }
-  if (!response.ok) throw new Error("Unable to load data")
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+    const code = typeof body?.error === "string" ? body.error : undefined
+    throw new AuthedFetchError("Unable to load data", code)
+  }
   return (await response.json()) as T
 }

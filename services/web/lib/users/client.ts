@@ -143,12 +143,74 @@ export type OAuthSignInInput =
   | { provider: "google"; idToken: string }
   | { provider: "github"; accessToken: string }
 
+function oauthBody(input: OAuthSignInInput): object {
+  return input.provider === "google"
+    ? { provider: "OAUTH_PROVIDER_GOOGLE", idToken: input.idToken }
+    : { provider: "OAUTH_PROVIDER_GITHUB", accessToken: input.accessToken }
+}
+
 export function oauthSignIn(input: OAuthSignInInput, clientInfo?: ClientInfo): Promise<AuthSession> {
-  const body =
-    input.provider === "google"
-      ? { provider: "OAUTH_PROVIDER_GOOGLE", idToken: input.idToken }
-      : { provider: "OAUTH_PROVIDER_GITHUB", accessToken: input.accessToken }
-  return call<AuthSession>(`${AUTH_PROCEDURES}/OAuthSignIn`, body, clientHeaders(clientInfo))
+  return call<AuthSession>(`${AUTH_PROCEDURES}/OAuthSignIn`, oauthBody(input), clientHeaders(clientInfo))
+}
+
+export type OAuthProvider = OAuthSignInInput["provider"]
+
+export type LinkedAccount = {
+  provider: OAuthProvider
+  providerEmail: string
+  connectedAt: string | null
+}
+
+type LinkedAccountResponse = {
+  provider?: string
+  providerEmail?: string
+  connectedAt?: string
+}
+
+type ListLinkedAccountsResponse = {
+  accounts?: LinkedAccountResponse[]
+}
+
+function toLinkedAccount(account: LinkedAccountResponse): LinkedAccount | null {
+  const provider =
+    account.provider === "OAUTH_PROVIDER_GOOGLE"
+      ? "google"
+      : account.provider === "OAUTH_PROVIDER_GITHUB"
+        ? "github"
+        : null
+  if (!provider) return null
+  return {
+    provider,
+    providerEmail: account.providerEmail ?? "",
+    connectedAt: account.connectedAt ?? null,
+  }
+}
+
+function toLinkedAccounts(response: ListLinkedAccountsResponse): LinkedAccount[] {
+  return (response.accounts ?? [])
+    .map(toLinkedAccount)
+    .filter((account): account is LinkedAccount => account !== null)
+}
+
+export async function linkOAuthAccount(
+  sessionId: string,
+  input: OAuthSignInInput,
+): Promise<LinkedAccount[]> {
+  const response = await call<ListLinkedAccountsResponse>(
+    `${USER_PROCEDURES}/LinkOAuthAccount`,
+    oauthBody(input),
+    { "X-Session-Id": sessionId },
+  )
+  return toLinkedAccounts(response)
+}
+
+export async function listLinkedAccounts(sessionId: string): Promise<LinkedAccount[]> {
+  const response = await call<ListLinkedAccountsResponse>(
+    `${USER_PROCEDURES}/ListLinkedAccounts`,
+    {},
+    { "X-Session-Id": sessionId },
+  )
+  return toLinkedAccounts(response)
 }
 
 export function getMe(sessionId: string): Promise<UsersServiceUser> {
@@ -177,6 +239,17 @@ export function listSessions(
   return call<{ sessions: SessionSummary[] }>(
     `${USER_PROCEDURES}/ListSessions`,
     {},
+    { "X-Session-Id": sessionId },
+  )
+}
+
+export function updateProfile(
+  sessionId: string,
+  input: { firstName: string; lastName: string },
+): Promise<UsersServiceUser> {
+  return call<UsersServiceUser>(
+    `${USER_PROCEDURES}/UpdateProfile`,
+    { firstName: input.firstName, lastName: input.lastName },
     { "X-Session-Id": sessionId },
   )
 }

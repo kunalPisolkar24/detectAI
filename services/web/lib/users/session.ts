@@ -16,6 +16,7 @@ async function readSessionId(request: Request): Promise<string | null> {
 export async function withAuth(
   request: Request,
   handler: (sessionId: string) => Promise<Response>,
+  options?: { onUsersError?: (error: UsersServiceError) => Response | null },
 ): Promise<Response> {
   const sessionId = await readSessionId(request)
   if (!sessionId) return unauthorized()
@@ -24,7 +25,12 @@ export async function withAuth(
     return await handler(sessionId)
   } catch (error) {
     if (error instanceof UsersServiceError) {
-      if (error.code === "unauthenticated") return unauthorized()
+      // verification_failed also arrives as unauthenticated with an
+      // oauth-error meta; only a bare unauthenticated means the users
+      // session itself is gone.
+      if (error.code === "unauthenticated" && !error.oauthError) return unauthorized()
+      const mapped = options?.onUsersError?.(error)
+      if (mapped) return mapped
       console.error("users service call failed", error)
       return NextResponse.json({ error: "Bad Gateway" }, { status: 502 })
     }
