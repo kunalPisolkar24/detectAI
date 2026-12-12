@@ -1,10 +1,13 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
+import { useSearchParams } from "next/navigation"
 
 import { BadgeCheck, CircleAlert } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { ErrorPill } from "@/components/ui/error-pill"
+import { AUTH_ERROR_MESSAGES } from "@/features/auth/constants"
 import { LinkedAccounts } from "@/features/settings/components/linked-accounts"
 import { SessionList } from "@/features/settings/components/session-list"
 import { SettingsSection } from "@/features/settings/components/settings-section"
@@ -22,6 +25,15 @@ function DetailCard({ label, children }: { label: string; children: ReactNode })
 }
 
 export function AccountSection() {
+  const searchParams = useSearchParams()
+  // Captured once on mount so stripping link_error from the URL does not
+  // clear it; unmounting on tab change discards it.
+  const [linkError] = useState<string | null>(() => {
+    const linkErrorParam = searchParams.get("link_error")
+    if (!linkErrorParam) return null
+    return AUTH_ERROR_MESSAGES[linkErrorParam] ?? AUTH_ERROR_MESSAGES.unknown
+  })
+
   const { data: user, isPending, error } = useMe()
 
   return (
@@ -61,6 +73,7 @@ export function AccountSection() {
 
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Linked accounts</h3>
+          {linkError ? <ErrorPill className="mx-0">{linkError}</ErrorPill> : null}
           <LinkedAccounts email={user?.email} />
         </div>
 
