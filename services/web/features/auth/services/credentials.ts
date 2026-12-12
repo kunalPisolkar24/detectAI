@@ -1,10 +1,6 @@
 import { verifyTurnstileAction } from "@/features/auth/actions/verify-turnstile"
-import {
-  LoginSchema,
-  SignupSchema,
-  type LoginValues,
-  type SignupValues,
-} from "@/features/auth/schemas/auth"
+import { LoginSchema, SignupSchema } from "@/features/auth/schemas/auth"
+import type { LoginValues, SignupValues } from "@/features/auth/schemas/types"
 import { fail, serviceFailure } from "@/features/auth/services/errors"
 import {
   toAuthenticatedUser,

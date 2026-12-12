@@ -19,6 +19,3 @@ export const LoginSchema = z.object({
   email: z.email({ message: "Please enter a valid email address" }),
   password: z.string().min(1, { message: "Please enter your password" }),
 })
-
-export type SignupValues = z.infer<typeof SignupSchema>
-export type LoginValues = z.infer<typeof LoginSchema>

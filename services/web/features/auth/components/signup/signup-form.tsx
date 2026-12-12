@@ -25,7 +25,8 @@ import { TurnstileField } from "@/features/auth/components/turnstile-field"
 import { AUTH_COPY } from "@/features/auth/constants"
 import { useCredentialsAuth } from "@/features/auth/hooks/use-credentials-auth"
 import { useTurnstile } from "@/features/auth/hooks/use-turnstile"
-import { SignupSchema, type SignupValues } from "@/features/auth/schemas/auth"
+import { SignupSchema } from "@/features/auth/schemas/auth"
+import type { SignupValues } from "@/features/auth/schemas/types"
 
 export function SignupForm() {
   const turnstile = useTurnstile()

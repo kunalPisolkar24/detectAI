@@ -5,17 +5,12 @@ import { signIn } from "next-auth/react"
 import { useRouter } from "next/navigation"
 
 import { AUTH_ERROR_MESSAGES } from "@/features/auth/constants"
+import type {
+  CredentialsAuthIntent,
+  CredentialsAuthValues,
+} from "@/features/auth/hooks/types"
 
-type CredentialsAuthValues = {
-  email: string
-  password: string
-  confirmPassword?: string
-  firstName?: string
-  lastName?: string
-  turnstileToken: string
-}
-
-export function useCredentialsAuth(intent: "login" | "signup") {
+export function useCredentialsAuth(intent: CredentialsAuthIntent) {
   const router = useRouter()
 
   const mutation = useMutation({

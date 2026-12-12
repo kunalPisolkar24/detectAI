@@ -24,12 +24,10 @@ import { TurnstileField } from "@/features/auth/components/turnstile-field"
 import { AUTH_COPY } from "@/features/auth/constants"
 import { useCredentialsAuth } from "@/features/auth/hooks/use-credentials-auth"
 import { useTurnstile } from "@/features/auth/hooks/use-turnstile"
-import { LoginSchema, type LoginValues } from "@/features/auth/schemas/auth"
+import { LoginSchema } from "@/features/auth/schemas/auth"
+import type { LoginValues } from "@/features/auth/schemas/types"
 
-interface LoginFormProps {
-  callbackUrl?: string
-  initialError?: string | null
-}
+import type { LoginFormProps } from "./interfaces"
 
 export function LoginForm({ callbackUrl, initialError }: LoginFormProps) {
   const [rememberMe, setRememberMe] = useState(false)
