@@ -82,7 +82,20 @@ export function ProfileSection() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <h3 className="truncate text-xl font-semibold">{user.name}</h3>
-                    <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+                    <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                      <span className="truncate">{user.email}</span>
+                      {user.emailVerified ? (
+                        <Badge variant="success">
+                          <BadgeCheck aria-hidden="true" />
+                          Email verified
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline">
+                          <CircleAlert aria-hidden="true" />
+                          Email not verified
+                        </Badge>
+                      )}
+                    </p>
                   </div>
                   <Button
                     type="button"
@@ -94,25 +107,14 @@ export function ProfileSection() {
                   </Button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {user.emailVerified ? (
-                    <Badge variant="success">
-                      <BadgeCheck aria-hidden="true" />
-                      Email verified
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline">
-                      <CircleAlert aria-hidden="true" />
-                      Email not verified
-                    </Badge>
-                  )}
-                  {memberSince ? (
+                {memberSince ? (
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Calendar className="size-4" aria-hidden="true" />
                       Member since {memberSince}
                     </span>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
               </>
             )}
           </div>
