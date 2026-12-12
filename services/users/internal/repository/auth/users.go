@@ -66,10 +66,6 @@ func (r *AuthStore) SetEmailVerified(ctx context.Context, id uuid.UUID, verified
 	return pgutil.Wrap("set email verified", err, nil, nil)
 }
 
-func (r *AuthStore) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	return pgutil.Wrap("delete user", r.queries.DeleteUser(ctx, id), nil, nil)
-}
-
 func userFrom(
 	id uuid.UUID,
 	email, name, firstName, lastName, image string,

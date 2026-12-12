@@ -53,18 +53,6 @@ func (r *AuthStore) ListAuthIdentitiesForUser(ctx context.Context, userID uuid.U
 	return identities, nil
 }
 
-func (r *AuthStore) UpdateAuthIdentityEmail(ctx context.Context, id uuid.UUID, email string) error {
-	err := r.queries.UpdateAuthIdentityEmail(ctx, sqlc.UpdateAuthIdentityEmailParams{
-		ID:            id,
-		ProviderEmail: email,
-	})
-	return pgutil.Wrap("update auth identity email", err, nil, nil)
-}
-
-func (r *AuthStore) DeleteAuthIdentity(ctx context.Context, id uuid.UUID) error {
-	return pgutil.Wrap("delete auth identity", r.queries.DeleteAuthIdentity(ctx, id), nil, nil)
-}
-
 func identityFrom(
 	id, userID uuid.UUID,
 	provider, accountID, email string,

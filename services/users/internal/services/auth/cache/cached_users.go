@@ -113,26 +113,6 @@ func (s *CachedUsers) SetEmailVerified(ctx context.Context, id uuid.UUID, verifi
 	})
 }
 
-func (s *CachedUsers) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	resource := keys.UserResource(id.String())
-	invalidateKeys := []string{keys.DataKey(resource)}
-
-	if email := s.emailFor(ctx, id); email != "" {
-		invalidateKeys = append(invalidateKeys, keys.DataKey(keys.EmailResource(email)))
-	}
-
-	return s.write(ctx, resource, func(ctx context.Context) error {
-		_, err := within(ctx, s.queryTimeout, func(ctx context.Context) (struct{}, error) {
-			return struct{}{}, s.repo.DeleteUser(ctx, id)
-		})
-		if err != nil {
-			return err
-		}
-		s.invalidate(ctx, invalidateKeys...)
-		return nil
-	})
-}
-
 func (s *CachedUsers) Invalidate(ctx context.Context, id uuid.UUID) error {
 	resource := keys.UserResource(id.String())
 	return s.write(ctx, resource, func(ctx context.Context) error {
@@ -268,23 +248,6 @@ func (s *CachedUsers) missing(ctx context.Context, key string) bool {
 	}
 	s.recordCache(observability.CacheOperationUserNegative, result, start)
 	return marked
-}
-
-func (s *CachedUsers) emailFor(ctx context.Context, id uuid.UUID) string {
-	if user, ok := s.cachedByID(ctx, id.String()); ok {
-		return user.Email
-	}
-	user, err := within(ctx, s.queryTimeout, func(ctx context.Context) (authmodels.User, error) {
-		return s.repo.GetUserByID(ctx, id)
-	})
-	if err != nil {
-		return ""
-	}
-	return user.Email
-}
-
-func (s *CachedUsers) cachedByID(ctx context.Context, id string) (authmodels.User, bool) {
-	return s.cached(ctx, keys.DataKey(keys.UserResource(id)))
 }
 
 func (s *CachedUsers) markMissing(ctx context.Context, resource string) {

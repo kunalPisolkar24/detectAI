@@ -85,7 +85,6 @@ type fakeRepo struct {
 	getUserErr       error
 	updateErr        error
 	verifyErr        error
-	deleteUserErr    error
 	registerOAuthErr error
 	users            map[uuid.UUID]authmodels.User
 	byEmail          map[string]uuid.UUID
@@ -190,22 +189,6 @@ func (f *fakeRepo) SetEmailVerified(_ context.Context, id uuid.UUID, at time.Tim
 	return nil
 }
 
-func (f *fakeRepo) DeleteUser(_ context.Context, id uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.deleteUserErr != nil {
-		return f.deleteUserErr
-	}
-	f.inc("DeleteUser")
-	user, ok := f.users[id]
-	if !ok {
-		return models.ErrNotFound
-	}
-	delete(f.users, id)
-	delete(f.byEmail, user.Email)
-	return nil
-}
-
 func (f *fakeRepo) RegisterUser(context.Context, authmodels.User, authmodels.Session, uuid.UUID) error {
 	return nil
 }
@@ -262,7 +245,7 @@ func (f *fakeRepo) TouchSession(_ context.Context, id uuid.UUID, seenAt, expires
 	return true, nil
 }
 
-func (f *fakeRepo) ListSessionsForUser(_ context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
+func (f *fakeRepo) ListSessionsForUser(_ context.Context, userID, _ uuid.UUID) ([]authmodels.SessionSummary, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.inc("ListSessionsForUser")
@@ -423,12 +406,6 @@ func TestCachedUsersWritesInvalidate(t *testing.T) {
 
 	if err := cached.SetEmailVerified(ctx, user.ID, time.Now()); err != nil {
 		t.Fatalf("SetEmailVerified: %v", err)
-	}
-	if err := cached.DeleteUser(ctx, user.ID); err != nil {
-		t.Fatalf("DeleteUser: %v", err)
-	}
-	if _, err := cached.GetUserByEmail(ctx, "ada@example.com"); !errors.Is(err, models.ErrNotFound) {
-		t.Fatalf("GetUserByEmail after delete error = %v, want ErrNotFound", err)
 	}
 }
 
@@ -592,21 +569,6 @@ func TestCachedUsersEmailNotFoundMarksNegative(t *testing.T) {
 	}
 	if repo.calls["GetUserByEmail"] != 1 {
 		t.Fatalf("repo GetUserByEmail calls = %d, want 1 (negative marker serves second)", repo.calls["GetUserByEmail"])
-	}
-}
-
-func TestCachedUsersDeleteCold(t *testing.T) {
-	ctx := context.Background()
-	repo := newFakeRepo()
-	user := testUser("ada@example.com")
-	repo.seedUser(user)
-	cached := newCachedUsers(repo, newFakeStore())
-
-	if err := cached.DeleteUser(ctx, user.ID); err != nil {
-		t.Fatalf("DeleteUser cold: %v", err)
-	}
-	if repo.calls["DeleteUser"] != 1 {
-		t.Fatalf("repo DeleteUser calls = %d, want 1", repo.calls["DeleteUser"])
 	}
 }
 
@@ -808,26 +770,6 @@ func TestCachedUsersStoreWriteFailuresSwallowed(t *testing.T) {
 	}
 }
 
-func TestCachedUsersDeleteColdAndCredentialsPositive(t *testing.T) {
-	ctx := context.Background()
-	repo := newFakeRepo()
-	user := testUser("ada@example.com")
-	repo.seedUser(user)
-	cached := newCachedUsers(repo, newFakeStore())
-
-	creds, err := cached.GetCredentialsByEmail(ctx, "ada@example.com")
-	if err != nil || creds.PasswordHash != "hash" {
-		t.Fatalf("GetCredentialsByEmail = (%+v, %v)", creds, err)
-	}
-
-	if err := cached.DeleteUser(ctx, user.ID); err != nil {
-		t.Fatalf("DeleteUser cold: %v", err)
-	}
-	if _, err := cached.GetUserByEmail(ctx, "ada@example.com"); !errors.Is(err, models.ErrNotFound) {
-		t.Fatalf("GetUserByEmail after delete error = %v, want ErrNotFound", err)
-	}
-}
-
 func TestCachedSessionsStoreFailuresSwallowed(t *testing.T) {
 	ctx := context.Background()
 	repo := newFakeRepo()
@@ -989,22 +931,6 @@ func TestCachedSessionsMissingStoreErrorProceeds(t *testing.T) {
 	}
 }
 
-func TestCachedUsersEmailForRepoErrorStillDeletes(t *testing.T) {
-	ctx := context.Background()
-	repo := newFakeRepo()
-	user := testUser("ada@example.com")
-	repo.seedUser(user)
-	repo.getUserErr = errors.New("db down")
-	cached := newCachedUsers(repo, newFakeStore())
-
-	if err := cached.DeleteUser(ctx, user.ID); err != nil {
-		t.Fatalf("DeleteUser with failing email lookup: %v", err)
-	}
-	if repo.calls["DeleteUser"] != 1 {
-		t.Fatalf("repo DeleteUser calls = %d, want 1", repo.calls["DeleteUser"])
-	}
-}
-
 func TestCachedUsersStoreGetErrorFallsThrough(t *testing.T) {
 	ctx := context.Background()
 	repo := newFakeRepo()
@@ -1130,9 +1056,5 @@ func TestCachedUsersRepoWriteErrorsPropagate(t *testing.T) {
 	repo.verifyErr = boom
 	if err := cached.SetEmailVerified(ctx, user.ID, time.Now()); !errors.Is(err, boom) {
 		t.Fatalf("SetEmailVerified error = %v, want boom", err)
-	}
-	repo.deleteUserErr = boom
-	if err := cached.DeleteUser(ctx, user.ID); !errors.Is(err, boom) {
-		t.Fatalf("DeleteUser error = %v, want boom", err)
 	}
 }

@@ -98,7 +98,7 @@ func (u *User) ListSessions(ctx context.Context, req *connect.Request[usersv1.Li
 		return nil, apierrors.Unauthenticated()
 	}
 	currentID, _ := authintercept.SessionID(req.Header())
-	sessions, err := u.users.ListSessions(ctx, userID)
+	sessions, err := u.users.ListSessions(ctx, userID, currentID)
 	if err != nil {
 		return nil, apierrors.ConnectError(err)
 	}

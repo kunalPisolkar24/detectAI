@@ -15,8 +15,6 @@ type AuthIdentityRepository interface {
 	CreateAuthIdentity(ctx context.Context, identity authmodels.Identity) error
 	GetAuthIdentity(ctx context.Context, provider authmodels.Provider, accountID string) (authmodels.Identity, error)
 	ListAuthIdentitiesForUser(ctx context.Context, userID uuid.UUID) ([]authmodels.Identity, error)
-	UpdateAuthIdentityEmail(ctx context.Context, id uuid.UUID, email string) error
-	DeleteAuthIdentity(ctx context.Context, id uuid.UUID) error
 }
 
 type PaymentAddressRepository interface {
@@ -60,7 +58,7 @@ type SessionRepository interface {
 	CreateSession(ctx context.Context, session authmodels.Session) error
 	GetSessionByID(ctx context.Context, id uuid.UUID) (authmodels.SessionLookup, error)
 	TouchSession(ctx context.Context, id uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error)
-	ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error)
+	ListSessionsForUser(ctx context.Context, userID, currentID uuid.UUID) ([]authmodels.SessionSummary, error)
 	RevokeSession(ctx context.Context, id, userID uuid.UUID) error
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	CleanupExpiredSessions(ctx context.Context, limit int) (int, error)
@@ -77,5 +75,4 @@ type UserRepository interface {
 	GetCredentialsByEmail(ctx context.Context, email string) (authmodels.Credentials, error)
 	UpdateUserProfile(ctx context.Context, id uuid.UUID, name, firstName, lastName, image string) error
 	SetEmailVerified(ctx context.Context, id uuid.UUID, verifiedAt time.Time) error
-	DeleteUser(ctx context.Context, id uuid.UUID) error
 }

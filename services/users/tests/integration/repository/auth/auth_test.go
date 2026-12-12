@@ -96,16 +96,6 @@ func TestRegisterOAuthUserAndIdentities(t *testing.T) {
 	if err != nil || len(identities) != 1 {
 		t.Fatalf("ListAuthIdentitiesForUser = (%+v, %v)", identities, err)
 	}
-	if err := repo.UpdateAuthIdentityEmail(ctx, identity.ID, "new@example.com"); err != nil {
-		t.Fatalf("UpdateAuthIdentityEmail: %v", err)
-	}
-	updated, err := repo.GetAuthIdentity(ctx, authmodels.ProviderGoogle, "google-123")
-	if err != nil || updated.ProviderEmail.String != "new@example.com" {
-		t.Fatalf("updated identity = (%+v, %v)", updated, err)
-	}
-	if err := repo.DeleteAuthIdentity(ctx, identity.ID); err != nil {
-		t.Fatalf("DeleteAuthIdentity: %v", err)
-	}
 }
 
 func TestSessionLifecycle(t *testing.T) {
@@ -153,9 +143,12 @@ func TestSessionLifecycle(t *testing.T) {
 	if err := repo.CreateSession(ctx, second); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
-	sessions, err := repo.ListSessionsForUser(ctx, user.ID)
+	sessions, err := repo.ListSessionsForUser(ctx, user.ID, second.ID)
 	if err != nil || len(sessions) != 2 {
 		t.Fatalf("ListSessionsForUser = (%d sessions, %v), want 2", len(sessions), err)
+	}
+	if sessions[0].ID != second.ID {
+		t.Fatalf("ListSessionsForUser first = %v, want current session %v first despite older activity", sessions[0].ID, second.ID)
 	}
 
 	if err := repo.RevokeSession(ctx, second.ID, user.ID); err != nil {
@@ -200,16 +193,17 @@ func TestProfileVerificationAndCleanup(t *testing.T) {
 		t.Fatalf("updated user = (%+v, %v)", updated, err)
 	}
 
+	if err := repo.UpdateUserProfile(ctx, user.ID, "Patricia", "", "", ""); err != nil {
+		t.Fatalf("UpdateUserProfile name only: %v", err)
+	}
+	renamed, err := repo.GetUserByID(ctx, user.ID)
+	if err != nil || renamed.Name.String != "Patricia" || renamed.FirstName.String != "New" || renamed.LastName.String != "Name" || renamed.Image.String != "img" {
+		t.Fatalf("renamed user = (%+v, %v), want only name changed", renamed, err)
+	}
+
 	deleted, err := repo.CleanupExpiredSessions(ctx, 10)
 	if err != nil || deleted != 1 {
 		t.Fatalf("CleanupExpiredSessions = (%d, %v), want 1", deleted, err)
-	}
-
-	if err := repo.DeleteUser(ctx, user.ID); err != nil {
-		t.Fatalf("DeleteUser: %v", err)
-	}
-	if _, err := repo.GetUserByID(ctx, user.ID); !errors.Is(err, models.ErrNotFound) {
-		t.Fatalf("deleted user error = %v, want ErrNotFound", err)
 	}
 }
 

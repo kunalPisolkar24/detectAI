@@ -90,9 +90,9 @@ func (s *CachedSessions) TouchSession(ctx context.Context, id uuid.UUID, seenAt,
 	})
 }
 
-func (s *CachedSessions) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
+func (s *CachedSessions) ListSessionsForUser(ctx context.Context, userID, currentID uuid.UUID) ([]authmodels.SessionSummary, error) {
 	return within(ctx, s.queryTimeout, func(ctx context.Context) ([]authmodels.SessionSummary, error) {
-		return s.repo.ListSessionsForUser(ctx, userID)
+		return s.repo.ListSessionsForUser(ctx, userID, currentID)
 	})
 }
 

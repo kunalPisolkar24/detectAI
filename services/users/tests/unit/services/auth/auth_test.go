@@ -34,6 +34,8 @@ type fakeStore struct {
 	credErr           error
 	createIdentErr    error
 	oauthConflictOnce bool
+	updateProfileErr  error
+	lastCurrentID     uuid.UUID
 }
 
 func newFakeStore() *fakeStore {
@@ -89,14 +91,25 @@ func (f *fakeStore) GetCredentialsByEmail(_ context.Context, email string) (auth
 func (f *fakeStore) UpdateUserProfile(_ context.Context, id uuid.UUID, name, firstName, lastName, image string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.updateProfileErr != nil {
+		return f.updateProfileErr
+	}
 	user, ok := f.users[id]
 	if !ok {
 		return models.ErrNotFound
 	}
-	user.Name = sql.NullString{String: name, Valid: name != ""}
-	user.FirstName = sql.NullString{String: firstName, Valid: firstName != ""}
-	user.LastName = sql.NullString{String: lastName, Valid: lastName != ""}
-	user.Image = sql.NullString{String: image, Valid: image != ""}
+	if name != "" {
+		user.Name = sql.NullString{String: name, Valid: true}
+	}
+	if firstName != "" {
+		user.FirstName = sql.NullString{String: firstName, Valid: true}
+	}
+	if lastName != "" {
+		user.LastName = sql.NullString{String: lastName, Valid: true}
+	}
+	if image != "" {
+		user.Image = sql.NullString{String: image, Valid: true}
+	}
 	f.users[id] = user
 	return nil
 }
@@ -113,18 +126,6 @@ func (f *fakeStore) SetEmailVerified(_ context.Context, id uuid.UUID, at time.Ti
 	}
 	user.EmailVerifiedAt = sql.NullTime{Time: at, Valid: true}
 	f.users[id] = user
-	return nil
-}
-
-func (f *fakeStore) DeleteUser(_ context.Context, id uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	user, ok := f.users[id]
-	if !ok {
-		return models.ErrNotFound
-	}
-	delete(f.users, id)
-	delete(f.byEmail, user.Email)
 	return nil
 }
 
@@ -205,9 +206,10 @@ func (f *fakeStore) TouchSession(_ context.Context, id uuid.UUID, seenAt, expire
 	return true, nil
 }
 
-func (f *fakeStore) ListSessionsForUser(_ context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
+func (f *fakeStore) ListSessionsForUser(_ context.Context, userID, currentID uuid.UUID) ([]authmodels.SessionSummary, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.lastCurrentID = currentID
 	var out []authmodels.SessionSummary
 	for _, session := range f.sessions {
 		if session.UserID == userID {
@@ -264,6 +266,11 @@ func (f *fakeStore) CreateAuthIdentity(_ context.Context, identity authmodels.Id
 	if _, exists := f.identities[key]; exists {
 		return models.ErrConflict
 	}
+	for _, existing := range f.identities {
+		if existing.UserID == identity.UserID && existing.Provider == identity.Provider {
+			return models.ErrConflict
+		}
+	}
 	f.identities[key] = identity
 	return nil
 }
@@ -288,31 +295,6 @@ func (f *fakeStore) ListAuthIdentitiesForUser(_ context.Context, userID uuid.UUI
 		}
 	}
 	return out, nil
-}
-
-func (f *fakeStore) UpdateAuthIdentityEmail(_ context.Context, id uuid.UUID, email string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for key, identity := range f.identities {
-		if identity.ID == id {
-			identity.ProviderEmail = sql.NullString{String: email, Valid: true}
-			f.identities[key] = identity
-			return nil
-		}
-	}
-	return models.ErrNotFound
-}
-
-func (f *fakeStore) DeleteAuthIdentity(_ context.Context, id uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for key, identity := range f.identities {
-		if identity.ID == id {
-			delete(f.identities, key)
-			return nil
-		}
-	}
-	return models.ErrNotFound
 }
 
 type fakeInvalidator struct{ calls int }
@@ -475,9 +457,12 @@ func TestUserServiceFlows(t *testing.T) {
 		t.Fatalf("GetMe = (%+v, %v)", me, err)
 	}
 
-	sessions, err := userService.ListSessions(ctx, userID)
+	sessions, err := userService.ListSessions(ctx, userID, registered.SessionID)
 	if err != nil || len(sessions) != 1 {
 		t.Fatalf("ListSessions = (%+v, %v), want 1", sessions, err)
+	}
+	if store.lastCurrentID != registered.SessionID {
+		t.Fatalf("ListSessions currentID = %v, want %v", store.lastCurrentID, registered.SessionID)
 	}
 
 	if _, err := userService.Cleanup(ctx, 0); !errors.Is(err, services.ErrInvalidInput) {
@@ -615,6 +600,225 @@ func TestOAuthSignInFlows(t *testing.T) {
 		svc = newOAuth(t, store, fakeVerifier{profile: blankSubject})
 		if _, err := svc.SignIn(ctx, authmodels.ProviderGoogle, "token", clientInfo()); !errors.Is(err, services.ErrInvalidInput) {
 			t.Fatalf("blank subject error = %v, want ErrInvalidInput", err)
+		}
+	})
+}
+
+func TestUserServiceUpdateProfile(t *testing.T) {
+	ctx := context.Background()
+	setup := func(t *testing.T) (*fakeStore, *authsvc.UserService, uuid.UUID) {
+		t.Helper()
+		store := newFakeStore()
+		authService, userService := newServices(t, store)
+		registered, err := authService.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo())
+		if err != nil {
+			t.Fatalf("Register: %v", err)
+		}
+		user := store.users[registered.User.ID]
+		user.Image = sql.NullString{String: "img-url", Valid: true}
+		store.users[user.ID] = user
+		return store, userService, user.ID
+	}
+
+	t.Run("derives display name and preserves image", func(t *testing.T) {
+		_, userService, userID := setup(t)
+		updated, err := userService.UpdateProfile(ctx, userID, " Ada ", "Lovelace")
+		if err != nil {
+			t.Fatalf("UpdateProfile: %v", err)
+		}
+		if updated.Name.String != "Ada Lovelace" || updated.FirstName.String != "Ada" || updated.LastName.String != "Lovelace" {
+			t.Fatalf("updated user = %+v", updated)
+		}
+		if updated.Image.String != "img-url" {
+			t.Fatalf("updated image = %q, want preserved img-url", updated.Image.String)
+		}
+	})
+
+	t.Run("rejects invalid names", func(t *testing.T) {
+		cases := [][2]string{
+			{"", "Lovelace"},
+			{"   ", "Lovelace"},
+			{"Ada", ""},
+			{"Ada", "   "},
+			{strings.Repeat("a", 51), "Lovelace"},
+			{"Ada", strings.Repeat("a", 51)},
+		}
+		for _, tc := range cases {
+			store, userService, userID := setup(t)
+			if _, err := userService.UpdateProfile(ctx, userID, tc[0], tc[1]); !errors.Is(err, services.ErrInvalidInput) {
+				t.Fatalf("UpdateProfile(%q, %q) error = %v, want ErrInvalidInput", tc[0], tc[1], err)
+			}
+			if store.users[userID].FirstName.Valid {
+				t.Fatalf("UpdateProfile(%q, %q) mutated stored user: %+v", tc[0], tc[1], store.users[userID])
+			}
+		}
+	})
+
+	t.Run("accepts fifty character names", func(t *testing.T) {
+		_, userService, userID := setup(t)
+		first := strings.Repeat("a", 50)
+		updated, err := userService.UpdateProfile(ctx, userID, first, "Lovelace")
+		if err != nil {
+			t.Fatalf("UpdateProfile: %v", err)
+		}
+		if updated.FirstName.String != first {
+			t.Fatalf("updated first name = %q, want fifty a characters", updated.FirstName.String)
+		}
+	})
+
+	t.Run("propagates repository error", func(t *testing.T) {
+		store, userService, userID := setup(t)
+		boom := errors.New("db down")
+		store.updateProfileErr = boom
+		if _, err := userService.UpdateProfile(ctx, userID, "Ada", "Lovelace"); !errors.Is(err, boom) {
+			t.Fatalf("UpdateProfile error = %v, want boom", err)
+		}
+	})
+}
+
+func TestOAuthLinkFlows(t *testing.T) {
+	ctx := context.Background()
+	profile := authmodels.OAuthProfile{
+		Provider: authmodels.ProviderGoogle, ProviderAccountID: "google-1",
+		Email: "Mixed@Example.com", EmailVerified: true,
+		FirstName: "Mixed", LastName: "Case", Name: "Mixed Case",
+	}
+	newOAuth := func(t *testing.T, store *fakeStore, verifier fakeVerifier) *authsvc.OAuthService {
+		t.Helper()
+		return authsvc.NewOAuthService(store, store, store, verifier, time.Hour, geo.Null{})
+	}
+	registerUser := func(t *testing.T, store *fakeStore, email string) uuid.UUID {
+		t.Helper()
+		authService, _ := newServices(t, store)
+		registered, err := authService.Register(ctx, email, "correct-horse-1", "", "", clientInfo())
+		if err != nil {
+			t.Fatalf("Register: %v", err)
+		}
+		return registered.User.ID
+	}
+
+	t.Run("links matching account without creating a session", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		store.identities["credential|mixed@example.com"] = authmodels.Identity{
+			ID: uuid.New(), UserID: userID, Provider: authmodels.ProviderCredential,
+			ProviderAccountID: "mixed@example.com",
+			ProviderEmail:     sql.NullString{String: "mixed@example.com", Valid: true},
+		}
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+
+		listed, err := svc.ListLinkedAccounts(ctx, userID)
+		if err != nil || len(listed) != 0 {
+			t.Fatalf("ListLinkedAccounts before link = (%+v, %v), want credential filtered out", listed, err)
+		}
+
+		sessionsBefore := len(store.sessions)
+		linked, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token")
+		if err != nil {
+			t.Fatalf("Link: %v", err)
+		}
+		if len(linked) != 1 || linked[0].ProviderAccountID != "google-1" || linked[0].ProviderEmail.String != "mixed@example.com" {
+			t.Fatalf("linked accounts = %+v", linked)
+		}
+		if len(store.sessions) != sessionsBefore {
+			t.Fatalf("Link created a session: %d -> %d sessions", sessionsBefore, len(store.sessions))
+		}
+		if !store.users[userID].EmailVerifiedAt.Valid {
+			t.Fatal("linked user email was not marked verified")
+		}
+	})
+
+	t.Run("relinking same account is idempotent", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); err != nil {
+			t.Fatalf("first Link: %v", err)
+		}
+		linked, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token")
+		if err != nil {
+			t.Fatalf("second Link: %v", err)
+		}
+		if len(linked) != 1 {
+			t.Fatalf("linked accounts after relink = %+v, want exactly 1", linked)
+		}
+	})
+
+	t.Run("rejects account linked to another user", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		store.identities["google|google-1"] = authmodels.Identity{
+			ID: uuid.New(), UserID: uuid.New(), Provider: authmodels.ProviderGoogle,
+			ProviderAccountID: "google-1",
+			ProviderEmail:     sql.NullString{String: "mixed@example.com", Valid: true},
+		}
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthProviderLinked) {
+			t.Fatalf("Link error = %v, want ErrOAuthProviderLinked", err)
+		}
+		listed, err := svc.ListLinkedAccounts(ctx, userID)
+		if err != nil || len(listed) != 0 {
+			t.Fatalf("ListLinkedAccounts = (%+v, %v), want none linked", listed, err)
+		}
+	})
+
+	t.Run("rejects second account for same provider", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); err != nil {
+			t.Fatalf("first Link: %v", err)
+		}
+		second := profile
+		second.ProviderAccountID = "google-2"
+		svc = newOAuth(t, store, fakeVerifier{profile: second})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthProviderLinked) {
+			t.Fatalf("second Link error = %v, want ErrOAuthProviderLinked", err)
+		}
+		linked, err := svc.ListLinkedAccounts(ctx, userID)
+		if err != nil || len(linked) != 1 || linked[0].ProviderAccountID != "google-1" {
+			t.Fatalf("linked accounts = (%+v, %v), want original google-1 only", linked, err)
+		}
+	})
+
+	t.Run("rejects mismatched email", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		mismatched := profile
+		mismatched.ProviderAccountID = "google-9"
+		mismatched.Email = "other@example.com"
+		svc := newOAuth(t, store, fakeVerifier{profile: mismatched})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthEmailMismatch) {
+			t.Fatalf("Link error = %v, want ErrOAuthEmailMismatch", err)
+		}
+		listed, err := svc.ListLinkedAccounts(ctx, userID)
+		if err != nil || len(listed) != 0 {
+			t.Fatalf("ListLinkedAccounts = (%+v, %v), want none linked", listed, err)
+		}
+	})
+
+	t.Run("verifier failure and validation", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+
+		failing := newOAuth(t, store, fakeVerifier{err: errors.New("google down")})
+		if _, err := failing.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthVerification) {
+			t.Fatalf("verifier failure error = %v, want ErrOAuthVerification", err)
+		}
+
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderCredential, "token"); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("credential provider error = %v, want ErrInvalidInput", err)
+		}
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "  "); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("blank credential error = %v, want ErrInvalidInput", err)
+		}
+
+		unverified := profile
+		unverified.EmailVerified = false
+		svc = newOAuth(t, store, fakeVerifier{profile: unverified})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthEmailUnverified) {
+			t.Fatalf("unverified error = %v, want ErrOAuthEmailUnverified", err)
 		}
 	})
 }

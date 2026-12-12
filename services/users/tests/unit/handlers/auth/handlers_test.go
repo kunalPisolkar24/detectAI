@@ -114,18 +114,6 @@ func (f *fakeStore) SetEmailVerified(_ context.Context, id uuid.UUID, at time.Ti
 	return nil
 }
 
-func (f *fakeStore) DeleteUser(_ context.Context, id uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	user, ok := f.users[id]
-	if !ok {
-		return models.ErrNotFound
-	}
-	delete(f.users, id)
-	delete(f.byEmail, user.Email)
-	return nil
-}
-
 func (f *fakeStore) RegisterUser(_ context.Context, user authmodels.User, session authmodels.Session, _ uuid.UUID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -179,7 +167,7 @@ func (f *fakeStore) TouchSession(_ context.Context, id uuid.UUID, seenAt, expire
 	return true, nil
 }
 
-func (f *fakeStore) ListSessionsForUser(_ context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
+func (f *fakeStore) ListSessionsForUser(_ context.Context, userID, _ uuid.UUID) ([]authmodels.SessionSummary, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.listErr != nil {
@@ -269,12 +257,6 @@ func (f *fakeStore) ListAuthIdentitiesForUser(_ context.Context, userID uuid.UUI
 	}
 	return out, nil
 }
-
-func (f *fakeStore) UpdateAuthIdentityEmail(_ context.Context, id uuid.UUID, email string) error {
-	return nil
-}
-
-func (f *fakeStore) DeleteAuthIdentity(_ context.Context, id uuid.UUID) error { return nil }
 
 type fakeVerifier struct {
 	profile authmodels.OAuthProfile

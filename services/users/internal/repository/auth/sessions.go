@@ -119,8 +119,8 @@ func (r *AuthStore) TouchSession(ctx context.Context, id uuid.UUID, seenAt, expi
 	return touched, nil
 }
 
-func (r *AuthStore) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
-	rows, err := r.queries.ListSessionsForUser(ctx, userID)
+func (r *AuthStore) ListSessionsForUser(ctx context.Context, userID, currentID uuid.UUID) ([]authmodels.SessionSummary, error) {
+	rows, err := r.queries.ListSessionsForUser(ctx, sqlc.ListSessionsForUserParams{UserID: userID, CurrentID: currentID})
 	if err != nil {
 		return nil, pgutil.Wrap("list sessions for user", err, nil, nil)
 	}
