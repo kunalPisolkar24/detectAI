@@ -78,7 +78,6 @@ Each service page under [services/](../services/web.md) lists exactly what its c
 
 ```
 observability/
-├── observability.toml  tfctl's declaration: opts this stack into the tfctl engine
 ├── Makefile + mk/      make targets (offline tests + New Relic flows); terraform ones -chdir into terraform/
 ├── envs/               .env template; make env copies it to the gitignored .env
 ├── docs/               this documentation

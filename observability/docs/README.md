@@ -49,7 +49,6 @@ Start here:
 
 ```
 observability/             the stack root (this component)
-├── observability.toml  tfctl's declaration: opts the stack into the tfctl engine
 ├── Makefile + mk/      make targets: offline tests + New Relic flows (terraform ones -chdir into terraform/)
 ├── envs/               .env values file (template in .env.example)
 ├── docs/               this documentation
