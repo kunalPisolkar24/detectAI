@@ -8,14 +8,15 @@ import { signIn } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { AUTH_COPY, AUTH_ERROR_MESSAGES } from "@/features/auth/constants"
+import type { OAuthProvider } from "@/lib/users/client"
 
-type Provider = "google" | "github"
+import type { SocialButtonsProps } from "./interfaces"
 
-export function SocialButtons({ callbackUrl }: { callbackUrl?: string }) {
-  const [pending, setPending] = useState<Provider | null>(null)
+export function SocialButtons({ callbackUrl }: SocialButtonsProps) {
+  const [pending, setPending] = useState<OAuthProvider | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const start = (provider: Provider) => {
+  const start = (provider: OAuthProvider) => {
     setPending(provider)
     setError(null)
     void signIn(provider, { callbackUrl: callbackUrl ?? "/chat" })

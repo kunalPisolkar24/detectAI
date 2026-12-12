@@ -2,10 +2,7 @@ import { ArrowLeft } from "lucide-react"
 
 import { TextLink } from "@/components/ui/text-link"
 
-interface AuthFooterProps {
-  label: string
-  href: string
-}
+import type { AuthFooterProps } from "./interfaces"
 
 export function AuthFooter({ label, href }: AuthFooterProps) {
   return (

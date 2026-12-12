@@ -1,21 +1,11 @@
-import type { ReactNode } from "react"
-
 import { GradientDivider } from "@/components/ui/gradient-divider"
 import { GlassPanel } from "@/components/ui/glass-panel"
 import { AUTH_COPY } from "@/features/auth/constants"
 
 import { AuthFooter } from "./auth-footer"
 import { AuthHeader } from "./auth-header"
+import type { AuthCardProps } from "./interfaces"
 import { SocialButtons } from "./social-buttons"
-
-interface AuthCardProps {
-  label: string
-  title: string
-  backHref: string
-  backLabel: string
-  children: ReactNode
-  callbackUrl?: string
-}
 
 export function AuthCard({
   label,
