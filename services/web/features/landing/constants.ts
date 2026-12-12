@@ -1,4 +1,3 @@
-import { type IconSvgElement } from "@hugeicons/react";
 import {
   Github01Icon,
   Linkedin01Icon,
@@ -16,14 +15,20 @@ import {
   Mail,
   ShieldCheck,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
 
-export interface NavItem {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-}
+import type {
+  AboutCardData,
+  ContactChannel,
+  FaqItemData,
+  FooterLinkGroup,
+  FooterSocial,
+  LegalSection,
+  NavItem,
+  PricingPlan,
+  Review,
+  SupportTopic,
+} from "./interfaces";
 
 export const NAV_LINKS: NavItem[] = [
   { href: "#pricing", label: "Pricing", icon: CreditCard },
@@ -48,12 +53,6 @@ export const VISUALIZER_TEXT =
 
 export const VISUALIZER_TEXT_COMPACT =
   "It reads human, yet a language model wrote it. Our models weigh sentence structure, token probability, and stylistic consistency to surface the signals that matter.";
-
-export interface Review {
-  name: string;
-  username: string;
-  body: string;
-}
 
 export const REVIEWS_DATA: Review[] = [
   {
@@ -87,18 +86,6 @@ export const REVIEWS_DATA: Review[] = [
     body: "I was skeptical, but it caught AI passages I had missed. The score matches my gut.",
   },
 ];
-
-export type BillingCycle = "monthly" | "yearly";
-
-export interface PricingPlan {
-  id: string;
-  name: string;
-  description: string;
-  price: Record<BillingCycle, string>;
-  features: string[];
-  featured?: boolean;
-  cta: string;
-}
 
 export const PRICING_TEXT = {
   eyebrow: "Pricing",
@@ -141,11 +128,6 @@ export const PRICING_PLANS: PricingPlan[] = [
     cta: "Upgrade Now",
   },
 ];
-
-export interface FaqItemData {
-  question: string;
-  answer: string;
-}
 
 export const FAQ_TEXT = {
   eyebrow: "FAQs",
@@ -195,16 +177,6 @@ export const FOOTER_TEXT = {
   copyright: "Detect AI Inc. All rights reserved.",
 } as const;
 
-export interface FooterLink {
-  name: string;
-  href: string;
-}
-
-export interface FooterLinkGroup {
-  title: string;
-  links: FooterLink[];
-}
-
 export const FOOTER_LINK_GROUPS: FooterLinkGroup[] = [
   {
     title: "Product",
@@ -230,12 +202,6 @@ export const FOOTER_LINK_GROUPS: FooterLinkGroup[] = [
   },
 ];
 
-export interface FooterSocial {
-  name: string;
-  href: string;
-  icon: IconSvgElement;
-}
-
 export const FOOTER_SOCIALS: FooterSocial[] = [
   { name: "GitHub", href: "https://github.com", icon: Github01Icon },
   { name: "Twitter", href: "https://twitter.com", icon: NewTwitterEllipseIcon },
@@ -259,18 +225,6 @@ export const ABOUT_TEXT = {
   ctaDescription: "Create a free account and run your first detection in seconds.",
   ctaLabel: "Get started",
 } as const;
-
-export interface AboutCardData {
-  id: string;
-  name: string;
-  tagline: string;
-  description: string;
-  icon: LucideIcon;
-  iconTone?: "brand" | "purple";
-  iconBorder?: boolean;
-  featured?: boolean;
-  cta?: { label: string; href: string };
-}
 
 export const ABOUT_MODELS: AboutCardData[] = [
   {
@@ -325,16 +279,6 @@ export const ABOUT_CAPABILITIES: AboutCardData[] = [
 
 export const CONTACT_EMAIL = "info@detectai.com";
 
-export interface ContactChannel {
-  id: string;
-  icon: LucideIcon;
-  title: string;
-  tagline: string;
-  description: string;
-  subject?: string;
-  cta: string;
-}
-
 export const CONTACT_TEXT = {
   badge: "Contact",
   title: "Talk to a human.",
@@ -377,14 +321,6 @@ export const SUPPORT_TEXT = {
   ctaLabel: "Email support",
 } as const;
 
-export interface SupportTopic {
-  id: string;
-  icon: LucideIcon;
-  title: string;
-  description: string;
-  subject: string;
-}
-
 export const SUPPORT_TOPICS: SupportTopic[] = [
   {
     id: "getting-started",
@@ -415,16 +351,6 @@ export const SUPPORT_CHECKLIST = [
   "What you expected vs. what you saw",
   "Never include passwords — we will never ask for them",
 ] as const;
-
-export type LegalBlock =
-  | { type: "paragraph"; text: string }
-  | { type: "list"; items: string[] };
-
-export interface LegalSection {
-  id: string;
-  title: string;
-  blocks: LegalBlock[];
-}
 
 export const TERMS_TEXT = {
   badge: "Legal",

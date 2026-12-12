@@ -6,13 +6,7 @@ import { GlassPanel } from "@/components/ui/glass-panel";
 import { IconTile } from "@/components/ui/icon-tile";
 
 import { contactMailto } from "../../utils/contact-mailto";
-
-interface LegalContactProps {
-  title: string;
-  description: string;
-  subject: string;
-  ctaLabel: string;
-}
+import type { LegalContactProps } from "./interfaces";
 
 export function LegalContact({
   title,

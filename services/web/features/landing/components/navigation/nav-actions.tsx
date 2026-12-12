@@ -5,11 +5,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
-interface NavActionsProps {
-  showTheme?: boolean;
-  className?: string;
-  loginClassName?: string;
-}
+import type { NavActionsProps } from "./interfaces";
 
 export function NavActions({
   showTheme = true,

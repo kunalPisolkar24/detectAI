@@ -3,11 +3,7 @@
 import { m } from "framer-motion";
 import { cn } from "cn";
 
-interface VisualizerWordProps {
-  word: string;
-  index: number;
-  active?: boolean;
-}
+import type { VisualizerWordProps } from "./interfaces";
 
 export function VisualizerWord({ word, index, active = true }: VisualizerWordProps) {
   return (

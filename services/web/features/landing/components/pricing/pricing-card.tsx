@@ -4,14 +4,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 
-import type { BillingCycle, PricingPlan } from "../../constants";
 import { FeatureList } from "./feature-list";
+import type { PricingCardProps } from "./interfaces";
 import { PricingCardPrice } from "./pricing-card-price";
-
-interface PricingCardProps {
-  plan: PricingPlan;
-  billingCycle: BillingCycle;
-}
 
 export function PricingCard({ plan, billingCycle }: PricingCardProps) {
   return (

@@ -1,9 +1,4 @@
-import type { BillingCycle, PricingPlan } from "../../constants";
-
-interface PricingCardPriceProps {
-  plan: PricingPlan;
-  billingCycle: BillingCycle;
-}
+import type { PricingCardPriceProps } from "./interfaces";
 
 export function PricingCardPrice({ plan, billingCycle }: PricingCardPriceProps) {
   const period = billingCycle === "monthly" ? "month" : "year";

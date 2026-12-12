@@ -4,11 +4,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 
-import type { FaqItemData } from "../../constants";
-
-interface FaqItemProps {
-  item: FaqItemData;
-}
+import type { FaqItemProps } from "./interfaces";
 
 export function FaqItem({ item }: FaqItemProps) {
   return (

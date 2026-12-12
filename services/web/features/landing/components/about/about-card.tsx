@@ -5,12 +5,7 @@ import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { IconTile } from "@/components/ui/icon-tile";
 
-import type { AboutCardData } from "../../constants";
-
-interface AboutCardProps {
-  card: AboutCardData;
-  index?: number;
-}
+import type { AboutCardProps } from "./interfaces";
 
 export function AboutCard({ card, index = 0 }: AboutCardProps) {
   return (

@@ -1,17 +1,8 @@
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { GlassPanel } from "@/components/ui/glass-panel";
-import type { Review } from "../../constants";
 
-interface ReviewCardProps {
-  review: Review;
-}
-
-function initialsOf(name: string) {
-  return name
-    .split(" ")
-    .map((part) => part[0])
-    .join("");
-}
+import { initialsOf } from "../../utils/initials-of";
+import type { ReviewCardProps } from "./interfaces";
 
 export function ReviewCard({ review }: ReviewCardProps) {
   return (
