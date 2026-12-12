@@ -1,4 +1,5 @@
-import { parsePublicEnv, PLACEHOLDER_TURNSTILE_SITE_KEYS } from "./schema"
+import { PLACEHOLDER_TURNSTILE_SITE_KEYS } from "./constants"
+import { parsePublicEnv } from "./schema"
 
 const parsed = parsePublicEnv({
   envType: process.env.NEXT_PUBLIC_ENV_TYPE,

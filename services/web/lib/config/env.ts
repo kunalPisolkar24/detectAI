@@ -1,4 +1,5 @@
-import { parseServerEnv, type RawServerEnv } from "./schema"
+import { parseServerEnv } from "./schema"
+import type { RawServerEnv } from "./types"
 
 const raw: RawServerEnv = {
   envType: process.env.NEXT_PUBLIC_ENV_TYPE,
