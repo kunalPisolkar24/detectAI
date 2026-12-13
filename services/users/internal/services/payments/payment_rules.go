@@ -3,6 +3,7 @@ package payments
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -139,6 +140,22 @@ func parsePaddleEvent(payload []byte) (paddleEvent, error) {
 		return paddleEvent{}, fmt.Errorf("services: parse payment event: %w", err)
 	}
 	data := raw.Data
+	subtotal, err := parseAmount(data.Subtotal)
+	if err != nil {
+		return paddleEvent{}, err
+	}
+	discount, err := parseAmount(data.Discount)
+	if err != nil {
+		return paddleEvent{}, err
+	}
+	tax, err := parseAmount(data.Tax)
+	if err != nil {
+		return paddleEvent{}, err
+	}
+	total, err := parseAmount(data.Total)
+	if err != nil {
+		return paddleEvent{}, err
+	}
 	event := paddleEvent{
 		EventID:         strings.TrimSpace(raw.EventID),
 		EventType:       strings.TrimSpace(raw.EventType),
@@ -149,10 +166,10 @@ func parsePaddleEvent(payload []byte) (paddleEvent, error) {
 		PriceID:         priceID(data.Items),
 		Email:           data.Email,
 		CurrencyCode:    strings.ToUpper(strings.TrimSpace(data.CurrencyCode)),
-		SubtotalMinor:   parseAmount(data.Subtotal),
-		DiscountMinor:   parseAmount(data.Discount),
-		TaxMinor:        parseAmount(data.Tax),
-		TotalMinor:      parseAmount(data.Total),
+		SubtotalMinor:   subtotal,
+		DiscountMinor:   discount,
+		TaxMinor:        tax,
+		TotalMinor:      total,
 		UserID:          firstNonEmpty(data.CustomData.UserID, data.CustomData.UserIDAlt, data.UserID),
 		ScheduledAction: strings.ToLower(strings.TrimSpace(data.ScheduledChange.Action)),
 	}
@@ -232,15 +249,42 @@ func parseTime(raw string) time.Time {
 	return parsed
 }
 
-func parseAmount(raw string) int64 {
+// parseAmount converts a decimal amount string to minor units exactly.
+// An absent amount is zero; a present but malformed amount is an error.
+func parseAmount(raw string) (int64, error) {
 	if raw == "" {
-		return 0
+		return 0, nil
 	}
-	value, err := strconv.ParseFloat(raw, 64)
+	whole, frac, _ := strings.Cut(raw, ".")
+	if whole == "" && frac == "" {
+		return 0, fmt.Errorf("services: invalid payment amount %q", raw)
+	}
+	if len(frac) > 2 || strings.Contains(frac, ".") {
+		return 0, fmt.Errorf("services: invalid payment amount %q", raw)
+	}
+	for _, digit := range whole + frac {
+		if digit < '0' || digit > '9' {
+			return 0, fmt.Errorf("services: invalid payment amount %q", raw)
+		}
+	}
+	if whole == "" {
+		whole = "0"
+	}
+	major, err := strconv.ParseInt(whole, 10, 64)
 	if err != nil {
-		return 0
+		return 0, fmt.Errorf("services: invalid payment amount %q", raw)
 	}
-	return int64(value * 100)
+	var minor int64
+	if frac != "" {
+		minor = int64(frac[0]-'0') * 10
+		if len(frac) == 2 {
+			minor += int64(frac[1] - '0')
+		}
+	}
+	if major > (math.MaxInt64-minor)/100 {
+		return 0, fmt.Errorf("services: invalid payment amount %q", raw)
+	}
+	return major*100 + minor, nil
 }
 
 var validTransitions = map[string][]string{
