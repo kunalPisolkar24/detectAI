@@ -7,7 +7,7 @@ on:
       - main
       - staging
     paths:
-      - "infra/**"
+      - "iac/infra/**"
       - "tools/tfctl/app/kinds/infra/**"
       - "tools/tfctl/tests/**"
       - ".github/workflows/infra.yaml"
@@ -16,7 +16,7 @@ on:
       - main
       - staging
     paths:
-      - "infra/**"
+      - "iac/infra/**"
       - "tools/tfctl/app/kinds/infra/**"
       - "tools/tfctl/tests/**"
       - ".github/workflows/infra.yaml"
@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: infra
+        working-directory: iac/infra
 
     steps:
       - name: Checkout
@@ -117,8 +117,8 @@ jobs:
 
       - name: Prepare values
         run: |
-          make -C infra env
-          cp infra/tests/ci/env infra/envs/.env
+          make -C iac/infra env
+          cp iac/infra/tests/ci/env iac/infra/envs/.env
 
       - name: Read-only infra integration tests
         working-directory: tools/tfctl
@@ -167,12 +167,12 @@ jobs:
 
       - name: Use the CI declaration
         run: |
-          cp infra/tests/ci/infra.toml infra/infra.toml
-          make -C infra env
-          cp infra/tests/ci/env infra/envs/.env
+          cp iac/infra/tests/ci/infra.toml iac/infra/infra.toml
+          make -C iac/infra env
+          cp iac/infra/tests/ci/env iac/infra/envs/.env
 
       - name: Apply the declared fabrics
-        working-directory: infra
+        working-directory: iac/infra
         run: make apply
 
       - name: Verify the fabrics exist on Floci
@@ -187,12 +187,12 @@ jobs:
             | grep -q 'detectai-dev-cache'
 
       - name: Confirm a clean plan
-        working-directory: infra
+        working-directory: iac/infra
         run: |
           make plan | tee /tmp/infra-plan.txt
           grep -q "No changes" /tmp/infra-plan.txt
 
       - name: Destroy the fabrics
         if: always()
-        working-directory: infra
+        working-directory: iac/infra
         run: make destroy

@@ -1,7 +1,7 @@
 # Operations — run, verify, troubleshoot
 
 Everything runs from `infra/`; `make help` prints the raw index and
-`infra/docs/reference/make.md` annotates every row. The plane verbs delegate
+`iac/infra/docs/reference/make.md` annotates every row. The plane verbs delegate
 to tfctl's `infra` kind.
 
 ## The loop

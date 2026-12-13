@@ -2,7 +2,7 @@
 
 Two files drive every run: committed `infra.toml` (shape) and gitignored
 `envs/.env` (plane values). `docker/*/.env` sets local ports only. Full key
-tables: `infra/docs/getting-started/configuration.md`.
+tables: `iac/infra/docs/getting-started/configuration.md`.
 
 ## The declaration
 

@@ -1,15 +1,15 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
 
-PROD_ENV := infra/docker/prod/.env
-PROD_ENV_EXAMPLE := infra/docker/prod/.env.example
-PROD_COMPOSE_FILE := infra/docker/prod/compose.yml
-PROD_FLOCI_COMPOSE_FILE := infra/docker/prod/compose.floci.yml
-PROD_EXPORTERS_FLOCI_COMPOSE_FILE := infra/docker/prod/compose.exporters.floci.yml
-PROD_GPU_COMPOSE_FILE := infra/docker/prod/compose.gpu.yml
-LOCAL_ENV := infra/docker/local/.env
-LOCAL_ENV_EXAMPLE := infra/docker/local/.env.example
-LOCAL_COMPOSE_FILE := infra/docker/local/compose.yml
+PROD_ENV := iac/infra/docker/prod/.env
+PROD_ENV_EXAMPLE := iac/infra/docker/prod/.env.example
+PROD_COMPOSE_FILE := iac/infra/docker/prod/compose.yml
+PROD_FLOCI_COMPOSE_FILE := iac/infra/docker/prod/compose.floci.yml
+PROD_EXPORTERS_FLOCI_COMPOSE_FILE := iac/infra/docker/prod/compose.exporters.floci.yml
+PROD_GPU_COMPOSE_FILE := iac/infra/docker/prod/compose.gpu.yml
+LOCAL_ENV := iac/infra/docker/local/.env
+LOCAL_ENV_EXAMPLE := iac/infra/docker/local/.env.example
+LOCAL_COMPOSE_FILE := iac/infra/docker/local/compose.yml
 
 FLOCI_ENDPOINT ?= http://localhost:4566
 FLOCI_NETWORK ?= documents_default
@@ -97,7 +97,7 @@ help:
 	@printf "  make build STACK=local SERVICE=frontend\n"
 	@printf "  make prod-logs SERVICE=worker-analytics\n"
 	@printf "  make local-logs SERVICE=frontend\n\n"
-	@printf "Terraform (infra/terraform, ENV=floci|prod)\n"
+	@printf "Terraform (iac/infra/terraform, ENV=floci|prod)\n"
 	@printf "  make tf-fmt            Check terraform formatting\n"
 	@printf "  make tf-validate       init + validate + test (mocked)\n"
 	@printf "  make tf-test           terraform test (unit, mocked)\n"
@@ -120,8 +120,8 @@ help:
 	@printf "Full cleanup: make prod-down ENV=floci WITH_INFRA=1  (apps + tf-destroy; daemon/volume via floci-down/clean)\n"
 	@printf "Prod AWS: make prod-up ENV=prod WITH_INFRA=1 WITH_SEED=1 CONFIRM_PROD=1\n"
 	@printf "Setup\n"
-	@printf "  cp infra/docker/local/.env.example infra/docker/local/.env\n"
-	@printf "  cp infra/docker/prod/.env.example infra/docker/prod/.env\n"
+	@printf "  cp iac/infra/docker/local/.env.example iac/infra/docker/local/.env\n"
+	@printf "  cp iac/infra/docker/prod/.env.example iac/infra/docker/prod/.env\n"
 	@printf "  (up/build/config targets do this automatically when .env is missing)\n\n"
 
 ensure-local-env:
@@ -307,7 +307,7 @@ shell-web:
 	$(PROD_COMPOSE) exec frontend /bin/sh
 
 # Terraform — generic by ENV (floci = emulator, prod = real AWS)
-TF_DIR := infra/terraform
+TF_DIR := iac/infra/terraform
 TF_VARS := envs/$(ENV).tfvars
 TF_BACKEND := $(if $(filter prod,$(ENV)),backend.prod.hcl,backend.local-s3.hcl)
 # Emulator AWS creds: dummy test/test for floci targets only (shell env wins

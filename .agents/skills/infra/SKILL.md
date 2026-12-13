@@ -15,7 +15,7 @@ compose stacks for local development — the Terraform root never touches them.
 
 Current shape: three declared ledgers, three count-gated modules, one mocked
 contract-test file per fabric, and a make layer split between the offline gate
-and the plane verbs. The canonical documentation tree is `infra/docs/`.
+and the plane verbs. The canonical documentation tree is `iac/infra/docs/`.
 
 ## Map
 
@@ -58,7 +58,7 @@ Declaration schemas, defaults and the exact validation rules:
 ## Run it
 
 ```sh
-cd infra
+cd iac/infra
 make env                       # envs/.env from the example — only if missing
 make fmt init validate test    # offline gate: no plane, no credentials
 make -C .. floci-up            # emulator on :4566 (repo root target)
@@ -146,15 +146,15 @@ and destroys nothing. Real AWS is reached only by explicit `PLANE=aws` verbs.
 
 | Need | Go to |
 |------|-------|
-| First run, offline gate, first apply | `infra/docs/getting-started/quickstart.md` |
-| Declaration, every value key, plane flick | `infra/docs/getting-started/configuration.md` |
-| Component map, verb lifecycle, two planes | `infra/docs/concepts/architecture.md` |
+| First run, offline gate, first apply | `iac/infra/docs/getting-started/quickstart.md` |
+| Declaration, every value key, plane flick | `iac/infra/docs/getting-started/configuration.md` |
+| Component map, verb lifecycle, two planes | `iac/infra/docs/concepts/architecture.md` |
 | Fabric resources and contracts | [references/fabrics.md](references/fabrics.md) |
 | Declaration schemas, env keys, local ports | [references/values.md](references/values.md) |
 | Commands, failure modes, verification | [references/operations.md](references/operations.md) |
-| Diagrams and the full doc index | `infra/docs/README.md` |
-| Every make target, annotated | `infra/docs/reference/make.md` |
-| Modules, inputs, outputs, providers | `infra/docs/reference/terraform.md` |
+| Diagrams and the full doc index | `iac/infra/docs/README.md` |
+| Every make target, annotated | `iac/infra/docs/reference/make.md` |
+| Modules, inputs, outputs, providers | `iac/infra/docs/reference/terraform.md` |
 | The tfctl engine, carrier, sessions, state | the `tfctl` skill |
 | Boards, alerts, telemetry pipeline | the `observability` skill |
 | Queue and cache contracts behind the ledgers | `services/payment-webhook/specification/messaging.md` · `services/chats/specification/references/cache.md` |

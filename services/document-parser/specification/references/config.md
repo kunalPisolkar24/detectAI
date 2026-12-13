@@ -2,7 +2,7 @@
 
 How document-parser resolves its config values per plane. Requirements live in
 [requirements.md](../requirements.md) (api key NFR); what AWS holds is defined
-in [`infra/terraform/README.md`](../../infra/terraform/README.md) — the secret
+in [`iac/infra/terraform/README.md`](../../../../iac/infra/terraform/README.md) — the secret
 blob `detectai/document-parser/secrets` (`{"API_KEY": ...}`) and the SSM config
 prefix `/detectai/document-parser/<KEY>`, both seeded by `tools/secrets.py`.
 

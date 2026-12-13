@@ -1,7 +1,7 @@
 # Fabrics — the cheat sheet
 
 Three ledgers in `infra.toml`, three modules in `terraform/modules/`, one
-mocked contract-test file each. Read `infra/docs/concepts/fabrics.md` for the
+mocked contract-test file each. Read `iac/infra/docs/concepts/fabrics.md` for the
 diagrams and the full story.
 
 ## Queues — `[[queues]]` → `modules/queues`

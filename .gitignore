@@ -3,10 +3,10 @@
 .env.*
 **/.env
 **/.env.*
-!infra/envs/.env.example
-!infra/docker/mongo/.env.example
-!infra/docker/redis/.env.example
-!infra/docker/postgres/.env.example
+!iac/infra/envs/.env.example
+!iac/infra/docker/mongo/.env.example
+!iac/infra/docker/redis/.env.example
+!iac/infra/docker/postgres/.env.example
 
 # Local derived seeder sessions (tfctl's carrier cache)
 tools/tfctl/.session-cache/
@@ -35,8 +35,8 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
-infra/terraform/backend.prod.hcl
-infra/observability/backend.prod.hcl
+iac/infra/terraform/backend.prod.hcl
+iac/observability/terraform/backend.prod.hcl
 services/document-parser/infra/terraform/backend.prod.hcl
 
 # Editor
@@ -45,4 +45,4 @@ services/document-parser/infra/terraform/backend.prod.hcl
 # Local working docs (not for review)
 services/document-parser/diagrams/
 services/document-parser/tests/load/assets/
-infra/terraform/.env.pg.floci
+iac/infra/terraform/.env.pg.floci

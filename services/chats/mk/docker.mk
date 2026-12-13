@@ -1,8 +1,8 @@
-MONGO_ENV_FILE := $(if $(wildcard ../../infra/docker/mongo/.env),../../infra/docker/mongo/.env,../../infra/docker/mongo/.env.example)
-MONGO_COMPOSE := docker compose --env-file $(MONGO_ENV_FILE) -f ../../infra/docker/mongo/compose.yml
+MONGO_ENV_FILE := $(if $(wildcard ../../iac/infra/docker/mongo/.env),../../iac/infra/docker/mongo/.env,../../iac/infra/docker/mongo/.env.example)
+MONGO_COMPOSE := docker compose --env-file $(MONGO_ENV_FILE) -f ../../iac/infra/docker/mongo/compose.yml
 MONGO_PORT_FILE := $(shell sed -n 's/^MONGO_PORT=//p' $(MONGO_ENV_FILE) 2>/dev/null)
-REDIS_ENV_FILE := $(if $(wildcard ../../infra/docker/redis/.env),../../infra/docker/redis/.env,../../infra/docker/redis/.env.example)
-REDIS_COMPOSE := docker compose --env-file $(REDIS_ENV_FILE) -f ../../infra/docker/redis/compose.yml
+REDIS_ENV_FILE := $(if $(wildcard ../../iac/infra/docker/redis/.env),../../iac/infra/docker/redis/.env,../../iac/infra/docker/redis/.env.example)
+REDIS_COMPOSE := docker compose --env-file $(REDIS_ENV_FILE) -f ../../iac/infra/docker/redis/compose.yml
 REDIS_PORT_FILE := $(shell sed -n 's/^REDIS_PORT=//p' $(REDIS_ENV_FILE) 2>/dev/null)
 
 ENV_FILE := $(if $(wildcard infra/environments/.env),infra/environments/.env,infra/environments/.env.example)
@@ -18,9 +18,9 @@ help-docker:
 	@echo "  down       compose down; the datastores keep running under their own verbs"
 	@echo "  logs       compose logs -f (chats)"
 	@echo "  ps         compose ps"
-	@echo "  db-up      start the local mongo (a running one is left untouched; port lives in infra/docker/mongo/.env)"
+	@echo "  db-up      start the local mongo (a running one is left untouched; port lives in iac/infra/docker/mongo/.env)"
 	@echo "  db-down    mongo compose down (the volume and its data stay)"
-	@echo "  cache-up   start the local redis (a running one is left untouched; port lives in infra/docker/redis/.env)"
+	@echo "  cache-up   start the local redis (a running one is left untouched; port lives in iac/infra/docker/redis/.env)"
 	@echo "  cache-down redis compose down (the cache is ephemeral — its contents go with it)"
 	@echo "  clean      down + db-down + cache-down + drop the mongo volume (the data goes with it)"
 	@echo ""

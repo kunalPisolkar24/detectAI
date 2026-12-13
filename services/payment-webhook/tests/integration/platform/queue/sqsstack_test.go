@@ -40,7 +40,7 @@ const (
 	occurredAt    = "2026-11-10T09:00:00Z"
 )
 
-// elasticConf replicates the shared dev emulator conf (infra/docker/elasticmq/elasticmq.conf),
+// elasticConf replicates the shared dev emulator conf (iac/infra/docker/elasticmq/elasticmq.conf),
 // so the suite meets the same strict-limits queue plane the service meets elsewhere.
 const elasticConf = `include classpath("application.conf")
 

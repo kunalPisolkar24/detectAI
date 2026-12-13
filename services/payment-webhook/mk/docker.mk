@@ -2,7 +2,7 @@
 
 ENV_FILE := $(if $(wildcard infra/environments/.env),infra/environments/.env,infra/environments/.env.example)
 COMPOSE := docker compose --env-file $(ENV_FILE) -f infra/compose/compose.yml
-MQ_COMPOSE := docker compose -f ../../infra/docker/elasticmq/compose.yml
+MQ_COMPOSE := docker compose -f ../../iac/infra/docker/elasticmq/compose.yml
 PROJECT := detectai-payment-webhook
 
 .PHONY: build up down clean logs ps queue-up queue-down help-docker

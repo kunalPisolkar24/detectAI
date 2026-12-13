@@ -4,8 +4,8 @@ How app data reaches New Relic EU, and what labels it.
 
 ## Prod stack
 
-One collector per stack (`infra/docker/prod/otel-collector-config.yaml`, run
-from `infra/docker/prod/compose.yml`):
+One collector per stack (`iac/infra/docker/prod/otel-collector-config.yaml`, run
+from `iac/infra/docker/prod/compose.yml`):
 
 | Signal | Path |
 |---|---|
@@ -42,7 +42,7 @@ never page. Rig data still lands in NR; investigate with raw NRQL.
 
 `make load-test ... WITH_OBSERVABILITY=1` from a component dir adds:
 
-- `infra/docker/otel/loadtest-observability.yml` — the shared
+- `iac/infra/docker/otel/loadtest-observability.yml` — the shared
   `otel-collector-loadtest` atom; its config upserts
   `deployment.environment=loadtest` and exports to EU on `:443`.
 - A component overlay that wires the collector and exporters onto the load

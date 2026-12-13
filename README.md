@@ -36,7 +36,7 @@ graph TB
 | **Document Parser** | Python (FastAPI) | Text extraction from PDF/DOCX/TXT | [docs](services/document-parser/docs/README.md) |
 | **Payment Webhook** | Go | Paddle webhook validation, SQS forwarding | [docs](services/payment-webhook/docs/README.md) |
 | **Workers** | TypeScript (Bun) | Payments, analytics, cron processing | [docs](services/workers/docs/README.md) |
-| **Terraform** | HCL | AWS infrastructure (RDS, DocumentDB, ElastiCache, MQ) | [docs](infra/docs/README.md) |
+| **Terraform** | HCL | AWS infrastructure (RDS, DocumentDB, ElastiCache, MQ) | [docs](iac/infra/docs/README.md) |
 
 ## Tech Stack
 
@@ -70,7 +70,7 @@ cd detectAI
 pnpm install
 
 # Set up environment
-cp infra/docker/local/.env.example infra/docker/local/.env
+cp iac/infra/docker/local/.env.example iac/infra/docker/local/.env
 # Edit the .env file with your secrets
 
 # See all available commands
@@ -89,7 +89,7 @@ make build STACK=local SERVICE=frontend
 make build STACK=prod
 ```
 
-See [Infrastructure Quick Start](infra/docs/getting-started/quickstart.md) for the full local development guide, including Terraform and Floci/LocalStack setup.
+See [Infrastructure Quick Start](iac/infra/docs/getting-started/quickstart.md) for the full local development guide, including Terraform and Floci/LocalStack setup.
 
 ## Project Structure
 
@@ -105,10 +105,13 @@ detectAI/
 ├── services/workers/           # TypeScript background workers
 ├── tools/
 │   └── seed-secrets/           # AWS Secrets Manager seeding CLI
-└── infra/
-    ├── docker/                 # Compose stacks + reusable atoms
-    ├── terraform/              # AWS infrastructure as code
-    └── docs/                   # Infrastructure documentation
+└── iac/
+    ├── infra/                  # Shared fabrics (queues, cache, databases)
+    │   ├── docker/             # Compose stacks + reusable atoms
+    │   ├── terraform/          # AWS infrastructure as code
+    │   └── docs/               # Infrastructure documentation
+    ├── observability/          # New Relic dashboards and alerts as code
+    └── config/                 # Per-service Secrets Manager + SSM config stack
 ```
 
 ## Documentation
@@ -123,8 +126,8 @@ Each component has its own documentation in `docs/`. Start with the quickstart f
 | Document Parser | [Quickstart](services/document-parser/docs/getting-started/quickstart.md) | [Index](services/document-parser/docs/README.md) |
 | Payment Webhook | [Quickstart](services/payment-webhook/docs/getting-started/quickstart.md) | [Index](services/payment-webhook/docs/README.md) |
 | Workers | [Quickstart](services/workers/docs/getting-started/quickstart.md) | [Index](services/workers/docs/README.md) |
-| Infrastructure | [Quickstart](infra/docs/getting-started/quickstart.md) | [Index](infra/docs/README.md) |
-| Terraform | [README](infra/terraform/README.md) | [Docs](infra/docs/concepts/terraform.md) |
+| Infrastructure | [Quickstart](iac/infra/docs/getting-started/quickstart.md) | [Index](iac/infra/docs/README.md) |
+| Terraform | [README](iac/infra/terraform/README.md) | [Docs](iac/infra/docs/concepts/terraform.md) |
 | Seed Secrets | [Quickstart](tools/seed-secrets/docs/getting-started/quickstart.md) | [Index](tools/seed-secrets/docs/README.md) |
 
 ## Contributing

@@ -90,7 +90,7 @@ Anatomy, thresholds, notifications: [references/alerts.md](references/alerts.md)
 ## Publish to New Relic
 
 ```bash
-cd observability                    # never the root Makefile's obs-* targets
+cd iac/observability                    # never the root Makefile's obs-* targets
 make env                          # creates envs/.env — put a real NRAK- key in it
 make fmt init validate test       # offline gate — exactly what CI runs
 make check                        # validates .env, previews the plane, resolves the account live, shows state + snapshots
@@ -140,7 +140,7 @@ is a last resort, not a recovery step: see
   obs targets; the make targets here (`check`/`plan`/`apply`/
   `auto-apply`/`destroy`/`state-*`/`recover-state`) drive tfctl directly.
 - This root is pure New Relic: no AWS provider, and no edits reaching into
-  `infra/terraform` or service code from here.
+  `iac/infra/terraform` or service code from here.
 - A widget is only as real as its telemetry: confirm the span/metric/log
   attribute actually flows before charting it (see the telemetry reference).
 - Never apply an "N to add" plan while boards are live — restore or import the
