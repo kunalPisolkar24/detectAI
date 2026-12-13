@@ -34,6 +34,7 @@ type Config struct {
 	InferenceTimeout    time.Duration
 	PaddleAPIKey        string
 	PaddleTimeout       time.Duration
+	PaddleEnvironment   string
 	UsageDailyLimit     int
 	OTelEndpoint        string
 	NewRelicKey         string
@@ -360,6 +361,16 @@ func resolvePaddle(source Source, cfg *Config) error {
 			return fmt.Errorf("config: PADDLE_API_KEY must be at least %d characters", minCredentialChars)
 		}
 		cfg.PaddleAPIKey = key
+	}
+	cfg.PaddleEnvironment = "sandbox"
+	if raw, ok := source.Get("PADDLE_ENVIRONMENT"); ok {
+		environment := strings.TrimSpace(raw)
+		if environment != "" {
+			if environment != "sandbox" && environment != "production" {
+				return fmt.Errorf("config: PADDLE_ENVIRONMENT must be sandbox or production; got %q", raw)
+			}
+			cfg.PaddleEnvironment = environment
+		}
 	}
 	return resolveDuration(source, "PADDLE_TIMEOUT", &cfg.PaddleTimeout)
 }

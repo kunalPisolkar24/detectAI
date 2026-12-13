@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -52,8 +53,9 @@ func (s *PaymentService) GetSubscription(ctx context.Context, userID uuid.UUID) 
 		return sorted[i].LastOccurredAt.After(sorted[j].LastOccurredAt)
 	})
 	current := sorted[0]
+	now := time.Now().UTC()
 	for _, sub := range sorted {
-		if sub.Status != statusCanceled {
+		if sub.Entitled(s.environment, now) {
 			current = sub
 			break
 		}

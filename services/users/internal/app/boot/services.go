@@ -35,9 +35,9 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 	oauthService := newOAuthService(cfg, deps, cachedUsers, cachedSessions)
 	cachedSubscriptions := paymentscache.NewCachedSubscriptions(deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights, deps.telemetry)
-	paymentService := payments.NewPaymentService(deps.repo, deps.repo, cachedSubscriptions, deps.repo, deps.repo, deps.repo, deps.paddleClient, cachedUsers, cachedSubscriptions, deps.telemetry)
+	paymentService := payments.NewPaymentService(deps.repo, deps.repo, cachedSubscriptions, deps.repo, deps.repo, deps.repo, deps.paddleClient, cachedUsers, cachedSubscriptions, deps.telemetry, cfg.PaddleEnvironment)
 	chatsService := chatsservice.NewService(deps.chatsClient)
-	usageService := usageservice.NewService(deps.repo, cachedSubscriptions, cfg.UsageDailyLimit, deps.telemetry)
+	usageService := usageservice.NewService(deps.repo, cachedSubscriptions, cfg.UsageDailyLimit, deps.telemetry, cfg.PaddleEnvironment)
 	inferenceService := inferenceservice.NewService(deps.inferenceClient, usageService)
 
 	limits := ratelimit.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}

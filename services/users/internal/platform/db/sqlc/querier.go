@@ -46,6 +46,7 @@ type Querier interface {
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
 	SetEmailVerified(ctx context.Context, arg SetEmailVerifiedParams) error
 	SetPaymentEventStatus(ctx context.Context, arg SetPaymentEventStatusParams) error
+	SweepCancelPaymentSubscription(ctx context.Context, arg SweepCancelPaymentSubscriptionParams) (bool, error)
 	TouchSession(ctx context.Context, arg TouchSessionParams) (bool, error)
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error
 	UpsertPaymentAddress(ctx context.Context, arg UpsertPaymentAddressParams) error

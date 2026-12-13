@@ -52,7 +52,9 @@ CREATE OR REPLACE FUNCTION payment_addresses_upsert(
         status = excluded.status,
         last_event_id = excluded.last_event_id,
         last_occurred_at = excluded.last_occurred_at,
-        updated_at = now();
+        updated_at = now()
+    WHERE excluded.last_occurred_at > payment_addresses.last_occurred_at
+       OR excluded.last_event_id = payment_addresses.last_event_id;
 $$;
 
 CREATE OR REPLACE FUNCTION payment_addresses_get(p_environment text, p_address_id text)

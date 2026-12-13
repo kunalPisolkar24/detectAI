@@ -65,8 +65,7 @@ CREATE OR REPLACE FUNCTION payment_subscriptions_upsert(
         p_next_billed_at, p_canceled_at, p_paused_at, p_started_at, p_last_event_id, p_last_occurred_at
     )
     ON CONFLICT (environment, subscription_id) DO UPDATE
-    SET user_id = excluded.user_id,
-        customer_id = excluded.customer_id,
+    SET customer_id = excluded.customer_id,
         address_id = excluded.address_id,
         status = excluded.status,
         price_id = excluded.price_id,
@@ -83,7 +82,9 @@ CREATE OR REPLACE FUNCTION payment_subscriptions_upsert(
         started_at = excluded.started_at,
         last_event_id = excluded.last_event_id,
         last_occurred_at = excluded.last_occurred_at,
-        updated_at = now();
+        updated_at = now()
+    WHERE excluded.last_occurred_at > payment_subscriptions.last_occurred_at
+       OR excluded.last_event_id = payment_subscriptions.last_event_id;
 $$;
 
 CREATE OR REPLACE FUNCTION payment_subscriptions_get(p_environment text, p_subscription_id text)
@@ -198,4 +199,30 @@ RETURNS TABLE (
     ORDER BY s.current_period_end
     LIMIT LEAST(GREATEST(COALESCE(p_limit, 1), 1), 10000)
     FOR UPDATE OF s SKIP LOCKED;
+$$;
+
+CREATE OR REPLACE FUNCTION payment_subscriptions_sweep_cancel(
+    p_environment text,
+    p_subscription_id text,
+    p_sweep_time timestamptz
+) RETURNS boolean LANGUAGE sql AS $$
+    WITH updated AS (
+        UPDATE payment_subscriptions s
+        SET status = 'canceled',
+            canceled_at = p_sweep_time,
+            scheduled_action = NULL,
+            scheduled_effective_at = NULL,
+            scheduled_resume_at = NULL,
+            last_occurred_at = p_sweep_time,
+            updated_at = now()
+        WHERE s.environment = p_environment
+          AND s.subscription_id = p_subscription_id
+          AND s.status IN ('active', 'trialing', 'past_due')
+          AND (s.scheduled_action IS NULL OR s.scheduled_action = 'cancel')
+          AND s.current_period_end IS NOT NULL
+          AND s.current_period_end < p_sweep_time
+          AND s.last_occurred_at <= p_sweep_time
+        RETURNING s.subscription_id
+    )
+    SELECT EXISTS (SELECT 1 FROM updated);
 $$;

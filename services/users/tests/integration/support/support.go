@@ -298,8 +298,8 @@ func NewStack(t testing.TB) *Stack {
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 	oauthService := auth.NewOAuthService(cachedUsers, repo, cachedSessions, verifier, 7*24*time.Hour, locator)
 	cachedSubscriptions := paymentscache.NewCachedSubscriptions(repo, rd.Plane.Store, rd.Plane.Locker, policy, 3*time.Second, flights, telemetry)
-	paymentService := payments.NewPaymentService(repo, repo, cachedSubscriptions, repo, repo, repo, paddle.Null{}, cachedUsers, cachedSubscriptions, telemetry)
-	usageService := usageservice.NewService(repo, cachedSubscriptions, 100, telemetry)
+	paymentService := payments.NewPaymentService(repo, repo, cachedSubscriptions, repo, repo, repo, paddle.Null{}, cachedUsers, cachedSubscriptions, telemetry, "production")
+	usageService := usageservice.NewService(repo, cachedSubscriptions, 100, telemetry, "production")
 	chatsService := chatsservice.NewService(chatsclient.Null{})
 	inferenceService := inferenceservice.NewService(inferenceclient.Null{}, usageService)
 

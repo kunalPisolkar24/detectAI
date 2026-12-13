@@ -718,7 +718,7 @@ func TestHandlerServiceErrorBranches(t *testing.T) {
 
 	t.Run("getusage counter failure is internal", func(t *testing.T) {
 		failing := &failingCounter{err: boom}
-		usageSvc := usageservice.NewService(failing, fakeSubscriptions{}, 100, observability.NullTelemetry{})
+		usageSvc := usageservice.NewService(failing, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
 		stack := newStackWithUsage(t, usageSvc)
 		registered := register(t, stack, "usageerr@example.com")
 		req := sessionReq(connect.NewRequest(&usersv1.GetUsageRequest{}), registered.GetSessionId())
@@ -751,7 +751,7 @@ func TestLogoutInvalidatorFailureStillSucceeds(t *testing.T) {
 
 func TestUserHandlerDirectUnauthenticatedBranches(t *testing.T) {
 	store := newFakeStore()
-	usageSvc := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{})
+	usageSvc := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
 	handler := authhandlers.NewUser(authsvc.NewUserService(store, store, fakeInvalidator{}), usageSvc, nil)
 	ctx := context.Background()
 

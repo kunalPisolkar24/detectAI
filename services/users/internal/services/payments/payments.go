@@ -19,8 +19,12 @@ import (
 )
 
 const (
-	maxPaymentBatch  = 10000
-	maxPaymentEvents = 5
+	maxPaymentBatch   = 10000
+	maxPaymentEvents  = 5
+	maxOrphanAttempts = 50
+
+	reasonUserNotResolved        = "user not resolved"
+	reasonSubscriptionNotPresent = "subscription not present yet"
 
 	statusReceived = "received"
 	statusOrphan   = "orphan"
@@ -58,6 +62,7 @@ type PaymentService struct {
 	cache         services.UserCacheInvalidator
 	subCache      services.UserCacheInvalidator
 	telemetry     outcomeRecorder
+	environment   string
 }
 
 type paymentMethodEnrichment struct {
@@ -89,42 +94,33 @@ func (s *PaymentService) ProcessBatch(ctx context.Context, batchLimit int, lease
 		return result, services.ErrInvalidInput
 	}
 	for range batchLimit {
-		var userID *uuid.UUID
-		var outcome string
-		var enrich *paymentMethodEnrichment
-		err := s.tx.WithTx(ctx, func(tx repository.Repositories) error {
-			claimed, err := tx.Events.ClaimPaymentEvents(ctx, 1, lease)
-			if err != nil {
-				return err
-			}
-			if len(claimed) == 0 {
-				return errNoMoreEvents
-			}
-			var resolved *uuid.UUID
-			outcome, resolved, enrich, err = s.processEvent(ctx, tx, claimed[0])
-			userID = resolved
-			if err != nil {
-				return err
-			}
-			switch outcome {
-			case outcomeApplied:
-				result.Applied++
-			case outcomeStale:
-				result.Stale++
-			case outcomeIgnored:
-				result.Ignored++
-			case outcomeRetried:
-				result.Retried++
-			case outcomeOrphaned:
-				result.Orphaned++
-			}
-			return nil
-		})
-		if errors.Is(err, errNoMoreEvents) {
-			break
-		}
+		event, claimed, err := s.claimOne(ctx, lease)
 		if err != nil {
 			return result, fmt.Errorf("services: process payment batch: %w", err)
+		}
+		if !claimed {
+			break
+		}
+		outcome, userID, enrich, err := s.processClaimed(ctx, event)
+		if err != nil {
+			if markErr := s.markClaimFailed(ctx, event, err); markErr != nil {
+				return result, fmt.Errorf("services: process payment batch: %w", markErr)
+			}
+			result.Retried++
+			s.recordOutcome(outcomeRetried)
+			continue
+		}
+		switch outcome {
+		case outcomeApplied:
+			result.Applied++
+		case outcomeStale:
+			result.Stale++
+		case outcomeIgnored:
+			result.Ignored++
+		case outcomeRetried:
+			result.Retried++
+		case outcomeOrphaned:
+			result.Orphaned++
 		}
 		if enrich != nil && outcome == outcomeApplied {
 			s.enrichPaymentMethod(ctx, enrich)
@@ -135,6 +131,67 @@ func (s *PaymentService) ProcessBatch(ctx context.Context, batchLimit int, lease
 		s.recordOutcome(outcome)
 	}
 	return result, nil
+}
+
+// claimOne commits the claim (attempt increment and claimed_at) in its own
+// transaction so a failed or crashed processing attempt still counts and
+// the row becomes reclaimable after the lease.
+func (s *PaymentService) claimOne(ctx context.Context, lease time.Duration) (paymentmodels.PaymentEvent, bool, error) {
+	var event paymentmodels.PaymentEvent
+	err := s.tx.WithTx(ctx, func(tx repository.Repositories) error {
+		claimed, err := tx.Events.ClaimPaymentEvents(ctx, 1, lease)
+		if err != nil {
+			return err
+		}
+		if len(claimed) == 0 {
+			return errNoMoreEvents
+		}
+		event = claimed[0]
+		return nil
+	})
+	if errors.Is(err, errNoMoreEvents) {
+		return paymentmodels.PaymentEvent{}, false, nil
+	}
+	if err != nil {
+		return paymentmodels.PaymentEvent{}, false, err
+	}
+	return event, true, nil
+}
+
+func (s *PaymentService) processClaimed(ctx context.Context, event paymentmodels.PaymentEvent) (string, *uuid.UUID, *paymentMethodEnrichment, error) {
+	var outcome string
+	var userID *uuid.UUID
+	var enrich *paymentMethodEnrichment
+	err := s.tx.WithTx(ctx, func(tx repository.Repositories) error {
+		var procErr error
+		outcome, userID, enrich, procErr = s.processEvent(ctx, tx, event)
+		return procErr
+	})
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return outcome, userID, enrich, nil
+}
+
+// markClaimFailed records a generic processing failure against the claimed
+// event so the batch can continue with the next event instead of stalling
+// on the same claim every run.
+func (s *PaymentService) markClaimFailed(ctx context.Context, event paymentmodels.PaymentEvent, cause error) error {
+	return s.tx.WithTx(ctx, func(tx repository.Repositories) error {
+		_, _, _, err := s.retry(ctx, tx, event, cause.Error(), outcomeRetried)
+		return err
+	})
+}
+
+func attemptCap(event paymentmodels.PaymentEvent) int {
+	if isOrphanReason(event.LastError.String) {
+		return maxOrphanAttempts
+	}
+	return maxPaymentEvents
+}
+
+func isOrphanReason(reason string) bool {
+	return reason == reasonUserNotResolved || reason == reasonSubscriptionNotPresent
 }
 
 func (s *PaymentService) recordOutcome(outcome string) {
@@ -158,16 +215,14 @@ func (s *PaymentService) Sweep(ctx context.Context, environment string, batchLim
 			if row.LastOccurredAt.After(sweepTime) {
 				continue
 			}
-			row.Status = statusCanceled
-			row.CanceledAt = sql.NullTime{Time: sweepTime, Valid: true}
-			row.ScheduledAction = sql.NullString{}
-			row.ScheduledEffectiveAt = sql.NullTime{}
-			row.LastOccurredAt = sweepTime
-			if err := tx.Subscriptions.UpsertPaymentSubscription(ctx, row); err != nil {
+			canceledRow, err := tx.Subscriptions.SweepCancelPaymentSubscription(ctx, environment, row.SubscriptionID, sweepTime)
+			if err != nil {
 				return err
 			}
-			affected[row.UserID] = struct{}{}
-			canceled++
+			if canceledRow {
+				affected[row.UserID] = struct{}{}
+				canceled++
+			}
 		}
 		return nil
 	})
@@ -205,7 +260,7 @@ func (s *PaymentService) invalidate(ctx context.Context, id uuid.UUID) {
 }
 
 func (s *PaymentService) processEvent(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent) (string, *uuid.UUID, *paymentMethodEnrichment, error) {
-	if event.Attempts >= maxPaymentEvents {
+	if event.Attempts >= attemptCap(event) {
 		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
 			return "", nil, nil, err
 		}
@@ -227,7 +282,7 @@ func (s *PaymentService) processEvent(ctx context.Context, tx repository.Reposit
 			return "", nil, nil, err
 		}
 		if userID == nil {
-			return s.retry(ctx, tx, event, "user not resolved", outcomeOrphaned)
+			return s.retry(ctx, tx, event, reasonUserNotResolved, outcomeOrphaned)
 		}
 	}
 
@@ -313,7 +368,7 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 
 	if errors.Is(err, models.ErrNotFound) {
 		if desired != "active" && desired != "trialing" && !strings.HasSuffix(event.EventType, ".imported") {
-			outcome, _, _, err := s.retry(ctx, tx, event, "subscription not present yet", outcomeOrphaned)
+			outcome, _, _, err := s.retry(ctx, tx, event, reasonSubscriptionNotPresent, outcomeOrphaned)
 			return outcome, err
 		}
 		current = paymentmodels.PaymentSubscription{
@@ -323,7 +378,13 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 			Status:         desired,
 		}
 	} else {
-		if staleEvent(event.OccurredAt, current.LastOccurredAt, current.Status, desired) {
+		if current.UserID != *userID {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+				return "", err
+			}
+			return outcomeIgnored, nil
+		}
+		if isStaleOccurrence(event.OccurredAt, current.LastOccurredAt) {
 			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale); err != nil {
 				return "", err
 			}
@@ -354,15 +415,19 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 	current.ScheduledAction = sql.NullString{String: parsed.ScheduledAction, Valid: parsed.ScheduledAction != ""}
 	current.ScheduledEffectiveAt = nullTimeValue(parsed.ScheduledEffectiveAt)
 	current.ScheduledResumeAt = nullTimeValue(parsed.ScheduledResumeAt)
-	if event.EventType == eventUserCancel {
+	switch {
+	case event.EventType == eventUserCancel:
 		at := event.OccurredAt
 		if !parsed.CanceledAt.IsZero() {
 			at = parsed.CanceledAt
 		}
 		current.CancelRequestedAt = nullTimeValue(at)
-	}
-	if parsed.ScheduledAction == "cancel" && !current.CancelRequestedAt.Valid {
-		current.CancelRequestedAt = nullTimeValue(event.OccurredAt)
+	case parsed.ScheduledAction == "cancel":
+		if !current.CancelRequestedAt.Valid {
+			current.CancelRequestedAt = nullTimeValue(event.OccurredAt)
+		}
+	default:
+		current.CancelRequestedAt = sql.NullTime{}
 	}
 	if !parsed.CurrentPeriodStart.IsZero() {
 		current.CurrentPeriodStart = nullTimeValue(parsed.CurrentPeriodStart)
@@ -371,10 +436,14 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 		current.CurrentPeriodEnd = nullTimeValue(parsed.CurrentPeriodEnd)
 	}
 	current.NextBilledAt = nullTimeValue(parsed.NextBilledAt)
-	if !parsed.PausedAt.IsZero() {
-		current.PausedAt = nullTimeValue(parsed.PausedAt)
-	} else if desired == "paused" {
-		current.PausedAt = nullTimeValue(event.OccurredAt)
+	if desired == "paused" {
+		if !parsed.PausedAt.IsZero() {
+			current.PausedAt = nullTimeValue(parsed.PausedAt)
+		} else {
+			current.PausedAt = nullTimeValue(event.OccurredAt)
+		}
+	} else {
+		current.PausedAt = sql.NullTime{}
 	}
 	if !parsed.StartedAt.IsZero() {
 		current.StartedAt = nullTimeValue(parsed.StartedAt)
@@ -385,6 +454,8 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 			at = parsed.CanceledAt
 		}
 		current.CanceledAt = nullTimeValue(at)
+	} else {
+		current.CanceledAt = sql.NullTime{}
 	}
 	current.LastEventID = event.EventID
 	current.LastOccurredAt = event.OccurredAt
@@ -399,6 +470,25 @@ func (s *PaymentService) applyTransaction(ctx context.Context, tx repository.Rep
 	if transactionID == "" || parsed.Status == "" || parsed.CurrencyCode == "" {
 		outcome, _, _, err := s.retry(ctx, tx, event, "incomplete transaction event", outcomeRetried)
 		return outcome, err
+	}
+	existing, err := tx.Transactions.GetPaymentTransaction(ctx, event.Environment, transactionID)
+	found := err == nil
+	if err != nil && !errors.Is(err, models.ErrNotFound) {
+		return "", err
+	}
+	if found {
+		if isStaleOccurrence(event.OccurredAt, existing.LastOccurredAt) {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale); err != nil {
+				return "", err
+			}
+			return outcomeStale, nil
+		}
+		if existing.UserID != nil && userID != nil && *existing.UserID != *userID {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+				return "", err
+			}
+			return outcomeIgnored, nil
+		}
 	}
 	transaction := paymentmodels.PaymentTransaction{
 		Environment:    event.Environment,
@@ -434,6 +524,25 @@ func (s *PaymentService) applyCustomer(ctx context.Context, tx repository.Reposi
 		outcome, _, _, err := s.retry(ctx, tx, event, "missing customer id", outcomeRetried)
 		return outcome, err
 	}
+	existing, err := tx.Customers.GetPaymentCustomer(ctx, event.Environment, customerID)
+	found := err == nil
+	if err != nil && !errors.Is(err, models.ErrNotFound) {
+		return "", err
+	}
+	if found {
+		if isStaleOccurrence(event.OccurredAt, existing.LastOccurredAt) {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale); err != nil {
+				return "", err
+			}
+			return outcomeStale, nil
+		}
+		if existing.UserID != *userID {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+				return "", err
+			}
+			return outcomeIgnored, nil
+		}
+	}
 	customer := paymentmodels.PaymentCustomer{
 		Environment:    event.Environment,
 		CustomerID:     customerID,
@@ -465,6 +574,12 @@ func (s *PaymentService) applyAddress(ctx context.Context, tx repository.Reposit
 			return "", err
 		}
 		return outcomeStale, nil
+	}
+	if err == nil && existing.CustomerID != customerID {
+		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+			return "", err
+		}
+		return outcomeIgnored, nil
 	}
 	address := paymentmodels.PaymentAddress{
 		Environment:    event.Environment,
@@ -505,6 +620,12 @@ func (s *PaymentService) applyPaymentMethod(ctx context.Context, tx repository.R
 			return "", nil, err
 		}
 		return outcomeStale, nil, nil
+	}
+	if found && existing.CustomerID != customerID {
+		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+			return "", nil, err
+		}
+		return outcomeIgnored, nil, nil
 	}
 
 	var method paymentmodels.PaymentMethod
@@ -624,7 +745,7 @@ func isStaleOccurrence(occurredAt, lastOccurredAt time.Time) bool {
 }
 
 func (s *PaymentService) retry(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, reason, outcome string) (string, *uuid.UUID, *paymentMethodEnrichment, error) {
-	next := time.Now().UTC().Add(retryDelay(event.Attempts))
+	next := time.Now().UTC().Add(retryDelayFor(reason, event.Attempts))
 	if err := tx.Events.MarkPaymentEventFailed(ctx, event.EventID, reason, next); err != nil {
 		return "", nil, nil, err
 	}

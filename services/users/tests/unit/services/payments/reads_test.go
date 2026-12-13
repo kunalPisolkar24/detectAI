@@ -38,7 +38,7 @@ func (f fakePaddle) GetPaymentMethod(context.Context, string, string, string) (*
 }
 
 func newReadService(repo *fakeRepo, client paddle.Client) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(repo, repo, repo, repo, repo, repo, client, &fakeInvalidator{}, nil, observability.NullTelemetry{})
+	return paymentsvc.NewPaymentService(repo, repo, repo, repo, repo, repo, client, &fakeInvalidator{}, nil, observability.NullTelemetry{}, "production")
 }
 
 func TestApplyAddressAndPaymentMethod(t *testing.T) {
@@ -192,7 +192,8 @@ func TestGetSubscriptionSelectsCurrentAndAddress(t *testing.T) {
 	repo.subscriptions["production|sub_new"] = paymentmodels.PaymentSubscription{
 		Environment: "production", SubscriptionID: "sub_new", UserID: userID,
 		Status: "active", AddressID: sql.NullString{String: "add_1", Valid: true},
-		LastOccurredAt: now.Add(-time.Hour),
+		CurrentPeriodEnd: sql.NullTime{Time: now.Add(time.Hour), Valid: true},
+		LastOccurredAt:   now.Add(-time.Hour),
 	}
 
 	view, err := svc.GetSubscription(ctx, userID)
@@ -264,5 +265,55 @@ func TestGetInvoiceURLOwnership(t *testing.T) {
 	}
 	if _, err := svc.GetInvoiceURL(ctx, userID, "txn_draft", "production"); !errors.Is(err, paymentsvc.ErrInvoiceUnavailable) {
 		t.Fatalf("draft invoice error = %v, want ErrInvoiceUnavailable", err)
+	}
+}
+
+func TestEntitledPredicate(t *testing.T) {
+	now := time.Now().UTC()
+	base := paymentmodels.PaymentSubscription{
+		Environment:      "production",
+		Status:           "active",
+		CurrentPeriodEnd: sql.NullTime{Time: now.Add(time.Hour), Valid: true},
+	}
+	cases := []struct {
+		name string
+		sub  paymentmodels.PaymentSubscription
+		want bool
+	}{
+		{name: "active with future period", sub: base, want: true},
+		{name: "trialing with future period", sub: func() paymentmodels.PaymentSubscription { s := base; s.Status = "trialing"; return s }(), want: true},
+		{name: "wrong environment", sub: func() paymentmodels.PaymentSubscription { s := base; s.Environment = "sandbox"; return s }(), want: false},
+		{name: "null period end", sub: func() paymentmodels.PaymentSubscription { s := base; s.CurrentPeriodEnd = sql.NullTime{}; return s }(), want: false},
+		{name: "period ended", sub: func() paymentmodels.PaymentSubscription {
+			s := base
+			s.CurrentPeriodEnd = sql.NullTime{Time: now.Add(-time.Minute), Valid: true}
+			return s
+		}(), want: false},
+		{name: "past due", sub: func() paymentmodels.PaymentSubscription { s := base; s.Status = "past_due"; return s }(), want: false},
+		{name: "scheduled cancel already effective", sub: func() paymentmodels.PaymentSubscription {
+			s := base
+			s.ScheduledAction = sql.NullString{String: "cancel", Valid: true}
+			s.ScheduledEffectiveAt = sql.NullTime{Time: now.Add(-time.Minute), Valid: true}
+			return s
+		}(), want: false},
+		{name: "scheduled cancel not yet effective", sub: func() paymentmodels.PaymentSubscription {
+			s := base
+			s.ScheduledAction = sql.NullString{String: "cancel", Valid: true}
+			s.ScheduledEffectiveAt = sql.NullTime{Time: now.Add(time.Hour), Valid: true}
+			return s
+		}(), want: true},
+		{name: "scheduled pause already effective", sub: func() paymentmodels.PaymentSubscription {
+			s := base
+			s.ScheduledAction = sql.NullString{String: "pause", Valid: true}
+			s.ScheduledEffectiveAt = sql.NullTime{Time: now.Add(-time.Minute), Valid: true}
+			return s
+		}(), want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.sub.Entitled("production", now); got != tc.want {
+				t.Fatalf("Entitled = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

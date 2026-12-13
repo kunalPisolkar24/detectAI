@@ -55,7 +55,7 @@ CREATE OR REPLACE FUNCTION payment_transactions_upsert(
         p_last_event_id, p_last_occurred_at
     )
     ON CONFLICT (environment, transaction_id) DO UPDATE
-    SET user_id = excluded.user_id,
+    SET user_id = coalesce(payment_transactions.user_id, excluded.user_id),
         subscription_id = excluded.subscription_id,
         customer_id = excluded.customer_id,
         address_id = excluded.address_id,
@@ -70,7 +70,9 @@ CREATE OR REPLACE FUNCTION payment_transactions_upsert(
         billed_at = excluded.billed_at,
         last_event_id = excluded.last_event_id,
         last_occurred_at = excluded.last_occurred_at,
-        updated_at = now();
+        updated_at = now()
+    WHERE excluded.last_occurred_at > payment_transactions.last_occurred_at
+       OR excluded.last_event_id = payment_transactions.last_event_id;
 $$;
 
 CREATE OR REPLACE FUNCTION payment_transactions_get(p_environment text, p_transaction_id text)

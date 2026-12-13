@@ -28,12 +28,13 @@ CREATE OR REPLACE FUNCTION payment_customers_upsert(
     )
     VALUES (p_environment, p_customer_id, p_user_id, p_email, p_status, p_last_event_id, p_last_occurred_at)
     ON CONFLICT (environment, customer_id) DO UPDATE
-    SET user_id = excluded.user_id,
-        email = excluded.email,
+    SET email = excluded.email,
         status = excluded.status,
         last_event_id = excluded.last_event_id,
         last_occurred_at = excluded.last_occurred_at,
-        updated_at = now();
+        updated_at = now()
+    WHERE excluded.last_occurred_at > payment_customers.last_occurred_at
+       OR excluded.last_event_id = payment_customers.last_event_id;
 $$;
 
 CREATE OR REPLACE FUNCTION payment_customers_get(p_environment text, p_customer_id text)

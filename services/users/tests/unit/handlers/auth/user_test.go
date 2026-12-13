@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"database/sql"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"net/http"
 	"net/http/httptest"
@@ -95,7 +96,7 @@ func TestGetUsage(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("free user snapshot", func(t *testing.T) {
-		usage := usageservice.NewService(fakeCounter{daily: 30, total: 130}, fakeSubscriptions{}, 100, observability.NullTelemetry{})
+		usage := usageservice.NewService(fakeCounter{daily: 30, total: 130}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
 		client := newClient(t, usage)
 		resp, err := client.GetUsage(ctx, getUsageRequest(testSessionID))
 		if err != nil {
@@ -108,8 +109,12 @@ func TestGetUsage(t *testing.T) {
 	})
 
 	t.Run("premium user snapshot", func(t *testing.T) {
-		subs := fakeSubscriptions{subs: []paymentmodels.PaymentSubscription{{Status: "active"}}}
-		usage := usageservice.NewService(fakeCounter{daily: 250, total: 900}, subs, 100, observability.NullTelemetry{})
+		subs := fakeSubscriptions{subs: []paymentmodels.PaymentSubscription{{
+			Environment:      "production",
+			Status:           "active",
+			CurrentPeriodEnd: sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true},
+		}}}
+		usage := usageservice.NewService(fakeCounter{daily: 250, total: 900}, subs, 100, observability.NullTelemetry{}, "production")
 		client := newClient(t, usage)
 		resp, err := client.GetUsage(ctx, getUsageRequest(testSessionID))
 		if err != nil {
@@ -122,7 +127,7 @@ func TestGetUsage(t *testing.T) {
 	})
 
 	t.Run("missing session refused", func(t *testing.T) {
-		usage := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{})
+		usage := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
 		client := newClient(t, usage)
 		if _, err := client.GetUsage(ctx, getUsageRequest(uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Fatalf("GetUsage error = %v, want unauthenticated", err)

@@ -1,3 +1,4 @@
+DROP FUNCTION IF EXISTS payment_subscriptions_sweep_cancel(text, text, timestamptz);
 DROP FUNCTION IF EXISTS payment_subscriptions_due(text, timestamptz, integer);
 DROP FUNCTION IF EXISTS payment_subscriptions_for_user(uuid);
 DROP FUNCTION IF EXISTS payment_subscriptions_get(text, text);

@@ -31,6 +31,7 @@ func NewPaymentService(
 	cache services.UserCacheInvalidator,
 	subscriptionCache services.UserCacheInvalidator,
 	telemetry outcomeRecorder,
+	environment string,
 ) *PaymentService {
 	return &PaymentService{
 		tx:            tx,
@@ -43,5 +44,6 @@ func NewPaymentService(
 		cache:         cache,
 		subCache:      subscriptionCache,
 		telemetry:     telemetry,
+		environment:   environment,
 	}
 }

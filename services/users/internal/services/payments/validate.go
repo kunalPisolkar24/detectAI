@@ -13,6 +13,12 @@ import (
 // rules (existence, staleness, transitions) stay in ProcessBatch. The
 // returned reason is a fixed category for logs; empty means acceptable.
 func validateIngestPayload(event paymentmodels.PaymentEvent) string {
+	if event.OccurredAt.IsZero() {
+		return "missing_occurred_at"
+	}
+	if event.OccurredAt.After(time.Now().Add(5 * time.Minute)) {
+		return "future_occurred_at"
+	}
 	parsed, err := parsePaddleEvent(event.Payload)
 	if err != nil {
 		return "malformed_payload"

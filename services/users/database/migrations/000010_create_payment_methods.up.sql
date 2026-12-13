@@ -63,7 +63,9 @@ CREATE OR REPLACE FUNCTION payment_methods_upsert(
         saved_at = excluded.saved_at,
         last_event_id = excluded.last_event_id,
         last_occurred_at = excluded.last_occurred_at,
-        updated_at = now();
+        updated_at = now()
+    WHERE excluded.last_occurred_at > payment_methods.last_occurred_at
+       OR excluded.last_event_id = payment_methods.last_event_id;
 $$;
 
 CREATE OR REPLACE FUNCTION payment_methods_get(p_environment text, p_payment_method_id text)

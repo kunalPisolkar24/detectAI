@@ -99,6 +99,18 @@ func (r *PaymentStore) ListDuePaymentSubscriptions(ctx context.Context, environm
 	return subscriptions, nil
 }
 
+func (r *PaymentStore) SweepCancelPaymentSubscription(ctx context.Context, environment, subscriptionID string, sweepTime time.Time) (bool, error) {
+	canceled, err := r.queries.SweepCancelPaymentSubscription(ctx, sqlc.SweepCancelPaymentSubscriptionParams{
+		Environment:    environment,
+		SubscriptionID: subscriptionID,
+		SweepTime:      pgutil.Timestamp(sweepTime),
+	})
+	if err != nil {
+		return false, pgutil.Wrap("sweep cancel payment subscription", err, nil, nil)
+	}
+	return canceled, nil
+}
+
 func paymentSubscriptionFrom(
 	environment, subscriptionID string,
 	userID uuid.UUID,

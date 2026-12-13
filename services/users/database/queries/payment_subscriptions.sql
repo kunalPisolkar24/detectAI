@@ -96,3 +96,10 @@ SELECT s.environment::text AS environment,
        s.created_at::timestamptz AS created_at,
        s.updated_at::timestamptz AS updated_at
 FROM payment_subscriptions_due(sqlc.arg(environment), sqlc.arg(sweep_time), sqlc.arg(batch_limit)) AS s;
+
+-- name: SweepCancelPaymentSubscription :one
+SELECT payment_subscriptions_sweep_cancel(
+    sqlc.arg(environment),
+    sqlc.arg(subscription_id),
+    sqlc.arg(sweep_time)
+) AS canceled;

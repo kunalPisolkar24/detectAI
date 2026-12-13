@@ -292,6 +292,27 @@ func (q *Queries) ListPaymentSubscriptionsForUser(ctx context.Context, userID uu
 	return items, nil
 }
 
+const sweepCancelPaymentSubscription = `-- name: SweepCancelPaymentSubscription :one
+SELECT payment_subscriptions_sweep_cancel(
+    $1,
+    $2,
+    $3
+) AS canceled
+`
+
+type SweepCancelPaymentSubscriptionParams struct {
+	Environment    string
+	SubscriptionID string
+	SweepTime      pgtype.Timestamptz
+}
+
+func (q *Queries) SweepCancelPaymentSubscription(ctx context.Context, arg SweepCancelPaymentSubscriptionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, sweepCancelPaymentSubscription, arg.Environment, arg.SubscriptionID, arg.SweepTime)
+	var canceled bool
+	err := row.Scan(&canceled)
+	return canceled, err
+}
+
 const upsertPaymentSubscription = `-- name: UpsertPaymentSubscription :exec
 SELECT payment_subscriptions_upsert(
     $1,

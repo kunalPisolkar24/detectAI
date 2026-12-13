@@ -49,6 +49,7 @@ type PaymentSubscriptionRepository interface {
 	GetPaymentSubscription(ctx context.Context, environment, subscriptionID string) (paymentmodels.PaymentSubscription, error)
 	ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentSubscription, error)
 	ListDuePaymentSubscriptions(ctx context.Context, environment string, sweepTime time.Time, limit int) ([]paymentmodels.PaymentSubscription, error)
+	SweepCancelPaymentSubscription(ctx context.Context, environment, subscriptionID string, sweepTime time.Time) (bool, error)
 }
 
 type PaymentTransactionRepository interface {

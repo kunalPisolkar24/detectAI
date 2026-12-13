@@ -304,14 +304,26 @@ func isSubscriptionEvent(eventType string) bool {
 	return strings.HasPrefix(eventType, "subscription.") || eventType == eventUserCancel
 }
 
-func staleEvent(occurredAt, lastOccurredAt time.Time, lastStatus, newStatus string) bool {
-	if lastOccurredAt.IsZero() || occurredAt.IsZero() {
-		return false
+func retryDelayFor(reason string, attempts int) time.Duration {
+	if isOrphanReason(reason) {
+		return orphanDelay(attempts)
 	}
-	if lastOccurredAt.After(occurredAt) {
-		return true
+	return retryDelay(attempts)
+}
+
+func orphanDelay(attempts int) time.Duration {
+	const (
+		base = 30 * time.Second
+		max  = 30 * time.Minute
+	)
+	delay := base
+	for i := 1; i < attempts && delay < max; i++ {
+		delay *= 2
 	}
-	return lastOccurredAt.Equal(occurredAt) && lastStatus == newStatus
+	if delay > max {
+		return max
+	}
+	return delay
 }
 
 func retryDelay(attempts int) time.Duration {
