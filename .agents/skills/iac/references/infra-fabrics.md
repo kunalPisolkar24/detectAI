@@ -60,6 +60,22 @@ Outputs: `connection_uris` (sensitive `mongodb+srv://`),
 `access_list_cidrs`, `fabric`. The Free tier is dev/demo only — shared,
 ~512 MB, no backups or private endpoints, one cluster per account.
 
+## Aurora — `db_clusters` map → `modules/aurora`
+
+`aws_rds_cluster` (Serverless v2) plus one writer instance and the declared
+readers. Placement and master credentials are plane values; shape is the ledger.
+
+| Contract | Value |
+|----------|-------|
+| Engine | `aurora-postgresql` only, version from the entry (e.g. `16.4`) |
+| Shape | Serverless v2 (`db.serverless`), `min_acu`/`max_acu` in 0.5 steps |
+| Replicas | `num_read_replicas` reader instances besides the one writer; no RDS Proxy |
+| Protection | Storage encrypted by default, backup retention 1–35 days |
+
+Outputs: `endpoints`, `reader_endpoints`, `ports`, `connection_urls`,
+`instance_identifiers`, `fabric`. The production ledger carries the users
+database (`users_db`, 0.5–1 ACU, one instance).
+
 ## What the tests assert
 
 `terraform/tests/` uses `mock_provider` for both AWS and Atlas, feeds a
@@ -71,6 +87,7 @@ no apply, no network.
 | `queues.tftest.hcl` | FIFO/dedup, 300s visibility, 14-day retention, one 5-attempt terminal redrive; empty ledger plans nothing |
 | `elasticache.tftest.hcl` | Redis 7 serverless cache with 5 GB / 5000 ECPU/s ceilings; queue-less and fabric-less runs |
 | `atlas.tftest.hcl` | M0, Atlas region, `REPLICASET`, SCRAM user, explicit CIDRs; an empty ledger plans no Atlas module |
+| `aurora.tftest.hcl` | Aurora PostgreSQL 16.4, Serverless v2 ACU range, one writer instance, no RDS Proxy; no queue or cache supplied |
 
 The `fabric` output is the executable contract — update it and its test
 together whenever a supplied shape changes.

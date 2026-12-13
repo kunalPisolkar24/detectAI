@@ -2,8 +2,8 @@
 
 Everything runs from `iac/infra/`; `make help` prints the raw index and
 `iac/infra/docs/reference/make.md` annotates every row. There are no plane
-verbs here — plan/apply/destroy happen driver-side once the Orbit wiring
-lands.
+verbs here — plan/apply/destroy happen driver-side through Orbit
+(`tools/orbit`, stack `infra` in repo-root `orbit.yaml`).
 
 ## The loop
 
@@ -44,7 +44,7 @@ The state-file removal matters: a plane run leaves an S3 backend record in
 The state bucket (`detectai-infra-tfstate-<account>`) and seeder role
 (`detectai-infra-seeder`) are created on demand by whichever driver run needs
 them; there is no bootstrap command in this directory. Their lifecycle
-belongs to the driver (Orbit wiring pending) — do not reimplement or
+belongs to the driver (Orbit, `tools/orbit`) — do not reimplement or
 hand-run them here.
 
 ## Cleanup

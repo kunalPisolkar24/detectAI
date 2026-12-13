@@ -4,8 +4,7 @@ How app data reaches New Relic EU, and what labels it.
 
 ## Prod stack
 
-One collector per stack (`iac/infra/docker/prod/otel-collector-config.yaml`, run
-from `iac/infra/docker/prod/compose.yml`):
+One collector per stack in the prod compose deployment:
 
 | Signal | Path |
 |---|---|
@@ -40,21 +39,14 @@ never page. Rig data still lands in NR; investigate with raw NRQL.
 
 ## Load-test telemetry (opt-in)
 
-`make load-test ... WITH_OBSERVABILITY=1` from a component dir adds:
-
-- `iac/infra/docker/otel/loadtest-observability.yml` — the shared
-  `otel-collector-loadtest` atom; its config upserts
-  `deployment.environment=loadtest` and exports to EU on `:443`.
-- A component overlay that wires the collector and exporters onto the load
-  project: `apps/web/infra/compose.load.observability.yml`,
-  `services/chats/infra/compose/compose.load.observability.yml`,
-  `services/workers/infra/compose.load.observability.yml` (worker-agnostic;
-  adds redis/postgres exporters, the rabbitmq exporter rides
-  `compose.load.rabbitmq.yml`).
-
-Needs `NEW_RELIC_LICENSE_KEY` in the shell (never committed). Remote mode
-(`REMOTE=1`) ignores the flag: the target stack already exports its own
-telemetry.
+When a load rig enables observability, its collector upserts
+`deployment.environment=loadtest` and exports to EU on `:443`. Data lands in
+New Relic, but no board or alert reads the `loadtest` label — investigate
+with raw NRQL only. Needs `NEW_RELIC_LICENSE_KEY` in the shell (never
+committed). Remote mode (`REMOTE=1`) ignores the flag: the target stack
+already exports its own telemetry. Confirm the exact overlay files in the
+owning service's `infra/` tree before relying on them — they are owned
+per-service, not by this stack.
 
 ## Checking that a metric exists
 

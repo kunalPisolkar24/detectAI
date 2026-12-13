@@ -117,7 +117,7 @@ wires. Metric names: `rejected_uploads_total`, `parsed_documents_total`,
 `extraction_duration_seconds`, `in_flight_requests`.
 
 Boards, alerts, and the push pipeline they rely on belong to the
-`observability` skill — not this one.
+`iac` skill — not this one.
 
 ## Guardrails
 
@@ -149,4 +149,4 @@ Boards, alerts, and the push pipeline they rely on belong to the
 | The driver behind the secrets verbs | Orbit in `tools/orbit` (manifest: repo-root `orbit.yaml`) |
 | The credential's runtime story | `services/document-parser/docs/guides/secrets.md` |
 | Every make target, annotated | `services/document-parser/docs/reference/make.md` |
-| Dashboards and alerts | the `observability` skill |
+| Dashboards and alerts | the `iac` skill |

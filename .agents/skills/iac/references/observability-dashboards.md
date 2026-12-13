@@ -5,9 +5,11 @@ One wiring file per board in `dashboards/`, each backed by JSON templates.
 (tags: `team=detectai`, `managed-by=terraform`, `service`, `env`, `kind`).
 
 Boards: prod set is `overview`, `datastores`, `web`, `payment-webhook`,
-`workers`, `inference`, `document-parser`, `chats`; dev twins exist for web,
-payment-webhook, workers, document-parser, chats and inference (`overview`/
-`datastores` have none). What each board shows:
+`workers`, `inference`, `document-parser`, `chats`, `scheduler` (9 prod);
+dev twins exist for web, payment-webhook, workers, document-parser, chats,
+inference and scheduler (7 dev) — 16 boards total, as
+`tests/dashboards.tftest.hcl` asserts (`overview`/`datastores` have no twin).
+What each board shows:
 `docs/services/<name>.md`.
 
 ## Wiring pattern (`dashboards/web.tf`)

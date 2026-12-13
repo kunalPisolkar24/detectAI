@@ -86,6 +86,7 @@ timeout and fails with a start hint.
 | ElasticMQ | `docker/elasticmq/.env.example` | `ELASTICMQ_PORT=9324`, `ELASTICMQ_UI_PORT=3001` |
 | MongoDB | `docker/mongo/.env` | `MONGO_PORT=27017` |
 | Redis | `docker/redis/.env` | `REDIS_PORT=6379` |
+| Postgres | `docker/postgres/.env` | `POSTGRES_PORT=5432` |
 
 The compose files declare no networks or container names, so services can
 include them without collisions.

@@ -126,7 +126,7 @@ health/reflection traffic out of the panels. Shutdown closes the runtime pools
 first, then drains spans → metrics → logs; gauges are maintained per request.
 
 Boards, alerts, and the push pipeline they rely on belong to the
-`observability` skill — not this one.
+`iac` skill — not this one.
 
 ## Guardrails
 
@@ -159,6 +159,6 @@ Boards, alerts, and the push pipeline they rely on belong to the
 | Local + docker operations, first RPC | [references/running.md](references/running.md) |
 | The config planes, secrets verbs, carrier/MFA | [references/config.md](references/config.md) |
 | The driver behind the secrets verbs | Orbit in `tools/orbit` (manifest: repo-root `orbit.yaml`) |
-| Dashboards and alerts | the `observability` skill |
+| Dashboards and alerts | the `iac` skill |
 | Every make target, annotated | `services/inference/docs/reference/make.md` |
 | The credential's runtime story | `services/inference/docs/guides/secrets.md` |

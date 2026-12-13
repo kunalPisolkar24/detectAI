@@ -7,7 +7,8 @@ email fan-in in `notifications.tf`.
 
 `alerts/shared.tf` maps area → policy (`detectai-<area>-<environment>`,
 incident preference `PER_CONDITION`): `web`, `payment_webhook`, `workers`,
-`inference`, `document_parser`, `chats`, `pipeline`. Conditions reference
+`inference`, `document_parser`, `chats`, `scheduler`, `pipeline` (8 areas).
+Conditions reference
 their policy by `newrelic_alert_policy.area["<area>"].id`. What each policy
 watches, with thresholds: `docs/services/<area>.md`.
 
@@ -26,7 +27,8 @@ do not vary it per condition. Variation lives in the call site:
 - optional `fill` — static `fill_value` for sparse series
 
 Per-area files: `web.tf`, `payment-webhook.tf`, `workers.tf`, `inference.tf`,
-`document-parser.tf`, `chats.tf`, `pipeline.tf`.
+`document-parser.tf`, `chats.tf`, `scheduler.tf`, `pipeline.tf` (16 conditions
+in all).
 
 ## Notifications (`alerts/notifications.tf`)
 
@@ -41,6 +43,6 @@ Email only in v1: one destination + channel, one workflow filtering
 
 ## Tests
 
-`tests/policies.tftest.hcl` (mocked provider) asserts seven policies,
+`tests/policies.tftest.hcl` (mocked provider) asserts eight policies,
 environment-suffixed names (`detectai-web-prod`), and the planned email
 workflow. Run `make test` after any alerts change.

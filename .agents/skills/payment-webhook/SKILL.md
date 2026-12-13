@@ -137,7 +137,7 @@ The HTTP route/error/latency panels ride otelgin spans, not app instruments.
 Queue-side truth (DLQ depth, oldest-message age, retention) is not this
 service's: it surfaces as CloudWatch alarms on Terraform-owned resources,
 never as app-instrumented counters. Boards, alerts, and the push pipeline
-they rely on belong to the `observability` skill — not this one.
+they rely on belong to the `iac` skill — not this one.
 
 ## Guardrails
 
@@ -175,4 +175,4 @@ they rely on belong to the `observability` skill — not this one.
 | The driver behind the secrets verbs | Orbit in `tools/orbit` (manifest: repo-root `orbit.yaml`) |
 | The credential's runtime story | `services/payment-webhook/docs/guides/secrets.md` |
 | Every make target, annotated | `services/payment-webhook/docs/reference/make.md` |
-| Dashboards and alerts | the `observability` skill |
+| Dashboards and alerts | the `iac` skill |

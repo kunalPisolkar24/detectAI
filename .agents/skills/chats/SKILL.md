@@ -77,7 +77,7 @@ Edit `infra/environments/.env` and set a real `API_KEY` (≥ 16 chars). `make ru
 
 The whole telemetry build is switched by one env var, `OTEL_EXPORTER_OTLP_ENDPOINT`: unset boots `NullTelemetry` (legitimate, zero SDK objects, one code path everywhere); set boots the full pipeline and additionally requires `NEW_RELIC_LICENSE_KEY` (≥ 16 chars) or the boot fails. Traces, metrics, and logs push over OTLP/HTTP direct to New Relic EU — no collector hop. Metric names: `chats_rpc_requests_total`, `chats_rpc_errors_total`, `chats_rpc_duration_seconds`, `chats_cache_operations_total`, `chats_cache_operation_duration_seconds`, `chats_datastore_operations_total`, `chats_datastore_operation_duration_seconds`, `chats_rate_limit_refusals_total`, `chats_validation_rejections_total`. The HTTP route span rides otelgin; the procedure span comes from the Connect interceptor.
 
-Boards, alerts, and the push pipeline they rely on belong to the `observability` skill — not this one.
+Boards, alerts, and the push pipeline they rely on belong to the `iac` skill — not this one.
 
 ## Guardrails
 
@@ -104,6 +104,6 @@ Boards, alerts, and the push pipeline they rely on belong to the `observability`
 | Local + docker operations, first RPC | [references/running.md](references/running.md) |
 | The config planes, secrets verbs, carrier/MFA | [references/config.md](references/config.md) |
 | The driver behind the secrets verbs | Orbit in `tools/orbit` (manifest: repo-root `orbit.yaml`) |
-| Dashboards and alerts | the `observability` skill |
+| Dashboards and alerts | the `iac` skill |
 | Every make target, annotated | `services/chats/docs/reference/make.md` |
 | The credential's runtime story | `services/chats/docs/guides/secrets.md` |
