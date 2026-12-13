@@ -38,7 +38,10 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 		return nil, err
 	}
 
-	plane := connectCache(ctx, cfg, lifecycle)
+	plane, err := connectCache(cfg, lifecycle)
+	if err != nil {
+		return nil, err
+	}
 
 	verifier, err := newOAuthVerifier(cfg)
 	if err != nil {
@@ -132,10 +135,19 @@ func connectDatabase(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 	return dbClient, nil
 }
 
-func connectCache(ctx context.Context, cfg config.Config, lifecycle *lifecycle) setup.Plane {
-	plane, disconnect := setup.New(ctx, cfg.RedisEndpoint)
+// connectCache gives Redis its own boot budget, independent of the shared
+// boot context the database retry consumes. The budget bounds only the
+// diagnostic ping in setup; Redis being down never fails boot.
+func connectCache(cfg config.Config, lifecycle *lifecycle) (setup.Plane, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), redisBootBudget)
+	defer cancel()
+
+	plane, disconnect, err := setup.New(ctx, cfg.RedisEndpoint)
+	if err != nil {
+		return setup.Plane{}, fmt.Errorf("boot: connect redis: %w", err)
+	}
 	lifecycle.add("redis", disconnect)
-	return plane
+	return plane, nil
 }
 
 func newOAuthVerifier(cfg config.Config) (*oauth.Verifier, error) {

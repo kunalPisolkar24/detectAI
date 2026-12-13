@@ -11,20 +11,48 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
 )
 
-func TestNewFallsBackToNullPlaneWhenRedisUnreachable(t *testing.T) {
+func assertRedisPlane(t *testing.T, plane setup.Plane) {
+	t.Helper()
+	if _, ok := plane.Store.(*store.Redis); !ok {
+		t.Fatalf("store = %T, want *store.Redis", plane.Store)
+	}
+	if _, ok := plane.Locker.(*lock.Redis); !ok {
+		t.Fatalf("locker = %T, want *lock.Redis", plane.Locker)
+	}
+	if _, ok := plane.Limiter.(*limiter.Redis); !ok {
+		t.Fatalf("limiter = %T, want *limiter.Redis", plane.Limiter)
+	}
+}
+
+func TestNewReturnsRedisPlaneWhenRedisUnreachable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	plane, disconnect := setup.New(ctx, "redis://127.0.0.1:1")
+	plane, disconnect, err := setup.New(ctx, "redis://127.0.0.1:1")
+	if err != nil {
+		t.Fatalf("setup.New err = %v, want nil (redis down must not fail boot)", err)
+	}
 	defer func() { _ = disconnect(context.Background()) }()
 
-	if _, ok := plane.Store.(store.Null); !ok {
-		t.Fatalf("store = %T, want store.Null", plane.Store)
+	assertRedisPlane(t, plane)
+}
+
+func TestNewReturnsRedisPlaneWithCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	plane, disconnect, err := setup.New(ctx, "redis://127.0.0.1:1")
+	if err != nil {
+		t.Fatalf("setup.New err = %v, want nil (diagnostic ping failure is not fatal)", err)
 	}
-	if _, ok := plane.Locker.(lock.Null); !ok {
-		t.Fatalf("locker = %T, want lock.Null", plane.Locker)
-	}
-	if _, ok := plane.Limiter.(limiter.Null); !ok {
-		t.Fatalf("limiter = %T, want limiter.Null", plane.Limiter)
+	defer func() { _ = disconnect(context.Background()) }()
+
+	assertRedisPlane(t, plane)
+}
+
+func TestNewFailsOnMalformedEndpoint(t *testing.T) {
+	_, _, err := setup.New(context.Background(), "://bad")
+	if err == nil {
+		t.Fatal("setup.New err = nil, want error for malformed endpoint")
 	}
 }

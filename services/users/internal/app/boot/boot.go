@@ -15,6 +15,7 @@ const (
 	bootBudget           = 10 * time.Second
 	connectRetryInterval = 500 * time.Millisecond
 	disconnectBudget     = 5 * time.Second
+	redisBootBudget      = 5 * time.Second
 )
 
 func Run() error {

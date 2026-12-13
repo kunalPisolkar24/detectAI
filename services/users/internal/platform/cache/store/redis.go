@@ -10,7 +10,7 @@ import (
 
 	driver "github.com/redis/go-redis/v9"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache"
 )
 
 const ttlJitterPercent = 15
@@ -21,7 +21,7 @@ type Redis struct {
 
 var _ Store = (*Redis)(nil)
 
-func NewRedis(client *client.Client) *Redis {
+func NewRedis(client *cache.Client) *Redis {
 	return &Redis{client: client.Raw()}
 }
 

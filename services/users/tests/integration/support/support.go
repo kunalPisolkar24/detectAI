@@ -195,7 +195,11 @@ func Redis(t testing.TB) *RedisFixture {
 			redisErr = err
 			return
 		}
-		plane, _ := setup.New(ctx, endpoint)
+		plane, _, err := setup.New(ctx, endpoint)
+		if err != nil {
+			redisErr = err
+			return
+		}
 		redisShared = &RedisFixture{
 			Container: container,
 			Endpoint:  endpoint,
