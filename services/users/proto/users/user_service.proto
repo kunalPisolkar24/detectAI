@@ -48,6 +48,10 @@ service PaymentService {
   rpc ProcessBatch(ProcessBatchRequest) returns (ProcessBatchResponse);
   rpc Sweep(PaymentSweepRequest) returns (PaymentSweepResponse);
   rpc Cleanup(PaymentCleanupRequest) returns (PaymentCleanupResponse);
+  rpc GetSubscription(GetSubscriptionRequest) returns (GetSubscriptionResponse);
+  rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse);
+  rpc ListPaymentMethods(ListPaymentMethodsRequest) returns (ListPaymentMethodsResponse);
+  rpc GetTransactionInvoiceURL(GetTransactionInvoiceURLRequest) returns (GetTransactionInvoiceURLResponse);
 }
 
 service ChatService {
@@ -216,4 +220,111 @@ message PaymentCleanupRequest {
 
 message PaymentCleanupResponse {
   int32 deleted = 1;
+}
+
+message GetSubscriptionRequest {}
+
+message GetSubscriptionResponse {
+  Subscription subscription = 1;
+}
+
+message Subscription {
+  string id = 1;
+  string status = 2;
+  string price_id = 3;
+  string customer_id = 4;
+  string address_id = 5;
+  string environment = 6;
+  string currency_code = 7;
+  google.protobuf.Timestamp current_period_start = 8;
+  google.protobuf.Timestamp current_period_end = 9;
+  google.protobuf.Timestamp next_billed_at = 10;
+  google.protobuf.Timestamp scheduled_effective_at = 11;
+  google.protobuf.Timestamp scheduled_resume_at = 12;
+  google.protobuf.Timestamp cancel_requested_at = 13;
+  google.protobuf.Timestamp canceled_at = 14;
+  google.protobuf.Timestamp paused_at = 15;
+  google.protobuf.Timestamp started_at = 16;
+  string scheduled_action = 17;
+  BillingAddress address = 18;
+}
+
+message BillingAddress {
+  string address_id = 1;
+  string country_code = 2;
+  string first_line = 3;
+  string second_line = 4;
+  string region = 5;
+  string city = 6;
+  string postal_code = 7;
+  string description = 8;
+  string status = 9;
+}
+
+message ListTransactionsRequest {
+  int32 offset = 1;
+  int32 page_size = 2;
+  repeated string statuses = 3;
+  google.protobuf.Timestamp billed_from = 4;
+  google.protobuf.Timestamp billed_to = 5;
+  string invoice_contains = 6;
+  string environment = 7;
+}
+
+message ListTransactionsResponse {
+  repeated PaymentTransaction transactions = 1;
+  int64 total_count = 2;
+  int32 offset = 3;
+  int32 page_size = 4;
+}
+
+message PaymentTransaction {
+  string id = 1;
+  string status = 2;
+  string subscription_id = 3;
+  string customer_id = 4;
+  string address_id = 5;
+  string origin = 6;
+  string invoice_number = 7;
+  string currency_code = 8;
+  int64 subtotal_minor = 9;
+  int64 discount_minor = 10;
+  int64 tax_minor = 11;
+  int64 total_minor = 12;
+  google.protobuf.Timestamp billed_at = 13;
+  string environment = 14;
+  bool invoice_available = 15;
+}
+
+message ListPaymentMethodsRequest {
+  string environment = 1;
+}
+
+message ListPaymentMethodsResponse {
+  repeated PaymentMethod payment_methods = 1;
+}
+
+message PaymentMethod {
+  string id = 1;
+  string customer_id = 2;
+  string address_id = 3;
+  string type = 4;
+  string brand = 5;
+  string last4 = 6;
+  int32 expiry_month = 7;
+  int32 expiry_year = 8;
+  string paypal_email = 9;
+  string origin = 10;
+  google.protobuf.Timestamp saved_at = 11;
+  string environment = 12;
+}
+
+message GetTransactionInvoiceURLRequest {
+  string transaction_id = 1;
+  string environment = 2;
+}
+
+message GetTransactionInvoiceURLResponse {
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
 }

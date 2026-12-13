@@ -63,9 +63,23 @@ func TestCustomersAddressesSubscriptionsTransactions(t *testing.T) {
 	if err != nil || gotCustomer.UserID != userID {
 		t.Fatalf("GetPaymentCustomer = (%+v, %v)", gotCustomer, err)
 	}
-	customers, err := repo.ListPaymentCustomersForUser(ctx, userID)
-	if err != nil || len(customers) != 1 {
-		t.Fatalf("ListPaymentCustomersForUser = (%+v, %v)", customers, err)
+	method := paymentmodels.PaymentMethod{
+		Environment: "production", PaymentMethodID: "paymtd-1", CustomerID: "cus-1",
+		Type: "card", Brand: sql.NullString{String: "visa", Valid: true},
+		Last4:       sql.NullString{String: "4242", Valid: true},
+		ExpiryMonth: 12, ExpiryYear: 2030, Status: "active",
+		SavedAt: sql.NullTime{Time: now, Valid: true}, LastOccurredAt: now,
+	}
+	if err := repo.UpsertPaymentMethod(ctx, method); err != nil {
+		t.Fatalf("UpsertPaymentMethod: %v", err)
+	}
+	gotMethod, err := repo.GetPaymentMethod(ctx, "production", "paymtd-1")
+	if err != nil || gotMethod.Brand.String != "visa" {
+		t.Fatalf("GetPaymentMethod = (%+v, %v)", gotMethod, err)
+	}
+	methods, err := repo.ListPaymentMethodsForUser(ctx, userID, "production")
+	if err != nil || len(methods) != 1 {
+		t.Fatalf("ListPaymentMethodsForUser = (%+v, %v)", methods, err)
 	}
 
 	address := paymentmodels.PaymentAddress{
@@ -121,9 +135,9 @@ func TestCustomersAddressesSubscriptionsTransactions(t *testing.T) {
 	if err != nil || gotTxn.TotalMinor != 1180 {
 		t.Fatalf("GetPaymentTransaction = (%+v, %v)", gotTxn, err)
 	}
-	txns, err := repo.ListPaymentTransactionsForUser(ctx, userID, 10)
-	if err != nil || len(txns) != 1 {
-		t.Fatalf("ListPaymentTransactionsForUser = (%+v, %v)", txns, err)
+	txns, total, err := repo.ListPaymentTransactionsForUser(ctx, userID, paymentmodels.TransactionFilter{Limit: 10})
+	if err != nil || len(txns) != 1 || total != 1 {
+		t.Fatalf("ListPaymentTransactionsForUser = (%+v, %d, %v)", txns, total, err)
 	}
 }
 

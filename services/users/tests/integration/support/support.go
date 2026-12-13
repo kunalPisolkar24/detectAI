@@ -39,6 +39,7 @@ import (
 	chatsclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/chats"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	inferenceclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/inference"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
@@ -49,6 +50,7 @@ import (
 	chatsservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/chats"
 	inferenceservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/inference"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
+	paymentscache "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments/cache"
 	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
 )
 
@@ -291,8 +293,9 @@ func NewStack(t testing.TB) *Stack {
 	authService := auth.NewAuthService(cachedUsers, cachedSessions, password.New(), 7*24*time.Hour, locator)
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
 	oauthService := auth.NewOAuthService(cachedUsers, repo, cachedSessions, verifier, 7*24*time.Hour, locator)
-	paymentService := payments.NewPaymentService(repo, repo, repo, cachedUsers, telemetry)
-	usageService := usageservice.NewService(repo, repo, 100, telemetry)
+	cachedSubscriptions := paymentscache.NewCachedSubscriptions(repo, rd.Plane.Store, rd.Plane.Locker, policy, 3*time.Second, flights, telemetry)
+	paymentService := payments.NewPaymentService(repo, repo, cachedSubscriptions, repo, repo, repo, paddle.Null{}, cachedUsers, cachedSubscriptions, telemetry)
+	usageService := usageservice.NewService(repo, cachedSubscriptions, 100, telemetry)
 	chatsService := chatsservice.NewService(chatsclient.Null{})
 	inferenceService := inferenceservice.NewService(inferenceclient.Null{}, usageService)
 

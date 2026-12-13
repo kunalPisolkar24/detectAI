@@ -1779,6 +1779,1014 @@ func (x *PaymentCleanupResponse) GetDeleted() int32 {
 	return 0
 }
 
+type GetSubscriptionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSubscriptionRequest) Reset() {
+	*x = GetSubscriptionRequest{}
+	mi := &file_users_user_service_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSubscriptionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSubscriptionRequest) ProtoMessage() {}
+
+func (x *GetSubscriptionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSubscriptionRequest.ProtoReflect.Descriptor instead.
+func (*GetSubscriptionRequest) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{29}
+}
+
+type GetSubscriptionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscription  *Subscription          `protobuf:"bytes,1,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSubscriptionResponse) Reset() {
+	*x = GetSubscriptionResponse{}
+	mi := &file_users_user_service_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSubscriptionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSubscriptionResponse) ProtoMessage() {}
+
+func (x *GetSubscriptionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSubscriptionResponse.ProtoReflect.Descriptor instead.
+func (*GetSubscriptionResponse) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *GetSubscriptionResponse) GetSubscription() *Subscription {
+	if x != nil {
+		return x.Subscription
+	}
+	return nil
+}
+
+type Subscription struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Id                   string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Status               string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	PriceId              string                 `protobuf:"bytes,3,opt,name=price_id,json=priceId,proto3" json:"price_id,omitempty"`
+	CustomerId           string                 `protobuf:"bytes,4,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
+	AddressId            string                 `protobuf:"bytes,5,opt,name=address_id,json=addressId,proto3" json:"address_id,omitempty"`
+	Environment          string                 `protobuf:"bytes,6,opt,name=environment,proto3" json:"environment,omitempty"`
+	CurrencyCode         string                 `protobuf:"bytes,7,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
+	CurrentPeriodStart   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=current_period_start,json=currentPeriodStart,proto3" json:"current_period_start,omitempty"`
+	CurrentPeriodEnd     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=current_period_end,json=currentPeriodEnd,proto3" json:"current_period_end,omitempty"`
+	NextBilledAt         *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=next_billed_at,json=nextBilledAt,proto3" json:"next_billed_at,omitempty"`
+	ScheduledEffectiveAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=scheduled_effective_at,json=scheduledEffectiveAt,proto3" json:"scheduled_effective_at,omitempty"`
+	ScheduledResumeAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=scheduled_resume_at,json=scheduledResumeAt,proto3" json:"scheduled_resume_at,omitempty"`
+	CancelRequestedAt    *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=cancel_requested_at,json=cancelRequestedAt,proto3" json:"cancel_requested_at,omitempty"`
+	CanceledAt           *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=canceled_at,json=canceledAt,proto3" json:"canceled_at,omitempty"`
+	PausedAt             *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=paused_at,json=pausedAt,proto3" json:"paused_at,omitempty"`
+	StartedAt            *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	ScheduledAction      string                 `protobuf:"bytes,17,opt,name=scheduled_action,json=scheduledAction,proto3" json:"scheduled_action,omitempty"`
+	Address              *BillingAddress        `protobuf:"bytes,18,opt,name=address,proto3" json:"address,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *Subscription) Reset() {
+	*x = Subscription{}
+	mi := &file_users_user_service_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Subscription) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Subscription) ProtoMessage() {}
+
+func (x *Subscription) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Subscription.ProtoReflect.Descriptor instead.
+func (*Subscription) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *Subscription) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Subscription) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *Subscription) GetPriceId() string {
+	if x != nil {
+		return x.PriceId
+	}
+	return ""
+}
+
+func (x *Subscription) GetCustomerId() string {
+	if x != nil {
+		return x.CustomerId
+	}
+	return ""
+}
+
+func (x *Subscription) GetAddressId() string {
+	if x != nil {
+		return x.AddressId
+	}
+	return ""
+}
+
+func (x *Subscription) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *Subscription) GetCurrencyCode() string {
+	if x != nil {
+		return x.CurrencyCode
+	}
+	return ""
+}
+
+func (x *Subscription) GetCurrentPeriodStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CurrentPeriodStart
+	}
+	return nil
+}
+
+func (x *Subscription) GetCurrentPeriodEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CurrentPeriodEnd
+	}
+	return nil
+}
+
+func (x *Subscription) GetNextBilledAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextBilledAt
+	}
+	return nil
+}
+
+func (x *Subscription) GetScheduledEffectiveAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ScheduledEffectiveAt
+	}
+	return nil
+}
+
+func (x *Subscription) GetScheduledResumeAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ScheduledResumeAt
+	}
+	return nil
+}
+
+func (x *Subscription) GetCancelRequestedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CancelRequestedAt
+	}
+	return nil
+}
+
+func (x *Subscription) GetCanceledAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CanceledAt
+	}
+	return nil
+}
+
+func (x *Subscription) GetPausedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PausedAt
+	}
+	return nil
+}
+
+func (x *Subscription) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *Subscription) GetScheduledAction() string {
+	if x != nil {
+		return x.ScheduledAction
+	}
+	return ""
+}
+
+func (x *Subscription) GetAddress() *BillingAddress {
+	if x != nil {
+		return x.Address
+	}
+	return nil
+}
+
+type BillingAddress struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AddressId     string                 `protobuf:"bytes,1,opt,name=address_id,json=addressId,proto3" json:"address_id,omitempty"`
+	CountryCode   string                 `protobuf:"bytes,2,opt,name=country_code,json=countryCode,proto3" json:"country_code,omitempty"`
+	FirstLine     string                 `protobuf:"bytes,3,opt,name=first_line,json=firstLine,proto3" json:"first_line,omitempty"`
+	SecondLine    string                 `protobuf:"bytes,4,opt,name=second_line,json=secondLine,proto3" json:"second_line,omitempty"`
+	Region        string                 `protobuf:"bytes,5,opt,name=region,proto3" json:"region,omitempty"`
+	City          string                 `protobuf:"bytes,6,opt,name=city,proto3" json:"city,omitempty"`
+	PostalCode    string                 `protobuf:"bytes,7,opt,name=postal_code,json=postalCode,proto3" json:"postal_code,omitempty"`
+	Description   string                 `protobuf:"bytes,8,opt,name=description,proto3" json:"description,omitempty"`
+	Status        string                 `protobuf:"bytes,9,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BillingAddress) Reset() {
+	*x = BillingAddress{}
+	mi := &file_users_user_service_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BillingAddress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BillingAddress) ProtoMessage() {}
+
+func (x *BillingAddress) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BillingAddress.ProtoReflect.Descriptor instead.
+func (*BillingAddress) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *BillingAddress) GetAddressId() string {
+	if x != nil {
+		return x.AddressId
+	}
+	return ""
+}
+
+func (x *BillingAddress) GetCountryCode() string {
+	if x != nil {
+		return x.CountryCode
+	}
+	return ""
+}
+
+func (x *BillingAddress) GetFirstLine() string {
+	if x != nil {
+		return x.FirstLine
+	}
+	return ""
+}
+
+func (x *BillingAddress) GetSecondLine() string {
+	if x != nil {
+		return x.SecondLine
+	}
+	return ""
+}
+
+func (x *BillingAddress) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *BillingAddress) GetCity() string {
+	if x != nil {
+		return x.City
+	}
+	return ""
+}
+
+func (x *BillingAddress) GetPostalCode() string {
+	if x != nil {
+		return x.PostalCode
+	}
+	return ""
+}
+
+func (x *BillingAddress) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *BillingAddress) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+type ListTransactionsRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Offset          int32                  `protobuf:"varint,1,opt,name=offset,proto3" json:"offset,omitempty"`
+	PageSize        int32                  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	Statuses        []string               `protobuf:"bytes,3,rep,name=statuses,proto3" json:"statuses,omitempty"`
+	BilledFrom      *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=billed_from,json=billedFrom,proto3" json:"billed_from,omitempty"`
+	BilledTo        *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=billed_to,json=billedTo,proto3" json:"billed_to,omitempty"`
+	InvoiceContains string                 `protobuf:"bytes,6,opt,name=invoice_contains,json=invoiceContains,proto3" json:"invoice_contains,omitempty"`
+	Environment     string                 `protobuf:"bytes,7,opt,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ListTransactionsRequest) Reset() {
+	*x = ListTransactionsRequest{}
+	mi := &file_users_user_service_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTransactionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTransactionsRequest) ProtoMessage() {}
+
+func (x *ListTransactionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTransactionsRequest.ProtoReflect.Descriptor instead.
+func (*ListTransactionsRequest) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ListTransactionsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ListTransactionsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListTransactionsRequest) GetStatuses() []string {
+	if x != nil {
+		return x.Statuses
+	}
+	return nil
+}
+
+func (x *ListTransactionsRequest) GetBilledFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.BilledFrom
+	}
+	return nil
+}
+
+func (x *ListTransactionsRequest) GetBilledTo() *timestamppb.Timestamp {
+	if x != nil {
+		return x.BilledTo
+	}
+	return nil
+}
+
+func (x *ListTransactionsRequest) GetInvoiceContains() string {
+	if x != nil {
+		return x.InvoiceContains
+	}
+	return ""
+}
+
+func (x *ListTransactionsRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type ListTransactionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Transactions  []*PaymentTransaction  `protobuf:"bytes,1,rep,name=transactions,proto3" json:"transactions,omitempty"`
+	TotalCount    int64                  `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
+	Offset        int32                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	PageSize      int32                  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListTransactionsResponse) Reset() {
+	*x = ListTransactionsResponse{}
+	mi := &file_users_user_service_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTransactionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTransactionsResponse) ProtoMessage() {}
+
+func (x *ListTransactionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTransactionsResponse.ProtoReflect.Descriptor instead.
+func (*ListTransactionsResponse) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListTransactionsResponse) GetTransactions() []*PaymentTransaction {
+	if x != nil {
+		return x.Transactions
+	}
+	return nil
+}
+
+func (x *ListTransactionsResponse) GetTotalCount() int64 {
+	if x != nil {
+		return x.TotalCount
+	}
+	return 0
+}
+
+func (x *ListTransactionsResponse) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ListTransactionsResponse) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+type PaymentTransaction struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Status           string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	SubscriptionId   string                 `protobuf:"bytes,3,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	CustomerId       string                 `protobuf:"bytes,4,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
+	AddressId        string                 `protobuf:"bytes,5,opt,name=address_id,json=addressId,proto3" json:"address_id,omitempty"`
+	Origin           string                 `protobuf:"bytes,6,opt,name=origin,proto3" json:"origin,omitempty"`
+	InvoiceNumber    string                 `protobuf:"bytes,7,opt,name=invoice_number,json=invoiceNumber,proto3" json:"invoice_number,omitempty"`
+	CurrencyCode     string                 `protobuf:"bytes,8,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
+	SubtotalMinor    int64                  `protobuf:"varint,9,opt,name=subtotal_minor,json=subtotalMinor,proto3" json:"subtotal_minor,omitempty"`
+	DiscountMinor    int64                  `protobuf:"varint,10,opt,name=discount_minor,json=discountMinor,proto3" json:"discount_minor,omitempty"`
+	TaxMinor         int64                  `protobuf:"varint,11,opt,name=tax_minor,json=taxMinor,proto3" json:"tax_minor,omitempty"`
+	TotalMinor       int64                  `protobuf:"varint,12,opt,name=total_minor,json=totalMinor,proto3" json:"total_minor,omitempty"`
+	BilledAt         *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=billed_at,json=billedAt,proto3" json:"billed_at,omitempty"`
+	Environment      string                 `protobuf:"bytes,14,opt,name=environment,proto3" json:"environment,omitempty"`
+	InvoiceAvailable bool                   `protobuf:"varint,15,opt,name=invoice_available,json=invoiceAvailable,proto3" json:"invoice_available,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PaymentTransaction) Reset() {
+	*x = PaymentTransaction{}
+	mi := &file_users_user_service_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentTransaction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentTransaction) ProtoMessage() {}
+
+func (x *PaymentTransaction) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentTransaction.ProtoReflect.Descriptor instead.
+func (*PaymentTransaction) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *PaymentTransaction) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PaymentTransaction) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *PaymentTransaction) GetSubscriptionId() string {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return ""
+}
+
+func (x *PaymentTransaction) GetCustomerId() string {
+	if x != nil {
+		return x.CustomerId
+	}
+	return ""
+}
+
+func (x *PaymentTransaction) GetAddressId() string {
+	if x != nil {
+		return x.AddressId
+	}
+	return ""
+}
+
+func (x *PaymentTransaction) GetOrigin() string {
+	if x != nil {
+		return x.Origin
+	}
+	return ""
+}
+
+func (x *PaymentTransaction) GetInvoiceNumber() string {
+	if x != nil {
+		return x.InvoiceNumber
+	}
+	return ""
+}
+
+func (x *PaymentTransaction) GetCurrencyCode() string {
+	if x != nil {
+		return x.CurrencyCode
+	}
+	return ""
+}
+
+func (x *PaymentTransaction) GetSubtotalMinor() int64 {
+	if x != nil {
+		return x.SubtotalMinor
+	}
+	return 0
+}
+
+func (x *PaymentTransaction) GetDiscountMinor() int64 {
+	if x != nil {
+		return x.DiscountMinor
+	}
+	return 0
+}
+
+func (x *PaymentTransaction) GetTaxMinor() int64 {
+	if x != nil {
+		return x.TaxMinor
+	}
+	return 0
+}
+
+func (x *PaymentTransaction) GetTotalMinor() int64 {
+	if x != nil {
+		return x.TotalMinor
+	}
+	return 0
+}
+
+func (x *PaymentTransaction) GetBilledAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.BilledAt
+	}
+	return nil
+}
+
+func (x *PaymentTransaction) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *PaymentTransaction) GetInvoiceAvailable() bool {
+	if x != nil {
+		return x.InvoiceAvailable
+	}
+	return false
+}
+
+type ListPaymentMethodsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   string                 `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPaymentMethodsRequest) Reset() {
+	*x = ListPaymentMethodsRequest{}
+	mi := &file_users_user_service_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPaymentMethodsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPaymentMethodsRequest) ProtoMessage() {}
+
+func (x *ListPaymentMethodsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPaymentMethodsRequest.ProtoReflect.Descriptor instead.
+func (*ListPaymentMethodsRequest) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *ListPaymentMethodsRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type ListPaymentMethodsResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	PaymentMethods []*PaymentMethod       `protobuf:"bytes,1,rep,name=payment_methods,json=paymentMethods,proto3" json:"payment_methods,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListPaymentMethodsResponse) Reset() {
+	*x = ListPaymentMethodsResponse{}
+	mi := &file_users_user_service_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPaymentMethodsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPaymentMethodsResponse) ProtoMessage() {}
+
+func (x *ListPaymentMethodsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPaymentMethodsResponse.ProtoReflect.Descriptor instead.
+func (*ListPaymentMethodsResponse) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *ListPaymentMethodsResponse) GetPaymentMethods() []*PaymentMethod {
+	if x != nil {
+		return x.PaymentMethods
+	}
+	return nil
+}
+
+type PaymentMethod struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	CustomerId    string                 `protobuf:"bytes,2,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
+	AddressId     string                 `protobuf:"bytes,3,opt,name=address_id,json=addressId,proto3" json:"address_id,omitempty"`
+	Type          string                 `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	Brand         string                 `protobuf:"bytes,5,opt,name=brand,proto3" json:"brand,omitempty"`
+	Last4         string                 `protobuf:"bytes,6,opt,name=last4,proto3" json:"last4,omitempty"`
+	ExpiryMonth   int32                  `protobuf:"varint,7,opt,name=expiry_month,json=expiryMonth,proto3" json:"expiry_month,omitempty"`
+	ExpiryYear    int32                  `protobuf:"varint,8,opt,name=expiry_year,json=expiryYear,proto3" json:"expiry_year,omitempty"`
+	PaypalEmail   string                 `protobuf:"bytes,9,opt,name=paypal_email,json=paypalEmail,proto3" json:"paypal_email,omitempty"`
+	Origin        string                 `protobuf:"bytes,10,opt,name=origin,proto3" json:"origin,omitempty"`
+	SavedAt       *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=saved_at,json=savedAt,proto3" json:"saved_at,omitempty"`
+	Environment   string                 `protobuf:"bytes,12,opt,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PaymentMethod) Reset() {
+	*x = PaymentMethod{}
+	mi := &file_users_user_service_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentMethod) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentMethod) ProtoMessage() {}
+
+func (x *PaymentMethod) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentMethod.ProtoReflect.Descriptor instead.
+func (*PaymentMethod) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *PaymentMethod) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PaymentMethod) GetCustomerId() string {
+	if x != nil {
+		return x.CustomerId
+	}
+	return ""
+}
+
+func (x *PaymentMethod) GetAddressId() string {
+	if x != nil {
+		return x.AddressId
+	}
+	return ""
+}
+
+func (x *PaymentMethod) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *PaymentMethod) GetBrand() string {
+	if x != nil {
+		return x.Brand
+	}
+	return ""
+}
+
+func (x *PaymentMethod) GetLast4() string {
+	if x != nil {
+		return x.Last4
+	}
+	return ""
+}
+
+func (x *PaymentMethod) GetExpiryMonth() int32 {
+	if x != nil {
+		return x.ExpiryMonth
+	}
+	return 0
+}
+
+func (x *PaymentMethod) GetExpiryYear() int32 {
+	if x != nil {
+		return x.ExpiryYear
+	}
+	return 0
+}
+
+func (x *PaymentMethod) GetPaypalEmail() string {
+	if x != nil {
+		return x.PaypalEmail
+	}
+	return ""
+}
+
+func (x *PaymentMethod) GetOrigin() string {
+	if x != nil {
+		return x.Origin
+	}
+	return ""
+}
+
+func (x *PaymentMethod) GetSavedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SavedAt
+	}
+	return nil
+}
+
+func (x *PaymentMethod) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type GetTransactionInvoiceURLRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TransactionId string                 `protobuf:"bytes,1,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTransactionInvoiceURLRequest) Reset() {
+	*x = GetTransactionInvoiceURLRequest{}
+	mi := &file_users_user_service_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTransactionInvoiceURLRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTransactionInvoiceURLRequest) ProtoMessage() {}
+
+func (x *GetTransactionInvoiceURLRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTransactionInvoiceURLRequest.ProtoReflect.Descriptor instead.
+func (*GetTransactionInvoiceURLRequest) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *GetTransactionInvoiceURLRequest) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+func (x *GetTransactionInvoiceURLRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type GetTransactionInvoiceURLResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTransactionInvoiceURLResponse) Reset() {
+	*x = GetTransactionInvoiceURLResponse{}
+	mi := &file_users_user_service_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTransactionInvoiceURLResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTransactionInvoiceURLResponse) ProtoMessage() {}
+
+func (x *GetTransactionInvoiceURLResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTransactionInvoiceURLResponse.ProtoReflect.Descriptor instead.
+func (*GetTransactionInvoiceURLResponse) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *GetTransactionInvoiceURLResponse) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *GetTransactionInvoiceURLResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
 var File_users_user_service_proto protoreflect.FileDescriptor
 
 const file_users_user_service_proto_rawDesc = "" +
@@ -1914,7 +2922,111 @@ const file_users_user_service_proto_rawDesc = "" +
 	"\vbatch_limit\x18\x02 \x01(\x05R\n" +
 	"batchLimit\"2\n" +
 	"\x16PaymentCleanupResponse\x12\x18\n" +
-	"\adeleted\x18\x01 \x01(\x05R\adeleted*e\n" +
+	"\adeleted\x18\x01 \x01(\x05R\adeleted\"\x18\n" +
+	"\x16GetSubscriptionRequest\"U\n" +
+	"\x17GetSubscriptionResponse\x12:\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x16.users.v1.SubscriptionR\fsubscription\"\xac\a\n" +
+	"\fSubscription\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x19\n" +
+	"\bprice_id\x18\x03 \x01(\tR\apriceId\x12\x1f\n" +
+	"\vcustomer_id\x18\x04 \x01(\tR\n" +
+	"customerId\x12\x1d\n" +
+	"\n" +
+	"address_id\x18\x05 \x01(\tR\taddressId\x12 \n" +
+	"\venvironment\x18\x06 \x01(\tR\venvironment\x12#\n" +
+	"\rcurrency_code\x18\a \x01(\tR\fcurrencyCode\x12L\n" +
+	"\x14current_period_start\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x12currentPeriodStart\x12H\n" +
+	"\x12current_period_end\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x10currentPeriodEnd\x12@\n" +
+	"\x0enext_billed_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\fnextBilledAt\x12P\n" +
+	"\x16scheduled_effective_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x14scheduledEffectiveAt\x12J\n" +
+	"\x13scheduled_resume_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\x11scheduledResumeAt\x12J\n" +
+	"\x13cancel_requested_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x11cancelRequestedAt\x12;\n" +
+	"\vcanceled_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"canceledAt\x127\n" +
+	"\tpaused_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt\x129\n" +
+	"\n" +
+	"started_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12)\n" +
+	"\x10scheduled_action\x18\x11 \x01(\tR\x0fscheduledAction\x122\n" +
+	"\aaddress\x18\x12 \x01(\v2\x18.users.v1.BillingAddressR\aaddress\"\x99\x02\n" +
+	"\x0eBillingAddress\x12\x1d\n" +
+	"\n" +
+	"address_id\x18\x01 \x01(\tR\taddressId\x12!\n" +
+	"\fcountry_code\x18\x02 \x01(\tR\vcountryCode\x12\x1d\n" +
+	"\n" +
+	"first_line\x18\x03 \x01(\tR\tfirstLine\x12\x1f\n" +
+	"\vsecond_line\x18\x04 \x01(\tR\n" +
+	"secondLine\x12\x16\n" +
+	"\x06region\x18\x05 \x01(\tR\x06region\x12\x12\n" +
+	"\x04city\x18\x06 \x01(\tR\x04city\x12\x1f\n" +
+	"\vpostal_code\x18\a \x01(\tR\n" +
+	"postalCode\x12 \n" +
+	"\vdescription\x18\b \x01(\tR\vdescription\x12\x16\n" +
+	"\x06status\x18\t \x01(\tR\x06status\"\xad\x02\n" +
+	"\x17ListTransactionsRequest\x12\x16\n" +
+	"\x06offset\x18\x01 \x01(\x05R\x06offset\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1a\n" +
+	"\bstatuses\x18\x03 \x03(\tR\bstatuses\x12;\n" +
+	"\vbilled_from\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"billedFrom\x127\n" +
+	"\tbilled_to\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bbilledTo\x12)\n" +
+	"\x10invoice_contains\x18\x06 \x01(\tR\x0finvoiceContains\x12 \n" +
+	"\venvironment\x18\a \x01(\tR\venvironment\"\xb2\x01\n" +
+	"\x18ListTransactionsResponse\x12@\n" +
+	"\ftransactions\x18\x01 \x03(\v2\x1c.users.v1.PaymentTransactionR\ftransactions\x12\x1f\n" +
+	"\vtotal_count\x18\x02 \x01(\x03R\n" +
+	"totalCount\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x05R\x06offset\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\"\x9d\x04\n" +
+	"\x12PaymentTransaction\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12'\n" +
+	"\x0fsubscription_id\x18\x03 \x01(\tR\x0esubscriptionId\x12\x1f\n" +
+	"\vcustomer_id\x18\x04 \x01(\tR\n" +
+	"customerId\x12\x1d\n" +
+	"\n" +
+	"address_id\x18\x05 \x01(\tR\taddressId\x12\x16\n" +
+	"\x06origin\x18\x06 \x01(\tR\x06origin\x12%\n" +
+	"\x0einvoice_number\x18\a \x01(\tR\rinvoiceNumber\x12#\n" +
+	"\rcurrency_code\x18\b \x01(\tR\fcurrencyCode\x12%\n" +
+	"\x0esubtotal_minor\x18\t \x01(\x03R\rsubtotalMinor\x12%\n" +
+	"\x0ediscount_minor\x18\n" +
+	" \x01(\x03R\rdiscountMinor\x12\x1b\n" +
+	"\ttax_minor\x18\v \x01(\x03R\btaxMinor\x12\x1f\n" +
+	"\vtotal_minor\x18\f \x01(\x03R\n" +
+	"totalMinor\x127\n" +
+	"\tbilled_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\bbilledAt\x12 \n" +
+	"\venvironment\x18\x0e \x01(\tR\venvironment\x12+\n" +
+	"\x11invoice_available\x18\x0f \x01(\bR\x10invoiceAvailable\"=\n" +
+	"\x19ListPaymentMethodsRequest\x12 \n" +
+	"\venvironment\x18\x01 \x01(\tR\venvironment\"^\n" +
+	"\x1aListPaymentMethodsResponse\x12@\n" +
+	"\x0fpayment_methods\x18\x01 \x03(\v2\x17.users.v1.PaymentMethodR\x0epaymentMethods\"\xf7\x02\n" +
+	"\rPaymentMethod\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
+	"\vcustomer_id\x18\x02 \x01(\tR\n" +
+	"customerId\x12\x1d\n" +
+	"\n" +
+	"address_id\x18\x03 \x01(\tR\taddressId\x12\x12\n" +
+	"\x04type\x18\x04 \x01(\tR\x04type\x12\x14\n" +
+	"\x05brand\x18\x05 \x01(\tR\x05brand\x12\x14\n" +
+	"\x05last4\x18\x06 \x01(\tR\x05last4\x12!\n" +
+	"\fexpiry_month\x18\a \x01(\x05R\vexpiryMonth\x12\x1f\n" +
+	"\vexpiry_year\x18\b \x01(\x05R\n" +
+	"expiryYear\x12!\n" +
+	"\fpaypal_email\x18\t \x01(\tR\vpaypalEmail\x12\x16\n" +
+	"\x06origin\x18\n" +
+	" \x01(\tR\x06origin\x125\n" +
+	"\bsaved_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\asavedAt\x12 \n" +
+	"\venvironment\x18\f \x01(\tR\venvironment\"j\n" +
+	"\x1fGetTransactionInvoiceURLRequest\x12%\n" +
+	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\"o\n" +
+	" GetTransactionInvoiceURLResponse\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt*e\n" +
 	"\rOAuthProvider\x12\x1e\n" +
 	"\x1aOAUTH_PROVIDER_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15OAUTH_PROVIDER_GOOGLE\x10\x01\x12\x19\n" +
@@ -1933,12 +3045,16 @@ const file_users_user_service_proto_rawDesc = "" +
 	"\rUpdateProfile\x12\x1e.users.v1.UpdateProfileRequest\x1a\x0e.users.v1.User\x12_\n" +
 	"\x12ListLinkedAccounts\x12#.users.v1.ListLinkedAccountsRequest\x1a$.users.v1.ListLinkedAccountsResponse\x12[\n" +
 	"\x10LinkOAuthAccount\x12!.users.v1.LinkOAuthAccountRequest\x1a$.users.v1.ListLinkedAccountsResponse\x12>\n" +
-	"\aCleanup\x12\x18.users.v1.CleanupRequest\x1a\x19.users.v1.CleanupResponse2\xc1\x02\n" +
+	"\aCleanup\x12\x18.users.v1.CleanupRequest\x1a\x19.users.v1.CleanupResponse2\xc8\x05\n" +
 	"\x0ePaymentService\x12J\n" +
 	"\vIngestEvent\x12\x1c.users.v1.IngestEventRequest\x1a\x1d.users.v1.IngestEventResponse\x12M\n" +
 	"\fProcessBatch\x12\x1d.users.v1.ProcessBatchRequest\x1a\x1e.users.v1.ProcessBatchResponse\x12F\n" +
 	"\x05Sweep\x12\x1d.users.v1.PaymentSweepRequest\x1a\x1e.users.v1.PaymentSweepResponse\x12L\n" +
-	"\aCleanup\x12\x1f.users.v1.PaymentCleanupRequest\x1a .users.v1.PaymentCleanupResponse2\xb5\x04\n" +
+	"\aCleanup\x12\x1f.users.v1.PaymentCleanupRequest\x1a .users.v1.PaymentCleanupResponse\x12V\n" +
+	"\x0fGetSubscription\x12 .users.v1.GetSubscriptionRequest\x1a!.users.v1.GetSubscriptionResponse\x12Y\n" +
+	"\x10ListTransactions\x12!.users.v1.ListTransactionsRequest\x1a\".users.v1.ListTransactionsResponse\x12_\n" +
+	"\x12ListPaymentMethods\x12#.users.v1.ListPaymentMethodsRequest\x1a$.users.v1.ListPaymentMethodsResponse\x12q\n" +
+	"\x18GetTransactionInvoiceURL\x12).users.v1.GetTransactionInvoiceURLRequest\x1a*.users.v1.GetTransactionInvoiceURLResponse2\xb5\x04\n" +
 	"\vChatService\x129\n" +
 	"\n" +
 	"CreateChat\x12\x1b.chats.v1.CreateChatRequest\x1a\x0e.chats.v1.Chat\x123\n" +
@@ -1968,7 +3084,7 @@ func file_users_user_service_proto_rawDescGZIP() []byte {
 }
 
 var file_users_user_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_users_user_service_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_users_user_service_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_users_user_service_proto_goTypes = []any{
 	(OAuthProvider)(0),                       // 0: users.v1.OAuthProvider
 	(*OAuthSignInRequest)(nil),               // 1: users.v1.OAuthSignInRequest
@@ -2000,102 +3116,140 @@ var file_users_user_service_proto_goTypes = []any{
 	(*PaymentSweepResponse)(nil),             // 27: users.v1.PaymentSweepResponse
 	(*PaymentCleanupRequest)(nil),            // 28: users.v1.PaymentCleanupRequest
 	(*PaymentCleanupResponse)(nil),           // 29: users.v1.PaymentCleanupResponse
-	(*timestamppb.Timestamp)(nil),            // 30: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),              // 31: google.protobuf.Duration
-	(*chats.CreateChatRequest)(nil),          // 32: chats.v1.CreateChatRequest
-	(*chats.GetChatRequest)(nil),             // 33: chats.v1.GetChatRequest
-	(*chats.ListChatsRequest)(nil),           // 34: chats.v1.ListChatsRequest
-	(*chats.RenameChatRequest)(nil),          // 35: chats.v1.RenameChatRequest
-	(*chats.DeleteChatRequest)(nil),          // 36: chats.v1.DeleteChatRequest
-	(*chats.SaveUserMessageRequest)(nil),     // 37: chats.v1.SaveUserMessageRequest
-	(*chats.SaveAnalysisMessageRequest)(nil), // 38: chats.v1.SaveAnalysisMessageRequest
-	(*chats.GetChatHistoryRequest)(nil),      // 39: chats.v1.GetChatHistoryRequest
-	(*inference.DetectRequest)(nil),          // 40: inference.v1.DetectRequest
-	(*inference.AnalyzeDocumentRequest)(nil), // 41: inference.v1.AnalyzeDocumentRequest
-	(*emptypb.Empty)(nil),                    // 42: google.protobuf.Empty
-	(*chats.Chat)(nil),                       // 43: chats.v1.Chat
-	(*chats.ListChatsResponse)(nil),          // 44: chats.v1.ListChatsResponse
-	(*chats.ChatSummary)(nil),                // 45: chats.v1.ChatSummary
-	(*chats.Message)(nil),                    // 46: chats.v1.Message
-	(*chats.GetChatHistoryResponse)(nil),     // 47: chats.v1.GetChatHistoryResponse
-	(*inference.DetectionResult)(nil),        // 48: inference.v1.DetectionResult
-	(*inference.AnalyzeDocumentEvent)(nil),   // 49: inference.v1.AnalyzeDocumentEvent
+	(*GetSubscriptionRequest)(nil),           // 30: users.v1.GetSubscriptionRequest
+	(*GetSubscriptionResponse)(nil),          // 31: users.v1.GetSubscriptionResponse
+	(*Subscription)(nil),                     // 32: users.v1.Subscription
+	(*BillingAddress)(nil),                   // 33: users.v1.BillingAddress
+	(*ListTransactionsRequest)(nil),          // 34: users.v1.ListTransactionsRequest
+	(*ListTransactionsResponse)(nil),         // 35: users.v1.ListTransactionsResponse
+	(*PaymentTransaction)(nil),               // 36: users.v1.PaymentTransaction
+	(*ListPaymentMethodsRequest)(nil),        // 37: users.v1.ListPaymentMethodsRequest
+	(*ListPaymentMethodsResponse)(nil),       // 38: users.v1.ListPaymentMethodsResponse
+	(*PaymentMethod)(nil),                    // 39: users.v1.PaymentMethod
+	(*GetTransactionInvoiceURLRequest)(nil),  // 40: users.v1.GetTransactionInvoiceURLRequest
+	(*GetTransactionInvoiceURLResponse)(nil), // 41: users.v1.GetTransactionInvoiceURLResponse
+	(*timestamppb.Timestamp)(nil),            // 42: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),              // 43: google.protobuf.Duration
+	(*chats.CreateChatRequest)(nil),          // 44: chats.v1.CreateChatRequest
+	(*chats.GetChatRequest)(nil),             // 45: chats.v1.GetChatRequest
+	(*chats.ListChatsRequest)(nil),           // 46: chats.v1.ListChatsRequest
+	(*chats.RenameChatRequest)(nil),          // 47: chats.v1.RenameChatRequest
+	(*chats.DeleteChatRequest)(nil),          // 48: chats.v1.DeleteChatRequest
+	(*chats.SaveUserMessageRequest)(nil),     // 49: chats.v1.SaveUserMessageRequest
+	(*chats.SaveAnalysisMessageRequest)(nil), // 50: chats.v1.SaveAnalysisMessageRequest
+	(*chats.GetChatHistoryRequest)(nil),      // 51: chats.v1.GetChatHistoryRequest
+	(*inference.DetectRequest)(nil),          // 52: inference.v1.DetectRequest
+	(*inference.AnalyzeDocumentRequest)(nil), // 53: inference.v1.AnalyzeDocumentRequest
+	(*emptypb.Empty)(nil),                    // 54: google.protobuf.Empty
+	(*chats.Chat)(nil),                       // 55: chats.v1.Chat
+	(*chats.ListChatsResponse)(nil),          // 56: chats.v1.ListChatsResponse
+	(*chats.ChatSummary)(nil),                // 57: chats.v1.ChatSummary
+	(*chats.Message)(nil),                    // 58: chats.v1.Message
+	(*chats.GetChatHistoryResponse)(nil),     // 59: chats.v1.GetChatHistoryResponse
+	(*inference.DetectionResult)(nil),        // 60: inference.v1.DetectionResult
+	(*inference.AnalyzeDocumentEvent)(nil),   // 61: inference.v1.AnalyzeDocumentEvent
 }
 var file_users_user_service_proto_depIdxs = []int32{
 	0,  // 0: users.v1.OAuthSignInRequest.provider:type_name -> users.v1.OAuthProvider
 	17, // 1: users.v1.ListSessionsResponse.sessions:type_name -> users.v1.Session
 	0,  // 2: users.v1.LinkOAuthAccountRequest.provider:type_name -> users.v1.OAuthProvider
 	0,  // 3: users.v1.LinkedAccount.provider:type_name -> users.v1.OAuthProvider
-	30, // 4: users.v1.LinkedAccount.connected_at:type_name -> google.protobuf.Timestamp
+	42, // 4: users.v1.LinkedAccount.connected_at:type_name -> google.protobuf.Timestamp
 	15, // 5: users.v1.ListLinkedAccountsResponse.accounts:type_name -> users.v1.LinkedAccount
-	30, // 6: users.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	30, // 7: users.v1.Session.last_seen_at:type_name -> google.protobuf.Timestamp
-	30, // 8: users.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
-	30, // 9: users.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	42, // 6: users.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	42, // 7: users.v1.Session.last_seen_at:type_name -> google.protobuf.Timestamp
+	42, // 8: users.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
+	42, // 9: users.v1.User.created_at:type_name -> google.protobuf.Timestamp
 	20, // 10: users.v1.AuthSession.user:type_name -> users.v1.User
-	30, // 11: users.v1.IngestEventRequest.occurred_at:type_name -> google.protobuf.Timestamp
-	31, // 12: users.v1.ProcessBatchRequest.lease:type_name -> google.protobuf.Duration
-	30, // 13: users.v1.PaymentSweepRequest.sweep_time:type_name -> google.protobuf.Timestamp
-	31, // 14: users.v1.PaymentCleanupRequest.older_than:type_name -> google.protobuf.Duration
-	2,  // 15: users.v1.AuthService.Register:input_type -> users.v1.RegisterRequest
-	3,  // 16: users.v1.AuthService.Login:input_type -> users.v1.LoginRequest
-	1,  // 17: users.v1.AuthService.OAuthSignIn:input_type -> users.v1.OAuthSignInRequest
-	4,  // 18: users.v1.UserService.GetMe:input_type -> users.v1.GetMeRequest
-	5,  // 19: users.v1.UserService.GetUsage:input_type -> users.v1.GetUsageRequest
-	7,  // 20: users.v1.UserService.Logout:input_type -> users.v1.LogoutRequest
-	8,  // 21: users.v1.UserService.LogoutAll:input_type -> users.v1.LogoutAllRequest
-	9,  // 22: users.v1.UserService.ListSessions:input_type -> users.v1.ListSessionsRequest
-	11, // 23: users.v1.UserService.RevokeSession:input_type -> users.v1.RevokeSessionRequest
-	12, // 24: users.v1.UserService.UpdateProfile:input_type -> users.v1.UpdateProfileRequest
-	13, // 25: users.v1.UserService.ListLinkedAccounts:input_type -> users.v1.ListLinkedAccountsRequest
-	14, // 26: users.v1.UserService.LinkOAuthAccount:input_type -> users.v1.LinkOAuthAccountRequest
-	18, // 27: users.v1.UserService.Cleanup:input_type -> users.v1.CleanupRequest
-	22, // 28: users.v1.PaymentService.IngestEvent:input_type -> users.v1.IngestEventRequest
-	24, // 29: users.v1.PaymentService.ProcessBatch:input_type -> users.v1.ProcessBatchRequest
-	26, // 30: users.v1.PaymentService.Sweep:input_type -> users.v1.PaymentSweepRequest
-	28, // 31: users.v1.PaymentService.Cleanup:input_type -> users.v1.PaymentCleanupRequest
-	32, // 32: users.v1.ChatService.CreateChat:input_type -> chats.v1.CreateChatRequest
-	33, // 33: users.v1.ChatService.GetChat:input_type -> chats.v1.GetChatRequest
-	34, // 34: users.v1.ChatService.ListChats:input_type -> chats.v1.ListChatsRequest
-	35, // 35: users.v1.ChatService.RenameChat:input_type -> chats.v1.RenameChatRequest
-	36, // 36: users.v1.ChatService.DeleteChat:input_type -> chats.v1.DeleteChatRequest
-	37, // 37: users.v1.ChatService.SaveUserMessage:input_type -> chats.v1.SaveUserMessageRequest
-	38, // 38: users.v1.ChatService.SaveAnalysisMessage:input_type -> chats.v1.SaveAnalysisMessageRequest
-	39, // 39: users.v1.ChatService.GetChatHistory:input_type -> chats.v1.GetChatHistoryRequest
-	40, // 40: users.v1.InferenceService.Detect:input_type -> inference.v1.DetectRequest
-	41, // 41: users.v1.InferenceService.AnalyzeDocument:input_type -> inference.v1.AnalyzeDocumentRequest
-	21, // 42: users.v1.AuthService.Register:output_type -> users.v1.AuthSession
-	21, // 43: users.v1.AuthService.Login:output_type -> users.v1.AuthSession
-	21, // 44: users.v1.AuthService.OAuthSignIn:output_type -> users.v1.AuthSession
-	20, // 45: users.v1.UserService.GetMe:output_type -> users.v1.User
-	6,  // 46: users.v1.UserService.GetUsage:output_type -> users.v1.Usage
-	42, // 47: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
-	42, // 48: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
-	10, // 49: users.v1.UserService.ListSessions:output_type -> users.v1.ListSessionsResponse
-	42, // 50: users.v1.UserService.RevokeSession:output_type -> google.protobuf.Empty
-	20, // 51: users.v1.UserService.UpdateProfile:output_type -> users.v1.User
-	16, // 52: users.v1.UserService.ListLinkedAccounts:output_type -> users.v1.ListLinkedAccountsResponse
-	16, // 53: users.v1.UserService.LinkOAuthAccount:output_type -> users.v1.ListLinkedAccountsResponse
-	19, // 54: users.v1.UserService.Cleanup:output_type -> users.v1.CleanupResponse
-	23, // 55: users.v1.PaymentService.IngestEvent:output_type -> users.v1.IngestEventResponse
-	25, // 56: users.v1.PaymentService.ProcessBatch:output_type -> users.v1.ProcessBatchResponse
-	27, // 57: users.v1.PaymentService.Sweep:output_type -> users.v1.PaymentSweepResponse
-	29, // 58: users.v1.PaymentService.Cleanup:output_type -> users.v1.PaymentCleanupResponse
-	43, // 59: users.v1.ChatService.CreateChat:output_type -> chats.v1.Chat
-	43, // 60: users.v1.ChatService.GetChat:output_type -> chats.v1.Chat
-	44, // 61: users.v1.ChatService.ListChats:output_type -> chats.v1.ListChatsResponse
-	45, // 62: users.v1.ChatService.RenameChat:output_type -> chats.v1.ChatSummary
-	42, // 63: users.v1.ChatService.DeleteChat:output_type -> google.protobuf.Empty
-	46, // 64: users.v1.ChatService.SaveUserMessage:output_type -> chats.v1.Message
-	46, // 65: users.v1.ChatService.SaveAnalysisMessage:output_type -> chats.v1.Message
-	47, // 66: users.v1.ChatService.GetChatHistory:output_type -> chats.v1.GetChatHistoryResponse
-	48, // 67: users.v1.InferenceService.Detect:output_type -> inference.v1.DetectionResult
-	49, // 68: users.v1.InferenceService.AnalyzeDocument:output_type -> inference.v1.AnalyzeDocumentEvent
-	42, // [42:69] is the sub-list for method output_type
-	15, // [15:42] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	42, // 11: users.v1.IngestEventRequest.occurred_at:type_name -> google.protobuf.Timestamp
+	43, // 12: users.v1.ProcessBatchRequest.lease:type_name -> google.protobuf.Duration
+	42, // 13: users.v1.PaymentSweepRequest.sweep_time:type_name -> google.protobuf.Timestamp
+	43, // 14: users.v1.PaymentCleanupRequest.older_than:type_name -> google.protobuf.Duration
+	32, // 15: users.v1.GetSubscriptionResponse.subscription:type_name -> users.v1.Subscription
+	42, // 16: users.v1.Subscription.current_period_start:type_name -> google.protobuf.Timestamp
+	42, // 17: users.v1.Subscription.current_period_end:type_name -> google.protobuf.Timestamp
+	42, // 18: users.v1.Subscription.next_billed_at:type_name -> google.protobuf.Timestamp
+	42, // 19: users.v1.Subscription.scheduled_effective_at:type_name -> google.protobuf.Timestamp
+	42, // 20: users.v1.Subscription.scheduled_resume_at:type_name -> google.protobuf.Timestamp
+	42, // 21: users.v1.Subscription.cancel_requested_at:type_name -> google.protobuf.Timestamp
+	42, // 22: users.v1.Subscription.canceled_at:type_name -> google.protobuf.Timestamp
+	42, // 23: users.v1.Subscription.paused_at:type_name -> google.protobuf.Timestamp
+	42, // 24: users.v1.Subscription.started_at:type_name -> google.protobuf.Timestamp
+	33, // 25: users.v1.Subscription.address:type_name -> users.v1.BillingAddress
+	42, // 26: users.v1.ListTransactionsRequest.billed_from:type_name -> google.protobuf.Timestamp
+	42, // 27: users.v1.ListTransactionsRequest.billed_to:type_name -> google.protobuf.Timestamp
+	36, // 28: users.v1.ListTransactionsResponse.transactions:type_name -> users.v1.PaymentTransaction
+	42, // 29: users.v1.PaymentTransaction.billed_at:type_name -> google.protobuf.Timestamp
+	39, // 30: users.v1.ListPaymentMethodsResponse.payment_methods:type_name -> users.v1.PaymentMethod
+	42, // 31: users.v1.PaymentMethod.saved_at:type_name -> google.protobuf.Timestamp
+	42, // 32: users.v1.GetTransactionInvoiceURLResponse.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 33: users.v1.AuthService.Register:input_type -> users.v1.RegisterRequest
+	3,  // 34: users.v1.AuthService.Login:input_type -> users.v1.LoginRequest
+	1,  // 35: users.v1.AuthService.OAuthSignIn:input_type -> users.v1.OAuthSignInRequest
+	4,  // 36: users.v1.UserService.GetMe:input_type -> users.v1.GetMeRequest
+	5,  // 37: users.v1.UserService.GetUsage:input_type -> users.v1.GetUsageRequest
+	7,  // 38: users.v1.UserService.Logout:input_type -> users.v1.LogoutRequest
+	8,  // 39: users.v1.UserService.LogoutAll:input_type -> users.v1.LogoutAllRequest
+	9,  // 40: users.v1.UserService.ListSessions:input_type -> users.v1.ListSessionsRequest
+	11, // 41: users.v1.UserService.RevokeSession:input_type -> users.v1.RevokeSessionRequest
+	12, // 42: users.v1.UserService.UpdateProfile:input_type -> users.v1.UpdateProfileRequest
+	13, // 43: users.v1.UserService.ListLinkedAccounts:input_type -> users.v1.ListLinkedAccountsRequest
+	14, // 44: users.v1.UserService.LinkOAuthAccount:input_type -> users.v1.LinkOAuthAccountRequest
+	18, // 45: users.v1.UserService.Cleanup:input_type -> users.v1.CleanupRequest
+	22, // 46: users.v1.PaymentService.IngestEvent:input_type -> users.v1.IngestEventRequest
+	24, // 47: users.v1.PaymentService.ProcessBatch:input_type -> users.v1.ProcessBatchRequest
+	26, // 48: users.v1.PaymentService.Sweep:input_type -> users.v1.PaymentSweepRequest
+	28, // 49: users.v1.PaymentService.Cleanup:input_type -> users.v1.PaymentCleanupRequest
+	30, // 50: users.v1.PaymentService.GetSubscription:input_type -> users.v1.GetSubscriptionRequest
+	34, // 51: users.v1.PaymentService.ListTransactions:input_type -> users.v1.ListTransactionsRequest
+	37, // 52: users.v1.PaymentService.ListPaymentMethods:input_type -> users.v1.ListPaymentMethodsRequest
+	40, // 53: users.v1.PaymentService.GetTransactionInvoiceURL:input_type -> users.v1.GetTransactionInvoiceURLRequest
+	44, // 54: users.v1.ChatService.CreateChat:input_type -> chats.v1.CreateChatRequest
+	45, // 55: users.v1.ChatService.GetChat:input_type -> chats.v1.GetChatRequest
+	46, // 56: users.v1.ChatService.ListChats:input_type -> chats.v1.ListChatsRequest
+	47, // 57: users.v1.ChatService.RenameChat:input_type -> chats.v1.RenameChatRequest
+	48, // 58: users.v1.ChatService.DeleteChat:input_type -> chats.v1.DeleteChatRequest
+	49, // 59: users.v1.ChatService.SaveUserMessage:input_type -> chats.v1.SaveUserMessageRequest
+	50, // 60: users.v1.ChatService.SaveAnalysisMessage:input_type -> chats.v1.SaveAnalysisMessageRequest
+	51, // 61: users.v1.ChatService.GetChatHistory:input_type -> chats.v1.GetChatHistoryRequest
+	52, // 62: users.v1.InferenceService.Detect:input_type -> inference.v1.DetectRequest
+	53, // 63: users.v1.InferenceService.AnalyzeDocument:input_type -> inference.v1.AnalyzeDocumentRequest
+	21, // 64: users.v1.AuthService.Register:output_type -> users.v1.AuthSession
+	21, // 65: users.v1.AuthService.Login:output_type -> users.v1.AuthSession
+	21, // 66: users.v1.AuthService.OAuthSignIn:output_type -> users.v1.AuthSession
+	20, // 67: users.v1.UserService.GetMe:output_type -> users.v1.User
+	6,  // 68: users.v1.UserService.GetUsage:output_type -> users.v1.Usage
+	54, // 69: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
+	54, // 70: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
+	10, // 71: users.v1.UserService.ListSessions:output_type -> users.v1.ListSessionsResponse
+	54, // 72: users.v1.UserService.RevokeSession:output_type -> google.protobuf.Empty
+	20, // 73: users.v1.UserService.UpdateProfile:output_type -> users.v1.User
+	16, // 74: users.v1.UserService.ListLinkedAccounts:output_type -> users.v1.ListLinkedAccountsResponse
+	16, // 75: users.v1.UserService.LinkOAuthAccount:output_type -> users.v1.ListLinkedAccountsResponse
+	19, // 76: users.v1.UserService.Cleanup:output_type -> users.v1.CleanupResponse
+	23, // 77: users.v1.PaymentService.IngestEvent:output_type -> users.v1.IngestEventResponse
+	25, // 78: users.v1.PaymentService.ProcessBatch:output_type -> users.v1.ProcessBatchResponse
+	27, // 79: users.v1.PaymentService.Sweep:output_type -> users.v1.PaymentSweepResponse
+	29, // 80: users.v1.PaymentService.Cleanup:output_type -> users.v1.PaymentCleanupResponse
+	31, // 81: users.v1.PaymentService.GetSubscription:output_type -> users.v1.GetSubscriptionResponse
+	35, // 82: users.v1.PaymentService.ListTransactions:output_type -> users.v1.ListTransactionsResponse
+	38, // 83: users.v1.PaymentService.ListPaymentMethods:output_type -> users.v1.ListPaymentMethodsResponse
+	41, // 84: users.v1.PaymentService.GetTransactionInvoiceURL:output_type -> users.v1.GetTransactionInvoiceURLResponse
+	55, // 85: users.v1.ChatService.CreateChat:output_type -> chats.v1.Chat
+	55, // 86: users.v1.ChatService.GetChat:output_type -> chats.v1.Chat
+	56, // 87: users.v1.ChatService.ListChats:output_type -> chats.v1.ListChatsResponse
+	57, // 88: users.v1.ChatService.RenameChat:output_type -> chats.v1.ChatSummary
+	54, // 89: users.v1.ChatService.DeleteChat:output_type -> google.protobuf.Empty
+	58, // 90: users.v1.ChatService.SaveUserMessage:output_type -> chats.v1.Message
+	58, // 91: users.v1.ChatService.SaveAnalysisMessage:output_type -> chats.v1.Message
+	59, // 92: users.v1.ChatService.GetChatHistory:output_type -> chats.v1.GetChatHistoryResponse
+	60, // 93: users.v1.InferenceService.Detect:output_type -> inference.v1.DetectionResult
+	61, // 94: users.v1.InferenceService.AnalyzeDocument:output_type -> inference.v1.AnalyzeDocumentEvent
+	64, // [64:95] is the sub-list for method output_type
+	33, // [33:64] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_users_user_service_proto_init() }
@@ -2117,7 +3271,7 @@ func file_users_user_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_users_user_service_proto_rawDesc), len(file_users_user_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   29,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   5,
 		},

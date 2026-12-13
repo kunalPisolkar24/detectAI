@@ -32,6 +32,8 @@ type Config struct {
 	InferenceURL        string
 	InferenceAPIKey     string
 	InferenceTimeout    time.Duration
+	PaddleAPIKey        string
+	PaddleTimeout       time.Duration
 	UsageDailyLimit     int
 	OTelEndpoint        string
 	NewRelicKey         string
@@ -53,6 +55,7 @@ const (
 	defaultRateLimitWriteMax  = 20
 	defaultChatsTimeout       = 10 * time.Second
 	defaultInferenceTimeout   = 60 * time.Second
+	defaultPaddleTimeout      = 10 * time.Second
 	defaultUsageDailyLimit    = 100
 )
 
@@ -70,6 +73,7 @@ func Resolve(source Source) (Config, error) {
 		RateLimitWriteMax:  defaultRateLimitWriteMax,
 		ChatsTimeout:       defaultChatsTimeout,
 		InferenceTimeout:   defaultInferenceTimeout,
+		PaddleTimeout:      defaultPaddleTimeout,
 		UsageDailyLimit:    defaultUsageDailyLimit,
 	}
 	if raw, ok := source.Get("PORT"); ok {
@@ -122,6 +126,9 @@ func Resolve(source Source) (Config, error) {
 		return Config{}, err
 	}
 	if err := resolveDownstreams(source, &cfg); err != nil {
+		return Config{}, err
+	}
+	if err := resolvePaddle(source, &cfg); err != nil {
 		return Config{}, err
 	}
 	if err := resolveUsageDailyLimit(source, &cfg); err != nil {
@@ -344,6 +351,17 @@ func resolveDownstream(source Source, urlKey, keyKey string, urlTarget, keyTarge
 	*urlTarget = endpoint
 	*keyTarget = key
 	return nil
+}
+
+func resolvePaddle(source Source, cfg *Config) error {
+	if raw, ok := source.Get("PADDLE_API_KEY"); ok {
+		key := strings.TrimSpace(raw)
+		if key != "" && len(key) < minCredentialChars {
+			return fmt.Errorf("config: PADDLE_API_KEY must be at least %d characters", minCredentialChars)
+		}
+		cfg.PaddleAPIKey = key
+	}
+	return resolveDuration(source, "PADDLE_TIMEOUT", &cfg.PaddleTimeout)
 }
 
 func downstreamURLShaped(raw string) bool {

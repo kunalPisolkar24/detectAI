@@ -14,9 +14,6 @@ SELECT payment_transactions_upsert(
     sqlc.arg(discount_minor),
     sqlc.arg(tax_minor),
     sqlc.arg(total_minor),
-    NULLIF(sqlc.arg(balance_minor)::bigint, 0),
-    NULLIF(sqlc.arg(fee_minor)::bigint, 0),
-    NULLIF(sqlc.arg(earnings_minor)::bigint, 0),
     sqlc.arg(billed_at),
     sqlc.arg(last_event_id),
     sqlc.arg(last_occurred_at)
@@ -37,9 +34,6 @@ SELECT t.environment::text AS environment,
        t.discount_minor::bigint AS discount_minor,
        t.tax_minor::bigint AS tax_minor,
        t.total_minor::bigint AS total_minor,
-       (coalesce(t.balance_minor::bigint, 0))::bigint AS balance_minor,
-       (coalesce(t.fee_minor::bigint, 0))::bigint AS fee_minor,
-       (coalesce(t.earnings_minor::bigint, 0))::bigint AS earnings_minor,
        t.billed_at::timestamptz AS billed_at,
        (coalesce(t.last_event_id::text, ''))::text AS last_event_id,
        t.last_occurred_at::timestamptz AS last_occurred_at,
@@ -62,12 +56,28 @@ SELECT t.environment::text AS environment,
        t.discount_minor::bigint AS discount_minor,
        t.tax_minor::bigint AS tax_minor,
        t.total_minor::bigint AS total_minor,
-       (coalesce(t.balance_minor::bigint, 0))::bigint AS balance_minor,
-       (coalesce(t.fee_minor::bigint, 0))::bigint AS fee_minor,
-       (coalesce(t.earnings_minor::bigint, 0))::bigint AS earnings_minor,
        t.billed_at::timestamptz AS billed_at,
        (coalesce(t.last_event_id::text, ''))::text AS last_event_id,
        t.last_occurred_at::timestamptz AS last_occurred_at,
        t.created_at::timestamptz AS created_at,
        t.updated_at::timestamptz AS updated_at
-FROM payment_transactions_for_user(sqlc.arg(user_id), sqlc.arg(batch_limit)) AS t;
+FROM payment_transactions_list(
+    sqlc.arg(user_id),
+    sqlc.arg(environment),
+    sqlc.arg(statuses)::text[],
+    sqlc.arg(billed_from),
+    sqlc.arg(billed_to),
+    sqlc.arg(invoice_contains),
+    sqlc.arg(row_offset),
+    sqlc.arg(page_limit)
+) AS t;
+
+-- name: CountPaymentTransactionsForUser :one
+SELECT payment_transactions_count(
+    sqlc.arg(user_id),
+    sqlc.arg(environment),
+    sqlc.arg(statuses)::text[],
+    sqlc.arg(billed_from),
+    sqlc.arg(billed_to),
+    sqlc.arg(invoice_contains)
+)::bigint AS total_count;

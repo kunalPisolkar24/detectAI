@@ -13,6 +13,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/chats"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/inference"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
@@ -27,6 +28,7 @@ type dependencies struct {
 	locator         geo.Locator
 	chatsClient     chats.Client
 	inferenceClient inference.Client
+	paddleClient    paddle.Client
 	telemetry       observability.Telemetry
 }
 
@@ -55,6 +57,11 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 		return nil, err
 	}
 
+	paddleClient, err := newPaddleClient(cfg, telemetry)
+	if err != nil {
+		return nil, err
+	}
+
 	return &dependencies{
 		dbClient:        dbClient,
 		repo:            newRepository(dbClient),
@@ -63,6 +70,7 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 		locator:         locator,
 		chatsClient:     chatsClient,
 		inferenceClient: inferenceClient,
+		paddleClient:    paddleClient,
 		telemetry:       telemetry,
 	}, nil
 }
@@ -85,6 +93,17 @@ func newInferenceClient(cfg config.Config, telemetry observability.Telemetry) (i
 	client, err := inference.New(cfg.InferenceURL, cfg.InferenceAPIKey, cfg.InferenceTimeout, telemetry)
 	if err != nil {
 		return nil, fmt.Errorf("boot: inference client: %w", err)
+	}
+	return client, nil
+}
+
+func newPaddleClient(cfg config.Config, telemetry observability.Telemetry) (paddle.Client, error) {
+	if cfg.PaddleAPIKey == "" {
+		return paddle.Null{}, nil
+	}
+	client, err := paddle.New(cfg.PaddleAPIKey, cfg.PaddleTimeout, telemetry)
+	if err != nil {
+		return nil, fmt.Errorf("boot: paddle client: %w", err)
 	}
 	return client, nil
 }

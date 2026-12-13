@@ -12,9 +12,6 @@ CREATE TABLE IF NOT EXISTS payment_customers (
     CONSTRAINT payment_customers_user_key UNIQUE (environment, user_id)
 );
 
-CREATE INDEX IF NOT EXISTS payment_customers_user_idx
-    ON payment_customers (user_id);
-
 CREATE OR REPLACE FUNCTION payment_customers_upsert(
     p_environment text,
     p_customer_id text,
@@ -53,22 +50,4 @@ RETURNS TABLE (
            c.last_event_id, c.last_occurred_at, c.created_at, c.updated_at
     FROM payment_customers c
     WHERE c.environment = p_environment AND c.customer_id = p_customer_id;
-$$;
-
-CREATE OR REPLACE FUNCTION payment_customers_for_user(p_user_id uuid)
-RETURNS TABLE (
-    environment text,
-    customer_id text,
-    user_id uuid,
-    email text,
-    status text,
-    last_event_id text,
-    last_occurred_at timestamptz,
-    created_at timestamptz,
-    updated_at timestamptz
-) LANGUAGE sql AS $$
-    SELECT c.environment, c.customer_id, c.user_id, c.email, c.status,
-           c.last_event_id, c.last_occurred_at, c.created_at, c.updated_at
-    FROM payment_customers c
-    WHERE c.user_id = p_user_id;
 $$;

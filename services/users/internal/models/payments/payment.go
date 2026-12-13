@@ -24,6 +24,8 @@ type PaymentAddress struct {
 	AddressID      string
 	CustomerID     string
 	CountryCode    string
+	FirstLine      sql.NullString
+	SecondLine     sql.NullString
 	Region         sql.NullString
 	City           sql.NullString
 	PostalCode     sql.NullString
@@ -41,16 +43,19 @@ type PaymentSubscription struct {
 	UserID               uuid.UUID
 	CustomerID           sql.NullString
 	AddressID            sql.NullString
-	TransactionID        sql.NullString
 	Status               string
 	PriceID              sql.NullString
+	CurrencyCode         sql.NullString
 	ScheduledAction      sql.NullString
 	ScheduledEffectiveAt sql.NullTime
+	ScheduledResumeAt    sql.NullTime
 	CancelRequestedAt    sql.NullTime
 	CurrentPeriodStart   sql.NullTime
 	CurrentPeriodEnd     sql.NullTime
 	NextBilledAt         sql.NullTime
 	CanceledAt           sql.NullTime
+	PausedAt             sql.NullTime
+	StartedAt            sql.NullTime
 	LastEventID          string
 	LastOccurredAt       time.Time
 	CreatedAt            time.Time
@@ -72,14 +77,41 @@ type PaymentTransaction struct {
 	DiscountMinor  int64
 	TaxMinor       int64
 	TotalMinor     int64
-	BalanceMinor   int64
-	FeeMinor       int64
-	EarningsMinor  int64
 	BilledAt       sql.NullTime
 	LastEventID    string
 	LastOccurredAt time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+}
+
+type PaymentMethod struct {
+	Environment     string
+	PaymentMethodID string
+	CustomerID      string
+	AddressID       sql.NullString
+	Type            string
+	Brand           sql.NullString
+	Last4           sql.NullString
+	ExpiryMonth     int32
+	ExpiryYear      int32
+	PaypalEmail     sql.NullString
+	Origin          sql.NullString
+	Status          string
+	SavedAt         sql.NullTime
+	LastEventID     string
+	LastOccurredAt  time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type TransactionFilter struct {
+	Environment     string
+	Statuses        []string
+	BilledFrom      sql.NullTime
+	BilledTo        sql.NullTime
+	InvoiceContains string
+	Offset          int
+	Limit           int
 }
 
 type PaymentEvent struct {

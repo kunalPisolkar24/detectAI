@@ -16,6 +16,8 @@ SELECT a.environment::text AS environment,
        a.address_id::text AS address_id,
        a.customer_id::text AS customer_id,
        a.country_code::text AS country_code,
+       (coalesce(a.first_line::text, ''))::text AS first_line,
+       (coalesce(a.second_line::text, ''))::text AS second_line,
        (coalesce(a.region::text, ''))::text AS region,
        (coalesce(a.city::text, ''))::text AS city,
        (coalesce(a.postal_code::text, ''))::text AS postal_code,
@@ -38,6 +40,8 @@ type GetPaymentAddressRow struct {
 	AddressID      string
 	CustomerID     string
 	CountryCode    string
+	FirstLine      string
+	SecondLine     string
 	Region         string
 	City           string
 	PostalCode     string
@@ -57,6 +61,8 @@ func (q *Queries) GetPaymentAddress(ctx context.Context, arg GetPaymentAddressPa
 		&i.AddressID,
 		&i.CustomerID,
 		&i.CountryCode,
+		&i.FirstLine,
+		&i.SecondLine,
 		&i.Region,
 		&i.City,
 		&i.PostalCode,
@@ -81,8 +87,10 @@ SELECT payment_addresses_upsert(
     NULLIF($7::text, ''),
     NULLIF($8::text, ''),
     NULLIF($9::text, ''),
-    $10,
-    $11
+    NULLIF($10::text, ''),
+    NULLIF($11::text, ''),
+    $12,
+    $13
 )
 `
 
@@ -91,6 +99,8 @@ type UpsertPaymentAddressParams struct {
 	AddressID      string
 	CustomerID     string
 	CountryCode    string
+	FirstLine      string
+	SecondLine     string
 	Region         string
 	City           string
 	PostalCode     string
@@ -106,6 +116,8 @@ func (q *Queries) UpsertPaymentAddress(ctx context.Context, arg UpsertPaymentAdd
 		arg.AddressID,
 		arg.CustomerID,
 		arg.CountryCode,
+		arg.FirstLine,
+		arg.SecondLine,
 		arg.Region,
 		arg.City,
 		arg.PostalCode,

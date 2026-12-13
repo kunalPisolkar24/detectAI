@@ -476,8 +476,8 @@ layers:
           - type: secrets_blob
             name: detectai/users/secrets
             attributes:
-              optional_keys: [IPGEOLOCATION_API_KEY]
-              keys: [API_KEY, DATABASE_URL, TOKEN_SIGNING_KEY, IPGEOLOCATION_API_KEY, CHATS_API_KEY, INFERENCE_API_KEY, NEW_RELIC_LICENSE_KEY]
+              optional_keys: [IPGEOLOCATION_API_KEY, PADDLE_API_KEY]
+              keys: [API_KEY, DATABASE_URL, TOKEN_SIGNING_KEY, IPGEOLOCATION_API_KEY, CHATS_API_KEY, INFERENCE_API_KEY, PADDLE_API_KEY, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
             name: /detectai/users/
             attributes:
@@ -509,6 +509,7 @@ layers:
           - {kind: min_length, key: TOKEN_SIGNING_KEY, value: 43}
           - {kind: min_length, key: CHATS_API_KEY, value: 16}
           - {kind: min_length, key: INFERENCE_API_KEY, value: 16}
+          - {kind: min_length, key: PADDLE_API_KEY, value: 16}
           - {kind: min_length, key: NEW_RELIC_LICENSE_KEY, value: 16}
           - {kind: url, key: OTEL_EXPORTER_OTLP_ENDPOINT, schemes: [http, https]}
 

@@ -9,10 +9,12 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
+	authintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
 	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type Payment struct {
@@ -90,6 +92,106 @@ func (p *Payment) Cleanup(ctx context.Context, req *connect.Request[usersv1.Paym
 		return nil, apierrors.ConnectError(err)
 	}
 	return connect.NewResponse(&usersv1.PaymentCleanupResponse{Deleted: int32(deleted)}), nil
+}
+
+func (p *Payment) GetSubscription(ctx context.Context, req *connect.Request[usersv1.GetSubscriptionRequest]) (*connect.Response[usersv1.GetSubscriptionResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	view, err := p.payments.GetSubscription(ctx, userID)
+	if err != nil {
+		return nil, apierrors.ConnectError(err)
+	}
+	return connect.NewResponse(&usersv1.GetSubscriptionResponse{Subscription: subscriptionProto(view)}), nil
+}
+
+func (p *Payment) ListTransactions(ctx context.Context, req *connect.Request[usersv1.ListTransactionsRequest]) (*connect.Response[usersv1.ListTransactionsResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	filter := paymentmodels.TransactionFilter{
+		Environment:     req.Msg.GetEnvironment(),
+		Statuses:        req.Msg.GetStatuses(),
+		InvoiceContains: req.Msg.GetInvoiceContains(),
+		Offset:          int(req.Msg.GetOffset()),
+		Limit:           int(req.Msg.GetPageSize()),
+	}
+	if req.Msg.GetBilledFrom() != nil {
+		filter.BilledFrom = sql.NullTime{Time: req.Msg.GetBilledFrom().AsTime(), Valid: true}
+	}
+	if req.Msg.GetBilledTo() != nil {
+		filter.BilledTo = sql.NullTime{Time: req.Msg.GetBilledTo().AsTime(), Valid: true}
+	}
+	rows, total, offset, pageSize, err := p.payments.ListTransactions(ctx, userID, filter)
+	if err != nil {
+		return nil, apierrors.ConnectError(err)
+	}
+	items := make([]*usersv1.PaymentTransaction, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, transactionProto(row))
+	}
+	return connect.NewResponse(&usersv1.ListTransactionsResponse{
+		Transactions: items,
+		TotalCount:   total,
+		Offset:       int32(offset),
+		PageSize:     int32(pageSize),
+	}), nil
+}
+
+func (p *Payment) ListPaymentMethods(ctx context.Context, req *connect.Request[usersv1.ListPaymentMethodsRequest]) (*connect.Response[usersv1.ListPaymentMethodsResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	methods, err := p.payments.ListPaymentMethods(ctx, userID, req.Msg.GetEnvironment())
+	if err != nil {
+		return nil, apierrors.ConnectError(err)
+	}
+	items := make([]*usersv1.PaymentMethod, 0, len(methods))
+	for _, method := range methods {
+		items = append(items, paymentMethodProto(method))
+	}
+	return connect.NewResponse(&usersv1.ListPaymentMethodsResponse{PaymentMethods: items}), nil
+}
+
+func (p *Payment) GetTransactionInvoiceURL(ctx context.Context, req *connect.Request[usersv1.GetTransactionInvoiceURLRequest]) (*connect.Response[usersv1.GetTransactionInvoiceURLResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	invoice, err := p.payments.GetInvoiceURL(ctx, userID, req.Msg.GetTransactionId(), req.Msg.GetEnvironment())
+	if err != nil {
+		if errors.Is(err, paymentsvc.ErrInvoiceUnavailable) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("invoice unavailable"))
+		}
+		return nil, apierrors.ConnectError(err)
+	}
+	return connect.NewResponse(&usersv1.GetTransactionInvoiceURLResponse{
+		Url:       invoice.URL,
+		ExpiresAt: timestamppb.New(invoice.ExpiresAt),
+	}), nil
+}
+
+func userIDFrom(ctx context.Context) (uuid.UUID, error) {
+	userID, ok := authintercept.UserIDFrom(ctx)
+	if !ok {
+		return uuid.UUID{}, apierrors.Unauthenticated()
+	}
+	return userID, nil
 }
 
 func paymentEventFrom(msg *usersv1.IngestEventRequest) (paymentmodels.PaymentEvent, error) {

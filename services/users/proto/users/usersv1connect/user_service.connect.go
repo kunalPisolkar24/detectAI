@@ -85,6 +85,18 @@ const (
 	PaymentServiceSweepProcedure = "/users.v1.PaymentService/Sweep"
 	// PaymentServiceCleanupProcedure is the fully-qualified name of the PaymentService's Cleanup RPC.
 	PaymentServiceCleanupProcedure = "/users.v1.PaymentService/Cleanup"
+	// PaymentServiceGetSubscriptionProcedure is the fully-qualified name of the PaymentService's
+	// GetSubscription RPC.
+	PaymentServiceGetSubscriptionProcedure = "/users.v1.PaymentService/GetSubscription"
+	// PaymentServiceListTransactionsProcedure is the fully-qualified name of the PaymentService's
+	// ListTransactions RPC.
+	PaymentServiceListTransactionsProcedure = "/users.v1.PaymentService/ListTransactions"
+	// PaymentServiceListPaymentMethodsProcedure is the fully-qualified name of the PaymentService's
+	// ListPaymentMethods RPC.
+	PaymentServiceListPaymentMethodsProcedure = "/users.v1.PaymentService/ListPaymentMethods"
+	// PaymentServiceGetTransactionInvoiceURLProcedure is the fully-qualified name of the
+	// PaymentService's GetTransactionInvoiceURL RPC.
+	PaymentServiceGetTransactionInvoiceURLProcedure = "/users.v1.PaymentService/GetTransactionInvoiceURL"
 	// ChatServiceCreateChatProcedure is the fully-qualified name of the ChatService's CreateChat RPC.
 	ChatServiceCreateChatProcedure = "/users.v1.ChatService/CreateChat"
 	// ChatServiceGetChatProcedure is the fully-qualified name of the ChatService's GetChat RPC.
@@ -543,6 +555,10 @@ type PaymentServiceClient interface {
 	ProcessBatch(context.Context, *connect.Request[users.ProcessBatchRequest]) (*connect.Response[users.ProcessBatchResponse], error)
 	Sweep(context.Context, *connect.Request[users.PaymentSweepRequest]) (*connect.Response[users.PaymentSweepResponse], error)
 	Cleanup(context.Context, *connect.Request[users.PaymentCleanupRequest]) (*connect.Response[users.PaymentCleanupResponse], error)
+	GetSubscription(context.Context, *connect.Request[users.GetSubscriptionRequest]) (*connect.Response[users.GetSubscriptionResponse], error)
+	ListTransactions(context.Context, *connect.Request[users.ListTransactionsRequest]) (*connect.Response[users.ListTransactionsResponse], error)
+	ListPaymentMethods(context.Context, *connect.Request[users.ListPaymentMethodsRequest]) (*connect.Response[users.ListPaymentMethodsResponse], error)
+	GetTransactionInvoiceURL(context.Context, *connect.Request[users.GetTransactionInvoiceURLRequest]) (*connect.Response[users.GetTransactionInvoiceURLResponse], error)
 }
 
 // NewPaymentServiceClient constructs a client for the users.v1.PaymentService service. By default,
@@ -580,15 +596,43 @@ func NewPaymentServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(paymentServiceMethods.ByName("Cleanup")),
 			connect.WithClientOptions(opts...),
 		),
+		getSubscription: connect.NewClient[users.GetSubscriptionRequest, users.GetSubscriptionResponse](
+			httpClient,
+			baseURL+PaymentServiceGetSubscriptionProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("GetSubscription")),
+			connect.WithClientOptions(opts...),
+		),
+		listTransactions: connect.NewClient[users.ListTransactionsRequest, users.ListTransactionsResponse](
+			httpClient,
+			baseURL+PaymentServiceListTransactionsProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("ListTransactions")),
+			connect.WithClientOptions(opts...),
+		),
+		listPaymentMethods: connect.NewClient[users.ListPaymentMethodsRequest, users.ListPaymentMethodsResponse](
+			httpClient,
+			baseURL+PaymentServiceListPaymentMethodsProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("ListPaymentMethods")),
+			connect.WithClientOptions(opts...),
+		),
+		getTransactionInvoiceURL: connect.NewClient[users.GetTransactionInvoiceURLRequest, users.GetTransactionInvoiceURLResponse](
+			httpClient,
+			baseURL+PaymentServiceGetTransactionInvoiceURLProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("GetTransactionInvoiceURL")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // paymentServiceClient implements PaymentServiceClient.
 type paymentServiceClient struct {
-	ingestEvent  *connect.Client[users.IngestEventRequest, users.IngestEventResponse]
-	processBatch *connect.Client[users.ProcessBatchRequest, users.ProcessBatchResponse]
-	sweep        *connect.Client[users.PaymentSweepRequest, users.PaymentSweepResponse]
-	cleanup      *connect.Client[users.PaymentCleanupRequest, users.PaymentCleanupResponse]
+	ingestEvent              *connect.Client[users.IngestEventRequest, users.IngestEventResponse]
+	processBatch             *connect.Client[users.ProcessBatchRequest, users.ProcessBatchResponse]
+	sweep                    *connect.Client[users.PaymentSweepRequest, users.PaymentSweepResponse]
+	cleanup                  *connect.Client[users.PaymentCleanupRequest, users.PaymentCleanupResponse]
+	getSubscription          *connect.Client[users.GetSubscriptionRequest, users.GetSubscriptionResponse]
+	listTransactions         *connect.Client[users.ListTransactionsRequest, users.ListTransactionsResponse]
+	listPaymentMethods       *connect.Client[users.ListPaymentMethodsRequest, users.ListPaymentMethodsResponse]
+	getTransactionInvoiceURL *connect.Client[users.GetTransactionInvoiceURLRequest, users.GetTransactionInvoiceURLResponse]
 }
 
 // IngestEvent calls users.v1.PaymentService.IngestEvent.
@@ -611,12 +655,36 @@ func (c *paymentServiceClient) Cleanup(ctx context.Context, req *connect.Request
 	return c.cleanup.CallUnary(ctx, req)
 }
 
+// GetSubscription calls users.v1.PaymentService.GetSubscription.
+func (c *paymentServiceClient) GetSubscription(ctx context.Context, req *connect.Request[users.GetSubscriptionRequest]) (*connect.Response[users.GetSubscriptionResponse], error) {
+	return c.getSubscription.CallUnary(ctx, req)
+}
+
+// ListTransactions calls users.v1.PaymentService.ListTransactions.
+func (c *paymentServiceClient) ListTransactions(ctx context.Context, req *connect.Request[users.ListTransactionsRequest]) (*connect.Response[users.ListTransactionsResponse], error) {
+	return c.listTransactions.CallUnary(ctx, req)
+}
+
+// ListPaymentMethods calls users.v1.PaymentService.ListPaymentMethods.
+func (c *paymentServiceClient) ListPaymentMethods(ctx context.Context, req *connect.Request[users.ListPaymentMethodsRequest]) (*connect.Response[users.ListPaymentMethodsResponse], error) {
+	return c.listPaymentMethods.CallUnary(ctx, req)
+}
+
+// GetTransactionInvoiceURL calls users.v1.PaymentService.GetTransactionInvoiceURL.
+func (c *paymentServiceClient) GetTransactionInvoiceURL(ctx context.Context, req *connect.Request[users.GetTransactionInvoiceURLRequest]) (*connect.Response[users.GetTransactionInvoiceURLResponse], error) {
+	return c.getTransactionInvoiceURL.CallUnary(ctx, req)
+}
+
 // PaymentServiceHandler is an implementation of the users.v1.PaymentService service.
 type PaymentServiceHandler interface {
 	IngestEvent(context.Context, *connect.Request[users.IngestEventRequest]) (*connect.Response[users.IngestEventResponse], error)
 	ProcessBatch(context.Context, *connect.Request[users.ProcessBatchRequest]) (*connect.Response[users.ProcessBatchResponse], error)
 	Sweep(context.Context, *connect.Request[users.PaymentSweepRequest]) (*connect.Response[users.PaymentSweepResponse], error)
 	Cleanup(context.Context, *connect.Request[users.PaymentCleanupRequest]) (*connect.Response[users.PaymentCleanupResponse], error)
+	GetSubscription(context.Context, *connect.Request[users.GetSubscriptionRequest]) (*connect.Response[users.GetSubscriptionResponse], error)
+	ListTransactions(context.Context, *connect.Request[users.ListTransactionsRequest]) (*connect.Response[users.ListTransactionsResponse], error)
+	ListPaymentMethods(context.Context, *connect.Request[users.ListPaymentMethodsRequest]) (*connect.Response[users.ListPaymentMethodsResponse], error)
+	GetTransactionInvoiceURL(context.Context, *connect.Request[users.GetTransactionInvoiceURLRequest]) (*connect.Response[users.GetTransactionInvoiceURLResponse], error)
 }
 
 // NewPaymentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -650,6 +718,30 @@ func NewPaymentServiceHandler(svc PaymentServiceHandler, opts ...connect.Handler
 		connect.WithSchema(paymentServiceMethods.ByName("Cleanup")),
 		connect.WithHandlerOptions(opts...),
 	)
+	paymentServiceGetSubscriptionHandler := connect.NewUnaryHandler(
+		PaymentServiceGetSubscriptionProcedure,
+		svc.GetSubscription,
+		connect.WithSchema(paymentServiceMethods.ByName("GetSubscription")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServiceListTransactionsHandler := connect.NewUnaryHandler(
+		PaymentServiceListTransactionsProcedure,
+		svc.ListTransactions,
+		connect.WithSchema(paymentServiceMethods.ByName("ListTransactions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServiceListPaymentMethodsHandler := connect.NewUnaryHandler(
+		PaymentServiceListPaymentMethodsProcedure,
+		svc.ListPaymentMethods,
+		connect.WithSchema(paymentServiceMethods.ByName("ListPaymentMethods")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServiceGetTransactionInvoiceURLHandler := connect.NewUnaryHandler(
+		PaymentServiceGetTransactionInvoiceURLProcedure,
+		svc.GetTransactionInvoiceURL,
+		connect.WithSchema(paymentServiceMethods.ByName("GetTransactionInvoiceURL")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/users.v1.PaymentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PaymentServiceIngestEventProcedure:
@@ -660,6 +752,14 @@ func NewPaymentServiceHandler(svc PaymentServiceHandler, opts ...connect.Handler
 			paymentServiceSweepHandler.ServeHTTP(w, r)
 		case PaymentServiceCleanupProcedure:
 			paymentServiceCleanupHandler.ServeHTTP(w, r)
+		case PaymentServiceGetSubscriptionProcedure:
+			paymentServiceGetSubscriptionHandler.ServeHTTP(w, r)
+		case PaymentServiceListTransactionsProcedure:
+			paymentServiceListTransactionsHandler.ServeHTTP(w, r)
+		case PaymentServiceListPaymentMethodsProcedure:
+			paymentServiceListPaymentMethodsHandler.ServeHTTP(w, r)
+		case PaymentServiceGetTransactionInvoiceURLProcedure:
+			paymentServiceGetTransactionInvoiceURLHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -683,6 +783,22 @@ func (UnimplementedPaymentServiceHandler) Sweep(context.Context, *connect.Reques
 
 func (UnimplementedPaymentServiceHandler) Cleanup(context.Context, *connect.Request[users.PaymentCleanupRequest]) (*connect.Response[users.PaymentCleanupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.Cleanup is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) GetSubscription(context.Context, *connect.Request[users.GetSubscriptionRequest]) (*connect.Response[users.GetSubscriptionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.GetSubscription is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) ListTransactions(context.Context, *connect.Request[users.ListTransactionsRequest]) (*connect.Response[users.ListTransactionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.ListTransactions is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) ListPaymentMethods(context.Context, *connect.Request[users.ListPaymentMethodsRequest]) (*connect.Response[users.ListPaymentMethodsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.ListPaymentMethods is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) GetTransactionInvoiceURL(context.Context, *connect.Request[users.GetTransactionInvoiceURLRequest]) (*connect.Response[users.GetTransactionInvoiceURLResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.GetTransactionInvoiceURL is not implemented"))
 }
 
 // ChatServiceClient is a client for the users.v1.ChatService service.

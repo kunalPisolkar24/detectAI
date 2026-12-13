@@ -39,21 +39,6 @@ func (r *PaymentStore) GetPaymentCustomer(ctx context.Context, environment, cust
 	), nil
 }
 
-func (r *PaymentStore) ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentCustomer, error) {
-	rows, err := r.queries.ListPaymentCustomersForUser(ctx, userID)
-	if err != nil {
-		return nil, pgutil.Wrap("list payment customers for user", err, nil, nil)
-	}
-	customers := make([]paymentmodels.PaymentCustomer, 0, len(rows))
-	for _, row := range rows {
-		customers = append(customers, paymentCustomerFrom(
-			row.Environment, row.CustomerID, row.UserID, row.Email, row.Status,
-			row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
-		))
-	}
-	return customers, nil
-}
-
 func paymentCustomerFrom(
 	environment, customerID string,
 	userID uuid.UUID,

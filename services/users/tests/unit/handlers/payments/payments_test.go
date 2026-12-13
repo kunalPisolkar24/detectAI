@@ -81,7 +81,7 @@ func newHandler(events *fakeEvents) *paymenthandlers.Payment {
 
 func newHandlerWith(events *fakeEvents, subs fakeSubscriptions) *paymenthandlers.Payment {
 	tx := fakeTx{repos: repository.Repositories{Events: events, Subscriptions: subs}}
-	return paymenthandlers.NewPayment(paymentsvc.NewPaymentService(tx, events, subs, fakeInvalidator{}, observability.NullTelemetry{}))
+	return paymenthandlers.NewPayment(paymentsvc.NewPaymentService(tx, events, subs, nil, nil, nil, nil, fakeInvalidator{}, nil, observability.NullTelemetry{}))
 }
 
 func TestIngestEventMapping(t *testing.T) {

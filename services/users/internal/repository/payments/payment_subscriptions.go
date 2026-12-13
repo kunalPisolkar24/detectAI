@@ -20,16 +20,19 @@ func (r *PaymentStore) UpsertPaymentSubscription(ctx context.Context, subscripti
 		UserID:               subscription.UserID,
 		CustomerID:           pgutil.Text(subscription.CustomerID),
 		AddressID:            pgutil.Text(subscription.AddressID),
-		TransactionID:        pgutil.Text(subscription.TransactionID),
 		Status:               subscription.Status,
 		PriceID:              pgutil.Text(subscription.PriceID),
+		CurrencyCode:         pgutil.Text(subscription.CurrencyCode),
 		ScheduledAction:      pgutil.Text(subscription.ScheduledAction),
 		ScheduledEffectiveAt: pgutil.NullableTimestamp(subscription.ScheduledEffectiveAt),
+		ScheduledResumeAt:    pgutil.NullableTimestamp(subscription.ScheduledResumeAt),
 		CancelRequestedAt:    pgutil.NullableTimestamp(subscription.CancelRequestedAt),
 		CurrentPeriodStart:   pgutil.NullableTimestamp(subscription.CurrentPeriodStart),
 		CurrentPeriodEnd:     pgutil.NullableTimestamp(subscription.CurrentPeriodEnd),
 		NextBilledAt:         pgutil.NullableTimestamp(subscription.NextBilledAt),
 		CanceledAt:           pgutil.NullableTimestamp(subscription.CanceledAt),
+		PausedAt:             pgutil.NullableTimestamp(subscription.PausedAt),
+		StartedAt:            pgutil.NullableTimestamp(subscription.StartedAt),
 		LastEventID:          subscription.LastEventID,
 		LastOccurredAt:       pgutil.Timestamp(subscription.LastOccurredAt),
 	})
@@ -46,10 +49,10 @@ func (r *PaymentStore) GetPaymentSubscription(ctx context.Context, environment, 
 	}
 	return paymentSubscriptionFrom(
 		row.Environment, row.SubscriptionID, row.UserID,
-		row.CustomerID, row.AddressID, row.TransactionID, row.Status,
-		row.PriceID, row.ScheduledAction,
-		row.ScheduledEffectiveAt, row.CancelRequestedAt, row.CurrentPeriodStart,
-		row.CurrentPeriodEnd, row.NextBilledAt, row.CanceledAt,
+		row.CustomerID, row.AddressID, row.Status,
+		row.PriceID, row.CurrencyCode, row.ScheduledAction,
+		row.ScheduledEffectiveAt, row.ScheduledResumeAt, row.CancelRequestedAt, row.CurrentPeriodStart,
+		row.CurrentPeriodEnd, row.NextBilledAt, row.CanceledAt, row.PausedAt, row.StartedAt,
 		row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
 	), nil
 }
@@ -63,10 +66,10 @@ func (r *PaymentStore) ListPaymentSubscriptionsForUser(ctx context.Context, user
 	for _, row := range rows {
 		subscriptions = append(subscriptions, paymentSubscriptionFrom(
 			row.Environment, row.SubscriptionID, row.UserID,
-			row.CustomerID, row.AddressID, row.TransactionID, row.Status,
-			row.PriceID, row.ScheduledAction,
-			row.ScheduledEffectiveAt, row.CancelRequestedAt, row.CurrentPeriodStart,
-			row.CurrentPeriodEnd, row.NextBilledAt, row.CanceledAt,
+			row.CustomerID, row.AddressID, row.Status,
+			row.PriceID, row.CurrencyCode, row.ScheduledAction,
+			row.ScheduledEffectiveAt, row.ScheduledResumeAt, row.CancelRequestedAt, row.CurrentPeriodStart,
+			row.CurrentPeriodEnd, row.NextBilledAt, row.CanceledAt, row.PausedAt, row.StartedAt,
 			row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
 		))
 	}
@@ -86,10 +89,10 @@ func (r *PaymentStore) ListDuePaymentSubscriptions(ctx context.Context, environm
 	for _, row := range rows {
 		subscriptions = append(subscriptions, paymentSubscriptionFrom(
 			row.Environment, row.SubscriptionID, row.UserID,
-			row.CustomerID, row.AddressID, row.TransactionID, row.Status,
-			row.PriceID, row.ScheduledAction,
-			row.ScheduledEffectiveAt, row.CancelRequestedAt, row.CurrentPeriodStart,
-			row.CurrentPeriodEnd, row.NextBilledAt, row.CanceledAt,
+			row.CustomerID, row.AddressID, row.Status,
+			row.PriceID, row.CurrencyCode, row.ScheduledAction,
+			row.ScheduledEffectiveAt, row.ScheduledResumeAt, row.CancelRequestedAt, row.CurrentPeriodStart,
+			row.CurrentPeriodEnd, row.NextBilledAt, row.CanceledAt, row.PausedAt, row.StartedAt,
 			row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
 		))
 	}
@@ -99,9 +102,9 @@ func (r *PaymentStore) ListDuePaymentSubscriptions(ctx context.Context, environm
 func paymentSubscriptionFrom(
 	environment, subscriptionID string,
 	userID uuid.UUID,
-	customerID, addressID, transactionID, status, priceID, scheduledAction string,
-	scheduledEffectiveAt, cancelRequestedAt, currentPeriodStart, currentPeriodEnd,
-	nextBilledAt, canceledAt pgtype.Timestamptz,
+	customerID, addressID, status, priceID, currencyCode, scheduledAction string,
+	scheduledEffectiveAt, scheduledResumeAt, cancelRequestedAt, currentPeriodStart, currentPeriodEnd,
+	nextBilledAt, canceledAt, pausedAt, startedAt pgtype.Timestamptz,
 	lastEventID string,
 	lastOccurredAt, createdAt, updatedAt pgtype.Timestamptz,
 ) paymentmodels.PaymentSubscription {
@@ -111,16 +114,19 @@ func paymentSubscriptionFrom(
 		UserID:               userID,
 		CustomerID:           pgutil.NullString(customerID),
 		AddressID:            pgutil.NullString(addressID),
-		TransactionID:        pgutil.NullString(transactionID),
 		Status:               status,
 		PriceID:              pgutil.NullString(priceID),
+		CurrencyCode:         pgutil.NullString(currencyCode),
 		ScheduledAction:      pgutil.NullString(scheduledAction),
 		ScheduledEffectiveAt: pgutil.NullTime(scheduledEffectiveAt),
+		ScheduledResumeAt:    pgutil.NullTime(scheduledResumeAt),
 		CancelRequestedAt:    pgutil.NullTime(cancelRequestedAt),
 		CurrentPeriodStart:   pgutil.NullTime(currentPeriodStart),
 		CurrentPeriodEnd:     pgutil.NullTime(currentPeriodEnd),
 		NextBilledAt:         pgutil.NullTime(nextBilledAt),
 		CanceledAt:           pgutil.NullTime(canceledAt),
+		PausedAt:             pgutil.NullTime(pausedAt),
+		StartedAt:            pgutil.NullTime(startedAt),
 		LastEventID:          lastEventID,
 		LastOccurredAt:       lastOccurredAt.Time,
 		CreatedAt:            createdAt.Time,

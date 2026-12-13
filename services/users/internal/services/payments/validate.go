@@ -55,6 +55,26 @@ func validateIngestPayload(event paymentmodels.PaymentEvent) string {
 		if firstNonEmpty(parsed.CustomerID, event.CustomerID.String) == "" {
 			return "missing_customer_id"
 		}
+	case strings.HasPrefix(event.EventType, "address."):
+		if parsed.AddressID == "" {
+			return "missing_address_id"
+		}
+		if firstNonEmpty(parsed.CustomerID, event.CustomerID.String) == "" {
+			return "missing_customer_id"
+		}
+		if parsed.CountryCode == "" {
+			return "missing_country_code"
+		}
+	case strings.HasPrefix(event.EventType, "payment_method."):
+		if parsed.PaymentMethodID == "" {
+			return "missing_payment_method_id"
+		}
+		if firstNonEmpty(parsed.CustomerID, event.CustomerID.String) == "" {
+			return "missing_customer_id"
+		}
+		if event.EventType != "payment_method.deleted" && parsed.PaymentMethodType == "" {
+			return "missing_payment_method_type"
+		}
 	}
 	return ""
 }

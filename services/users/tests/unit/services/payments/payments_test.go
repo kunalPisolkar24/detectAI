@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -28,6 +29,7 @@ type fakeRepo struct {
 	addresses      map[string]paymentmodels.PaymentAddress
 	subscriptions  map[string]paymentmodels.PaymentSubscription
 	transactions   map[string]paymentmodels.PaymentTransaction
+	methods        map[string]paymentmodels.PaymentMethod
 	upsertTxnErr   error
 	custErr        error
 	markAppliedErr error
@@ -45,6 +47,7 @@ func newFakeRepo() *fakeRepo {
 		addresses:     map[string]paymentmodels.PaymentAddress{},
 		subscriptions: map[string]paymentmodels.PaymentSubscription{},
 		transactions:  map[string]paymentmodels.PaymentTransaction{},
+		methods:       map[string]paymentmodels.PaymentMethod{},
 	}
 }
 
@@ -57,6 +60,7 @@ func (f *fakeRepo) repositories() repository.Repositories {
 		Addresses:     f,
 		Subscriptions: f,
 		Transactions:  f,
+		Methods:       f,
 	}
 }
 
@@ -284,8 +288,11 @@ func (f *fakeRepo) ListDuePaymentSubscriptions(_ context.Context, environment st
 			continue
 		}
 		switch subscription.Status {
-		case "active", "trialing", "past_due", "paused":
+		case "active", "trialing", "past_due":
 		default:
+			continue
+		}
+		if subscription.ScheduledAction.Valid && subscription.ScheduledAction.String != "" && subscription.ScheduledAction.String != "cancel" {
 			continue
 		}
 		if subscription.CurrentPeriodEnd.Valid && subscription.CurrentPeriodEnd.Time.Before(sweepTime) {
@@ -319,15 +326,99 @@ func (f *fakeRepo) GetPaymentTransaction(_ context.Context, environment, transac
 	return transaction, nil
 }
 
-func (f *fakeRepo) ListPaymentTransactionsForUser(_ context.Context, userID uuid.UUID, _ int) ([]paymentmodels.PaymentTransaction, error) {
+func (f *fakeRepo) ListPaymentTransactionsForUser(_ context.Context, userID uuid.UUID, filter paymentmodels.TransactionFilter) ([]paymentmodels.PaymentTransaction, int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var out []paymentmodels.PaymentTransaction
+	var filtered []paymentmodels.PaymentTransaction
 	for _, transaction := range f.transactions {
-		if transaction.UserID != nil && *transaction.UserID == userID {
-			out = append(out, transaction)
+		if transaction.UserID == nil || *transaction.UserID != userID {
+			continue
 		}
+		if filter.Environment != "" && transaction.Environment != filter.Environment {
+			continue
+		}
+		if len(filter.Statuses) > 0 {
+			matched := false
+			for _, status := range filter.Statuses {
+				if transaction.Status == status {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		if filter.BilledFrom.Valid && (!transaction.BilledAt.Valid || transaction.BilledAt.Time.Before(filter.BilledFrom.Time)) {
+			continue
+		}
+		if filter.BilledTo.Valid && (!transaction.BilledAt.Valid || !transaction.BilledAt.Time.Before(filter.BilledTo.Time)) {
+			continue
+		}
+		if filter.InvoiceContains != "" && !strings.Contains(strings.ToLower(transaction.InvoiceNumber.String), strings.ToLower(filter.InvoiceContains)) {
+			continue
+		}
+		filtered = append(filtered, transaction)
 	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		if filtered[i].BilledAt.Valid && filtered[j].BilledAt.Valid && !filtered[i].BilledAt.Time.Equal(filtered[j].BilledAt.Time) {
+			return filtered[i].BilledAt.Time.After(filtered[j].BilledAt.Time)
+		}
+		return filtered[i].TransactionID > filtered[j].TransactionID
+	})
+	total := int64(len(filtered))
+	if filter.Offset > 0 {
+		if filter.Offset >= len(filtered) {
+			return []paymentmodels.PaymentTransaction{}, total, nil
+		}
+		filtered = filtered[filter.Offset:]
+	}
+	if filter.Limit > 0 && len(filtered) > filter.Limit {
+		filtered = filtered[:filter.Limit]
+	}
+	return filtered, total, nil
+}
+
+func (f *fakeRepo) UpsertPaymentMethod(_ context.Context, method paymentmodels.PaymentMethod) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.methods[subscriptionKey(method.Environment, method.PaymentMethodID)] = method
+	return nil
+}
+
+func (f *fakeRepo) GetPaymentMethod(_ context.Context, environment, paymentMethodID string) (paymentmodels.PaymentMethod, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	method, ok := f.methods[subscriptionKey(environment, paymentMethodID)]
+	if !ok {
+		return paymentmodels.PaymentMethod{}, models.ErrNotFound
+	}
+	return method, nil
+}
+
+func (f *fakeRepo) ListPaymentMethodsForUser(_ context.Context, userID uuid.UUID, environment string) ([]paymentmodels.PaymentMethod, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []paymentmodels.PaymentMethod
+	for _, method := range f.methods {
+		if method.Status == "deleted" {
+			continue
+		}
+		if environment != "" && method.Environment != environment {
+			continue
+		}
+		customer, ok := f.customers[subscriptionKey(method.Environment, method.CustomerID)]
+		if !ok || customer.UserID != userID {
+			continue
+		}
+		out = append(out, method)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].SavedAt.Valid && out[j].SavedAt.Valid && !out[i].SavedAt.Time.Equal(out[j].SavedAt.Time) {
+			return out[i].SavedAt.Time.After(out[j].SavedAt.Time)
+		}
+		return out[i].PaymentMethodID > out[j].PaymentMethodID
+	})
 	return out, nil
 }
 
@@ -350,11 +441,11 @@ func (f *fakeOutcomeTelemetry) RecordPaymentEventOutcome(outcome string) {
 }
 
 func newService(repo *fakeRepo, invalidator *fakeInvalidator) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(repo, repo, repo, invalidator, observability.NullTelemetry{})
+	return paymentsvc.NewPaymentService(repo, repo, repo, repo, repo, repo, nil, invalidator, nil, observability.NullTelemetry{})
 }
 
 func newServiceWithTelemetry(repo *fakeRepo, invalidator *fakeInvalidator, telemetry *fakeOutcomeTelemetry) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(repo, repo, repo, invalidator, telemetry)
+	return paymentsvc.NewPaymentService(repo, repo, repo, repo, repo, repo, nil, invalidator, nil, telemetry)
 }
 
 func eventWithPayload(userID *uuid.UUID, eventType, payload string) paymentmodels.PaymentEvent {

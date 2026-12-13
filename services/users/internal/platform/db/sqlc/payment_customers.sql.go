@@ -59,61 +59,6 @@ func (q *Queries) GetPaymentCustomer(ctx context.Context, arg GetPaymentCustomer
 	return i, err
 }
 
-const listPaymentCustomersForUser = `-- name: ListPaymentCustomersForUser :many
-SELECT c.environment::text AS environment,
-       c.customer_id::text AS customer_id,
-       c.user_id::uuid AS user_id,
-       (coalesce(c.email::text, ''))::text AS email,
-       (coalesce(c.status::text, ''))::text AS status,
-       (coalesce(c.last_event_id::text, ''))::text AS last_event_id,
-       c.last_occurred_at::timestamptz AS last_occurred_at,
-       c.created_at::timestamptz AS created_at,
-       c.updated_at::timestamptz AS updated_at
-FROM payment_customers_for_user($1) AS c
-`
-
-type ListPaymentCustomersForUserRow struct {
-	Environment    string
-	CustomerID     string
-	UserID         uuid.UUID
-	Email          string
-	Status         string
-	LastEventID    string
-	LastOccurredAt pgtype.Timestamptz
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-}
-
-func (q *Queries) ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]ListPaymentCustomersForUserRow, error) {
-	rows, err := q.db.Query(ctx, listPaymentCustomersForUser, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListPaymentCustomersForUserRow{}
-	for rows.Next() {
-		var i ListPaymentCustomersForUserRow
-		if err := rows.Scan(
-			&i.Environment,
-			&i.CustomerID,
-			&i.UserID,
-			&i.Email,
-			&i.Status,
-			&i.LastEventID,
-			&i.LastOccurredAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const upsertPaymentCustomer = `-- name: UpsertPaymentCustomer :exec
 SELECT payment_customers_upsert(
     $1,

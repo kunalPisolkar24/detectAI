@@ -12,6 +12,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countPaymentTransactionsForUser = `-- name: CountPaymentTransactionsForUser :one
+SELECT payment_transactions_count(
+    $1,
+    $2,
+    $3::text[],
+    $4,
+    $5,
+    $6
+)::bigint AS total_count
+`
+
+type CountPaymentTransactionsForUserParams struct {
+	UserID          uuid.UUID
+	Environment     string
+	Statuses        []string
+	BilledFrom      pgtype.Timestamptz
+	BilledTo        pgtype.Timestamptz
+	InvoiceContains string
+}
+
+func (q *Queries) CountPaymentTransactionsForUser(ctx context.Context, arg CountPaymentTransactionsForUserParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPaymentTransactionsForUser,
+		arg.UserID,
+		arg.Environment,
+		arg.Statuses,
+		arg.BilledFrom,
+		arg.BilledTo,
+		arg.InvoiceContains,
+	)
+	var total_count int64
+	err := row.Scan(&total_count)
+	return total_count, err
+}
+
 const getPaymentTransaction = `-- name: GetPaymentTransaction :one
 SELECT t.environment::text AS environment,
        t.transaction_id::text AS transaction_id,
@@ -27,9 +61,6 @@ SELECT t.environment::text AS environment,
        t.discount_minor::bigint AS discount_minor,
        t.tax_minor::bigint AS tax_minor,
        t.total_minor::bigint AS total_minor,
-       (coalesce(t.balance_minor::bigint, 0))::bigint AS balance_minor,
-       (coalesce(t.fee_minor::bigint, 0))::bigint AS fee_minor,
-       (coalesce(t.earnings_minor::bigint, 0))::bigint AS earnings_minor,
        t.billed_at::timestamptz AS billed_at,
        (coalesce(t.last_event_id::text, ''))::text AS last_event_id,
        t.last_occurred_at::timestamptz AS last_occurred_at,
@@ -58,9 +89,6 @@ type GetPaymentTransactionRow struct {
 	DiscountMinor  int64
 	TaxMinor       int64
 	TotalMinor     int64
-	BalanceMinor   int64
-	FeeMinor       int64
-	EarningsMinor  int64
 	BilledAt       pgtype.Timestamptz
 	LastEventID    string
 	LastOccurredAt pgtype.Timestamptz
@@ -86,9 +114,6 @@ func (q *Queries) GetPaymentTransaction(ctx context.Context, arg GetPaymentTrans
 		&i.DiscountMinor,
 		&i.TaxMinor,
 		&i.TotalMinor,
-		&i.BalanceMinor,
-		&i.FeeMinor,
-		&i.EarningsMinor,
 		&i.BilledAt,
 		&i.LastEventID,
 		&i.LastOccurredAt,
@@ -113,20 +138,32 @@ SELECT t.environment::text AS environment,
        t.discount_minor::bigint AS discount_minor,
        t.tax_minor::bigint AS tax_minor,
        t.total_minor::bigint AS total_minor,
-       (coalesce(t.balance_minor::bigint, 0))::bigint AS balance_minor,
-       (coalesce(t.fee_minor::bigint, 0))::bigint AS fee_minor,
-       (coalesce(t.earnings_minor::bigint, 0))::bigint AS earnings_minor,
        t.billed_at::timestamptz AS billed_at,
        (coalesce(t.last_event_id::text, ''))::text AS last_event_id,
        t.last_occurred_at::timestamptz AS last_occurred_at,
        t.created_at::timestamptz AS created_at,
        t.updated_at::timestamptz AS updated_at
-FROM payment_transactions_for_user($1, $2) AS t
+FROM payment_transactions_list(
+    $1,
+    $2,
+    $3::text[],
+    $4,
+    $5,
+    $6,
+    $7,
+    $8
+) AS t
 `
 
 type ListPaymentTransactionsForUserParams struct {
-	UserID     uuid.UUID
-	BatchLimit int32
+	UserID          uuid.UUID
+	Environment     string
+	Statuses        []string
+	BilledFrom      pgtype.Timestamptz
+	BilledTo        pgtype.Timestamptz
+	InvoiceContains string
+	RowOffset       int32
+	PageLimit       int32
 }
 
 type ListPaymentTransactionsForUserRow struct {
@@ -144,9 +181,6 @@ type ListPaymentTransactionsForUserRow struct {
 	DiscountMinor  int64
 	TaxMinor       int64
 	TotalMinor     int64
-	BalanceMinor   int64
-	FeeMinor       int64
-	EarningsMinor  int64
 	BilledAt       pgtype.Timestamptz
 	LastEventID    string
 	LastOccurredAt pgtype.Timestamptz
@@ -155,7 +189,16 @@ type ListPaymentTransactionsForUserRow struct {
 }
 
 func (q *Queries) ListPaymentTransactionsForUser(ctx context.Context, arg ListPaymentTransactionsForUserParams) ([]ListPaymentTransactionsForUserRow, error) {
-	rows, err := q.db.Query(ctx, listPaymentTransactionsForUser, arg.UserID, arg.BatchLimit)
+	rows, err := q.db.Query(ctx, listPaymentTransactionsForUser,
+		arg.UserID,
+		arg.Environment,
+		arg.Statuses,
+		arg.BilledFrom,
+		arg.BilledTo,
+		arg.InvoiceContains,
+		arg.RowOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -178,9 +221,6 @@ func (q *Queries) ListPaymentTransactionsForUser(ctx context.Context, arg ListPa
 			&i.DiscountMinor,
 			&i.TaxMinor,
 			&i.TotalMinor,
-			&i.BalanceMinor,
-			&i.FeeMinor,
-			&i.EarningsMinor,
 			&i.BilledAt,
 			&i.LastEventID,
 			&i.LastOccurredAt,
@@ -213,12 +253,9 @@ SELECT payment_transactions_upsert(
     $12,
     $13,
     $14,
-    NULLIF($15::bigint, 0),
-    NULLIF($16::bigint, 0),
-    NULLIF($17::bigint, 0),
-    $18,
-    $19,
-    $20
+    $15,
+    $16,
+    $17
 )
 `
 
@@ -237,9 +274,6 @@ type UpsertPaymentTransactionParams struct {
 	DiscountMinor  int64
 	TaxMinor       int64
 	TotalMinor     int64
-	BalanceMinor   int64
-	FeeMinor       int64
-	EarningsMinor  int64
 	BilledAt       pgtype.Timestamptz
 	LastEventID    string
 	LastOccurredAt pgtype.Timestamptz
@@ -261,9 +295,6 @@ func (q *Queries) UpsertPaymentTransaction(ctx context.Context, arg UpsertPaymen
 		arg.DiscountMinor,
 		arg.TaxMinor,
 		arg.TotalMinor,
-		arg.BalanceMinor,
-		arg.FeeMinor,
-		arg.EarningsMinor,
 		arg.BilledAt,
 		arg.LastEventID,
 		arg.LastOccurredAt,

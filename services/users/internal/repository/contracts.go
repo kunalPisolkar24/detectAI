@@ -25,7 +25,12 @@ type PaymentAddressRepository interface {
 type PaymentCustomerRepository interface {
 	UpsertPaymentCustomer(ctx context.Context, customer paymentmodels.PaymentCustomer) error
 	GetPaymentCustomer(ctx context.Context, environment, customerID string) (paymentmodels.PaymentCustomer, error)
-	ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentCustomer, error)
+}
+
+type PaymentMethodRepository interface {
+	UpsertPaymentMethod(ctx context.Context, method paymentmodels.PaymentMethod) error
+	GetPaymentMethod(ctx context.Context, environment, paymentMethodID string) (paymentmodels.PaymentMethod, error)
+	ListPaymentMethodsForUser(ctx context.Context, userID uuid.UUID, environment string) ([]paymentmodels.PaymentMethod, error)
 }
 
 type PaymentEventRepository interface {
@@ -49,7 +54,7 @@ type PaymentSubscriptionRepository interface {
 type PaymentTransactionRepository interface {
 	UpsertPaymentTransaction(ctx context.Context, transaction paymentmodels.PaymentTransaction) error
 	GetPaymentTransaction(ctx context.Context, environment, transactionID string) (paymentmodels.PaymentTransaction, error)
-	ListPaymentTransactionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]paymentmodels.PaymentTransaction, error)
+	ListPaymentTransactionsForUser(ctx context.Context, userID uuid.UUID, filter paymentmodels.TransactionFilter) ([]paymentmodels.PaymentTransaction, int64, error)
 }
 
 type SessionRepository interface {
