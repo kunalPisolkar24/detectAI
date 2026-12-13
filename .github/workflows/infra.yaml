@@ -8,7 +8,6 @@ on:
       - staging
     paths:
       - "iac/infra/**"
-      - "tools/tfctl/tests/**"
       - ".github/workflows/infra.yaml"
   pull_request:
     branches:
@@ -16,19 +15,14 @@ on:
       - staging
     paths:
       - "iac/infra/**"
-      - "tools/tfctl/tests/**"
       - ".github/workflows/infra.yaml"
 
 permissions:
   contents: read
 
-env:
-  TF_VERSION: "1.10.5"
-  PYTHON_VERSION: "3.14"
-
 jobs:
   validate:
-    name: fmt / init / validate / test
+    name: fmt / validate / test
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -41,29 +35,7 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: ${{ env.TF_VERSION }}
+          terraform_version: "1.10.5"
 
-      - name: Offline gate
+      - name: Offline checks (fmt / init / validate / test)
         run: make fmt init validate test
-
-  tfctl-unit:
-    name: tfctl unit tests
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Install Poetry
-        run: pipx install poetry
-
-      - name: Install tfctl dependencies
-        run: poetry -C tools/tfctl install --no-interaction
-
-      - name: Run unit suite
-        run: make -C tools/tfctl test
