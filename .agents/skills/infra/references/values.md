@@ -1,50 +1,57 @@
-# Values — declaration, env, plane
+# Values — ledgers, env, plane
 
-Two files drive every run: committed `infra.toml` (shape) and gitignored
-`envs/.env` (plane values). `docker/*/.env` sets local ports only. Full key
-tables: `iac/infra/docs/getting-started/configuration.md`.
+The driver supplies four ledger maps (shape) as Terraform variables; the
+gitignored `envs/.env` carries plane values. `docker/*/.env` sets local ports
+only. Full key tables: `iac/infra/docs/getting-started/configuration.md`.
 
-## The declaration
+## The ledgers
 
-`[service]` plus up to three ledger sections; at least one ledger required.
-Unknown sections, fields and duplicate names are errors.
+Four variable maps; each is optional, but a run needs at least one non-empty.
+Duplicate names within a ledger are errors (enforced by variable validation
+in `terraform/variables.tf`).
 
-| Section | Fields | Defaults when omitted |
+| Map | Entry fields | Defaults when omitted |
 |---------|--------|-----------------------|
-| `[service]` | `slug` (must be `infra`), `region` | `ap-southeast-2` |
-| `[[queues]]` | `name`, `dlq`, `max_receive_count` | `""`, `0` |
-| `[[elasticache]]` | `name`, `engine`, `major_engine_version`, `max_data_storage_gb`, `max_ecpu_per_second` | `redis`, `7`, `5`, `5000` |
-| `[[atlas]]` | `name`, `region`, `tier` | `tier = "M0"`; region required |
+| `queues` | `name`, `dlq`, `max_receive_count` | `""`, `0` |
+| `cache_clusters` | `name`, `engine`, `major_engine_version`, `max_data_storage_gb`, `max_ecpu_per_second` | `redis`, `7`, `5`, `5000` |
+| `atlas_clusters` | `name`, `region`, `tier` | `tier = "M0"`; region required |
+| `db_clusters` | `name`, `engine`, `engine_version`, `database_name`, `port`, `min_acu`, `max_acu`, `num_read_replicas`, `storage_encrypted`, `backup_retention_days`, `deletion_protection`, `skip_final_snapshot` | `aurora-postgresql`, `16.4`, `5432`, `0` replicas, encryption on, `7` days |
 
-Rules the loader enforces:
+Rules the validation enforces:
 
 - Queue names are `[A-Za-z0-9_-]{1,75}.fifo`, unique within the ledger.
-- A `dlq` must be declared in the same ledger; it needs
-  `max_receive_count` 1–1000; no self-redrive; targets are terminal.
+- A `dlq` must be in the same ledger; it needs `max_receive_count` 1–1000;
+  no self-redrive; targets are terminal.
 - Cache names are `[a-z][a-z0-9-]{0,39}`, unique; `major_engine_version` is a
   major version like `7`; storage is 1–5000 GB and throughput 1000–15000000
   ECPU/s; engine must be `redis`.
 - Atlas names follow the cache name law; regions look like `AP_SOUTHEAST_2`;
   tier must be `M0`.
+- Aurora is `aurora-postgresql` only; ACUs are `0.5`–`128` in `0.5` steps
+  with `max_acu >= min_acu`; backup retention `1`–`35` days.
 
-Atlas needs no local workaround: tfctl ignores `[[atlas]]` on Floci, so its
-keys are not required there and no MongoDB Cloud API is called. For other
-fabrics, comment the header of each entry you do not want (`# [[aurora]]`): its
-body is ignored up to the next header, so uncommenting restores it. Comment
-cross-references too — a disabled DLQ queue needs its producer's `dlq` and
-`max_receive_count` commented as well. Already-applied fabrics removed from the
-declaration are planned as destroys, so this is for fresh Floci runs.
+Atlas needs no local workaround: the driver sends an empty Atlas map on
+Floci, so its keys are not required there and no MongoDB Cloud API is called.
+To run a subset of fabrics, supply empty maps for the rest — the `count`
+gates skip those modules. Fabrics removed from a previously applied ledger
+are planned as destroys, so ledger changes are real changes wherever state
+exists.
 
 ## The values file
 
 `make env` copies `.env.example` → `envs/.env` if missing. Values are required
-only when their fabric is declared; the queue fabric needs no credentials.
+only when their fabric's ledger map is non-empty; the queue fabric needs no
+credentials.
 
 | Key | Fabric | Rule |
 |-----|--------|------|
-| `AWS_REGION` | all | Plain region code; overrides the declaration's region |
+| `AWS_REGION` | all | Plain region code |
 | `CACHE_SUBNET_IDS` | cache | Comma-separated subnet IDs; required |
 | `CACHE_SECURITY_GROUP_IDS` | cache | Optional comma-separated IDs |
+| `DB_MASTER_USERNAME` | Aurora | Non-empty |
+| `DB_MASTER_PASSWORD` | Aurora | ≥ 16 characters |
+| `DB_SUBNET_IDS` | Aurora | Comma-separated subnet IDs; required |
+| `DB_SECURITY_GROUP_IDS` | Aurora | Optional comma-separated IDs |
 | `MONGODB_ATLAS_PUBLIC_KEY` | Atlas | ≥ 8 characters |
 | `MONGODB_ATLAS_PRIVATE_KEY` | Atlas | ≥ 16 characters |
 | `MONGODB_ATLAS_PROJECT_ID` | Atlas | 24-character hex |
@@ -52,13 +59,12 @@ only when their fabric is declared; the queue fabric needs no credentials.
 | `ATLAS_DB_PASSWORD` | Atlas | ≥ 16 characters |
 | `ATLAS_IP_CIDRS` | Atlas | Comma-separated IPv4/IPv6 CIDRs; required |
 
-With the committed declaration all three ledgers are present, so the full set
-is required on the first run. tfctl passes them as `TF_VAR_*` entries; secret
-values never print in its receipts.
+With all four ledgers supplied, the full set is required. The driver passes
+them as `TF_VAR_*` entries; secret values never print in its receipts.
 
 ## The plane switch
 
-`PLANE=floci|aws` on every fabric verb; anything else stops before tfctl runs.
+The driver picks the plane by whether it supplies an emulator endpoint:
 
 | | Floci (default) | Real AWS |
 |---|---|---|
@@ -68,8 +74,9 @@ values never print in its receipts.
 | Carrier | Emulated account | `detectai-infra-seeder`, MFA-gated, cached 12 h |
 | Atlas | Skipped (no state, no API calls) | Real MongoDB Cloud |
 
-Floci must be running (`make -C .. floci-up` from `infra/`): the plan probes
-`/_localstack/health` with a 2-second timeout and fails with a start hint.
+Floci must be running for a Floci driver run (`make -C ../.. floci-up` from
+`iac/infra/`): the driver probes `/_localstack/health` with a 2-second
+timeout and fails with a start hint.
 
 ## Local twin ports
 

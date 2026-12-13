@@ -1,13 +1,13 @@
 # Fabrics
 
-Four fabrics can be declared in `infra.toml`: SQS queues, a shared Redis cache, an Atlas Free cluster, and an Aurora PostgreSQL Serverless v2 database. Each ledger maps to one Terraform module, and each name is the identity inside its ledger. Read [Architecture](architecture.md) for how a ledger becomes a module call.
+Four fabrics, each a driver-supplied ledger map: SQS queues (`queues`), a shared Redis cache (`cache_clusters`), an Atlas Free cluster (`atlas_clusters`), and an Aurora PostgreSQL Serverless v2 database (`db_clusters`). Each ledger maps to one Terraform module, and each name is the identity inside its ledger. Read [Architecture](architecture.md) for how a ledger becomes a module call.
 
 | Ledger | Module | Provider | On Floci |
 |--------|--------|----------|----------|
-| `[[queues]]` | `modules/queues` | `aws` | Emulated |
-| `[[elasticache]]` | `modules/elasticache` | `aws` | Emulated |
-| `[[atlas]]` | `modules/atlas` | `mongodbatlas.fabric` (aliased) | Skipped (AWS plane only) |
-| `[[aurora]]` | `modules/aurora` | `aws` (RDS endpoint) | Partial emulation; plan only |
+| `queues` | `modules/queues` | `aws` | Emulated |
+| `cache_clusters` | `modules/elasticache` | `aws` | Emulated |
+| `atlas_clusters` | `modules/atlas` | `mongodbatlas.fabric` (aliased) | Skipped (AWS plane only) |
+| `db_clusters` | `modules/aurora` | `aws` (RDS endpoint) | Partial emulation; plan only |
 
 ## The queue fabric
 
@@ -150,7 +150,7 @@ The instance set is flattened into a `for_each` map because a Terraform resource
 
 ## The Atlas fabric
 
-Atlas has no emulator: tfctl declares it for the AWS plane and sends an empty ledger on Floci, so no M0 cluster is planned there and no keys are required locally.
+Atlas has no emulator: the driver supplies it for the AWS plane only and sends an empty ledger on Floci, so no M0 cluster is planned there and no keys are required locally.
 
 ```mermaid
 graph TB

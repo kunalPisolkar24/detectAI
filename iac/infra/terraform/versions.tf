@@ -12,6 +12,6 @@ terraform {
     }
   }
 
-  # Partial config: tfctl always passes the plane's backend file, never a bare init.
+  # Partial config: the driver always passes the plane's backend file, never a bare init.
   backend "s3" {}
 }

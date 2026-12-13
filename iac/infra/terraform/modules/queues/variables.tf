@@ -1,5 +1,5 @@
 variable "queues" {
-  description = "The declarative queue ledger, passed straight from tfctl's infra.toml map."
+  description = "The declarative queue ledger, supplied as a driver-built map."
   type = map(object({
     name              = string
     dlq               = string

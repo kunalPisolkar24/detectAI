@@ -1,46 +1,46 @@
 ---
 name: infra
-description: DetectAI's infra — the shared fabrics as code in infra/ (SQS queues, ElastiCache Redis, MongoDB Atlas Free) driven by tfctl's infra kind, plus the local Docker twins. Use when working anywhere in that tree — the infra.toml ledgers, envs/.env values and plane switch, the terraform modules and mocked contract tests, the make targets, or the ElasticMQ / MongoDB / Redis compose stacks — to plan, apply, extend, or debug the shared fabrics. For the tfctl engine, carrier, sessions, or verbs, use the tfctl skill; for dashboards and alerts, use the observability skill.
+description: DetectAI's infra — the shared fabrics as code in iac/infra (SQS queues, ElastiCache Redis, MongoDB Atlas Free, Aurora) driven by an external driver (Orbit wiring pending), plus the local Docker twins. Use when working anywhere in that tree — the driver-supplied fabric ledgers, envs/.env values and plane switch, the terraform modules and mocked contract tests, the offline make targets, or the ElasticMQ / MongoDB / Redis compose stacks — to extend or debug the shared fabrics. For the tfctl engine, carrier, sessions, or verbs, use the tfctl skill; for dashboards and alerts, use the observability skill.
 ---
 
 # Infra — the shared fabrics as code
 
-`infra/` terraform-drives the infrastructure the services share through tfctl's
-`infra` kind. `infra.toml` is the exhaustive ledger of **which fabrics exist**:
-`[[queues]]` for SQS, `[[elasticache]]` for the shared Redis cache, and
-`[[atlas]]` for a MongoDB Atlas Free cluster. Each section is optional, but at
-least one must be declared. Shape lives in the declaration; credentials and
-placement live in the gitignored `envs/.env`. The `docker/` twins are plain
-compose stacks for local development — the Terraform root never touches them.
+`iac/infra/` holds the Terraform root for the infrastructure the services
+share. There is no committed declaration: a driver (Orbit, wiring pending)
+supplies four ledger maps — `queues` for SQS, `cache_clusters` for the shared
+Redis cache, `atlas_clusters` for a MongoDB Atlas Free cluster, and
+`db_clusters` for Aurora. Each map is optional, but a run needs at least one
+non-empty. Shape lives in the ledger maps (validated in `variables.tf`);
+credentials and placement live in the gitignored `envs/.env`. The `docker/`
+twins are plain compose stacks for local development — the Terraform root
+never touches them.
 
-Current shape: three declared ledgers, three count-gated modules, one mocked
-contract-test file per fabric, and a make layer split between the offline gate
-and the plane verbs. The canonical documentation tree is `iac/infra/docs/`.
+Current shape: four supplied ledgers, four count-gated modules, one mocked
+contract-test file per fabric, and a make layer carrying only the offline
+gate. The canonical documentation tree is `iac/infra/docs/`.
 
 ## Map
 
 ```text
 infra/
-├── infra.toml             the declaration: which fabrics exist and their shape
 ├── envs/.env              gitignored values from .env.example (plane-specific)
 ├── terraform/
 │   ├── versions.tf        Terraform + provider versions, partial S3 backend
 │   ├── providers.tf       AWS emulator switching + the aliased Atlas provider
 │   ├── variables.tf       inputs, validation, defaults
-│   ├── main.tf            the three count-gated module calls
+│   ├── main.tf            the four count-gated module calls
 │   ├── outputs.tf         endpoints plus each fabric's `fabric` contract output
-│   ├── modules/           queues / elasticache / atlas (main, variables, outputs)
+│   ├── modules/           queues / elasticache / atlas / aurora (main, variables, outputs)
 │   └── tests/             one mocked contract-test file per fabric
 ├── docker/                local twins: elasticmq (+UI) / mongo / redis
 ├── mk/tests.mk            the offline gate: env, fmt, init, validate, test
-├── mk/fabrics.mk          the plane verbs: plan, apply, destroy, session-*, seeder-drop
 ├── docs/                  canonical docs: quickstart, concepts, guides, reference
 └── README.md              stack overview
 ```
 
-## How a fabric is declared
+## How a fabric is supplied
 
-The declaration is exhaustive and validated before any values are read:
+The ledgers are driver-supplied variable maps, validated in `variables.tf` before anything is planned:
 
 - The name is the identity inside its ledger — declare it once.
 - A `dlq` must name a queue in the same ledger and requires
@@ -52,7 +52,7 @@ The declaration is exhaustive and validated before any values are read:
   IPv4/IPv6 CIDRs — the free tier has no private endpoints.
 - An empty ledger plans no module; the `count` gate removes it entirely.
 
-Declaration schemas, defaults and the exact validation rules:
+Ledger shapes, defaults and the exact validation rules:
 [references/values.md](references/values.md)
 
 ## Run it
@@ -61,20 +61,19 @@ Declaration schemas, defaults and the exact validation rules:
 cd iac/infra
 make env                       # envs/.env from the example — only if missing
 make fmt init validate test    # offline gate: no plane, no credentials
-make -C .. floci-up            # emulator on :4566 (repo root target)
-make plan && make apply        # land the declared fabrics
-make destroy                   # tear down Terraform-managed resources
+make -C ../.. floci-up         # emulator on :4566 (repo root target)
 ```
 
-`PLANE=floci|aws` selects the plane on every fabric verb; `floci` is the
-default. Apply is auto-approved on Floci and interactive on real AWS; destroy
-auto-approves on both. State lives in the derived
-`detectai-infra-tfstate-<account>` bucket and every acting verb rides the
-`detectai-infra-seeder` role — both created on demand, no bootstrap step.
+There are no plane verbs in this directory: plan/apply/destroy happen
+driver-side once the Orbit wiring lands. The driver picks the plane by
+whether it supplies an emulator endpoint; state lives in the derived
+`detectai-infra-tfstate-<account>` bucket and acting verbs ride the
+`detectai-infra-seeder` role, both created on demand by the driver.
 
-**Read the plan before applying.** Floci emulates the AWS fabrics but Atlas has
-no emulator: tfctl ignores `[[atlas]]` on Floci entirely, so local plans make
-no MongoDB Cloud calls. Atlas is real MongoDB Cloud on the AWS plane only.
+**Read the plan before applying (driver-side).** Floci emulates the AWS
+fabrics but Atlas has no emulator: the driver sends an empty Atlas map on
+Floci entirely, so local plans make no MongoDB Cloud calls. Atlas is real
+MongoDB Cloud on the AWS plane only.
 Full command tour and failure modes:
 [references/operations.md](references/operations.md)
 
@@ -98,13 +97,13 @@ Resources, outputs and test assertions per fabric:
 
 ## Config and values
 
-Shape is committed (`infra.toml`), values are not (`envs/.env`, template in
-`.env.example`). Values are only required for fabrics that are actually
-declared: the queue fabric needs none; cache needs `CACHE_SUBNET_IDS`;
-Atlas needs the API keys, 24-hex project ID,
-SCRAM user, ≥16-char password and explicit CIDRs. `AWS_REGION` overrides the
-declaration's region. Floci sets the emulator endpoint; real AWS uses region
-defaults. `docker/*/.env` holds only local port overrides.
+Shape is supplied by the driver as ledger maps (validated in `variables.tf`);
+values are not committed (`envs/.env`, template in `.env.example`). Values
+are only required for fabrics whose ledger map is non-empty: the queue fabric
+needs none; cache needs `CACHE_SUBNET_IDS`; Atlas needs the API keys, 24-hex
+project ID, SCRAM user, ≥16-char password and explicit CIDRs. `AWS_REGION`
+defaults to `ap-southeast-2`. Floci sets the emulator endpoint; real AWS uses
+region defaults. `docker/*/.env` holds only local port overrides.
 
 ## Docker twins — the short tour
 
@@ -122,35 +121,34 @@ and `MONGO_URI`.
 
 ## Test and verify
 
-`make fmt init validate test` is the offline gate and the PR gate —
-`init` clears the recorded backend first, then initializes with
-`-backend=false`. Beyond it, `poetry -C ../tools/tfctl run pytest -m
-integration` plans read-only against the shared Floci namespace; it applies
-and destroys nothing. Real AWS is reached only by explicit `PLANE=aws` verbs.
+`make fmt init validate test` is the whole gate — `init` clears the recorded
+backend first, then initializes with `-backend=false`. Plane verification
+happens driver-side once the Orbit wiring lands.
 
 ## Guardrails
 
 - Never commit real `envs/.env` values — only `.env.example` enters git.
-- Never hand-run terraform against this stack: tfctl composes the backend
-  config (there are no `backend.*.hcl` files), so a bare `init` is invalid.
-- The declaration is the exhaustive allowlist — fix a fabric by editing it,
-  not by hand-creating matching resources on a plane.
+- Never hand-run terraform against this stack for a plane run: the driver
+  composes the backend config (there are no `backend.*.hcl` files), so a bare
+  `init` is invalid there. The offline `init -backend=false` is the gate.
+- The ledger maps are the allowlist — fix a fabric by changing its map (or
+  the module), not by hand-creating matching resources on a plane.
 - Review every plan before apply: Atlas is real MongoDB Cloud on the AWS plane only.
 - The offline gate is the PR gate — `dev` runs no CI, so never leave it red.
-- Do not reach into `observability/` (a separate stack root) or service code
-  from here; the shared fabrics end at the emitted endpoints.
-- Secrets print only as lengths and fingerprints in tfctl receipts — keep it
+- Do not reach into `iac/observability/` (a separate stack root) or service
+  code from here; the shared fabrics end at the emitted endpoints.
+- Secrets print only as lengths and fingerprints in driver receipts — keep it
   that way in anything you add.
 
 ## When you need depth
 
 | Need | Go to |
 |------|-------|
-| First run, offline gate, first apply | `iac/infra/docs/getting-started/quickstart.md` |
-| Declaration, every value key, plane flick | `iac/infra/docs/getting-started/configuration.md` |
-| Component map, verb lifecycle, two planes | `iac/infra/docs/concepts/architecture.md` |
+| First run, offline gate | `iac/infra/docs/getting-started/quickstart.md` |
+| Ledgers, every value key, plane flick | `iac/infra/docs/getting-started/configuration.md` |
+| Component map, driver lifecycle, two planes | `iac/infra/docs/concepts/architecture.md` |
 | Fabric resources and contracts | [references/fabrics.md](references/fabrics.md) |
-| Declaration schemas, env keys, local ports | [references/values.md](references/values.md) |
+| Ledger shapes, env keys, local ports | [references/values.md](references/values.md) |
 | Commands, failure modes, verification | [references/operations.md](references/operations.md) |
 | Diagrams and the full doc index | `iac/infra/docs/README.md` |
 | Every make target, annotated | `iac/infra/docs/reference/make.md` |

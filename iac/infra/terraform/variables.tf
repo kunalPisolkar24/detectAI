@@ -23,7 +23,7 @@ variable "emulator_endpoint" {
 }
 
 variable "queues" {
-  description = "The queue fabric, declared by infra.toml: every queue the stack owns plus optional redrive targets."
+  description = "The queue fabric: every queue the stack owns plus optional redrive targets."
   type = map(object({
     name              = string
     dlq               = string
@@ -40,7 +40,7 @@ variable "queues" {
 }
 
 variable "cache_clusters" {
-  description = "The ElastiCache Serverless fabric declared by infra.toml; empty means no cache."
+  description = "The ElastiCache Serverless fabric; empty means no cache."
   type = map(object({
     name                 = string
     engine               = string
@@ -77,7 +77,7 @@ variable "cache_clusters" {
 }
 
 variable "cache_subnet_ids" {
-  description = "VPC subnet IDs for the cache subnet groups; plane-specific, supplied by tfctl."
+  description = "VPC subnet IDs for the cache subnet groups; plane-specific, supplied by the driver."
   type        = list(string)
   default     = []
 }
@@ -89,7 +89,7 @@ variable "cache_security_group_ids" {
 }
 
 variable "atlas_clusters" {
-  description = "The Atlas free-tier fabric declared by infra.toml; empty means no Atlas."
+  description = "The Atlas free-tier fabric; empty means no Atlas."
   type = map(object({
     name   = string
     region = string
@@ -109,15 +109,15 @@ variable "atlas_clusters" {
 }
 
 variable "atlas_public_key" {
-  description = "Atlas programmatic API public key; sensitive, supplied by envs/.env via tfctl."
+  description = "Atlas programmatic API public key; sensitive, supplied by envs/.env via the driver."
   type        = string
-  # Placeholder for Floci runs; tfctl enforces real keys only on the AWS plane.
+  # Placeholder for emulator runs; real keys are required only on the AWS plane.
   default   = "unused"
   sensitive = true
 }
 
 variable "atlas_private_key" {
-  description = "Atlas programmatic API private key; sensitive, supplied by envs/.env via tfctl."
+  description = "Atlas programmatic API private key; sensitive, supplied by envs/.env via the driver."
   type        = string
   default     = "unused"
   sensitive   = true
@@ -141,7 +141,7 @@ variable "atlas_db_username" {
 }
 
 variable "atlas_db_password" {
-  description = "SCRAM database user password; sensitive, supplied by envs/.env via tfctl."
+  description = "SCRAM database user password; sensitive, supplied by envs/.env via the driver."
   type        = string
   default     = ""
   sensitive   = true
@@ -159,7 +159,7 @@ variable "atlas_ip_cidrs" {
 }
 
 variable "db_clusters" {
-  description = "The Aurora Serverless v2 fabric declared by infra.toml; empty means no database."
+  description = "The Aurora Serverless v2 fabric; empty means no database."
   type = map(object({
     name                  = string
     engine                = string
@@ -214,20 +214,20 @@ variable "db_clusters" {
 }
 
 variable "db_master_username" {
-  description = "Aurora master username; supplied by envs/.env via tfctl when the fabric is declared."
+  description = "Aurora master username; supplied by envs/.env via the driver when the fabric is declared."
   type        = string
   default     = ""
 }
 
 variable "db_master_password" {
-  description = "Aurora master password; sensitive, supplied by envs/.env via tfctl."
+  description = "Aurora master password; sensitive, supplied by envs/.env via the driver."
   type        = string
   default     = ""
   sensitive   = true
 }
 
 variable "db_subnet_ids" {
-  description = "VPC subnet IDs for the Aurora subnet groups; plane-specific, supplied by tfctl."
+  description = "VPC subnet IDs for the Aurora subnet groups; plane-specific, supplied by the driver."
   type        = list(string)
   default     = []
 }

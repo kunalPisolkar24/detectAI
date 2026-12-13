@@ -1,6 +1,6 @@
 # Docker Twins
 
-Four compose stacks under `iac/infra/docker/` stand in for the fabrics during local development. They are plain containers: the Terraform root never touches them, and they sit outside the tfctl governed path.
+Four compose stacks under `iac/infra/docker/` stand in for the fabrics during local development. They are plain containers: the Terraform root never touches them, and they sit outside the governed path.
 
 ## The twins
 

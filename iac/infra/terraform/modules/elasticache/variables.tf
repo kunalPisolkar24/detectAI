@@ -1,5 +1,5 @@
 variable "clusters" {
-  description = "The cache clusters declared by infra.toml, keyed by name."
+  description = "The cache clusters, keyed by name."
   type = map(object({
     name                 = string
     engine               = string
@@ -10,7 +10,7 @@ variable "clusters" {
 }
 
 variable "subnet_ids" {
-  description = "VPC subnet IDs for the serverless cache VPC endpoints; plane-specific, supplied by tfctl."
+  description = "VPC subnet IDs for the serverless cache VPC endpoints; plane-specific, supplied by the driver."
   type        = list(string)
 }
 

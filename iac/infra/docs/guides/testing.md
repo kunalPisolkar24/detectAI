@@ -1,20 +1,18 @@
 # Testing
 
-Infra is verified in layers: offline checks first, then mocked contract tests, then a read-only plan against a plane. Nothing in the first three layers writes to a cloud account.
+Infra is verified offline: format checks, then mocked contract tests. Nothing here writes to a cloud account, needs a plane, or needs credentials.
 
 ## The verification ladder
 
 ```mermaid
 graph LR
-    START(["start: change to infra/"]) --> FMT["make fmt<br/>terraform fmt -check"]
+    START(["start: change to iac/infra/"]) --> FMT["make fmt<br/>terraform fmt -check"]
     FMT --> INIT["make init<br/>init -backend=false"]
     INIT --> VALID["make validate"]
     VALID --> TEST["make test<br/>mocked contract tests"]
     TEST --> OK{"all green?"}
     OK -->|"no"| FIX["fix and rerun"] --> FMT
-    OK -->|"yes"| INTEG["read-only integration plan<br/>on Floci"]
-    INTEG --> PLAN["make plan<br/>review the real diff"]
-    PLAN --> END(["end: ready to apply"])
+    OK -->|"yes"| END(["end: ready for a driver run"])
 ```
 
 ## The gates
@@ -23,10 +21,8 @@ graph LR
 |---------|----------------|----------------|
 | `make fmt` | Every `.tf` file is formatted (`fmt -check -recursive -diff`) | No |
 | `make init` | Providers resolve; clears the recorded backend first | No |
-| `make validate` | The root and all three modules are valid Terraform | No |
-| `make test` | Each fabric's declared contract holds under `terraform test` | No |
-| Integration suite | A read-only plan succeeds against the shared Floci namespace | Floci |
-| `make plan` | The real diff is what you intend | Floci or AWS |
+| `make validate` | The root and all modules are valid Terraform | No |
+| `make test` | Each fabric's supplied-ledger contract holds under `terraform test` | No |
 
 `make init` removes `.terraform/terraform.tfstate` before running `init -backend=false`: a previous plane run leaves an S3 backend record there that a bare offline init would still consult.
 
@@ -39,32 +35,20 @@ graph LR
 | `queues.tftest.hcl` | FIFO and dedup settings, 300s visibility, 14-day retention, one terminal redrive target with a 5-attempt budget; an empty ledger plans no module |
 | `elasticache.tftest.hcl` | Redis 7 serverless cache with 5 GB / 5000 ECPU/s ceilings; queue-less and fabric-less runs |
 | `atlas.tftest.hcl` | M0 tier, Atlas region, `REPLICASET`, the SCRAM user, explicit IPv4/IPv6 CIDRs; an empty ledger plans no Atlas module |
+| `aurora.tftest.hcl` | Aurora Serverless v2 cluster shape and endpoints; an empty ledger plans no Aurora module |
 
 These assertions are the executable version of the [fabric contracts](../concepts/fabrics.md). When a contract changes, change the corresponding test with it.
-
-## The integration tier
-
-The integration suite plans read-only against the shared persistent namespace on Floci:
-
-```sh
-poetry -C ../../tools/tfctl run pytest -m integration
-```
-
-It applies and destroys nothing. Real AWS is reached only by an explicit `make PLANE=aws …`.
 
 ## What to run before opening a PR
 
 ```sh
 cd iac/infra
 make fmt init validate test
-poetry -C ../../tools/tfctl run pytest -m integration
-make plan
 ```
 
-`dev` runs no CI, so this local ladder is the gate.
+That ladder is the whole local gate: there are no plane verbs in this directory, and plane verification happens driver-side once the Orbit wiring lands.
 
 ## Next Steps
 
 - **[Make Commands](../reference/make.md)** — every target used above
 - **[Fabrics](../concepts/fabrics.md)** — the contracts the tests assert
-- **[Testing in tfctl](../../../../tools/tfctl/docs/guides/testing.md)** — the driver's own test tiers

@@ -1,10 +1,10 @@
 # Fabrics — the cheat sheet
 
-Three ledgers in `infra.toml`, three modules in `terraform/modules/`, one
+Four driver-supplied ledgers, four modules in `terraform/modules/`, one
 mocked contract-test file each. Read `iac/infra/docs/concepts/fabrics.md` for the
 diagrams and the full story.
 
-## Queues — `[[queues]]` → `modules/queues`
+## Queues — `queues` map → `modules/queues`
 
 The ledger splits at plan time into `terminal_queues` and `redrive_sources`:
 a queue that redrives cannot read its DLQ's ARN from a block of its own, so
@@ -18,11 +18,11 @@ a queue that redrives cannot read its DLQ's ARN from a block of its own, so
 | Redrive | `max_receive_count` from the ledger, target must be terminal |
 | Ledger law | Redrive targets terminal — no DLQ chains, no self-redrive |
 
-Outputs: `queue_urls`, `queue_arns`, `fabric`, `redrive_targets`. The committed
-ledger carries payment-webhook's `payment_events.fifo` contract: 5 receives
-then `payment_events_dlq.fifo`.
+Outputs: `queue_urls`, `queue_arns`, `fabric`, `redrive_targets`. The
+production ledger carries payment-webhook's `payment_events.fifo` contract:
+5 receives then `payment_events_dlq.fifo`.
 
-## Cache — `[[elasticache]]` → `modules/elasticache`
+## Cache — `cache_clusters` map → `modules/elasticache`
 
 `aws_elasticache_serverless_cache` provisions one Redis cache per declared
 entry. Serverless has no AUTH-token, node-type or cluster-mode arguments; TLS
@@ -40,10 +40,10 @@ in transit is enforced by the service.
 Outputs: `addresses` (`host:port`), `endpoint_urls` (tokenless `rediss://`),
 `fabric`. Shape is declared; VPC placement is plane values.
 
-## Atlas — `[[atlas]]` → `modules/atlas`
+## Atlas — `atlas_clusters` map → `modules/atlas`
 
-Atlas has no emulator: tfctl sends an empty ledger on Floci, so the M0 cluster,
-SCRAM user and access list are planned only on the AWS plane. The provider is
+Atlas has no emulator: the driver sends an empty ledger on Floci, so the M0
+cluster, SCRAM user and access list are planned only on the AWS plane. The provider is
 aliased as `mongodbatlas.fabric` and is never configured when the ledger is
 empty.
 
@@ -73,4 +73,4 @@ no apply, no network.
 | `atlas.tftest.hcl` | M0, Atlas region, `REPLICASET`, SCRAM user, explicit CIDRs; an empty ledger plans no Atlas module |
 
 The `fabric` output is the executable contract — update it and its test
-together whenever a declared shape changes.
+together whenever a supplied shape changes.

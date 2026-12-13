@@ -1,20 +1,20 @@
 # Architecture
 
-This document explains how one `make plan` becomes a governed change on a plane. Read the [Quick Start](../getting-started/quickstart.md) first if nothing has run yet.
+This document explains how one driver run becomes a governed change on a plane. Read the [Quick Start](../getting-started/quickstart.md) first if nothing has run yet.
 
 ## What this stack is
 
-A declared set of shared fabrics, not a service. `infra.toml` says which fabrics exist, `envs/.env` supplies their plane-specific values, and tfctl's `infra` kind drives one Terraform root that plans each declared fabric. The root is stateless between runs: state lives in an S3 bucket created on demand, and every acting verb rides a converged seeder role. The driver's internals belong to [tfctl's documentation](../../../../tools/tfctl/docs/README.md); this page covers the infra side of that seam.
+A set of shared fabrics, not a service. There is no committed declaration: the driver supplies four ledger maps (queues, cache, Atlas, Aurora) as Terraform variables, `envs/.env` supplies their plane-specific values, and one Terraform root plans each supplied fabric. Plane runs happen driver-side (Orbit wiring pending); the root is stateless between runs — state lives in an S3 bucket the driver configures, and every acting verb rides a converged seeder role. This page covers the infra side of that seam.
 
 ## The component map
 
 ```mermaid
 graph TB
-    subgraph DECL["infra.toml — the ledger"]
-        Q["[[queues]]"]
-        C["[[elasticache]]"]
-        A["[[atlas]]"]
-        D["[[aurora]]"]
+    subgraph DECL["driver-supplied ledgers"]
+        Q["queues map"]
+        C["cache_clusters map"]
+        A["atlas_clusters map"]
+        D["db_clusters map"]
     end
 
     subgraph ROOT["terraform root — main.tf"]
@@ -44,12 +44,12 @@ graph TB
 
 Each ledger maps to exactly one module. The `count` gate means an empty ledger plans no module at all — there is no "empty resource" fallback.
 
-## What tfctl contributes
+## What the driver contributes
 
 | Step | What happens |
 |------|--------------|
-| Load | Read `infra.toml` and `envs/.env`; reject unknown sections, bad names, missing values |
-| Plane | `--floci` or `--aws`; on Floci, probe `/_localstack/health` within 2 seconds |
+| Supply | Build the four ledger maps and the `TF_VAR_*` overlay from `envs/.env`; Terraform validation rejects bad names and missing values |
+| Plane | Emulator endpoint or region defaults; on Floci, probe `/_localstack/health` within 2 seconds |
 | Carrier | Resolve the plane account, converge the `detectai-infra-seeder` role, assume a session |
 | State | Head the derived `detectai-infra-tfstate-<account>` bucket; create and version it if missing |
 | Backend | Compose the plane's backend file, run `init -reconfigure` with it, then delete the temp file |
@@ -57,21 +57,21 @@ Each ledger maps to exactly one module. The `count` gate means an empty ledger p
 
 There is no bootstrap command: the first run that needs the bucket or the role creates it.
 
-## One `make plan`, end to end
+## One driver run, end to end
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant U as you
     participant M as make (infra)
-    participant T as tfctl infra kind
+    participant T as driver
     participant A as aws CLI
     participant S as state bucket
     participant TF as terraform
 
-    U->>M: make plan
-    M->>T: tfctl --stack-dir infra --floci plan
-    T->>T: load infra.toml, parse envs/.env, validate declared fabrics
+    U->>M: (offline gate only, here)
+    U->>T: plan on Floci
+    T->>T: build ledger maps, parse envs/.env, validate supplied fabrics
     T->>T: probe emulator health (Floci only, 2s)
     T->>A: resolve plane account, converge seeder role, assume session
     A-->>T: carrier session
@@ -85,19 +85,19 @@ sequenceDiagram
 
 Apply adds the approval rule: auto on Floci, interactive on real AWS. Destroy auto-approves on both, then optionally purges state and drops the seeder role.
 
-## From declaration to resources
+## From ledgers to resources
 
 ```mermaid
 graph TB
-    START(["start: infra.toml loaded"]) --> Q{"[[queues]] entries?"}
+    START(["start: ledgers supplied"]) --> Q{"queues map non-empty?"}
     Q -->|"yes"| MQ["module queues<br/>count = 1"]
-    Q -->|"no"| C{"[[elasticache]] entries?"}
+    Q -->|"no"| C{"cache_clusters non-empty?"}
     MQ --> C
     C -->|"yes"| MC["module elasticache<br/>count = 1"]
-    C -->|"no"| A{"[[atlas]] entries?"}
+    C -->|"no"| A{"atlas_clusters non-empty?"}
     MC --> A
     A -->|"yes"| MA["module atlas<br/>count = 1"]
-    A -->|"no"| D{"[[aurora]] entries?"}
+    A -->|"no"| D{"db_clusters non-empty?"}
     MA --> D
     D -->|"yes"| MD["module aurora<br/>count = 1"]
     D -->|"no"| NONE["no modules planned"]
@@ -120,5 +120,5 @@ Services stay endpoint-agnostic: `QUEUE_URL` / `AWS_ENDPOINT_URL_SQS`, `REDIS_EN
 ## Next Steps
 
 - **[Fabrics](fabrics.md)** — what each module creates and the contracts it emits
-- **[Configuration](../getting-started/configuration.md)** — the two input files in full
+- **[Configuration](../getting-started/configuration.md)** — the ledgers and the values file in full
 - **[Terraform Layout](../reference/terraform.md)** — variables, outputs, providers

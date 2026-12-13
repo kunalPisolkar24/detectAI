@@ -1,6 +1,6 @@
 # Terraform Layout
 
-The Terraform root under `iac/infra/terraform/` is driven only by tfctl's `infra` kind. This page is the map of its files, inputs and outputs — the contract that the [fabric tests](../guides/testing.md) assert.
+The Terraform root under `iac/infra/terraform/` is fed by an external driver (Orbit wiring pending): four ledger maps plus plane values. This page is the map of its files, inputs and outputs — the contract that the [fabric tests](../guides/testing.md) assert.
 
 ## Root files
 
@@ -14,7 +14,7 @@ The Terraform root under `iac/infra/terraform/` is driven only by tfctl's `infra
 | `modules/{queues,elasticache,atlas,aurora}/` | One module per fabric: `main.tf`, `variables.tf`, `outputs.tf` |
 | `tests/` | Mocked contract tests, one file per fabric |
 
-The backend is intentionally partial: tfctl always passes the plane's backend file at `init`, never a bare init. The root itself never hard-codes a bucket.
+The backend is intentionally partial: the driver always passes the plane's backend file at `init`, never a bare init. The root itself never hard-codes a bucket.
 
 ## Providers and plane switching
 
@@ -23,7 +23,7 @@ The backend is intentionally partial: tfctl always passes the plane's backend fi
 | `aws` | Region from `var.aws_region`; on an emulator, test credentials, four skip flags and SQS/ElastiCache/RDS endpoints pointed at `var.emulator_endpoint` |
 | `mongodbatlas.fabric` | Aliased, so Floci and any empty-ledger run never configure it; keys come from variables with an `"unused"` placeholder when the fabric is absent |
 
-`var.emulator_endpoint` is the single switch: a non-empty trimmed URL means emulator, empty or null means real AWS. tfctl sets it only on Floci.
+`var.emulator_endpoint` is the single switch: a non-empty trimmed URL means emulator, empty or null means real AWS. The driver sets it only on Floci.
 
 ## Inputs
 
@@ -37,13 +37,13 @@ The backend is intentionally partial: tfctl always passes the plane's backend fi
 | `cache_clusters` | `{}` | Redis, DNS-style names, major version, storage `1`–`5000` GB, ECPU `1000`–`15000000` |
 | `cache_subnet_ids` | `[]` | Plane-specific, from the values file |
 | `cache_security_group_ids` | `[]` | Optional |
-| `atlas_clusters` | `{}` | `M0` tier, Atlas-style region names; tfctl always sends `{}` on Floci |
-| `atlas_public_key` / `atlas_private_key` | `"unused"` (sensitive) | Placeholder for unconfigured runs; tfctl sends real keys only on AWS |
+| `atlas_clusters` | `{}` | `M0` tier, Atlas-style region names; the driver always sends `{}` on Floci |
+| `atlas_public_key` / `atlas_private_key` | `"unused"` (sensitive) | Placeholder for unconfigured runs; real keys only on AWS |
 | `atlas_project_id` | `""` | Empty or 24-character hex |
-| `atlas_db_username` / `atlas_db_password` | `""` (password sensitive) | Supplied by tfctl when Atlas is declared |
+| `atlas_db_username` / `atlas_db_password` | `""` (password sensitive) | Supplied by the driver when Atlas is supplied |
 | `atlas_ip_cidrs` | `[]` | Valid IPv4/IPv6 CIDRs |
 | `db_clusters` | `{}` | `aurora-postgresql`, DNS-style names, ACUs `0.5`–`128` in `0.5` steps, `max >= min`, replicas ≥ 0, port `1`–`65535`, retention `1`–`35` |
-| `db_master_username` / `db_master_password` | `""` (password sensitive) | Supplied by tfctl when Aurora is declared |
+| `db_master_username` / `db_master_password` | `""` (password sensitive) | Supplied by the driver when Aurora is supplied |
 | `db_subnet_ids` / `db_security_group_ids` | `[]` | Plane-specific, from the values file |
 
 An empty ledger means no module: `main.tf` gates each module on `length(var.<ledger>) > 0`.
@@ -80,7 +80,7 @@ All outputs are wrapped in `try(module.<name>[0]...., {})` so an undeclared fabr
 
 ```mermaid
 graph TB
-    subgraph DRIVE["tfctl supplies"]
+    subgraph DRIVE["driver supplies"]
         TV["TF_VAR_* overlay<br/>ledgers + plane values"]
         BE["temp backend file<br/>state bucket + key"]
     end
@@ -101,4 +101,4 @@ graph TB
 
 - **[Fabrics](../concepts/fabrics.md)** — the resources behind each module
 - **[Configuration](../getting-started/configuration.md)** — which value maps to which variable
-- **[Architecture](../concepts/architecture.md)** — how tfctl arrives at this root
+- **[Architecture](../concepts/architecture.md)** — how the driver arrives at this root

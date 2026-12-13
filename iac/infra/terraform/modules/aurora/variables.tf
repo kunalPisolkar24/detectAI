@@ -1,5 +1,5 @@
 variable "clusters" {
-  description = "The Aurora fabric declared by infra.toml, keyed by cluster name."
+  description = "The Aurora fabric, keyed by cluster name."
   type = map(object({
     name                  = string
     engine                = string
@@ -17,18 +17,18 @@ variable "clusters" {
 }
 
 variable "master_username" {
-  description = "Aurora master username supplied by envs/.env through tfctl."
+  description = "Aurora master username supplied by envs/.env through the driver."
   type        = string
 }
 
 variable "master_password" {
-  description = "Aurora master password; sensitive, supplied by envs/.env through tfctl."
+  description = "Aurora master password; sensitive, supplied by envs/.env through the driver."
   type        = string
   sensitive   = true
 }
 
 variable "subnet_ids" {
-  description = "VPC subnet IDs for the cluster subnet groups; plane-specific, supplied by tfctl."
+  description = "VPC subnet IDs for the cluster subnet groups; plane-specific, supplied by the driver."
   type        = list(string)
 }
 
