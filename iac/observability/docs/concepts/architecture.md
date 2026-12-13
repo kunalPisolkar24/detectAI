@@ -78,7 +78,7 @@ Each service page under [services/](../services/web.md) lists exactly what its c
 
 ```
 observability/
-├── Makefile + mk/      make targets (offline tests + env bootstrap); terraform ones -chdir into terraform/; publishing runs in the Orbit TUI
+├── Makefile            make targets (offline tests + env bootstrap); terraform ones -chdir into terraform/; publishing runs in the Orbit TUI
 ├── envs/               .env template; make env copies it to the gitignored .env
 ├── docs/               this documentation
 ├── README.md           stack overview

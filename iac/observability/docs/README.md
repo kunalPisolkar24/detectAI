@@ -49,7 +49,7 @@ Start here:
 
 ```
 observability/             the stack root (this component)
-├── Makefile + mk/      make targets: offline tests + env bootstrap (terraform ones -chdir into terraform/); publishing runs in the Orbit TUI
+├── Makefile            make targets: offline tests + env bootstrap (terraform ones -chdir into terraform/); publishing runs in the Orbit TUI
 ├── envs/               .env values file (template in .env.example)
 ├── docs/               this documentation
 └── terraform/          the Terraform root
