@@ -21,7 +21,7 @@ CREATE OR REPLACE FUNCTION usage_consume(
         INSERT INTO usage_counters AS uc (user_id, usage_day, daily_count, total_count)
         VALUES (p_user_id, p_day, 1, 1)
         ON CONFLICT (user_id) DO UPDATE
-           SET usage_day = p_day,
+           SET usage_day = GREATEST(uc.usage_day, p_day),
                daily_count = CASE WHEN uc.usage_day < p_day THEN 1 ELSE uc.daily_count + 1 END,
                total_count = uc.total_count + 1,
                updated_at = now()

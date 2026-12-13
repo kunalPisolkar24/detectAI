@@ -8,10 +8,9 @@ CREATE TABLE IF NOT EXISTS auth_identities (
     created_at          timestamptz NOT NULL DEFAULT now(),
     updated_at          timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT auth_identities_provider_identity_key UNIQUE (provider, provider_account_id),
-    CONSTRAINT auth_identities_user_provider_key UNIQUE (user_id, provider)
+    CONSTRAINT auth_identities_user_provider_key UNIQUE (user_id, provider),
+    CONSTRAINT auth_identities_credential_hash_key CHECK (provider <> 'credential' OR password_hash IS NOT NULL)
 );
-
-CREATE INDEX IF NOT EXISTS auth_identities_user_id_idx ON auth_identities (user_id);
 
 CREATE OR REPLACE FUNCTION auth_identities_create(
     p_id uuid,
@@ -27,7 +26,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION users_get_credentials_by_email(p_email text)
 RETURNS TABLE (
-    id uuid,
+    user_id uuid,
     password_hash text
 ) LANGUAGE sql AS $$
     SELECT a.user_id, coalesce(a.password_hash, '')

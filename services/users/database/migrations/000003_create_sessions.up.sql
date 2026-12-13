@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE INDEX IF NOT EXISTS sessions_active_user_idx
-    ON sessions (user_id, expires_at) WHERE revoked_at IS NULL;
+    ON sessions (user_id, last_seen_at DESC) WHERE revoked_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS sessions_expired_global_idx
     ON sessions (expires_at) WHERE revoked_at IS NULL;
@@ -174,7 +174,7 @@ RETURNS integer LANGUAGE sql AS $$
         FROM sessions
         WHERE expires_at <= now()
            OR (revoked_at IS NOT NULL AND revoked_at < now() - interval '7 days')
-        LIMIT LEAST(GREATEST(p_limit, 1), 10000)
+        LIMIT LEAST(GREATEST(COALESCE(p_limit, 1000), 1), 10000)
         FOR UPDATE SKIP LOCKED
     ),
     deleted AS (

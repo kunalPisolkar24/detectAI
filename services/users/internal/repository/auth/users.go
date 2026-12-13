@@ -42,7 +42,7 @@ func (r *AuthStore) GetCredentialsByEmail(ctx context.Context, email string) (au
 		return authmodels.Credentials{}, pgutil.Wrap("get credentials by email", err, models.ErrNotFound, nil)
 	}
 	return authmodels.Credentials{
-		UserID:       row.ID,
+		UserID:       row.UserID,
 		PasswordHash: row.PasswordHash,
 	}, nil
 }

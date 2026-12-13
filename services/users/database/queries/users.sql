@@ -23,7 +23,7 @@ SELECT u.id::uuid AS id,
 FROM users_get_by_email(sqlc.arg(email)) AS u;
 
 -- name: GetCredentialsByEmail :one
-SELECT c.id::uuid AS id,
+SELECT c.user_id::uuid AS user_id,
        c.password_hash::text AS password_hash
 FROM users_get_credentials_by_email(sqlc.arg(email)) AS c;
 

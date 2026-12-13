@@ -13,20 +13,20 @@ import (
 )
 
 const getCredentialsByEmail = `-- name: GetCredentialsByEmail :one
-SELECT c.id::uuid AS id,
+SELECT c.user_id::uuid AS user_id,
        c.password_hash::text AS password_hash
 FROM users_get_credentials_by_email($1) AS c
 `
 
 type GetCredentialsByEmailRow struct {
-	ID           uuid.UUID
+	UserID       uuid.UUID
 	PasswordHash string
 }
 
 func (q *Queries) GetCredentialsByEmail(ctx context.Context, email string) (GetCredentialsByEmailRow, error) {
 	row := q.db.QueryRow(ctx, getCredentialsByEmail, email)
 	var i GetCredentialsByEmailRow
-	err := row.Scan(&i.ID, &i.PasswordHash)
+	err := row.Scan(&i.UserID, &i.PasswordHash)
 	return i, err
 }
 
