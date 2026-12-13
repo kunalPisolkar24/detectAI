@@ -16,7 +16,7 @@ import (
 const ttlJitterPercent = 15
 
 type Redis struct {
-	client *driver.Client
+	client driver.Cmdable
 }
 
 var _ Store = (*Redis)(nil)
@@ -65,9 +65,14 @@ func jitteredTTL(ttl time.Duration) time.Duration {
 	return ttl + time.Duration(rand.Int64N(spread+1))
 }
 
+// Delete removes keys one command at a time: a multi-key DEL must land in
+// a single cluster slot, which ElastiCache Serverless rejects with
+// CROSSSLOT. Single-key deletes work against every topology.
 func (s *Redis) Delete(ctx context.Context, keys ...string) error {
-	if err := s.client.Del(ctx, keys...).Err(); err != nil {
-		return fmt.Errorf("redis: delete %v: %w", keys, err)
+	for _, key := range keys {
+		if err := s.client.Del(ctx, key).Err(); err != nil {
+			return fmt.Errorf("redis: delete %s: %w", key, err)
+		}
 	}
 	return nil
 }

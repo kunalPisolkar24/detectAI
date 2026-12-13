@@ -165,6 +165,7 @@ classDiagram
 ## Failure semantics
 
 - **At boot:** `setup.New` builds the Redis client without dialing — a malformed endpoint is a permanent misconfiguration and fails the boot — then pings diagnostically within its own 5 s budget, independent of the Mongo boot budget. An unreachable Redis warns and the boot continues on the real plane: Mongo serves every call and the same client reconnects by itself once Redis returns. The null entries, limiter and locker remain only as test fakes; boot never installs them.
+- **Client protocol:** the scheme picks the dialect — `redis://` endpoints (Docker) get a standalone client, `rediss://` endpoints (ElastiCache Serverless, cluster-mode behind one endpoint) get a cluster client seeded with that endpoint. Deletes issue one `DEL` per key, so no multi-key command ever spans slots.
 - **At runtime:** every cache fault is absorbed — a warning log and a metric, never a failed RPC. A limiter fault fails open. The 250 ms deadline keeps a fault from costing the driver's socket timeout.
 - **No singleflight:** at chat-UI concurrency a cold head key produces a handful of concurrent Mongo reads, which the compound index serves without ceremony.
 
