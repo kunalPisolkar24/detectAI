@@ -81,7 +81,7 @@ infra/
 │   ├── modules/aurora/       Aurora PostgreSQL Serverless v2 fabric
 │   └── tests/                mocked contract tests, one file per fabric
 ├── docker/             the local twins: elasticmq, mongo, redis
-├── mk/                 make fragments: tests.mk (the offline gate)
+├── Makefile            the offline gate: env, fmt, init, validate, test
 └── docs/               this documentation
 ```
 

@@ -33,7 +33,7 @@ infra/
 │   ├── modules/           queues / elasticache / atlas / aurora (main, variables, outputs)
 │   └── tests/             one mocked contract-test file per fabric
 ├── docker/                local twins: elasticmq (+UI) / mongo / redis
-├── mk/tests.mk            the offline gate: env, fmt, init, validate, test
+├── Makefile               the offline gate: env, fmt, init, validate, test
 ├── docs/                  canonical docs: quickstart, concepts, guides, reference
 └── README.md              stack overview
 ```

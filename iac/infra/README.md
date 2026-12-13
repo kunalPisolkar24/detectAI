@@ -63,7 +63,7 @@ infra/
 │   ├── modules/atlas/        the MongoDB Atlas Free fabric
 │   └── tests/                mocked contract tests for all fabrics, plus standalone cases
 ├── envs/.env           the values file (gitignored; .env.example is the template)
-├── mk/                 the make targets: tests.mk, the offline gate
+├── Makefile            the offline gate: env (envs/.env + docker twin .env files), fmt, init, validate, test
 └── docker/             the local service twins (ElasticMQ, Redis) — this root never touches them
 ```
 

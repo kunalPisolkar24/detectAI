@@ -39,9 +39,10 @@ exists.
 
 ## The values file
 
-`make env` copies `.env.example` → `envs/.env` if missing. Values are required
-only when their fabric's ledger map is non-empty; the queue fabric needs no
-credentials.
+`make env` copies `.env.example` → `envs/.env` (plus each docker twin's
+`.env` from its `.env.example`) if missing, never overwriting. Values are
+required only when their fabric's ledger map is non-empty; the queue fabric
+needs no credentials.
 
 | Key | Fabric | Rule |
 |-----|--------|------|

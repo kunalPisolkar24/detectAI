@@ -1,6 +1,6 @@
 # Make Commands
 
-Every target runs from `iac/infra/`; `make help` prints the raw index. The targets live in one fragment: `mk/tests.mk` (the offline gate). There are no plane verbs here — plan/apply/destroy happen driver-side once the Orbit wiring lands.
+Every target runs from `iac/infra/`; `make help` prints the raw index. The targets live in the `Makefile` (the offline gate). There are no plane verbs here — plan/apply/destroy happen driver-side once the Orbit wiring lands.
 
 ## The lifecycle at a glance
 
@@ -11,11 +11,11 @@ graph LR
     GATE --> END(["end: ready for a driver run"])
 ```
 
-## Offline targets — `mk/tests.mk`
+## Offline targets — `Makefile`
 
 | Target | What it does | Reach for it when |
 |--------|--------------|-------------------|
-| `make env` | Copy `envs/.env.example` → `envs/.env` if missing | First run; never overwrites |
+| `make env` | Copy `envs/.env.example` → `envs/.env` and each `docker/*/.env.example` → `docker/*/.env` if missing | First run; never overwrites |
 | `make fmt` | `terraform fmt -check -recursive -diff` | Before any commit |
 | `make init` | Clear the recorded backend, then `init -backend=false` | Before validate or test |
 | `make validate` | `terraform validate` on the root and modules | After a `.tf` edit |
