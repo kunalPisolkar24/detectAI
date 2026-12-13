@@ -25,7 +25,7 @@ It pulls two pinned ONNX models at boot, loads one runtime per enabled model, an
 | [Observability](concepts/observability.md) | spans, metrics, and the env gate | wiring dashboards |
 | **Guides** | | |
 | [Testing](guides/testing.md) | unit, integration, load, coverage | changing the code |
-| [Secrets](guides/secrets.md) | tfctl planes and `secrets.toml` | deploying to prod |
+| [Secrets](guides/secrets.md) | Orbit-seeded config planes | deploying to prod |
 | **Reference** | | |
 | [RPC API](reference/rpc-api.md) | contract, fields, events, errors | writing a client |
 | [Make targets](reference/make.md) | every command in the Makefile | daily use |

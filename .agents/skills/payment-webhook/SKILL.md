@@ -31,7 +31,7 @@ services/payment-webhook/
 │   ├── observability/    the OTel facade: the null build or push to New Relic
 │   └── server/           serve until SIGTERM, drain in-flight requests
 ├── infra/                .env planes, compose files, the k6 load env
-├── mk/ + Makefile        make targets: local / docker / tests / load / secrets (tfctl-driven)
+├── mk/ + Makefile        make targets: local / docker / tests / load
 ├── tests/                unit + integration + load (k6) — a hard tree boundary
 ├── specification/        design history for maintainers — history, not truth
 ├── docs/                 the deep documentation tree
@@ -103,15 +103,14 @@ the make-target tour: [references/running.md](references/running.md)
 
 ## Infra and testing — the short tours
 
-- **AWS slice:** `make env` → `make secrets-check` (always first) →
-  `make secrets-plan` → `make secrets-apply` → `make secrets-verify` —
-  fingerprints only, exit 1 on drift; `make secrets-auto-apply` is the
-  one-shot (validate → plan → apply → verify). Every verb takes
-  `PLANE=floci|aws` (default floci; auto-approved on the emulator plane,
-  interactive on real AWS) and `DRY_RUN=1` previews any verb. Real-AWS verbs
-  ride the MFA-gated seeder role with the 12-hour session cached in
-  `tools/tfctl/.session-cache/` — a plan → apply stretch prompts once; the
-  whole plane is driven by `tools/tfctl`, and there is no hand-rolled
+- **AWS slice:** `make env`, then Orbit from `tools/orbit`: `check` (always first) →
+  `plan` → `apply` (verifies as it goes) → `verify` against the
+  `payment-webhook-secrets` component — fingerprints only, exit 1 on drift.
+  Every verb takes `--plane floci|aws` (default floci; auto-approved on the
+  emulator plane, `--yes` on real AWS). Real-AWS verbs
+  ride the MFA-gated seeder role with the session cached under
+  `~/.local/share/orbit/detectai/sessions/` — a plan → apply stretch prompts once; the
+  whole plane is driven by Orbit against `iac/config/terraform`, and there is no hand-rolled
   terraform here.
   Verbs, carrier/MFA behavior, rotation, gotchas: [references/config.md](references/config.md)
 - **Tests:** `make test` is the default gate; `make test-unit` for
@@ -155,8 +154,7 @@ they rely on belong to the `observability` skill — not this one.
   Don't add broker abstractions, fan-outs, or app-side dedup — Paddle's
   retries collapse in the dedup window, and the worker's idempotency layer is
   the ring-fenced backstop.
-- Secrets verbs go through the make targets (tfctl) — no ad-hoc terraform
-  against the plane.
+- Secrets verbs go through Orbit — no ad-hoc terraform against the plane.
 - Do not cross service boundaries or share code between services (monorepo
   rule).
 - Write documentation under `docs/` in its established style; `specification/`
@@ -174,7 +172,7 @@ they rely on belong to the `observability` skill — not this one.
 | What each test suite runs | [references/testing.md](references/testing.md) |
 | Local + docker operations | [references/running.md](references/running.md) |
 | The config planes, secrets verbs, carrier/MFA | [references/config.md](references/config.md) |
-| The engine behind the secrets verbs | the `tfctl` skill |
+| The driver behind the secrets verbs | Orbit in `tools/orbit` (manifest: repo-root `orbit.yaml`) |
 | The credential's runtime story | `services/payment-webhook/docs/guides/secrets.md` |
 | Every make target, annotated | `services/payment-webhook/docs/reference/make.md` |
 | Dashboards and alerts | the `observability` skill |

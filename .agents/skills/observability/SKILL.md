@@ -5,20 +5,19 @@ description: DetectAI's New Relic observability — how telemetry flows to New R
 
 # Observability — New Relic as code
 
-Boards and alerts are Terraform in the `observability/` stack root — its HCL
-(`terraform/`) is kept separate from `infra/` on purpose: destroying a
+Boards and alerts are Terraform in the `iac/observability/` stack root — its HCL
+(`terraform/`) is kept separate from `iac/infra/` on purpose: destroying a
 datastore must not take the boards with it. Everything publishes to the
-New Relic **EU** datacenter (`one.eu.newrelic.com`). Current shape: 14 boards
-(8 prod + 6 dev twins), 7 alert policies with 16 conditions, one email
-workflow.
+New Relic **EU** datacenter (`one.eu.newrelic.com`). Current shape: 16 board
+templates (9 areas, `datastores`/`overview` prod-only), 8 alert policies with
+16 conditions, one email workflow.
 
 ## Map
 
 ```text
-observability/
-├── observability.toml         tfctl's declaration — the tfctl engine drives every live verb
-├── Makefile + mk/             the make targets; terraform ones -chdir into terraform/
-├── envs/                      .env (gitignored, from .env.example) — tfctl's values file
+iac/observability/
+├── Makefile                   the offline gate only (env/fmt/init/validate/test); live verbs run through Orbit
+├── envs/                      .env (gitignored, from .env.example) — Orbit's values file for this stack
 ├── docs/                      canonical reference: quickstart, configuration, architecture, per-board tours
 ├── README.md                  stack overview
 └── terraform/                 the New Relic-as-code HCL
@@ -93,18 +92,19 @@ Anatomy, thresholds, notifications: [references/alerts.md](references/alerts.md)
 cd iac/observability                    # never the root Makefile's obs-* targets
 make env                          # creates envs/.env — put a real NRAK- key in it
 make fmt init validate test       # offline gate — exactly what CI runs
-make check                        # validates .env, previews the plane, resolves the account live, shows state + snapshots
-make plan && make apply           # bucket self-heals and floci auto-restores its ledger; auto-approves on Floci, interactive on real AWS
+cd ../../tools/orbit
+go run ./cmd/orbit check --plane floci        # carrier + preflight: resolves the NR account live
+go run ./cmd/orbit plan --plane floci observability
+go run ./cmd/orbit apply --plane floci --yes observability   # bucket self-heals; floci auto-restores its ledger
 ```
 
-tfctl (installed from `tools/tfctl`) is the driver — the make targets wrap its
-observability kind. The plane follows `PLANE=floci|aws` (**floci** is the
-default): `make plan PLANE=aws` rides the real plane. On real AWS every
-state-plane step rides the
-`detectai-observability-seeder` role (created on demand, MFA-gated, cached 12
-hours); the MFA device is derived from your caller identity, with no override.
-The engine's mechanics — kinds, carrier, MFA and session caching — are the
-`tfctl` skill's subject.
+Orbit (from `tools/orbit`, manifest in repo-root `orbit.yaml`) is the driver
+for every live verb on this stack. The plane follows `--plane floci|aws`
+(**floci** is the default): `--plane aws` rides the real plane. On real AWS
+every state-plane step rides the
+`detectai-observability-seeder` role (created on demand, MFA-gated, cached);
+the MFA device is derived from your caller identity, with no override. The
+TUI (`make -C tools/orbit run` from the repo root) drives the same verbs.
 
 `NEW_RELIC_API_KEY` must be a **User** key (`NRAK-...`) — the ingest license
 key is rejected. Secrets live only in `envs/.env` or the shell, never
@@ -116,18 +116,18 @@ Planes, precedence, failure modes: [references/publishing.md](references/publish
 
 Floci forgets the state ledger on restart. On that plane `plan`/`apply`
 restore the latest local snapshot before planning and save a fresh one after a
-successful apply, so a normal `make plan` after a restart should say
+successful apply, so a normal `orbit plan` after a restart should say
 *No changes*. Real AWS is explicit-only — versioned S3 is durable.
 
 ```bash
-make state-status                       # ledger present? snapshots available?
-make state-backup                       # manual snapshot (apply already does this on floci)
-make state-restore FILE=<path> FORCE=1  # put a snapshot back; FORCE overwrites a non-empty ledger
-make recover-state                      # no snapshot: import the live boards/policies/conditions into state
+go run ./cmd/orbit state status --plane floci observability                       # ledger present? snapshots available?
+go run ./cmd/orbit state backup --plane floci observability                       # manual snapshot (apply already does this on floci)
+go run ./cmd/orbit state restore --plane floci --file <path> --force observability # put a snapshot back; --force overwrites a non-empty ledger
+go run ./cmd/orbit state recover --plane floci --yes observability                # no snapshot: import the live boards/policies/conditions into state
 ```
 
-`make recover-state` generates a temporary `terraform/imports.tf` from the
-live New Relic plane (39 imports today) and applies it, so resources are
+`state recover` generates a temporary `terraform/imports.tf` from the
+live New Relic plane (43 imports today) and applies it, so resources are
 adopted rather than duplicated; the plan-guard runs before the apply. Never
 apply a plan that says "N to add" while the boards are visibly live — that is
 how an empty ledger duplicates the whole plane. Full teardown of the NR plane
@@ -136,9 +136,9 @@ is a last resort, not a recovery step: see
 
 ## Guardrails
 
-- Run everything from `observability`. The root `Makefile` has no
-  obs targets; the make targets here (`check`/`plan`/`apply`/
-  `auto-apply`/`destroy`/`state-*`/`recover-state`) drive tfctl directly.
+- Offline checks run from `iac/observability`; every live verb
+  (`check`/`plan`/`apply`/`destroy`/`state`/`session`) runs through Orbit
+  from `tools/orbit` — the stack's own `Makefile` has no plane targets.
 - This root is pure New Relic: no AWS provider, and no edits reaching into
   `iac/infra/terraform` or service code from here.
 - A widget is only as real as its telemetry: confirm the span/metric/log

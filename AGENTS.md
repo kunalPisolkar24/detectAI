@@ -13,8 +13,7 @@ Monorepo. Stay inside the component you were asked to change.
 - `services/document-parser` — Python FastAPI text extraction (`app/`)
 - `services/workers` — TypeScript background workers (`src/modules`, `src/shared`)
 - `iac/infra/terraform` — AWS infrastructure as code (shared fabrics, observability and per-service config stacks live under `iac/`)
-- `tools/tfctl` — the stack driver (`poetry run tfctl`): the kind registry driving the secrets and observability terraform stacks
-- `tools/` — one-off CLIs (`seed-secrets`)
+- `tools/orbit` — the stack driver (manifest at repo-root `orbit.yaml`): drives the `iac/` stacks — shared fabrics, per-service config planes, and observability
 
 Do not cross service boundaries or share code between services except through explicit APIs or contracts.
 

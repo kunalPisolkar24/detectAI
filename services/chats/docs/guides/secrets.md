@@ -4,14 +4,14 @@ Four credentials and one dependent key. Where they live depends on the plane; ho
 
 ## The split
 
-`secrets.toml` declares which keys go where. Secrets Manager holds the JSON blob `detectai/chats/secrets`; SSM holds plain parameters under `/detectai/chats/`.
+The `chats-secrets` component in repo-root `orbit.yaml` declares which keys go where. Secrets Manager holds the JSON blob `detectai/chats/secrets`; SSM holds plain parameters under `/detectai/chats/`.
 
 | Store | Keys | Rule |
 |-------|------|------|
 | Secrets Manager | `API_KEY`, `MONGO_URI`, `NEW_RELIC_LICENSE_KEY` | each ≥ 16 chars; never echoed |
 | SSM parameters | `PORT`, `DRAIN_TIMEOUT`, `MONGO_DATABASE`, `REDIS_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`, `OTEL_TRACE_SAMPLE_RATIO`, `RATE_LIMIT_READ_MAX`, `RATE_LIMIT_CREATE_MAX`, `RATE_LIMIT_WRITE_MAX`, `LOCK_TTL` | plain `String` only; `SecureString` refused |
 
-`OTEL_EXPORTER_OTLP_ENDPOINT` lives in SSM but *requires* the license key: setting it without a ≥16-char `NEW_RELIC_LICENSE_KEY` fails the boot. That dependency is declared in `secrets.toml` under `[requires]`.
+`OTEL_EXPORTER_OTLP_ENDPOINT` lives in SSM but *requires* the license key: setting it without a ≥16-char `NEW_RELIC_LICENSE_KEY` fails the boot. That dependency is declared as a `required_with` rule on the `chats-secrets` component in `orbit.yaml`.
 
 A key seeded into **both** stores fails the boot — the two sources are disjoint by contract, and an overlap is a provisioning bug, not a preference.
 
@@ -37,23 +37,27 @@ graph TB
 
 ## Provisioning
 
-Every secret target delegates to `poetry -C ../../tools/tfctl run tfctl --service chats`, so this service's plane follows the same kind-driven flow as the others. `PLANE=floci|aws` selects the target (default `floci`); `DRY_RUN=1` previews any verb.
+Provisioning is driven by Orbit from `tools/orbit`, against the shared config stack in `iac/config/terraform`. `--plane floci|aws` selects the target plane (default `floci`); the component is `chats-secrets` (the `chats` stack resolves to it on both planes).
 
-| Target | What it does |
+| Verb | What it does |
 |--------|--------------|
-| `make secrets-check` | validate `infra/environments/.env`, preview the plane and vars — no terraform |
-| `make secrets-plan` | terraform plan against the selected plane |
-| `make secrets-apply` | apply — auto on floci, interactive confirm on real AWS |
-| `make secrets-auto-apply` | check → plan → apply → verify, stopping at the first failure |
-| `make secrets-verify` | read the live plane and compare by length and fingerprint only |
-| `make secrets-drop-seeder` | detach the seeder policy and delete the role |
-| `make secrets-clean` | destroy the seeded resources, keep the state bucket and ledger |
-| `make secrets-destroy` | full teardown: resources, state bucket, seeder role |
-| `make secrets-session-clear` | drop this service's cached seeder session |
-| `make secrets-session-clear-all` / `-refresh-all` | clear or mint sessions across ready services with one MFA code |
-| `make secrets-test` | run the tfctl engine test suite |
+| `check` | validate the values files and preview the plane — no terraform (`--plane` only, no target) |
+| `plan` | terraform plan against the selected plane |
+| `apply` | apply, then verify the seeded keys — auto on floci, `--yes` required on real AWS |
+| `verify` | read the live plane and compare by length and fingerprint only |
+| `destroy --yes` | destroy the seeded resources (`--purge-state`, `--drop-seeder`, `--force-delete` extend the teardown) |
+| `session clear` / `session refresh` | drop or re-mint this service's cached seeder session |
+| `state status` | show the ledger and local snapshots for the stack |
+| `drop-seeder --yes` | detach the seeder policy and delete the role |
 
-`FORCE=1` applies to session-refresh-all; `FORCE_DELETE=1` to destroy. Values are never printed — verification reports lengths and fingerprints.
+```sh
+cd tools/orbit
+go run ./cmd/orbit check --plane floci
+go run ./cmd/orbit apply --plane floci chats-secrets
+go run ./cmd/orbit verify --plane floci chats-secrets
+```
+
+Values are never printed — verification reports lengths and fingerprints.
 
 ## Next Steps
 

@@ -30,7 +30,7 @@ status. If a restart happened, the normal plan should say *No changes* without
 any manual step. The snapshot behavior and the floci/AWS split are documented
 in [configuration](../getting-started/configuration.md).
 
-One-time migration note: snapshots written by the previous driver (tfctl) live
+One-time migration note: snapshots written by the previous driver live
 under `~/.local/share/tfctl/state/observability/floci/`. Copy the
 `latest.tfstate` + `latest.meta.json` pair into the Orbit directory above
 once; the formats are compatible and Orbit adopts them from there on.

@@ -86,6 +86,6 @@ capacity and the service is shedding by design. See
 |--------|-------------|
 | the service (`run`, `up`) | `infra/environments/.env` — from `.env.example` |
 | the load/e2e rig | `infra/environments/.env.load` — from `.env.load.example` |
-| the AWS secrets slice | `infra/environments/.env` again (tfctl reads it) |
+| the AWS secrets slice | `infra/environments/.env` again (Orbit reads it) |
 
 [Back to the briefing](../SKILL.md)

@@ -109,7 +109,7 @@ help:
 	@printf "  make tf-destroy-local  alias: tf-destroy ENV=floci\n\n"
 	@printf "Floci (FLOCI_ENDPOINT=$(FLOCI_ENDPOINT))\n"
 	@printf "  make floci-verify      Check emulator APIs + secrets exist\n"
-	@printf "  make prod-floci-bootstrap Bootstrap: tf-apply ENV=floci + verify + DATABASE_URL hint (seed service planes with tfctl)\n"
+	@printf "  make prod-floci-bootstrap Bootstrap: tf-apply ENV=floci + verify + DATABASE_URL hint (seed service planes with Orbit)\n"
 	@printf "  make prod-up-floci     Alias: prod-up ENV=floci (attached to FLOCI_NETWORK)\n"
 	@printf "  make prod-config-floci Alias: prod-config ENV=floci\n"
 	@printf "  make floci-up          Start emulator daemon (named volume, standalone, not part of prod)\n"
@@ -222,11 +222,8 @@ prod-up: validate-env ensure-prod-env guard-prod network check-database-url
 	fi
 	@if [ "$(WITH_SEED)" = "1" ]; then \
 		if [ "$(ENV)" = "prod" ] && [ "$(CONFIRM_PROD)" != "1" ]; then echo "Refusing: ENV=prod WITH_SEED=1 needs CONFIRM_PROD=1"; exit 1; fi; \
-		for declared in $$(ls services/*/secrets.toml); do \
-			svc=$$(basename $$(dirname "$$declared")); \
-			[ -f "services/$$svc/infra/.env" ] || continue; \
-			poetry -C tools/tfctl run tfctl --service "$$svc" auto-apply || exit $$?; \
-		done; \
+		orbit_plane=floci; [ "$(ENV)" = "prod" ] && orbit_plane=aws; \
+		(cd tools/orbit && go run ./cmd/orbit apply --plane $$orbit_plane --yes chats document-parser inference payment-webhook users scheduler workers) || exit $$?; \
 	fi
 	@echo "ai-service mode: $(GPU_MODE) (GPU=1 force GPU, GPU=0 force CPU) ENV=$(ENV)"
 	@if [ "$(ENV)" = "floci" ]; then \
@@ -420,6 +417,6 @@ floci-verify:
 		if aws --endpoint-url "$$EP" --region "$$R" secretsmanager describe-secret --secret-id "$$s" >/dev/null 2>&1; then \
 			echo "  ok  $$s"; \
 		else \
-			echo "  MISSING $$s  (seed via tfctl — tools/tfctl/README.md)"; \
+			echo "  MISSING $$s  (seed via Orbit — make -C tools/orbit run)"; \
 		fi; \
 	done

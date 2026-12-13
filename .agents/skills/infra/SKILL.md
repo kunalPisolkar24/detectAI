@@ -1,13 +1,13 @@
 ---
 name: infra
-description: DetectAI's infra — the shared fabrics as code in iac/infra (SQS queues, ElastiCache Redis, MongoDB Atlas Free, Aurora) driven by an external driver (Orbit wiring pending), plus the local Docker twins. Use when working anywhere in that tree — the driver-supplied fabric ledgers, envs/.env values and plane switch, the terraform modules and mocked contract tests, the offline make targets, or the ElasticMQ / MongoDB / Redis compose stacks — to extend or debug the shared fabrics. For the tfctl engine, carrier, sessions, or verbs, use the tfctl skill; for dashboards and alerts, use the observability skill.
+description: DetectAI's infra — the shared fabrics as code in iac/infra (SQS queues, ElastiCache Redis, MongoDB Atlas Free, Aurora) driven by Orbit (repo-root orbit.yaml), plus the local Docker twins. Use when working anywhere in that tree — the driver-supplied fabric ledgers, envs/.env values and plane switch, the terraform modules and mocked contract tests, the offline make targets, or the ElasticMQ / MongoDB / Redis compose stacks — to extend or debug the shared fabrics. For the Orbit driver, carrier, sessions, or verbs, use tools/orbit; for dashboards and alerts, use the observability skill.
 ---
 
 # Infra — the shared fabrics as code
 
 `iac/infra/` holds the Terraform root for the infrastructure the services
-share. There is no committed declaration: a driver (Orbit, wiring pending)
-supplies four ledger maps — `queues` for SQS, `cache_clusters` for the shared
+share. The declaration lives in the `infra` layer of repo-root `orbit.yaml`:
+Orbit supplies four ledger maps — `queues` for SQS, `cache_clusters` for the shared
 Redis cache, `atlas_clusters` for a MongoDB Atlas Free cluster, and
 `db_clusters` for Aurora. Each map is optional, but a run needs at least one
 non-empty. Shape lives in the ledger maps (validated in `variables.tf`);
@@ -65,7 +65,8 @@ make -C ../.. floci-up         # emulator on :4566 (repo root target)
 ```
 
 There are no plane verbs in this directory: plan/apply/destroy happen
-driver-side once the Orbit wiring lands. The driver picks the plane by
+driver-side through Orbit (`go run ./cmd/orbit plan|apply|destroy --plane floci|aws infra`
+from `tools/orbit`). The driver picks the plane by
 whether it supplies an emulator endpoint; state lives in the derived
 `detectai-infra-tfstate-<account>` bucket and acting verbs ride the
 `detectai-infra-seeder` role, both created on demand by the driver.
@@ -123,7 +124,7 @@ and `MONGO_URI`.
 
 `make fmt init validate test` is the whole gate — `init` clears the recorded
 backend first, then initializes with `-backend=false`. Plane verification
-happens driver-side once the Orbit wiring lands.
+happens driver-side through Orbit.
 
 ## Guardrails
 
@@ -153,6 +154,6 @@ happens driver-side once the Orbit wiring lands.
 | Diagrams and the full doc index | `iac/infra/docs/README.md` |
 | Every make target, annotated | `iac/infra/docs/reference/make.md` |
 | Modules, inputs, outputs, providers | `iac/infra/docs/reference/terraform.md` |
-| The tfctl engine, carrier, sessions, state | the `tfctl` skill |
+| The Orbit driver, carrier, sessions, state | `tools/orbit` (manifest: repo-root `orbit.yaml`) |
 | Boards, alerts, telemetry pipeline | the `observability` skill |
 | Queue and cache contracts behind the ledgers | `services/payment-webhook/specification/messaging.md` · `services/chats/specification/references/cache.md` |

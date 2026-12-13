@@ -78,7 +78,7 @@ The compose stack reads `infra/environments/.env` wholesale, so the same config 
 | `make test` / `test-unit` / `test-integration` | the test suites — [references/testing.md](testing.md) |
 | `make coverage` / `coverage-unit` / `coverage-html` / `coverage-check` | coverage of `./internal/...`, 95% gate |
 | `make load-env` / `load-test` / `load-e2e` / `load-down` | the k6 rig — [references/testing.md](testing.md) |
-| `make secrets-*` | the tfctl-driven secrets plane — [references/config.md](config.md) |
+| Orbit (`tools/orbit`) | the secrets plane — [references/config.md](config.md) |
 
 ## Deployment shape
 

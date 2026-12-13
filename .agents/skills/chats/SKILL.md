@@ -27,8 +27,7 @@ services/chats/
 │   └── observability/        the OTel facade: the null build or push to New Relic
 ├── proto/                    chat_service.proto + generated Go stubs
 ├── infra/                    .env planes, compose files, the k6 load env
-├── secrets.toml              the tfctl declaration — secrets vs SSM, committed
-├── mk/ + Makefile            make targets: local / docker / tests / load / secrets
+├── mk/ + Makefile            make targets: local / docker / tests / load
 ├── tests/                    unit + integration + load (k6) — a hard tree boundary
 ├── specification/            design history for maintainers — history, not truth
 └── docs/                     the deep documentation tree
@@ -70,7 +69,7 @@ Edit `infra/environments/.env` and set a real `API_KEY` (≥ 16 chars). `make ru
 
 ## Infra and testing — the short tours
 
-- **AWS slice:** `make env` → `make secrets-check` (always first) → `make secrets-plan` → `make secrets-apply` → `make secrets-verify` — fingerprints only, exit 1 on drift; `make secrets-auto-apply` is the one-shot (validate → plan → apply → verify). Every verb takes `PLANE=floci|aws` (default floci; auto-approved on the emulator plane, interactive on real AWS) and `DRY_RUN=1` previews any verb. Real-AWS verbs ride the MFA-gated seeder role with the 12-hour session cached in `tools/tfctl/.session-cache/` — a plan → apply stretch prompts once; the whole plane is driven by `tools/tfctl`, and there is no hand-rolled terraform here.
+- **AWS slice:** `make env`, then Orbit from `tools/orbit`: `check` (always first) → `plan` → `apply` (verifies as it goes) → `verify` — fingerprints only, exit 1 on drift. Every verb takes `--plane floci|aws` (default floci; auto-approved on the emulator plane, `--yes` on real AWS) and targets the `chats-secrets` component. Real-AWS verbs ride the MFA-gated seeder role with the session cached under `~/.local/share/orbit/detectai/sessions/` — a plan → apply stretch prompts once; the whole plane is driven by Orbit against `iac/config/terraform`, and there is no hand-rolled terraform here.
   Verbs, carrier/MFA behavior, rotation, gotchas: [references/config.md](references/config.md)
 - **Tests:** `make test` is the default gate; `make test-unit` for logic-only iteration, `make test-integration` for the container-backed tree and the prod config plane (skips, not fails, without Docker or floci); `make coverage-check` enforces 95%. The k6 rig is `make load-env` → `load-test` / `load-e2e`, with `PROTOCOL=http|grpc`. What each really runs: [references/testing.md](references/testing.md)
 
@@ -86,7 +85,7 @@ Boards, alerts, and the push pipeline they rely on belong to the `observability`
 - No worker pool, no executor, no queue, no streaming RPC — the request path is strictly synchronous; concurrency lives outside the process (container replicas). The BFF streams inference directly.
 - No second credential carrier (`Authorization: Bearer` twins) — one secret, one header, plus the asserted user header it authenticates.
 - Redis never fails an RPC: reads degrade, invalidations are absorbed, the limiter fails open. Do not change a cache fault into a 5xx.
-- Secrets verbs go through the make targets (tfctl) — no ad-hoc terraform against the plane.
+- Secrets verbs go through Orbit — no ad-hoc terraform against the plane.
 - Do not cross service boundaries or share code between services (monorepo rule).
 - Write documentation under `docs/` in its established style; `specification/` records how decisions were made — cite it, don't extend it.
 
@@ -104,7 +103,7 @@ Boards, alerts, and the push pipeline they rely on belong to the `observability`
 | What each test suite runs | [references/testing.md](references/testing.md) |
 | Local + docker operations, first RPC | [references/running.md](references/running.md) |
 | The config planes, secrets verbs, carrier/MFA | [references/config.md](references/config.md) |
-| The engine behind the secrets verbs | the `tfctl` skill |
+| The driver behind the secrets verbs | Orbit in `tools/orbit` (manifest: repo-root `orbit.yaml`) |
 | Dashboards and alerts | the `observability` skill |
 | Every make target, annotated | `services/chats/docs/reference/make.md` |
 | The credential's runtime story | `services/chats/docs/guides/secrets.md` |
