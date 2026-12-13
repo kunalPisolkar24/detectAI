@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS payment_methods (
 );
 
 CREATE INDEX IF NOT EXISTS payment_methods_customer_idx
-    ON payment_methods (environment, customer_id, saved_at DESC);
+    ON payment_methods (environment, customer_id, saved_at DESC NULLS LAST);
 
 CREATE OR REPLACE FUNCTION payment_methods_upsert(
     p_environment text,

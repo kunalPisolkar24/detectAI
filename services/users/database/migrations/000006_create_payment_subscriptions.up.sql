@@ -27,11 +27,8 @@ CREATE TABLE IF NOT EXISTS payment_subscriptions (
 CREATE INDEX IF NOT EXISTS payment_subscriptions_user_idx
     ON payment_subscriptions (user_id, last_occurred_at DESC);
 
-CREATE INDEX IF NOT EXISTS payment_subscriptions_customer_idx
-    ON payment_subscriptions (environment, customer_id);
-
 CREATE INDEX IF NOT EXISTS payment_subscriptions_sweep_idx
-    ON payment_subscriptions (environment, status, scheduled_effective_at);
+    ON payment_subscriptions (environment, status, current_period_end);
 
 CREATE OR REPLACE FUNCTION payment_subscriptions_upsert(
     p_environment text,
@@ -155,7 +152,7 @@ RETURNS TABLE (
            s.last_event_id, s.last_occurred_at, s.created_at, s.updated_at
     FROM payment_subscriptions s
     WHERE s.user_id = p_user_id
-    ORDER BY s.last_occurred_at DESC;
+    ORDER BY s.last_occurred_at DESC, s.subscription_id DESC;
 $$;
 
 CREATE OR REPLACE FUNCTION payment_subscriptions_due(
@@ -199,6 +196,6 @@ RETURNS TABLE (
       AND s.current_period_end IS NOT NULL
       AND s.current_period_end < p_sweep_time
     ORDER BY s.current_period_end
-    LIMIT LEAST(GREATEST(p_limit, 1), 10000)
+    LIMIT LEAST(GREATEST(COALESCE(p_limit, 1), 1), 10000)
     FOR UPDATE OF s SKIP LOCKED;
 $$;

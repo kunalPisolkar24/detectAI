@@ -17,9 +17,6 @@ CREATE TABLE IF NOT EXISTS payment_addresses (
     PRIMARY KEY (environment, address_id)
 );
 
-CREATE INDEX IF NOT EXISTS payment_addresses_customer_idx
-    ON payment_addresses (environment, customer_id);
-
 CREATE OR REPLACE FUNCTION payment_addresses_upsert(
     p_environment text,
     p_address_id text,

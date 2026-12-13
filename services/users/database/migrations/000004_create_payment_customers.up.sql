@@ -8,9 +8,11 @@ CREATE TABLE IF NOT EXISTS payment_customers (
     last_occurred_at timestamptz NOT NULL,
     created_at       timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (environment, customer_id),
-    CONSTRAINT payment_customers_user_key UNIQUE (environment, user_id)
+    PRIMARY KEY (environment, customer_id)
 );
+
+CREATE INDEX IF NOT EXISTS payment_customers_user_idx
+    ON payment_customers (user_id, environment);
 
 CREATE OR REPLACE FUNCTION payment_customers_upsert(
     p_environment text,

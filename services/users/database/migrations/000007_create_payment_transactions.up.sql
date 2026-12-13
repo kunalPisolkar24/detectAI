@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
 );
 
 CREATE INDEX IF NOT EXISTS payment_transactions_user_idx
-    ON payment_transactions (user_id, billed_at DESC, transaction_id DESC);
+    ON payment_transactions (user_id, billed_at DESC NULLS LAST, transaction_id DESC);
 
 CREATE OR REPLACE FUNCTION payment_transactions_upsert(
     p_environment text,
@@ -147,8 +147,8 @@ RETURNS TABLE (
       AND (p_invoice_contains IS NULL OR p_invoice_contains = ''
            OR t.invoice_number ILIKE '%' || p_invoice_contains || '%')
     ORDER BY t.billed_at DESC NULLS LAST, t.transaction_id DESC
-    LIMIT LEAST(GREATEST(p_limit, 1), 100)
-    OFFSET GREATEST(p_offset, 0);
+    LIMIT LEAST(GREATEST(COALESCE(p_limit, 20), 1), 100)
+    OFFSET GREATEST(COALESCE(p_offset, 0), 0);
 $$;
 
 CREATE OR REPLACE FUNCTION payment_transactions_count(
