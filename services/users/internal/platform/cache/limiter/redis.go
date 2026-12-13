@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-redis/redis_rate/v10"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
 )
 
@@ -22,7 +22,7 @@ type Redis struct {
 
 var _ Limiter = (*Redis)(nil)
 
-func NewRedis(client *cache.Client) *Redis {
+func NewRedis(client *client.Client) *Redis {
 	return &Redis{rate: redis_rate.NewLimiter(client.Raw())}
 }
 

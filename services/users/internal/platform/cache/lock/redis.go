@@ -9,7 +9,7 @@ import (
 
 	driver "github.com/redis/go-redis/v9"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
 )
 
 var releaseScript = driver.NewScript(`
@@ -20,12 +20,12 @@ return 0
 `)
 
 type Redis struct {
-	client *driver.Client
+	client driver.Cmdable
 }
 
 var _ Locker = (*Redis)(nil)
 
-func NewRedis(client *cache.Client) *Redis {
+func NewRedis(client *client.Client) *Redis {
 	return &Redis{client: client.Raw()}
 }
 

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
@@ -22,7 +22,7 @@ type Plane struct {
 // only: when Redis is unreachable the service runs on Postgres alone and
 // the same client reconnects by itself once Redis returns.
 func New(ctx context.Context, endpoint string) (Plane, func(context.Context) error, error) {
-	conn, err := cache.New(endpoint)
+	conn, err := client.New(endpoint)
 	if err != nil {
 		return Plane{}, nil, fmt.Errorf("redis: setup: %w", err)
 	}
