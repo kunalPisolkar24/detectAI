@@ -191,8 +191,8 @@ layers:
         seeder_role: ${project}-infra-seeder
         driver: terraform
         seeder_policy: [infra_fabric]
-        values: infra/envs/.env
-        terraform: infra/terraform
+        values: iac/infra/envs/.env
+        terraform: iac/infra/terraform
     components:
       - id: db
         label: Postgres
@@ -213,7 +213,7 @@ layers:
               deletion_protection: false
               skip_final_snapshot: true
         provides: [db_connection_urls]
-        compose: infra/docker/postgres/compose.yml
+        compose: iac/infra/docker/postgres/compose.yml
 
       - id: cache
         label: Cache
@@ -227,7 +227,7 @@ layers:
               max_data_storage_gb: 5
               max_ecpu_per_second: 5000
         provides: [cache_endpoint_urls]
-        compose: infra/docker/redis/compose.yml
+        compose: iac/infra/docker/redis/compose.yml
 
       - id: queue
         label: Queue
@@ -243,7 +243,7 @@ layers:
             attributes:
               dlq: ""
         provides: [queue_urls]
-        compose: infra/docker/elasticmq/compose.yml
+        compose: iac/infra/docker/elasticmq/compose.yml
 
       - id: mongo
         label: Mongo
@@ -255,7 +255,7 @@ layers:
               region: AP_SOUTHEAST_2
               tier: M0
         provides: [atlas_connection_uris]
-        compose: infra/docker/mongo/compose.yml
+        compose: iac/infra/docker/mongo/compose.yml
 
   - name: secrets
     planes: [floci, aws]
@@ -273,7 +273,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/chats/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: document-parser
@@ -282,7 +282,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/document-parser/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: inference
@@ -291,7 +291,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/inference/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: payment-webhook
@@ -300,7 +300,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/payment-webhook/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: users
@@ -309,7 +309,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/users/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: scheduler
@@ -318,7 +318,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/scheduler/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: workers
@@ -327,7 +327,7 @@ layers:
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/workers/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
     components:
       - id: chats-secrets
@@ -640,8 +640,8 @@ layers:
         slug: observability
         seeder_role: ${project}-observability-seeder
         driver: terraform
-        values: observability/envs/.env
-        terraform: observability/terraform
+        values: iac/observability/envs/.env
+        terraform: iac/observability/terraform
     components:
       - id: observability
         label: Observability

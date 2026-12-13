@@ -45,8 +45,8 @@ layers:
       - name: infra
         slug: infra
         driver: terraform
-        values: infra/envs/.env
-        terraform: infra/terraform
+        values: iac/infra/envs/.env
+        terraform: iac/infra/terraform
     components:
       - id: fabric
         label: Fabric
@@ -73,8 +73,8 @@ layers:
       - name: document-parser
         slug: document-parser
         driver: terraform
-        values: services/document-parser/infra/.env
-        terraform: secrets/terraform
+        values: services/document-parser/infra/environments/.env
+        terraform: iac/config/terraform
         tags: [service]
     components:
       - id: document-parser-secrets
@@ -116,5 +116,5 @@ layers:
       - name: observability
         slug: observability
         driver: terraform
-        values: observability/envs/.env
-        terraform: observability/terraform
+        values: iac/observability/envs/.env
+        terraform: iac/observability/terraform

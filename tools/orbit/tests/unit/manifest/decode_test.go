@@ -54,7 +54,7 @@ func TestLoadAbsolutizesTerraformRoot(t *testing.T) {
 		if !filepath.IsAbs(stack.TerraformRoot) {
 			t.Errorf("stack %q terraform root = %q, want an absolute path", stack.Name, stack.TerraformRoot)
 		}
-		if want := filepath.Join(m.Dir, "secrets", "terraform"); stack.Name == "document-parser" && stack.TerraformRoot != want {
+		if want := filepath.Join(m.Dir, "iac", "config", "terraform"); stack.Name == "document-parser" && stack.TerraformRoot != want {
 			t.Errorf("document-parser terraform root = %q, want %q", stack.TerraformRoot, want)
 		}
 	}

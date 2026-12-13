@@ -290,11 +290,11 @@ func TestGenerateAgainstRealTemplates(t *testing.T) {
 	}
 
 	// Independently pinned expectations for the current real templates:
-	// 14 dashboard templates, 7 area policies, 16 condition modules,
+	// 16 dashboard templates, 8 area policies, 16 condition modules,
 	// 3 notification resources. The replica-derived counts above only
 	// build the fake live plane; these constants are the assertion, so
 	// generator and replica cannot drift together silently.
-	if len(declared) != 14 || areaCount != 7 || conditionCount != 16 || notificationCount != 3 {
+	if len(declared) != 16 || areaCount != 8 || conditionCount != 16 || notificationCount != 3 {
 		t.Fatalf("template census changed: boards=%d areas=%d conditions=%d notifications=%d; update the pinned counts deliberately",
 			len(declared), areaCount, conditionCount, notificationCount)
 	}
@@ -302,9 +302,9 @@ func TestGenerateAgainstRealTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generation against the real templates failed: %v", err)
 	}
-	const want = 14 + 7 + 16 + 3
+	const want = 16 + 8 + 16 + 3
 	if count != want {
-		t.Errorf("count = %d, want %d (14 boards + 7 areas + 16 conditions + 3 notifications)\n%s",
+		t.Errorf("count = %d, want %d (16 boards + 8 areas + 16 conditions + 3 notifications)\n%s",
 			count, want, content)
 	}
 }
@@ -316,7 +316,7 @@ func findRealTerraformRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for range 10 {
-		candidate := filepath.Join(dir, "observability", "terraform")
+		candidate := filepath.Join(dir, "iac", "observability", "terraform")
 		if _, err := os.Stat(filepath.Join(candidate, "alerts", "shared.tf")); err == nil {
 			return candidate
 		}
@@ -326,6 +326,6 @@ func findRealTerraformRoot(t *testing.T) string {
 		}
 		dir = parent
 	}
-	t.Fatal("repository observability/terraform not found above the test directory")
+	t.Fatal("repository iac/observability/terraform not found above the test directory")
 	return ""
 }
