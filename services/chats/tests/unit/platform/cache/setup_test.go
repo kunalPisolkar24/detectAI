@@ -11,21 +11,48 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/setup"
 )
 
-func TestSetupDegradesWhenRedisIsUnreachable(t *testing.T) {
+func assertRedisPlane(t *testing.T, plane setup.Plane) {
+	t.Helper()
+	if _, ok := plane.Entries.(*entries.Entries); !ok {
+		t.Fatalf("entries = %T, want *entries.Entries", plane.Entries)
+	}
+	if _, ok := plane.Limiter.(*limiter.Redis); !ok {
+		t.Fatalf("limiter = %T, want *limiter.Redis", plane.Limiter)
+	}
+	if _, ok := plane.Locker.(*lock.Redis); !ok {
+		t.Fatalf("locker = %T, want *lock.Redis", plane.Locker)
+	}
+}
+
+func TestNewReturnsRedisPlaneWhenRedisUnreachable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	plane, drain := setup.New(ctx, "redis://127.0.0.1:0")
-	if _, ok := plane.Entries.(entries.Null); !ok {
-		t.Errorf("entries = %T, want entries.Null", plane.Entries)
+	plane, disconnect, err := setup.New(ctx, "redis://127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("setup.New err = %v, want nil (redis down must not fail boot)", err)
 	}
-	if _, ok := plane.Limiter.(limiter.Null); !ok {
-		t.Errorf("limiter = %T, want limiter.Null", plane.Limiter)
+	defer func() { _ = disconnect(context.Background()) }()
+
+	assertRedisPlane(t, plane)
+}
+
+func TestNewReturnsRedisPlaneWithCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	plane, disconnect, err := setup.New(ctx, "redis://127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("setup.New err = %v, want nil (diagnostic ping failure is not fatal)", err)
 	}
-	if _, ok := plane.Locker.(lock.Null); !ok {
-		t.Errorf("locker = %T, want lock.Null", plane.Locker)
-	}
-	if err := drain(ctx); err != nil {
-		t.Errorf("drain: %v", err)
+	defer func() { _ = disconnect(context.Background()) }()
+
+	assertRedisPlane(t, plane)
+}
+
+func TestNewFailsOnMalformedEndpoint(t *testing.T) {
+	_, _, err := setup.New(context.Background(), "://bad")
+	if err == nil {
+		t.Fatal("setup.New err = nil, want error for malformed endpoint")
 	}
 }

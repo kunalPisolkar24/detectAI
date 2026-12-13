@@ -146,25 +146,25 @@ classDiagram
     }
     class setup {
         <<package>>
-        +New(ctx, endpoint) Plane
+        +New(ctx, endpoint) (Plane, disconnect, error)
     }
     Limiter <|.. Redis
     Limiter <|.. Null
     Locker <|.. RedisLocker
     Locker <|.. NullLocker
-    setup ..> Plane : returns the real plane or all nulls
+    setup ..> Plane : returns the real plane; a malformed endpoint is the only fatal
     note for Redis "limiter.Redis wraps redis_rate - GCRA with Redis TIME and burst = limit"
     note for Redis "250ms deadline · PerMinute(limit) · Redis failures surface as errors and fail open"
     note for Decision "RetryAfter is the wait for the next call; ResetAfter gates refusal logs until the bucket recovers"
     note for Null "always allows - a Redis fault must never surface as resource_exhausted"
     note for RedisLocker "SETNX with a random token - release only deletes the key when the token still matches"
     note for NullLocker "always acquires - a cache fault never blocks a read"
-    note for setup "an unreachable Redis at boot returns null entries, null limiter and null locker plus a no-op disconnect, with a warning"
+    note for setup "a malformed endpoint fails boot; an unreachable Redis warns and returns the real plane on a client that reconnects by itself"
 ```
 
 ## Failure semantics
 
-- **At boot:** `setup.New` pings Redis. An unreachable endpoint installs null entries, a null limiter and a null locker, and the boot continues — Mongo and the RPCs are unaffected.
+- **At boot:** `setup.New` builds the Redis client without dialing — a malformed endpoint is a permanent misconfiguration and fails the boot — then pings diagnostically within its own 5 s budget, independent of the Mongo boot budget. An unreachable Redis warns and the boot continues on the real plane: Mongo serves every call and the same client reconnects by itself once Redis returns. The null entries, limiter and locker remain only as test fakes; boot never installs them.
 - **At runtime:** every cache fault is absorbed — a warning log and a metric, never a failed RPC. A limiter fault fails open. The 250 ms deadline keeps a fault from costing the driver's socket timeout.
 - **No singleflight:** at chat-UI concurrency a cold head key produces a handful of concurrent Mongo reads, which the compound index serves without ceremony.
 

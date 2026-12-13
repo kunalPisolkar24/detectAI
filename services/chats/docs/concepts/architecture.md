@@ -119,7 +119,7 @@ classDiagram
     note for Telemetry "no OTel import crosses the seam - both realizations satisfy the same seven methods"
     note for RedisLimiter "limiter.Redis behind NewRedis - redis_rate GCRA with burst equal to the configured budget"
     note for RedisLocker "SETNX with a random token - a stale holder cannot delete another caller's lock"
-    note for NullEntries "an unreachable Redis at boot installs null entries, null limiter and null locker - the RPC still serves"
+    note for NullEntries "a test fake only - boot never installs it; an unreachable Redis keeps the real plane on a lazily reconnecting client and the RPC still serves"
     note for Database "the readiness probe is its only runtime caller - repository.New takes the driver database directly"
 ```
 
@@ -290,7 +290,7 @@ graph LR
     LOAD --> OBS["boot observability<br/>null or wired"]
     OBS --> MONGO["Mongo connect + retry<br/>within the 10 s budget"]
     MONGO --> IDX["create the two indexes"]
-    IDX --> CACHE["setup.New<br/>unreachable Redis degrades to nulls"]
+    IDX --> CACHE["setup.New<br/>unreachable Redis keeps the real plane"]
     CACHE --> WIRE["build repo → service → router"]
     WIRE --> SERVE["server.Run on :PORT"]
     SERVE --> SIG["SIGINT / SIGTERM"]

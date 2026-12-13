@@ -61,7 +61,10 @@ func newDegradedService(t *testing.T) *chatservice.ChatService {
 		t.Fatalf("chatrepo.New: %v", err)
 	}
 
-	plane, drain := setup.New(ctx, "redis://127.0.0.1:1")
+	plane, drain, err := setup.New(ctx, "redis://127.0.0.1:1")
+	if err != nil {
+		t.Fatalf("setup.New: %v", err)
+	}
 	t.Cleanup(func() { _ = drain(context.Background()) })
 
 	return chatservice.NewChatService(repo, plane.Entries, plane.Locker, coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.New(slog.DiscardHandler), observability.NullTelemetry{})

@@ -14,17 +14,28 @@ type Client struct {
 	client *driver.Client
 }
 
-func Connect(ctx context.Context, endpoint string) (*Client, error) {
+// New parses the endpoint and constructs the client without dialing.
+// Connectivity is established lazily by go-redis on first use and
+// re-established per operation, so a constructed client recovers on its
+// own when Redis returns.
+func New(endpoint string) (*Client, error) {
 	opts, err := clientOptions(endpoint)
 	if err != nil {
 		return nil, err
 	}
-	client := driver.NewClient(opts)
-	if err := client.Ping(ctx).Err(); err != nil {
-		_ = client.Close()
+	return &Client{client: driver.NewClient(opts)}, nil
+}
+
+func Connect(ctx context.Context, endpoint string) (*Client, error) {
+	client, err := New(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if err := client.Ping(ctx); err != nil {
+		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("redis: ping: %w", err)
 	}
-	return &Client{client: client}, nil
+	return client, nil
 }
 
 // clientOptions builds the driver's options for an endpoint. The context
