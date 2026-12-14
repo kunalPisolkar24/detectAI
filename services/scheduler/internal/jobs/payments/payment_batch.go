@@ -9,7 +9,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
-const paymentBatchPath = "/users.v1.PaymentService/ProcessBatch"
+const paymentBatchPath = "/users.v1.PaymentWorkerService/ProcessBatch"
 
 // PaymentBatch asks users to claim and process one batch of payment events.
 type PaymentBatch struct{}

@@ -12,14 +12,14 @@ import (
 	authintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	inferenceservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/inference"
 	inferencev1 "github.com/kunalPisolkar24/detectAI/services/users/proto/inference"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	inferenceconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/inference/usersv1connect"
 )
 
 type Inference struct {
 	inference *inferenceservice.Service
 }
 
-var _ usersv1connect.InferenceServiceHandler = (*Inference)(nil)
+var _ inferenceconnect.InferenceServiceHandler = (*Inference)(nil)
 
 func NewInference(inference *inferenceservice.Service) *Inference {
 	return &Inference{inference: inference}

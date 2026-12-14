@@ -50,6 +50,7 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 		authhandlers.NewAuth(authService, oauthService),
 		authhandlers.NewUser(userService, usageService, oauthService),
 		paymenthandlers.NewPayment(paymentService),
+		paymenthandlers.NewWorker(paymentService),
 		chathandlers.NewChat(chatsService),
 		inferencehandlers.NewInference(inferenceService),
 		cfg.APIKey,

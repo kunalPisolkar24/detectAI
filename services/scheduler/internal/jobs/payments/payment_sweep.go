@@ -10,7 +10,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
-const paymentSweepPath = "/users.v1.PaymentService/Sweep"
+const paymentSweepPath = "/users.v1.PaymentWorkerService/Sweep"
 
 // PaymentSweep cancels subscriptions whose current period has ended.
 type PaymentSweep struct{}

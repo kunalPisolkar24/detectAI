@@ -11,10 +11,14 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/probes"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
-	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	authconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/auth/usersv1connect"
+	chatsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/chats/usersv1connect"
+	inferenceconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/inference/usersv1connect"
+	paymentsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/payments/usersv1connect"
+	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
-func New(database db.Database, authHandler usersv1connect.AuthServiceHandler, user usersv1connect.UserServiceHandler, payment usersv1connect.PaymentServiceHandler, chat usersv1connect.ChatServiceHandler, inference usersv1connect.InferenceServiceHandler, apiKey string, sessions auth.SessionLookup, rateLimiter *ratelimit.RateLimiter, clientInfo connectrpc.UnaryInterceptorFunc, clientInfoStreaming connectrpc.Interceptor, activity connectrpc.UnaryInterceptorFunc, telemetry observability.Telemetry) *gin.Engine {
+func New(database db.Database, authHandler authconnect.AuthServiceHandler, user userconnect.UserServiceHandler, payment paymentsconnect.PaymentServiceHandler, paymentWorker paymentsconnect.PaymentWorkerServiceHandler, chat chatsconnect.ChatServiceHandler, inference inferenceconnect.InferenceServiceHandler, apiKey string, sessions auth.SessionLookup, rateLimiter *ratelimit.RateLimiter, clientInfo connectrpc.UnaryInterceptorFunc, clientInfoStreaming connectrpc.Interceptor, activity connectrpc.UnaryInterceptorFunc, telemetry observability.Telemetry) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
@@ -38,19 +42,22 @@ func New(database db.Database, authHandler usersv1connect.AuthServiceHandler, us
 		rateLimiter.Streaming(),
 	)
 
-	authPath, authServe := usersv1connect.NewAuthServiceHandler(authHandler, interceptors)
+	authPath, authServe := authconnect.NewAuthServiceHandler(authHandler, interceptors)
 	r.Any(authPath+"*any", gin.WrapH(authServe))
 
-	userPath, userHandler := usersv1connect.NewUserServiceHandler(user, interceptors)
+	userPath, userHandler := userconnect.NewUserServiceHandler(user, interceptors)
 	r.Any(userPath+"*any", gin.WrapH(userHandler))
 
-	paymentPath, paymentHandler := usersv1connect.NewPaymentServiceHandler(payment, interceptors)
+	paymentPath, paymentHandler := paymentsconnect.NewPaymentServiceHandler(payment, interceptors)
 	r.Any(paymentPath+"*any", gin.WrapH(paymentHandler))
 
-	chatPath, chatHandler := usersv1connect.NewChatServiceHandler(chat, interceptors)
+	paymentWorkerPath, paymentWorkerHandler := paymentsconnect.NewPaymentWorkerServiceHandler(paymentWorker, interceptors)
+	r.Any(paymentWorkerPath+"*any", gin.WrapH(paymentWorkerHandler))
+
+	chatPath, chatHandler := chatsconnect.NewChatServiceHandler(chat, interceptors)
 	r.Any(chatPath+"*any", gin.WrapH(chatHandler))
 
-	inferencePath, inferenceHandler := usersv1connect.NewInferenceServiceHandler(inference, interceptors)
+	inferencePath, inferenceHandler := inferenceconnect.NewInferenceServiceHandler(inference, interceptors)
 	r.Any(inferencePath+"*any", gin.WrapH(inferenceHandler))
 
 	return r

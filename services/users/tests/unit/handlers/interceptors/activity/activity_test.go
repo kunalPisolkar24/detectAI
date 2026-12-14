@@ -19,8 +19,8 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
+	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
 var (
@@ -100,63 +100,63 @@ type stubUserHandler struct{}
 
 var stubErr = connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
 
-func (stubUserHandler) GetMe(context.Context, *connect.Request[usersv1.GetMeRequest]) (*connect.Response[usersv1.User], error) {
-	return connect.NewResponse(&usersv1.User{Id: testUserID.String(), Email: "ada@example.com"}), nil
+func (stubUserHandler) GetMe(context.Context, *connect.Request[userv1.GetMeRequest]) (*connect.Response[userv1.User], error) {
+	return connect.NewResponse(&userv1.User{Id: testUserID.String(), Email: "ada@example.com"}), nil
 }
 
-func (stubUserHandler) GetUsage(context.Context, *connect.Request[usersv1.GetUsageRequest]) (*connect.Response[usersv1.Usage], error) {
+func (stubUserHandler) GetUsage(context.Context, *connect.Request[userv1.GetUsageRequest]) (*connect.Response[userv1.Usage], error) {
 	return nil, stubErr
 }
 
-func (stubUserHandler) Logout(context.Context, *connect.Request[usersv1.LogoutRequest]) (*connect.Response[emptypb.Empty], error) {
+func (stubUserHandler) Logout(context.Context, *connect.Request[userv1.LogoutRequest]) (*connect.Response[emptypb.Empty], error) {
 	return nil, stubErr
 }
 
-func (stubUserHandler) LogoutAll(context.Context, *connect.Request[usersv1.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error) {
+func (stubUserHandler) LogoutAll(context.Context, *connect.Request[userv1.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error) {
 	return nil, stubErr
 }
 
-func (stubUserHandler) ListSessions(context.Context, *connect.Request[usersv1.ListSessionsRequest]) (*connect.Response[usersv1.ListSessionsResponse], error) {
+func (stubUserHandler) ListSessions(context.Context, *connect.Request[userv1.ListSessionsRequest]) (*connect.Response[userv1.ListSessionsResponse], error) {
 	return nil, stubErr
 }
 
-func (stubUserHandler) RevokeSession(context.Context, *connect.Request[usersv1.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
+func (stubUserHandler) RevokeSession(context.Context, *connect.Request[userv1.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
 	return nil, stubErr
 }
 
-func (stubUserHandler) Cleanup(context.Context, *connect.Request[usersv1.CleanupRequest]) (*connect.Response[usersv1.CleanupResponse], error) {
+func (stubUserHandler) Cleanup(context.Context, *connect.Request[userv1.CleanupRequest]) (*connect.Response[userv1.CleanupResponse], error) {
 	return nil, stubErr
 }
 
-func (stubUserHandler) UpdateProfile(context.Context, *connect.Request[usersv1.UpdateProfileRequest]) (*connect.Response[usersv1.User], error) {
+func (stubUserHandler) UpdateProfile(context.Context, *connect.Request[userv1.UpdateProfileRequest]) (*connect.Response[userv1.User], error) {
 	return nil, stubErr
 }
 
-func (stubUserHandler) ListLinkedAccounts(context.Context, *connect.Request[usersv1.ListLinkedAccountsRequest]) (*connect.Response[usersv1.ListLinkedAccountsResponse], error) {
+func (stubUserHandler) ListLinkedAccounts(context.Context, *connect.Request[userv1.ListLinkedAccountsRequest]) (*connect.Response[userv1.ListLinkedAccountsResponse], error) {
 	return nil, stubErr
 }
 
-func (stubUserHandler) LinkOAuthAccount(context.Context, *connect.Request[usersv1.LinkOAuthAccountRequest]) (*connect.Response[usersv1.ListLinkedAccountsResponse], error) {
+func (stubUserHandler) LinkOAuthAccount(context.Context, *connect.Request[userv1.LinkOAuthAccountRequest]) (*connect.Response[userv1.ListLinkedAccountsResponse], error) {
 	return nil, stubErr
 }
 
-func newServer(t *testing.T, toucher *fakeToucher, cacheStore *fakeStore) usersv1connect.UserServiceClient {
+func newServer(t *testing.T, toucher *fakeToucher, cacheStore *fakeStore) userconnect.UserServiceClient {
 	t.Helper()
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 		activity.NewSessionActivityInterceptor(toucher, cacheStore, slog.New(slog.DiscardHandler), testSessionTTL, testSessionMaxLifetime),
 	)
-	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, handler)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	return usersv1connect.NewUserServiceClient(server.Client(), server.URL)
+	return userconnect.NewUserServiceClient(server.Client(), server.URL)
 }
 
-func getMeRequest() *connect.Request[usersv1.GetMeRequest] {
-	req := connect.NewRequest(&usersv1.GetMeRequest{})
+func getMeRequest() *connect.Request[userv1.GetMeRequest] {
+	req := connect.NewRequest(&userv1.GetMeRequest{})
 	req.Header().Set("x-api-key", testAPIKey)
 	req.Header().Set("X-Session-Id", testSessionID.String())
 	return req
@@ -210,13 +210,13 @@ func TestActivityTouchErrorStillServes(t *testing.T) {
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 		activity.NewSessionActivityInterceptor(toucher, newFakeStore(), slog.New(slog.DiscardHandler), testSessionTTL, testSessionMaxLifetime),
 	)
-	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, handler)
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	c := usersv1connect.NewUserServiceClient(server.Client(), server.URL)
+	c := userconnect.NewUserServiceClient(server.Client(), server.URL)
 	if _, err := c.GetMe(context.Background(), getMeRequest()); err != nil {
 		t.Fatalf("GetMe with failing toucher: %v", err)
 	}
@@ -231,13 +231,13 @@ func TestActivityMarkerWriteFailureStillTouches(t *testing.T) {
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 		activity.NewSessionActivityInterceptor(toucher, store, slog.New(slog.DiscardHandler), testSessionTTL, testSessionMaxLifetime),
 	)
-	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, handler)
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	c := usersv1connect.NewUserServiceClient(server.Client(), server.URL)
+	c := userconnect.NewUserServiceClient(server.Client(), server.URL)
 	if _, err := c.GetMe(context.Background(), getMeRequest()); err != nil {
 		t.Fatalf("GetMe with failing marker write: %v", err)
 	}

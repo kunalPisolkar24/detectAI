@@ -9,7 +9,7 @@ the time-triggered caller, `workers` is the queue-triggered one.
 
 | Queue | Consumer | Downstream call | Purpose |
 |---|---|---|---|
-| `payment_events.fifo` | `payments` | `PaymentService.IngestEvent` on users | store verified Paddle webhooks for batch processing |
+| `payment_events.fifo` | `payments` | `PaymentWorkerService.IngestEvent` on users | store verified Paddle webhooks for batch processing |
 
 Every call carries `x-api-key` and the Connect JSON protocol header. The
 `workers` secret `USERS_API_KEY` must have the same value as the users

@@ -11,7 +11,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
+	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
 )
 
 type downstreamCall struct {
@@ -32,7 +32,7 @@ type fakeClientConn struct {
 }
 
 func (c *fakeClientConn) Spec() connect.Spec {
-	return connect.Spec{Procedure: "/users.v1.PaymentService/Sweep"}
+	return connect.Spec{Procedure: "/users.v1.PaymentWorkerService/Sweep"}
 }
 func (c *fakeClientConn) Peer() connect.Peer         { return connect.Peer{Addr: "127.0.0.1:8090"} }
 func (c *fakeClientConn) Send(any) error             { return nil }
@@ -54,7 +54,7 @@ func TestDownstreamInterceptorUnaryRecords(t *testing.T) {
 	next := connect.UnaryFunc(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("down"))
 	})
-	req := connect.NewRequest(&usersv1.GetMeRequest{})
+	req := connect.NewRequest(&userv1.GetMeRequest{})
 	if _, err := interceptor.WrapUnary(next)(context.Background(), req); err == nil {
 		t.Fatal("expected downstream error")
 	}

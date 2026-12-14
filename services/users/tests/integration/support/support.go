@@ -310,6 +310,7 @@ func NewStack(t testing.TB) *Stack {
 		authhandlers.NewAuth(authService, oauthService),
 		authhandlers.NewUser(userService, usageService, oauthService),
 		paymenthandlers.NewPayment(paymentService),
+		paymenthandlers.NewWorker(paymentService),
 		chathandlers.NewChat(chatsService),
 		inferencehandlers.NewInference(inferenceService),
 		TestAPIKey,

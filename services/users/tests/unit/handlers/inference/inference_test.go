@@ -25,7 +25,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	inferenceservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/inference"
 	inferencev1 "github.com/kunalPisolkar24/detectAI/services/users/proto/inference"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	inferenceconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/inference/usersv1connect"
 )
 
 const testAPIKey = "users-inbound-key-16"
@@ -97,7 +97,7 @@ type fakeGate struct {
 func (g *fakeGate) Check(context.Context, uuid.UUID) error { g.checked++; return g.checkErr }
 func (g *fakeGate) Charge(context.Context, uuid.UUID)      { g.charged++ }
 
-func newClient(t *testing.T, downstream *fakeInferenceClient, gate *fakeGate) usersv1connect.InferenceServiceClient {
+func newClient(t *testing.T, downstream *fakeInferenceClient, gate *fakeGate) inferenceconnect.InferenceServiceClient {
 	t.Helper()
 	var serviceGate inferenceservice.UsageGate
 	if gate != nil {
@@ -115,12 +115,12 @@ func newClient(t *testing.T, downstream *fakeInferenceClient, gate *fakeGate) us
 		limiter.Unary(),
 		limiter.Streaming(),
 	)
-	path, h := usersv1connect.NewInferenceServiceHandler(handler, interceptors)
+	path, h := inferenceconnect.NewInferenceServiceHandler(handler, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return usersv1connect.NewInferenceServiceClient(srv.Client(), srv.URL)
+	return inferenceconnect.NewInferenceServiceClient(srv.Client(), srv.URL)
 }
 
 func detectRequest(apiKey string, sessionID uuid.UUID) *connect.Request[inferencev1.DetectRequest] {
@@ -246,13 +246,13 @@ func TestStreamingRateLimitRefusal(t *testing.T) {
 		rateLimiter.Unary(),
 		rateLimiter.Streaming(),
 	)
-	path, h := usersv1connect.NewInferenceServiceHandler(handler, interceptors)
+	path, h := inferenceconnect.NewInferenceServiceHandler(handler, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	client := usersv1connect.NewInferenceServiceClient(server.Client(), server.URL)
+	client := inferenceconnect.NewInferenceServiceClient(server.Client(), server.URL)
 	stream, err := client.AnalyzeDocument(context.Background(), analyzeRequest(testAPIKey, testSessionID))
 	if err == nil {
 		_, err = collectStream(stream)
@@ -332,13 +332,13 @@ func TestStreamingRateLimitIPIdentity(t *testing.T) {
 		auth.NewAPIKeyStreamingInterceptor(testAPIKey, observability.NullTelemetry{}),
 		rateLimiter.Streaming(),
 	)
-	path, h := usersv1connect.NewInferenceServiceHandler(handler, interceptors)
+	path, h := inferenceconnect.NewInferenceServiceHandler(handler, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	client := usersv1connect.NewInferenceServiceClient(server.Client(), server.URL)
+	client := inferenceconnect.NewInferenceServiceClient(server.Client(), server.URL)
 	req := analyzeRequest(testAPIKey, testSessionID)
 	req.Header().Set("X-Client-IP", "203.0.113.7")
 	stream, err := client.AnalyzeDocument(context.Background(), req)
@@ -376,13 +376,13 @@ func TestUnaryRateLimitFailsOpen(t *testing.T) {
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 		rateLimiter.Unary(),
 	)
-	path, h := usersv1connect.NewInferenceServiceHandler(handler, interceptors)
+	path, h := inferenceconnect.NewInferenceServiceHandler(handler, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	client := usersv1connect.NewInferenceServiceClient(server.Client(), server.URL)
+	client := inferenceconnect.NewInferenceServiceClient(server.Client(), server.URL)
 	resp, err := client.Detect(context.Background(), detectRequest(testAPIKey, testSessionID))
 	if err != nil {
 		t.Fatalf("Detect with failing limiter: %v (want fail-open success)", err)

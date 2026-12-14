@@ -7,7 +7,7 @@ import (
 
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
+	paymentsv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/payments"
 )
 
 func nullTimeProto(value sql.NullTime) *timestamppb.Timestamp {
@@ -17,12 +17,12 @@ func nullTimeProto(value sql.NullTime) *timestamppb.Timestamp {
 	return timestamppb.New(value.Time)
 }
 
-func subscriptionProto(view paymentsvc.SubscriptionView) *usersv1.Subscription {
+func subscriptionProto(view paymentsvc.SubscriptionView) *paymentsv1.Subscription {
 	if view.Subscription == nil {
 		return nil
 	}
 	sub := view.Subscription
-	return &usersv1.Subscription{
+	return &paymentsv1.Subscription{
 		Id:                   sub.SubscriptionID,
 		Status:               sub.Status,
 		PriceId:              sub.PriceID.String,
@@ -44,11 +44,11 @@ func subscriptionProto(view paymentsvc.SubscriptionView) *usersv1.Subscription {
 	}
 }
 
-func addressProto(address *paymentmodels.PaymentAddress) *usersv1.BillingAddress {
+func addressProto(address *paymentmodels.PaymentAddress) *paymentsv1.BillingAddress {
 	if address == nil {
 		return nil
 	}
-	return &usersv1.BillingAddress{
+	return &paymentsv1.BillingAddress{
 		AddressId:   address.AddressID,
 		CountryCode: address.CountryCode,
 		FirstLine:   address.FirstLine.String,
@@ -61,8 +61,8 @@ func addressProto(address *paymentmodels.PaymentAddress) *usersv1.BillingAddress
 	}
 }
 
-func transactionProto(transaction paymentmodels.PaymentTransaction) *usersv1.PaymentTransaction {
-	return &usersv1.PaymentTransaction{
+func transactionProto(transaction paymentmodels.PaymentTransaction) *paymentsv1.PaymentTransaction {
+	return &paymentsv1.PaymentTransaction{
 		Id:               transaction.TransactionID,
 		Status:           transaction.Status,
 		SubscriptionId:   transaction.SubscriptionID.String,
@@ -81,8 +81,8 @@ func transactionProto(transaction paymentmodels.PaymentTransaction) *usersv1.Pay
 	}
 }
 
-func paymentMethodProto(method paymentmodels.PaymentMethod) *usersv1.PaymentMethod {
-	return &usersv1.PaymentMethod{
+func paymentMethodProto(method paymentmodels.PaymentMethod) *paymentsv1.PaymentMethod {
+	return &paymentsv1.PaymentMethod{
 		Id:          method.PaymentMethodID,
 		CustomerId:  method.CustomerID,
 		AddressId:   method.AddressID.String,

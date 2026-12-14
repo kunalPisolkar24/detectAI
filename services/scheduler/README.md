@@ -9,7 +9,7 @@ Runs maintenance jobs that each make one API call to the users service. It repla
 | `session-cleanup` | `UserService.Cleanup` | delete expired and long-revoked sessions |
 | `payment-sweep` | `PaymentService.Sweep` | cancel subscriptions past the current period |
 | `payment-events-cleanup` | `PaymentService.Cleanup` | delete processed payment events past retention |
-| `payment-events-process` | `PaymentService.ProcessBatch` | claim and process one batch of payment events |
+| `payment-events-process` | `PaymentWorkerService.ProcessBatch` | claim and process one batch of payment events |
 
 Every call carries `x-api-key` and the Connect JSON protocol header. The `scheduler` secret `USERS_API_KEY` must have the same value as the users service `API_KEY`.
 

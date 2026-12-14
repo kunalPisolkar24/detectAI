@@ -31,7 +31,7 @@ func TestIngestEventPostsAndDecodes(t *testing.T) {
 	if err != nil || inserted {
 		t.Fatalf("IngestEvent = (%v, %v), want duplicate (false, nil)", inserted, err)
 	}
-	if path != "/users.v1.PaymentService/IngestEvent" {
+	if path != "/users.v1.PaymentWorkerService/IngestEvent" {
 		t.Fatalf("path = %s", path)
 	}
 	if !strings.Contains(body, `"payload":"e30="`) {

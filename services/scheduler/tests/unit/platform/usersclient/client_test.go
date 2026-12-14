@@ -17,7 +17,7 @@ import (
 func TestPostSendsConnectHeadersAndBody(t *testing.T) {
 	var seen map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/users.v1.PaymentService/Sweep" {
+		if r.Method != http.MethodPost || r.URL.Path != "/users.v1.PaymentWorkerService/Sweep" {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
 		if got := r.Header.Get("x-api-key"); got != "local-dev-api-key-16-chars" {
@@ -41,7 +41,7 @@ func TestPostSendsConnectHeadersAndBody(t *testing.T) {
 	defer server.Close()
 
 	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
-	raw, err := client.Post(context.Background(), "/users.v1.PaymentService/Sweep", map[string]any{"batchLimit": 10})
+	raw, err := client.Post(context.Background(), "/users.v1.PaymentWorkerService/Sweep", map[string]any{"batchLimit": 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,9 +128,9 @@ func (r *recordingTelemetry) RecordDownstream(procedure, code string, _ time.Dur
 func TestPostRecordsDownstream(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/users.v1.PaymentService/Sweep":
+		case "/users.v1.PaymentWorkerService/Sweep":
 			_, _ = io.WriteString(w, `{"canceled":1}`)
-		case "/users.v1.PaymentService/ProcessBatch":
+		case "/users.v1.PaymentWorkerService/ProcessBatch":
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = io.WriteString(w, `{"code":"unavailable","message":"down"}`)
 		default:
@@ -144,10 +144,10 @@ func TestPostRecordsDownstream(t *testing.T) {
 	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", recorder)
 	ctx := context.Background()
 
-	if _, err := client.Post(ctx, "/users.v1.PaymentService/Sweep", struct{}{}); err != nil {
+	if _, err := client.Post(ctx, "/users.v1.PaymentWorkerService/Sweep", struct{}{}); err != nil {
 		t.Fatalf("Sweep: %v", err)
 	}
-	if _, err := client.Post(ctx, "/users.v1.PaymentService/ProcessBatch", struct{}{}); err == nil {
+	if _, err := client.Post(ctx, "/users.v1.PaymentWorkerService/ProcessBatch", struct{}{}); err == nil {
 		t.Fatal("expected ProcessBatch error")
 	}
 	if _, err := client.Post(ctx, "/users.v1.UserService/Cleanup", struct{}{}); err == nil {

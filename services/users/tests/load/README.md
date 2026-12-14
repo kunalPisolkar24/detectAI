@@ -40,8 +40,8 @@ for the smoke's budget row; for `load-e2e`, set it to the target's real write ma
 One transport: Connect over HTTP/1.1 (`POST {base_url}/{service}/{Procedure}`,
 `Content-Type: application/json`, `Connect-Protocol-Version: 1`). The users server is
 HTTP/1.1-only — there is no h2c/reflection listener, so unlike the chats rig there is no
-native-gRPC mode. Five services share the port: `users.v1.AuthService`, `UserService`,
-`PaymentService`, `ChatService` (facade), `InferenceService` (facade).
+native-gRPC mode. Six services share the port: `users.v1.AuthService`, `UserService`,
+`PaymentService`, `PaymentWorkerService`, `ChatService` (facade), `InferenceService` (facade).
 
 Auth is two headers: `x-api-key` on every call, plus `X-Session-Id` (the session id
 returned by Register/Login) on the authenticated procedures. The user id is derived

@@ -13,7 +13,10 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
-	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	chatsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/chats/usersv1connect"
+	inferenceconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/inference/usersv1connect"
+	paymentsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/payments/usersv1connect"
+	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
 type SessionLookup interface {
@@ -28,33 +31,33 @@ func UserIDFrom(ctx context.Context) (uuid.UUID, bool) {
 }
 
 var authenticatedProcedures = map[string]bool{
-	usersv1connect.UserServiceGetMeProcedure:                       true,
-	usersv1connect.UserServiceGetUsageProcedure:                    true,
-	usersv1connect.UserServiceLogoutProcedure:                      true,
-	usersv1connect.UserServiceLogoutAllProcedure:                   true,
-	usersv1connect.UserServiceListSessionsProcedure:                true,
-	usersv1connect.UserServiceRevokeSessionProcedure:               true,
-	usersv1connect.UserServiceUpdateProfileProcedure:               true,
-	usersv1connect.UserServiceListLinkedAccountsProcedure:          true,
-	usersv1connect.UserServiceLinkOAuthAccountProcedure:            true,
-	usersv1connect.ChatServiceCreateChatProcedure:                  true,
-	usersv1connect.ChatServiceGetChatProcedure:                     true,
-	usersv1connect.ChatServiceListChatsProcedure:                   true,
-	usersv1connect.ChatServiceRenameChatProcedure:                  true,
-	usersv1connect.ChatServiceDeleteChatProcedure:                  true,
-	usersv1connect.ChatServiceSaveUserMessageProcedure:             true,
-	usersv1connect.ChatServiceSaveAnalysisMessageProcedure:         true,
-	usersv1connect.ChatServiceGetChatHistoryProcedure:              true,
-	usersv1connect.InferenceServiceDetectProcedure:                 true,
-	usersv1connect.InferenceServiceAnalyzeDocumentProcedure:        true,
-	usersv1connect.PaymentServiceGetSubscriptionProcedure:          true,
-	usersv1connect.PaymentServiceListTransactionsProcedure:         true,
-	usersv1connect.PaymentServiceListPaymentMethodsProcedure:       true,
-	usersv1connect.PaymentServiceGetTransactionInvoiceURLProcedure: true,
-	usersv1connect.PaymentServiceCancelSubscriptionProcedure:       true,
-	usersv1connect.PaymentServicePauseSubscriptionProcedure:        true,
-	usersv1connect.PaymentServiceResumeSubscriptionProcedure:       true,
-	usersv1connect.PaymentServiceRemoveScheduledChangeProcedure:    true,
+	userconnect.UserServiceGetMeProcedure:                           true,
+	userconnect.UserServiceGetUsageProcedure:                        true,
+	userconnect.UserServiceLogoutProcedure:                          true,
+	userconnect.UserServiceLogoutAllProcedure:                       true,
+	userconnect.UserServiceListSessionsProcedure:                    true,
+	userconnect.UserServiceRevokeSessionProcedure:                   true,
+	userconnect.UserServiceUpdateProfileProcedure:                   true,
+	userconnect.UserServiceListLinkedAccountsProcedure:              true,
+	userconnect.UserServiceLinkOAuthAccountProcedure:                true,
+	chatsconnect.ChatServiceCreateChatProcedure:                     true,
+	chatsconnect.ChatServiceGetChatProcedure:                        true,
+	chatsconnect.ChatServiceListChatsProcedure:                      true,
+	chatsconnect.ChatServiceRenameChatProcedure:                     true,
+	chatsconnect.ChatServiceDeleteChatProcedure:                     true,
+	chatsconnect.ChatServiceSaveUserMessageProcedure:                true,
+	chatsconnect.ChatServiceSaveAnalysisMessageProcedure:            true,
+	chatsconnect.ChatServiceGetChatHistoryProcedure:                 true,
+	inferenceconnect.InferenceServiceDetectProcedure:                true,
+	inferenceconnect.InferenceServiceAnalyzeDocumentProcedure:       true,
+	paymentsconnect.PaymentServiceGetSubscriptionProcedure:          true,
+	paymentsconnect.PaymentServiceListTransactionsProcedure:         true,
+	paymentsconnect.PaymentServiceListPaymentMethodsProcedure:       true,
+	paymentsconnect.PaymentServiceGetTransactionInvoiceURLProcedure: true,
+	paymentsconnect.PaymentServiceCancelSubscriptionProcedure:       true,
+	paymentsconnect.PaymentServicePauseSubscriptionProcedure:        true,
+	paymentsconnect.PaymentServiceResumeSubscriptionProcedure:       true,
+	paymentsconnect.PaymentServiceRemoveScheduledChangeProcedure:    true,
 }
 
 func authenticateSession(ctx context.Context, header http.Header, sessions SessionLookup, telemetry observability.Telemetry) (context.Context, error) {

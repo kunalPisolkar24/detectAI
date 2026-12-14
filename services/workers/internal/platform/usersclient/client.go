@@ -81,9 +81,9 @@ func errorCodeOf(raw []byte) string {
 	return "error"
 }
 
-const ingestEventPath = "/users.v1.PaymentService/IngestEvent"
+const ingestEventPath = "/users.v1.PaymentWorkerService/IngestEvent"
 
-// IngestRequest is the users PaymentService.IngestEvent wire shape;
+// IngestRequest is the users PaymentWorkerService.IngestEvent wire shape;
 // OccurredAt is an RFC3339 timestamp and Payload marshals as base64.
 type IngestRequest struct {
 	EventID        string `json:"eventId"`

@@ -9,7 +9,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
-const paymentEventsCleanupPath = "/users.v1.PaymentService/Cleanup"
+const paymentEventsCleanupPath = "/users.v1.PaymentWorkerService/Cleanup"
 
 // PaymentEventsCleanup deletes processed payment events older than the retention window.
 type PaymentEventsCleanup struct{}

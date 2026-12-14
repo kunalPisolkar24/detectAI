@@ -23,8 +23,10 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
 	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	authv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/auth"
+	authconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/auth/usersv1connect"
+	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
+	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
 type fakeStore struct {
@@ -272,8 +274,8 @@ type fakeInvalidator struct{ err error }
 func (f fakeInvalidator) Invalidate(context.Context, uuid.UUID) error { return f.err }
 
 type testStack struct {
-	auth        usersv1connect.AuthServiceClient
-	users       usersv1connect.UserServiceClient
+	auth        authconnect.AuthServiceClient
+	users       userconnect.UserServiceClient
 	store       *fakeStore
 	invalidator *fakeInvalidator
 }
@@ -299,24 +301,24 @@ func newStackInternal(t *testing.T, verifier authsvc.OAuthVerifier, usageOverrid
 		auth.NewUserAuthInterceptor(store, observability.NullTelemetry{}),
 	)
 	mux := http.NewServeMux()
-	authPath, authHandler := usersv1connect.NewAuthServiceHandler(authhandlers.NewAuth(authService, oauthService), interceptors)
+	authPath, authHandler := authconnect.NewAuthServiceHandler(authhandlers.NewAuth(authService, oauthService), interceptors)
 	mux.Handle(authPath, authHandler)
-	userPath, userHandler := usersv1connect.NewUserServiceHandler(authhandlers.NewUser(userService, usageOverride, oauthService), interceptors)
+	userPath, userHandler := userconnect.NewUserServiceHandler(authhandlers.NewUser(userService, usageOverride, oauthService), interceptors)
 	mux.Handle(userPath, userHandler)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 
 	return testStack{
-		auth:        usersv1connect.NewAuthServiceClient(server.Client(), server.URL),
-		users:       usersv1connect.NewUserServiceClient(server.Client(), server.URL),
+		auth:        authconnect.NewAuthServiceClient(server.Client(), server.URL),
+		users:       userconnect.NewUserServiceClient(server.Client(), server.URL),
 		store:       store,
 		invalidator: invalidator,
 	}
 }
 
-func register(t *testing.T, stack testStack, email string) *usersv1.AuthSession {
+func register(t *testing.T, stack testStack, email string) *authv1.AuthSession {
 	t.Helper()
-	req := connect.NewRequest(&usersv1.RegisterRequest{Email: email, Password: "correct-horse-1", FirstName: "Ada", LastName: "Lovelace"})
+	req := connect.NewRequest(&authv1.RegisterRequest{Email: email, Password: "correct-horse-1", FirstName: "Ada", LastName: "Lovelace"})
 	req.Header().Set("x-api-key", testAPIKey)
 	resp, err := stack.auth.Register(context.Background(), req)
 	if err != nil {
@@ -340,20 +342,20 @@ func TestAuthHandlerFlows(t *testing.T) {
 		t.Fatalf("registered = %+v", registered)
 	}
 
-	loginReq := connect.NewRequest(&usersv1.LoginRequest{Email: "ada@example.com", Password: "correct-horse-1"})
+	loginReq := connect.NewRequest(&authv1.LoginRequest{Email: "ada@example.com", Password: "correct-horse-1"})
 	loginReq.Header().Set("x-api-key", testAPIKey)
 	loginResp, err := stack.auth.Login(ctx, loginReq)
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
 
-	meReq := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), loginResp.Msg.GetSessionId())
+	meReq := sessionReq(connect.NewRequest(&userv1.GetMeRequest{}), loginResp.Msg.GetSessionId())
 	meResp, err := stack.users.GetMe(ctx, meReq)
 	if err != nil || meResp.Msg.GetEmail() != "ada@example.com" || meResp.Msg.GetFirstName() != "Ada" {
 		t.Fatalf("GetMe = (%+v, %v)", meResp.Msg, err)
 	}
 
-	sessionsResp, err := stack.users.ListSessions(ctx, sessionReq(connect.NewRequest(&usersv1.ListSessionsRequest{}), loginResp.Msg.GetSessionId()))
+	sessionsResp, err := stack.users.ListSessions(ctx, sessionReq(connect.NewRequest(&userv1.ListSessionsRequest{}), loginResp.Msg.GetSessionId()))
 	if err != nil || len(sessionsResp.Msg.GetSessions()) != 2 {
 		t.Fatalf("ListSessions = (%+v, %v), want 2 sessions", sessionsResp.Msg, err)
 	}
@@ -367,23 +369,23 @@ func TestAuthHandlerFlows(t *testing.T) {
 		t.Fatalf("current sessions = %d, want exactly 1", current)
 	}
 
-	revokeReq := sessionReq(connect.NewRequest(&usersv1.RevokeSessionRequest{SessionId: registered.GetSessionId()}), loginResp.Msg.GetSessionId())
+	revokeReq := sessionReq(connect.NewRequest(&userv1.RevokeSessionRequest{SessionId: registered.GetSessionId()}), loginResp.Msg.GetSessionId())
 	if _, err := stack.users.RevokeSession(ctx, revokeReq); err != nil {
 		t.Fatalf("RevokeSession: %v", err)
 	}
 
-	badRevoke := sessionReq(connect.NewRequest(&usersv1.RevokeSessionRequest{SessionId: "not-a-uuid"}), loginResp.Msg.GetSessionId())
+	badRevoke := sessionReq(connect.NewRequest(&userv1.RevokeSessionRequest{SessionId: "not-a-uuid"}), loginResp.Msg.GetSessionId())
 	if _, err := stack.users.RevokeSession(ctx, badRevoke); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("RevokeSession bad id error = %v, want invalid_argument", err)
 	}
 
-	cleanupReq := connect.NewRequest(&usersv1.CleanupRequest{BatchLimit: 10})
+	cleanupReq := connect.NewRequest(&userv1.CleanupRequest{BatchLimit: 10})
 	cleanupReq.Header().Set("x-api-key", testAPIKey)
 	if _, err := stack.users.Cleanup(ctx, cleanupReq); err != nil {
 		t.Fatalf("Cleanup: %v (%v)", err, connect.CodeOf(err))
 	}
 
-	allReq := sessionReq(connect.NewRequest(&usersv1.LogoutAllRequest{}), loginResp.Msg.GetSessionId())
+	allReq := sessionReq(connect.NewRequest(&userv1.LogoutAllRequest{}), loginResp.Msg.GetSessionId())
 	if _, err := stack.users.LogoutAll(ctx, allReq); err != nil {
 		t.Fatalf("LogoutAll: %v", err)
 	}
@@ -391,7 +393,7 @@ func TestAuthHandlerFlows(t *testing.T) {
 		t.Fatalf("GetMe after LogoutAll error = %v, want unauthenticated", err)
 	}
 
-	logoutReq := sessionReq(connect.NewRequest(&usersv1.LogoutRequest{}), registered.GetSessionId())
+	logoutReq := sessionReq(connect.NewRequest(&userv1.LogoutRequest{}), registered.GetSessionId())
 	if _, err := stack.users.Logout(ctx, logoutReq); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("Logout of revoked session error = %v, want unauthenticated (already revoked by LogoutAll)", err)
 	}
@@ -405,7 +407,7 @@ func TestOAuthSignInHandler(t *testing.T) {
 	stack := newStack(t, fakeVerifier{profile: profile})
 	ctx := context.Background()
 
-	req := connect.NewRequest(&usersv1.OAuthSignInRequest{Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE, Proof: &usersv1.OAuthSignInRequest_IdToken{IdToken: "token"}})
+	req := connect.NewRequest(&userv1.OAuthSignInRequest{Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE, Proof: &userv1.OAuthSignInRequest_IdToken{IdToken: "token"}})
 	req.Header().Set("x-api-key", testAPIKey)
 	resp, err := stack.auth.OAuthSignIn(ctx, req)
 	if err != nil {
@@ -415,7 +417,7 @@ func TestOAuthSignInHandler(t *testing.T) {
 		t.Fatalf("oauth user = %+v", resp.Msg.GetUser())
 	}
 
-	missingProof := connect.NewRequest(&usersv1.OAuthSignInRequest{Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE})
+	missingProof := connect.NewRequest(&userv1.OAuthSignInRequest{Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE})
 	missingProof.Header().Set("x-api-key", testAPIKey)
 	if _, err := stack.auth.OAuthSignIn(ctx, missingProof); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("missing proof error = %v, want invalid_argument", err)
@@ -424,7 +426,7 @@ func TestOAuthSignInHandler(t *testing.T) {
 	unverified := profile
 	unverified.EmailVerified = false
 	stack2 := newStack(t, fakeVerifier{profile: unverified})
-	req2 := connect.NewRequest(&usersv1.OAuthSignInRequest{Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE, Proof: &usersv1.OAuthSignInRequest_IdToken{IdToken: "token"}})
+	req2 := connect.NewRequest(&userv1.OAuthSignInRequest{Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE, Proof: &userv1.OAuthSignInRequest_IdToken{IdToken: "token"}})
 	req2.Header().Set("x-api-key", testAPIKey)
 	_, err = stack2.auth.OAuthSignIn(ctx, req2)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
@@ -438,14 +440,14 @@ func TestOAuthSignInHandler(t *testing.T) {
 
 func TestNilAuthServiceUnimplemented(t *testing.T) {
 	handler := authhandlers.NewAuth(nil, nil)
-	req := connect.NewRequest(&usersv1.RegisterRequest{Email: "a@x.io", Password: "pw"})
+	req := connect.NewRequest(&authv1.RegisterRequest{Email: "a@x.io", Password: "pw"})
 	if _, err := handler.Register(context.Background(), req); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Register error = %v, want unimplemented", err)
 	}
-	if _, err := handler.Login(context.Background(), connect.NewRequest(&usersv1.LoginRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.Login(context.Background(), connect.NewRequest(&authv1.LoginRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Login error = %v, want unimplemented", err)
 	}
-	githubReq := connect.NewRequest(&usersv1.OAuthSignInRequest{Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GITHUB, Proof: &usersv1.OAuthSignInRequest_AccessToken{AccessToken: "tok"}})
+	githubReq := connect.NewRequest(&userv1.OAuthSignInRequest{Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GITHUB, Proof: &userv1.OAuthSignInRequest_AccessToken{AccessToken: "tok"}})
 	if _, err := handler.OAuthSignIn(context.Background(), githubReq); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("OAuthSignIn error = %v, want unimplemented", err)
 	}
@@ -454,34 +456,34 @@ func TestNilAuthServiceUnimplemented(t *testing.T) {
 func TestNilUserServiceUnimplemented(t *testing.T) {
 	handler := authhandlers.NewUser(nil, nil, nil)
 	ctx := context.Background()
-	if _, err := handler.GetUsage(ctx, connect.NewRequest(&usersv1.GetUsageRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.GetUsage(ctx, connect.NewRequest(&userv1.GetUsageRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("GetUsage error = %v, want unimplemented", err)
 	}
-	if _, err := handler.GetMe(ctx, connect.NewRequest(&usersv1.GetMeRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.GetMe(ctx, connect.NewRequest(&userv1.GetMeRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("GetMe error = %v, want unimplemented", err)
 	}
-	if _, err := handler.Logout(ctx, connect.NewRequest(&usersv1.LogoutRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.Logout(ctx, connect.NewRequest(&userv1.LogoutRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Logout error = %v, want unimplemented", err)
 	}
-	if _, err := handler.LogoutAll(ctx, connect.NewRequest(&usersv1.LogoutAllRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.LogoutAll(ctx, connect.NewRequest(&userv1.LogoutAllRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("LogoutAll error = %v, want unimplemented", err)
 	}
-	if _, err := handler.ListSessions(ctx, connect.NewRequest(&usersv1.ListSessionsRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.ListSessions(ctx, connect.NewRequest(&userv1.ListSessionsRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("ListSessions error = %v, want unimplemented", err)
 	}
-	if _, err := handler.RevokeSession(ctx, connect.NewRequest(&usersv1.RevokeSessionRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.RevokeSession(ctx, connect.NewRequest(&userv1.RevokeSessionRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("RevokeSession error = %v, want unimplemented", err)
 	}
-	if _, err := handler.Cleanup(ctx, connect.NewRequest(&usersv1.CleanupRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.Cleanup(ctx, connect.NewRequest(&userv1.CleanupRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Cleanup error = %v, want unimplemented", err)
 	}
-	if _, err := handler.UpdateProfile(ctx, connect.NewRequest(&usersv1.UpdateProfileRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.UpdateProfile(ctx, connect.NewRequest(&userv1.UpdateProfileRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("UpdateProfile error = %v, want unimplemented", err)
 	}
-	if _, err := handler.ListLinkedAccounts(ctx, connect.NewRequest(&usersv1.ListLinkedAccountsRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.ListLinkedAccounts(ctx, connect.NewRequest(&userv1.ListLinkedAccountsRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("ListLinkedAccounts error = %v, want unimplemented", err)
 	}
-	if _, err := handler.LinkOAuthAccount(ctx, connect.NewRequest(&usersv1.LinkOAuthAccountRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.LinkOAuthAccount(ctx, connect.NewRequest(&userv1.LinkOAuthAccountRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("LinkOAuthAccount error = %v, want unimplemented", err)
 	}
 }
@@ -500,7 +502,7 @@ func TestGetMeDeletedUser(t *testing.T) {
 	stack.store.mu.Unlock()
 
 	// The cached session still authenticates, but the user row is gone.
-	meReq := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), registered.GetSessionId())
+	meReq := sessionReq(connect.NewRequest(&userv1.GetMeRequest{}), registered.GetSessionId())
 	if _, err := stack.users.GetMe(ctx, meReq); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("GetMe deleted user error = %v, want not_found", err)
 	}
@@ -514,7 +516,7 @@ func TestOAuthSignInGitHubAndInvalidProvider(t *testing.T) {
 	}
 	stack := newStack(t, fakeVerifier{profile: profile})
 
-	req := connect.NewRequest(&usersv1.OAuthSignInRequest{Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GITHUB, Proof: &usersv1.OAuthSignInRequest_AccessToken{AccessToken: "tok"}})
+	req := connect.NewRequest(&userv1.OAuthSignInRequest{Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GITHUB, Proof: &userv1.OAuthSignInRequest_AccessToken{AccessToken: "tok"}})
 	req.Header().Set("x-api-key", testAPIKey)
 	resp, err := stack.auth.OAuthSignIn(ctx, req)
 	if err != nil {
@@ -524,7 +526,7 @@ func TestOAuthSignInGitHubAndInvalidProvider(t *testing.T) {
 		t.Fatalf("github user = %+v", resp.Msg.GetUser())
 	}
 
-	bad := connect.NewRequest(&usersv1.OAuthSignInRequest{Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_UNSPECIFIED})
+	bad := connect.NewRequest(&userv1.OAuthSignInRequest{Provider: userv1.OAuthProvider_OAUTH_PROVIDER_UNSPECIFIED})
 	bad.Header().Set("x-api-key", testAPIKey)
 	if _, err := stack.auth.OAuthSignIn(ctx, bad); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("unspecified provider error = %v, want invalid_argument", err)
@@ -542,13 +544,13 @@ func TestProfileAndLinkedAccountHandlers(t *testing.T) {
 	registered := register(t, stack, "ada@example.com")
 	sessionID := registered.GetSessionId()
 
-	listReq := sessionReq(connect.NewRequest(&usersv1.ListLinkedAccountsRequest{}), sessionID)
+	listReq := sessionReq(connect.NewRequest(&userv1.ListLinkedAccountsRequest{}), sessionID)
 	listed, err := stack.users.ListLinkedAccounts(ctx, listReq)
 	if err != nil || len(listed.Msg.GetAccounts()) != 0 {
 		t.Fatalf("ListLinkedAccounts = (%+v, %v), want empty", listed.Msg, err)
 	}
 
-	updateReq := sessionReq(connect.NewRequest(&usersv1.UpdateProfileRequest{FirstName: "Grace", LastName: "Hopper"}), sessionID)
+	updateReq := sessionReq(connect.NewRequest(&userv1.UpdateProfileRequest{FirstName: "Grace", LastName: "Hopper"}), sessionID)
 	updated, err := stack.users.UpdateProfile(ctx, updateReq)
 	if err != nil {
 		t.Fatalf("UpdateProfile: %v", err)
@@ -556,55 +558,55 @@ func TestProfileAndLinkedAccountHandlers(t *testing.T) {
 	if updated.Msg.GetName() != "Grace Hopper" || updated.Msg.GetFirstName() != "Grace" || updated.Msg.GetLastName() != "Hopper" {
 		t.Fatalf("updated user = %+v", updated.Msg)
 	}
-	meResp, err := stack.users.GetMe(ctx, sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), sessionID))
+	meResp, err := stack.users.GetMe(ctx, sessionReq(connect.NewRequest(&userv1.GetMeRequest{}), sessionID))
 	if err != nil || meResp.Msg.GetName() != "Grace Hopper" {
 		t.Fatalf("GetMe after UpdateProfile = (%+v, %v)", meResp.Msg, err)
 	}
 
-	badUpdate := sessionReq(connect.NewRequest(&usersv1.UpdateProfileRequest{FirstName: "", LastName: "Hopper"}), sessionID)
+	badUpdate := sessionReq(connect.NewRequest(&userv1.UpdateProfileRequest{FirstName: "", LastName: "Hopper"}), sessionID)
 	if _, err := stack.users.UpdateProfile(ctx, badUpdate); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("UpdateProfile empty first name error = %v, want invalid_argument", err)
 	}
 
-	noSessionUpdate := connect.NewRequest(&usersv1.UpdateProfileRequest{FirstName: "Grace", LastName: "Hopper"})
+	noSessionUpdate := connect.NewRequest(&userv1.UpdateProfileRequest{FirstName: "Grace", LastName: "Hopper"})
 	noSessionUpdate.Header().Set("x-api-key", testAPIKey)
 	if _, err := stack.users.UpdateProfile(ctx, noSessionUpdate); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("UpdateProfile without session error = %v, want unauthenticated", err)
 	}
 
-	linkReq := sessionReq(connect.NewRequest(&usersv1.LinkOAuthAccountRequest{
-		Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
-		Proof:    &usersv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
+	linkReq := sessionReq(connect.NewRequest(&userv1.LinkOAuthAccountRequest{
+		Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+		Proof:    &userv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
 	}), sessionID)
 	linkedResp, err := stack.users.LinkOAuthAccount(ctx, linkReq)
 	if err != nil {
 		t.Fatalf("LinkOAuthAccount: %v", err)
 	}
 	accounts := linkedResp.Msg.GetAccounts()
-	if len(accounts) != 1 || accounts[0].GetProvider() != usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE || accounts[0].GetProviderEmail() != "ada@example.com" || accounts[0].GetConnectedAt() == nil {
+	if len(accounts) != 1 || accounts[0].GetProvider() != userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE || accounts[0].GetProviderEmail() != "ada@example.com" || accounts[0].GetConnectedAt() == nil {
 		t.Fatalf("linked accounts = %+v", accounts)
 	}
 
-	listed, err = stack.users.ListLinkedAccounts(ctx, sessionReq(connect.NewRequest(&usersv1.ListLinkedAccountsRequest{}), sessionID))
+	listed, err = stack.users.ListLinkedAccounts(ctx, sessionReq(connect.NewRequest(&userv1.ListLinkedAccountsRequest{}), sessionID))
 	if err != nil || len(listed.Msg.GetAccounts()) != 1 {
 		t.Fatalf("ListLinkedAccounts after link = (%+v, %v), want 1", listed.Msg, err)
 	}
 
-	meResp, err = stack.users.GetMe(ctx, sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), sessionID))
+	meResp, err = stack.users.GetMe(ctx, sessionReq(connect.NewRequest(&userv1.GetMeRequest{}), sessionID))
 	if err != nil || !meResp.Msg.GetEmailVerified() {
 		t.Fatalf("GetMe after link = (%+v, %v), want email verified", meResp.Msg, err)
 	}
 
-	badLink := sessionReq(connect.NewRequest(&usersv1.LinkOAuthAccountRequest{
-		Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+	badLink := sessionReq(connect.NewRequest(&userv1.LinkOAuthAccountRequest{
+		Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
 	}), sessionID)
 	if _, err := stack.users.LinkOAuthAccount(ctx, badLink); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("LinkOAuthAccount without token error = %v, want invalid_argument", err)
 	}
 
-	noSessionLink := connect.NewRequest(&usersv1.LinkOAuthAccountRequest{
-		Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
-		Proof:    &usersv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
+	noSessionLink := connect.NewRequest(&userv1.LinkOAuthAccountRequest{
+		Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+		Proof:    &userv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
 	})
 	noSessionLink.Header().Set("x-api-key", testAPIKey)
 	if _, err := stack.users.LinkOAuthAccount(ctx, noSessionLink); connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -621,9 +623,9 @@ func TestLinkOAuthAccountEmailMismatch(t *testing.T) {
 	stack := newStack(t, fakeVerifier{profile: profile})
 	registered := register(t, stack, "ada@example.com")
 
-	linkReq := sessionReq(connect.NewRequest(&usersv1.LinkOAuthAccountRequest{
-		Provider: usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
-		Proof:    &usersv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
+	linkReq := sessionReq(connect.NewRequest(&userv1.LinkOAuthAccountRequest{
+		Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+		Proof:    &userv1.LinkOAuthAccountRequest_IdToken{IdToken: "tok"},
 	}), registered.GetSessionId())
 	_, err := stack.users.LinkOAuthAccount(ctx, linkReq)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
@@ -640,17 +642,17 @@ func TestSessionHeaderBranches(t *testing.T) {
 	ctx := context.Background()
 	registered := register(t, stack, "refresh@example.com")
 
-	bad := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), "not-a-uuid")
+	bad := sessionReq(connect.NewRequest(&userv1.GetMeRequest{}), "not-a-uuid")
 	if _, err := stack.users.GetMe(ctx, bad); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("GetMe malformed session header error = %v, want unauthenticated", err)
 	}
 
-	unknown := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), uuid.NewString())
+	unknown := sessionReq(connect.NewRequest(&userv1.GetMeRequest{}), uuid.NewString())
 	if _, err := stack.users.GetMe(ctx, unknown); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("GetMe unknown session error = %v, want unauthenticated", err)
 	}
 
-	ok := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), registered.GetSessionId())
+	ok := sessionReq(connect.NewRequest(&userv1.GetMeRequest{}), registered.GetSessionId())
 	if _, err := stack.users.GetMe(ctx, ok); err != nil {
 		t.Fatalf("GetMe valid: %v", err)
 	}
@@ -664,7 +666,7 @@ func TestHandlerErrorBranches(t *testing.T) {
 		stack := newStack(t, fakeVerifier{})
 		registered := register(t, stack, "err1@example.com")
 		stack.store.getUserErr = boom
-		req := sessionReq(connect.NewRequest(&usersv1.GetMeRequest{}), registered.GetSessionId())
+		req := sessionReq(connect.NewRequest(&userv1.GetMeRequest{}), registered.GetSessionId())
 		if _, err := stack.users.GetMe(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
 			t.Fatalf("GetMe error = %v, want internal", err)
 		}
@@ -674,7 +676,7 @@ func TestHandlerErrorBranches(t *testing.T) {
 		stack := newStack(t, fakeVerifier{})
 		registered := register(t, stack, "err2@example.com")
 		stack.store.revokeErr = boom
-		req := sessionReq(connect.NewRequest(&usersv1.LogoutRequest{}), registered.GetSessionId())
+		req := sessionReq(connect.NewRequest(&userv1.LogoutRequest{}), registered.GetSessionId())
 		if _, err := stack.users.Logout(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
 			t.Fatalf("Logout error = %v, want internal", err)
 		}
@@ -684,7 +686,7 @@ func TestHandlerErrorBranches(t *testing.T) {
 		stack := newStack(t, fakeVerifier{})
 		registered := register(t, stack, "err3@example.com")
 		stack.store.listErr = boom
-		req := sessionReq(connect.NewRequest(&usersv1.ListSessionsRequest{}), registered.GetSessionId())
+		req := sessionReq(connect.NewRequest(&userv1.ListSessionsRequest{}), registered.GetSessionId())
 		if _, err := stack.users.ListSessions(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
 			t.Fatalf("ListSessions error = %v, want internal", err)
 		}
@@ -693,7 +695,7 @@ func TestHandlerErrorBranches(t *testing.T) {
 	t.Run("cleanup error is internal", func(t *testing.T) {
 		stack := newStack(t, fakeVerifier{})
 		stack.store.cleanupErr = boom
-		req := connect.NewRequest(&usersv1.CleanupRequest{BatchLimit: 5})
+		req := connect.NewRequest(&userv1.CleanupRequest{BatchLimit: 5})
 		req.Header().Set("x-api-key", testAPIKey)
 		if _, err := stack.users.Cleanup(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
 			t.Fatalf("Cleanup error = %v, want internal", err)
@@ -710,7 +712,7 @@ func TestHandlerServiceErrorBranches(t *testing.T) {
 		stack := newStack(t, fakeVerifier{})
 		registered := register(t, stack, "reverr@example.com")
 		stack.store.revokeErr = boom
-		req := sessionReq(connect.NewRequest(&usersv1.RevokeSessionRequest{SessionId: registered.GetSessionId()}), registered.GetSessionId())
+		req := sessionReq(connect.NewRequest(&userv1.RevokeSessionRequest{SessionId: registered.GetSessionId()}), registered.GetSessionId())
 		if _, err := stack.users.RevokeSession(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
 			t.Fatalf("RevokeSession error = %v, want internal", err)
 		}
@@ -721,7 +723,7 @@ func TestHandlerServiceErrorBranches(t *testing.T) {
 		usageSvc := usageservice.NewService(failing, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
 		stack := newStackWithUsage(t, usageSvc)
 		registered := register(t, stack, "usageerr@example.com")
-		req := sessionReq(connect.NewRequest(&usersv1.GetUsageRequest{}), registered.GetSessionId())
+		req := sessionReq(connect.NewRequest(&userv1.GetUsageRequest{}), registered.GetSessionId())
 		if _, err := stack.users.GetUsage(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
 			t.Fatalf("GetUsage error = %v, want internal", err)
 		}
@@ -743,7 +745,7 @@ func TestLogoutInvalidatorFailureStillSucceeds(t *testing.T) {
 	registered := register(t, stack, "inv@example.com")
 	stack.invalidator.err = errors.New("cache down")
 
-	req := sessionReq(connect.NewRequest(&usersv1.LogoutAllRequest{}), registered.GetSessionId())
+	req := sessionReq(connect.NewRequest(&userv1.LogoutAllRequest{}), registered.GetSessionId())
 	if _, err := stack.users.LogoutAll(context.Background(), req); err != nil {
 		t.Fatalf("LogoutAll with failing invalidator: %v", err)
 	}
@@ -755,22 +757,22 @@ func TestUserHandlerDirectUnauthenticatedBranches(t *testing.T) {
 	handler := authhandlers.NewUser(authsvc.NewUserService(store, store, fakeInvalidator{}), usageSvc, nil)
 	ctx := context.Background()
 
-	if _, err := handler.GetMe(ctx, connect.NewRequest(&usersv1.GetMeRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := handler.GetMe(ctx, connect.NewRequest(&userv1.GetMeRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("GetMe error = %v, want unauthenticated", err)
 	}
-	if _, err := handler.Logout(ctx, connect.NewRequest(&usersv1.LogoutRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := handler.Logout(ctx, connect.NewRequest(&userv1.LogoutRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("Logout error = %v, want unauthenticated", err)
 	}
-	if _, err := handler.LogoutAll(ctx, connect.NewRequest(&usersv1.LogoutAllRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := handler.LogoutAll(ctx, connect.NewRequest(&userv1.LogoutAllRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("LogoutAll error = %v, want unauthenticated", err)
 	}
-	if _, err := handler.ListSessions(ctx, connect.NewRequest(&usersv1.ListSessionsRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := handler.ListSessions(ctx, connect.NewRequest(&userv1.ListSessionsRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("ListSessions error = %v, want unauthenticated", err)
 	}
-	if _, err := handler.RevokeSession(ctx, connect.NewRequest(&usersv1.RevokeSessionRequest{SessionId: uuid.NewString()})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := handler.RevokeSession(ctx, connect.NewRequest(&userv1.RevokeSessionRequest{SessionId: uuid.NewString()})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("RevokeSession error = %v, want unauthenticated", err)
 	}
-	if _, err := handler.GetUsage(ctx, connect.NewRequest(&usersv1.GetUsageRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := handler.GetUsage(ctx, connect.NewRequest(&userv1.GetUsageRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("GetUsage error = %v, want unauthenticated", err)
 	}
 }

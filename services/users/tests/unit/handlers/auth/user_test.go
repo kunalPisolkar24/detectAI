@@ -19,8 +19,8 @@ import (
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	usagemodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/usage"
 	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
+	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
 const testAPIKey = "users-inbound-key-16"
@@ -68,23 +68,23 @@ func (f fakeSubscriptions) ListPaymentSubscriptionsForUser(context.Context, uuid
 	return f.subs, f.err
 }
 
-func newClient(t *testing.T, usage *usageservice.Service) usersv1connect.UserServiceClient {
+func newClient(t *testing.T, usage *usageservice.Service) userconnect.UserServiceClient {
 	t.Helper()
 	handler := authhandlers.NewUser(nil, usage, nil)
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 	)
-	path, h := usersv1connect.NewUserServiceHandler(handler, interceptors)
+	path, h := userconnect.NewUserServiceHandler(handler, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return usersv1connect.NewUserServiceClient(srv.Client(), srv.URL)
+	return userconnect.NewUserServiceClient(srv.Client(), srv.URL)
 }
 
-func getUsageRequest(sessionID uuid.UUID) *connect.Request[usersv1.GetUsageRequest] {
-	req := connect.NewRequest(&usersv1.GetUsageRequest{})
+func getUsageRequest(sessionID uuid.UUID) *connect.Request[userv1.GetUsageRequest] {
+	req := connect.NewRequest(&userv1.GetUsageRequest{})
 	req.Header().Set("x-api-key", testAPIKey)
 	if sessionID != uuid.Nil {
 		req.Header().Set("X-Session-Id", sessionID.String())

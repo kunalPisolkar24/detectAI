@@ -66,7 +66,7 @@ func TestPaymentsHandleMapsAttributes(t *testing.T) {
 	if err := paymentsConsumer(srv.URL).Handle(context.Background(), msg); err != nil {
 		t.Fatal(err)
 	}
-	if cap.path != "/users.v1.PaymentService/IngestEvent" {
+	if cap.path != "/users.v1.PaymentWorkerService/IngestEvent" {
 		t.Fatalf("path = %s", cap.path)
 	}
 	if cap.header.Get("x-api-key") != "local-dev-api-key-16-chars" || cap.header.Get("Connect-Protocol-Version") != "1" {

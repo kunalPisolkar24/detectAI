@@ -12,14 +12,14 @@ import (
 	authintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	chatsservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/chats"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/chats"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	chatsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/chats/usersv1connect"
 )
 
 type Chat struct {
 	chats *chatsservice.Service
 }
 
-var _ usersv1connect.ChatServiceHandler = (*Chat)(nil)
+var _ chatsconnect.ChatServiceHandler = (*Chat)(nil)
 
 func NewChat(chats *chatsservice.Service) *Chat {
 	return &Chat{chats: chats}
