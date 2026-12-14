@@ -19,7 +19,7 @@ func NewPayments(client *usersclient.Client, environment string) *Payments {
 	return &Payments{client: client, environment: environment}
 }
 
-func (p *Payments) Name() string { return "payments" }
+func (p *Payments) Name() string { return consumerName }
 
 // Handle acks permanently invalid messages instead of returning them for
 // redelivery: an unmappable message, or one users rejected as structurally

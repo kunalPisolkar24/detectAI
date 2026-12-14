@@ -14,13 +14,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/usersclient"
 )
 
-// payloadEnvelope is the fallback id/timestamp source when SQS attributes are absent.
-type payloadEnvelope struct {
-	EventID    string `json:"event_id"`
-	EventType  string `json:"event_type"`
-	OccurredAt string `json:"occurred_at"`
-}
-
 // mapMessage builds the ingest request; attributes win over the body envelope.
 func mapMessage(msg contracts.Message, environment string) (usersclient.IngestRequest, error) {
 	if len(msg.Body) == 0 {
@@ -30,21 +23,21 @@ func mapMessage(msg contracts.Message, environment string) (usersclient.IngestRe
 	_ = json.Unmarshal(msg.Body, &envelope)
 
 	attr := func(key string) string { return strings.TrimSpace(msg.Attributes[key]) }
-	eventID := firstNonEmpty(attr("event_id"), envelope.EventID)
-	eventType := firstNonEmpty(attr("event_type"), envelope.EventType)
+	eventID := firstNonEmpty(attr(attrEventID), envelope.EventID)
+	eventType := firstNonEmpty(attr(attrEventType), envelope.EventType)
 	if eventID == "" {
 		return usersclient.IngestRequest{}, fmt.Errorf("payments: missing event_id")
 	}
 	if eventType == "" {
 		return usersclient.IngestRequest{}, fmt.Errorf("payments: missing event_type")
 	}
-	occurredRaw := firstNonEmpty(attr("occurred_at"), envelope.OccurredAt)
+	occurredRaw := firstNonEmpty(attr(attrOccurredAt), envelope.OccurredAt)
 	occurred, err := parseOccurred(occurredRaw)
 	if err != nil {
 		return usersclient.IngestRequest{}, fmt.Errorf("payments: %w", err)
 	}
 
-	userID := attr("user_id")
+	userID := attr(attrUserID)
 	if userID != "" {
 		if _, err := uuid.Parse(userID); err != nil {
 			slog.Warn("payments: omitting non-uuid user_id attribute", "event_id", eventID)
@@ -57,11 +50,11 @@ func mapMessage(msg contracts.Message, environment string) (usersclient.IngestRe
 		Environment:    environment,
 		EventType:      eventType,
 		OccurredAt:     occurred.Format(time.RFC3339Nano),
-		Source:         attr("source"),
+		Source:         attr(attrSource),
 		UserID:         userID,
-		CustomerID:     attr("customer_id"),
-		SubscriptionID: attr("subscription_id"),
-		TransactionID:  attr("transaction_id"),
+		CustomerID:     attr(attrCustomerID),
+		SubscriptionID: attr(attrSubscriptionID),
+		TransactionID:  attr(attrTransactionID),
 		Payload:        msg.Body,
 	}, nil
 }

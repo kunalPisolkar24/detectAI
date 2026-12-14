@@ -4,6 +4,7 @@ package router
 import (
 	"github.com/gin-gonic/gin"
 
+	"github.com/kunalPisolkar24/detectAI/services/workers/internal/handlers/probes"
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/observability"
 )
 
@@ -15,7 +16,7 @@ func New(obs observability.Telemetry) *gin.Engine {
 	r.Use(gin.Logger(), gin.Recovery())
 
 	v1 := r.Group("/api/v1")
-	v1.GET("/health", Health)
-	v1.GET("/ready", Ready)
+	v1.GET("/health", probes.Health)
+	v1.GET("/ready", probes.Ready)
 	return r
 }

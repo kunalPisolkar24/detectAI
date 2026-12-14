@@ -18,15 +18,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/observability/adapters"
 )
 
-// Instrument names are frozen; a rename is a dashboard/alert migration, not an edit.
-const (
-	InstrumentJobs               = "workers_jobs_total"
-	InstrumentDuration           = "workers_job_duration_seconds"
-	InstrumentFailures           = "workers_job_failures_total"
-	InstrumentDownstreamRequests = "workers_downstream_requests_total"
-	InstrumentDownstreamDuration = "workers_downstream_duration_seconds"
-)
-
 // TelemetryService realizes the Telemetry seam on the started SDK providers.
 type TelemetryService struct {
 	serviceName string
@@ -79,26 +70,26 @@ func (s *TelemetryService) TrackJob(ctx context.Context, job string) (context.Co
 	return ctx, func() { span.End() }
 }
 
-func (s *TelemetryService) RecordJob(job, status string, duration time.Duration) {
+func (s *TelemetryService) RecordJob(job string, status JobStatus, duration time.Duration) {
 	labels := otelmetric.WithAttributes(
 		attribute.String("job", job),
-		attribute.String("status", status),
+		attribute.String("status", string(status)),
 	)
 	s.jobs.Add(context.Background(), 1, labels)
 	s.duration.Record(context.Background(), duration.Seconds(), labels)
 }
 
-func (s *TelemetryService) RecordFailure(job, reason string) {
+func (s *TelemetryService) RecordFailure(job string, reason FailureReason) {
 	s.failures.Add(context.Background(), 1, otelmetric.WithAttributes(
 		attribute.String("job", job),
-		attribute.String("reason", reason),
+		attribute.String("reason", string(reason)),
 	))
 }
 
-func (s *TelemetryService) RecordDownstream(procedure, code string, duration time.Duration) {
+func (s *TelemetryService) RecordDownstream(procedure string, code DownstreamCode, duration time.Duration) {
 	s.downstreamRequests.Add(context.Background(), 1, otelmetric.WithAttributes(
 		attribute.String("procedure", procedure),
-		attribute.String("code", code),
+		attribute.String("code", string(code)),
 	))
 	s.downstreamDuration.Record(context.Background(), duration.Seconds(),
 		otelmetric.WithAttributes(attribute.String("procedure", procedure)))

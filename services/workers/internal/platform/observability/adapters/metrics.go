@@ -3,15 +3,12 @@ package adapters
 import (
 	"context"
 	"fmt"
-	"time"
 
 	otelmetric "go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdkmetricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 )
-
-const exportInterval = 15 * time.Second
 
 // MetricsAdapter owns one MeterProvider reading on the push cadence.
 type MetricsAdapter struct {
@@ -38,7 +35,7 @@ func (a *MetricsAdapter) Meter() (otelmetric.Meter, error) {
 	if a.provider == nil {
 		return nil, fmt.Errorf("adapters: the metrics provider never started")
 	}
-	return a.provider.Meter("workers"), nil
+	return a.provider.Meter(meterName), nil
 }
 
 // Flush pushes pending metrics without tearing the provider down.

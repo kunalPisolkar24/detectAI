@@ -30,18 +30,6 @@ type Config struct {
 	OTelSampleRatio   float64
 }
 
-const (
-	defaultPort        = 8096
-	defaultDrain       = 5 * time.Second
-	defaultPollWait    = 20 * time.Second
-	defaultPollBatch   = 10
-	defaultIngest      = 30 * time.Second
-	minCredentialChars = 16
-	defaultOTelName    = "workers"
-	defaultOTelVersion = "dev"
-	defaultSampleRatio = 1.0
-)
-
 // Resolve reads one plane source: the users URL, API key and payments queue
 // URL are mandatory; malformed durations fail the boot; a set OTel endpoint
 // requires the ingest license key.

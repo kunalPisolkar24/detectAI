@@ -23,10 +23,10 @@ type Poller struct {
 	obs           observability.Telemetry
 }
 
-func NewPoller(queue Queue, consumer contracts.Consumer, batchSize int, wait, backoff, ingestTimeout time.Duration, obs observability.Telemetry) *Poller {
+func NewPoller(deps Dependencies) *Poller {
 	return &Poller{
-		queue: queue, consumer: consumer, batchSize: batchSize,
-		wait: wait, backoff: backoff, ingestTimeout: ingestTimeout, obs: obs,
+		queue: deps.Queue, consumer: deps.Consumer, batchSize: deps.BatchSize,
+		wait: deps.Wait, backoff: deps.Backoff, ingestTimeout: deps.IngestTimeout, obs: deps.Telemetry,
 	}
 }
 
@@ -59,7 +59,7 @@ func (p *Poller) process(ctx context.Context, msgs []Message) {
 	status := observability.JobSuccess
 	if len(failed) > 0 {
 		status = observability.JobError
-		p.obs.RecordFailure(p.consumer.Name(), "message_failed")
+		p.obs.RecordFailure(p.consumer.Name(), observability.FailureMessageFailed)
 	}
 	p.obs.RecordJob(p.consumer.Name(), status, elapsed)
 	slog.InfoContext(trackCtx, "batch completed", "consumer", p.consumer.Name(), "status", status,
@@ -82,16 +82,6 @@ func (p *Poller) process(ctx context.Context, msgs []Message) {
 	if err := p.queue.DeleteBatch(ctx, succeeded); err != nil {
 		slog.Warn("queue: delete batch failed; messages will redeliver", "consumer", p.consumer.Name(), "error", err)
 	}
-}
-
-func contractsOf(msgs []Message) []contracts.Message {
-	out := make([]contracts.Message, 0, len(msgs))
-	for _, msg := range msgs {
-		out = append(out, contracts.Message{
-			ID: msg.ID, Body: msg.Body, Attributes: msg.Attributes,
-		})
-	}
-	return out
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

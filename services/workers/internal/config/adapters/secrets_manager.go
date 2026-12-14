@@ -9,16 +9,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 )
 
-// SecretsName is the secrets blob the seeding contract provisions for this service.
-const SecretsName = "detectai/workers/secrets"
-
-const fetchFix = "apply the plane it reads (make secrets-apply) and check the runtime role"
-
-// SecretsClient is the transport interface; the SDK ships no service-wide equivalent.
-type SecretsClient interface {
-	GetSecretValue(ctx context.Context, params *secretsmanager.GetSecretValueInput, optFns ...func(*secretsmanager.Options)) (*secretsmanager.GetSecretValueOutput, error)
-}
-
 // SecretsManagerAdapter reads the service's secrets blob as a JSON object of key/value strings.
 type SecretsManagerAdapter struct {
 	client SecretsClient

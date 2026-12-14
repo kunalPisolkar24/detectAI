@@ -79,7 +79,15 @@ func TestPollerDeletesOnlySuccesses(t *testing.T) {
 		{ID: "m3", ReceiptHandle: "r3"},
 	}}}
 	logs := captureLogs(t)
-	poller := queue.NewPoller(fq, stubConsumer{failID: "m2"}, 10, time.Millisecond, time.Millisecond, time.Second, observability.NullTelemetry{})
+	poller := queue.NewPoller(queue.Dependencies{
+		Queue:         fq,
+		Consumer:      stubConsumer{failID: "m2"},
+		BatchSize:     10,
+		Wait:          time.Millisecond,
+		Backoff:       time.Millisecond,
+		IngestTimeout: time.Second,
+		Telemetry:     observability.NullTelemetry{},
+	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
@@ -103,7 +111,15 @@ func TestPollerDeletesOnlySuccesses(t *testing.T) {
 func TestPollerStopsDuringBackoffOnCancel(t *testing.T) {
 	fq := &fakeQueue{}
 	fq.receiveErr = errors.New("elasticmq down")
-	poller := queue.NewPoller(fq, stubConsumer{}, 10, time.Millisecond, 30*time.Second, time.Second, observability.NullTelemetry{})
+	poller := queue.NewPoller(queue.Dependencies{
+		Queue:         fq,
+		Consumer:      stubConsumer{},
+		BatchSize:     10,
+		Wait:          time.Millisecond,
+		Backoff:       30 * time.Second,
+		IngestTimeout: time.Second,
+		Telemetry:     observability.NullTelemetry{},
+	})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -125,7 +141,15 @@ func TestPollerSurvivesDeleteError(t *testing.T) {
 		batches:   [][]queue.Message{{{ID: "m1", ReceiptHandle: "r1"}}},
 		deleteErr: errors.New("delete down"),
 	}
-	poller := queue.NewPoller(fq, stubConsumer{}, 10, time.Millisecond, time.Millisecond, time.Second, observability.NullTelemetry{})
+	poller := queue.NewPoller(queue.Dependencies{
+		Queue:         fq,
+		Consumer:      stubConsumer{},
+		BatchSize:     10,
+		Wait:          time.Millisecond,
+		Backoff:       time.Millisecond,
+		IngestTimeout: time.Second,
+		Telemetry:     observability.NullTelemetry{},
+	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
@@ -140,7 +164,15 @@ func TestPollerSurvivesDeleteError(t *testing.T) {
 
 func TestPollerSurvivesReceiveError(t *testing.T) {
 	fq := &fakeQueue{receiveErr: errors.New("elasticmq down")}
-	poller := queue.NewPoller(fq, stubConsumer{}, 10, time.Millisecond, time.Millisecond, time.Second, observability.NullTelemetry{})
+	poller := queue.NewPoller(queue.Dependencies{
+		Queue:         fq,
+		Consumer:      stubConsumer{},
+		BatchSize:     10,
+		Wait:          time.Millisecond,
+		Backoff:       time.Millisecond,
+		IngestTimeout: time.Second,
+		Telemetry:     observability.NullTelemetry{},
+	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()

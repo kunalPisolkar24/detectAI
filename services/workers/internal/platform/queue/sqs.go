@@ -10,12 +10,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
 )
 
-// SQSClient is the transport interface; the SDK ships no service-wide equivalent.
-type SQSClient interface {
-	ReceiveMessage(ctx context.Context, params *sqs.ReceiveMessageInput, optFns ...func(*sqs.Options)) (*sqs.ReceiveMessageOutput, error)
-	DeleteMessageBatch(ctx context.Context, params *sqs.DeleteMessageBatchInput, optFns ...func(*sqs.Options)) (*sqs.DeleteMessageBatchOutput, error)
-}
-
 // SQSQueue receives and deletes on one queue URL.
 type SQSQueue struct {
 	client SQSClient
@@ -32,7 +26,7 @@ func (q *SQSQueue) Receive(ctx context.Context, batchSize int, wait time.Duratio
 		QueueUrl:              aws.String(q.url),
 		MaxNumberOfMessages:   int32(batchSize),
 		WaitTimeSeconds:       seconds,
-		MessageAttributeNames: []string{"All"},
+		MessageAttributeNames: []string{allMessageAttributes},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("queue: receive: %w", err)

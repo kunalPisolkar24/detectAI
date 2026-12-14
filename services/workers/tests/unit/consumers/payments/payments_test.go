@@ -45,7 +45,7 @@ func server(t *testing.T, cap *captured) *httptest.Server {
 }
 
 func paymentsConsumer(url string) *payments.Payments {
-	return payments.NewPayments(usersclient.New(url, "local-dev-api-key-16-chars", observability.NullTelemetry{}), "sandbox")
+	return payments.NewPayments(usersclient.New(usersclient.Dependencies{BaseURL: url, APIKey: "local-dev-api-key-16-chars", Telemetry: observability.NullTelemetry{}}), "sandbox")
 }
 
 func TestPaymentsHandleMapsAttributes(t *testing.T) {

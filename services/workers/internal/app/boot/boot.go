@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"time"
 
 	awsload "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
@@ -14,8 +13,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/queue"
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/router"
 )
-
-const bootBudget = 10 * time.Second
 
 // IsLambdaEnvironment reports whether the Lambda runtime injected its
 // Runtime API endpoint — present only inside a Lambda execution environment.
@@ -73,7 +70,15 @@ func startPollers(ctx context.Context, cfg config.Config, core *Core) error {
 		})
 	}
 	paymentsQueue := queue.NewSQSQueue(client, cfg.PaymentsQueueURL)
-	poller := queue.NewPoller(paymentsQueue, core.Payments, cfg.PollBatchSize, cfg.PollWait, 2*time.Second, cfg.IngestTimeout, core.Obs)
+	poller := queue.NewPoller(queue.Dependencies{
+		Queue:         paymentsQueue,
+		Consumer:      core.Payments,
+		BatchSize:     cfg.PollBatchSize,
+		Wait:          cfg.PollWait,
+		Backoff:       pollBackoff,
+		IngestTimeout: cfg.IngestTimeout,
+		Telemetry:     core.Obs,
+	})
 	go poller.Run(ctx)
 	return nil
 }

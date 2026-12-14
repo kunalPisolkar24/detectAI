@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/consumers"
@@ -18,8 +17,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/observability/otel"
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/usersclient"
 )
-
-const telemetryBudget = 15 * time.Second
 
 // Core is the dependency set both entrypoints share.
 type Core struct {
@@ -35,7 +32,11 @@ func newCore(ctx context.Context, cfg config.Config, flick string, lifecycle *Li
 	if err != nil {
 		return nil, fmt.Errorf("boot: observability: %w", err)
 	}
-	client := usersclient.New(cfg.UsersBaseURL, cfg.UsersAPIKey, obs)
+	client := usersclient.New(usersclient.Dependencies{
+		BaseURL:   cfg.UsersBaseURL,
+		APIKey:    cfg.UsersAPIKey,
+		Telemetry: obs,
+	})
 	paymentsConsumer := payments.NewPayments(client, cfg.PaddleEnvironment)
 	registry := consumers.NewRegistry(map[string]contracts.Consumer{
 		cfg.PaymentsQueueARN: paymentsConsumer,
@@ -46,7 +47,13 @@ func newCore(ctx context.Context, cfg config.Config, flick string, lifecycle *Li
 // BootObservability installs structured JSON logging and registers the drain.
 func BootObservability(cfg config.Config, flick string, lifecycle *Lifecycle) (observability.Telemetry, error) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	obs, err := otel.Boot(cfg, flick)
+	obs, err := otel.Boot(otel.Config{
+		Endpoint:       cfg.OTelEndpoint,
+		LicenseKey:     cfg.NewRelicKey,
+		ServiceName:    cfg.OTelName,
+		ServiceVersion: cfg.OTelVersion,
+		SampleRatio:    cfg.OTelSampleRatio,
+	}, flick)
 	if err != nil {
 		return nil, err
 	}
