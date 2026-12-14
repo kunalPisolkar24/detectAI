@@ -7,7 +7,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
+	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
 )
 
 func chatToProto(chat chatmodels.Chat) *chatv1.Chat {

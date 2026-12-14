@@ -16,7 +16,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
-	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
+	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
 )
 
 type scope string

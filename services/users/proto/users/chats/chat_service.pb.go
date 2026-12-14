@@ -26,7 +26,7 @@ var File_users_chats_chat_service_proto protoreflect.FileDescriptor
 
 const file_users_chats_chat_service_proto_rawDesc = "" +
 	"\n" +
-	"\x1eusers/chats/chat_service.proto\x12\busers.v1\x1a\x18chats/chat_service.proto\x1a\x1bgoogle/protobuf/empty.proto2\xb5\x04\n" +
+	"\x1eusers/chats/chat_service.proto\x12\busers.v1\x1a\x10chats/chat.proto\x1a\x18chats/chat_service.proto\x1a\x13chats/message.proto\x1a\x1bgoogle/protobuf/empty.proto2\xb5\x04\n" +
 	"\vChatService\x129\n" +
 	"\n" +
 	"CreateChat\x12\x1b.chats.v1.CreateChatRequest\x1a\x0e.chats.v1.Chat\x123\n" +

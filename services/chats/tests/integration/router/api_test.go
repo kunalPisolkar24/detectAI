@@ -27,8 +27,8 @@ import (
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/router"
 	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
-	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
+	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
+	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
 

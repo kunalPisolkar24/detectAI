@@ -2,7 +2,7 @@
 
 The wire contract for the chats service: eight Connect RPCs over Gin. Storage decisions live in [data-model.md](references/data-model.md); the cache overlay in [cache.md](references/cache.md). Usage-level docs: [RPC API](../docs/reference/rpc-api.md).
 
-The proto source of truth is [`proto/chat_service.proto`](../proto/chat_service.proto); this spec records the decisions behind it.
+The proto source of truth is [`proto/chats/chat_service.proto`](../proto/chats/chat_service.proto); this spec records the decisions behind it.
 
 ## Surface
 
@@ -149,7 +149,7 @@ Redis never fails an RPC: reads degrade to Mongo, a failed invalidation is logge
 
 ## Transport and codegen
 
-connect-go mounted on the existing gin engine — the `grpchealth` surface and `/api/v1` probes are unchanged. The server speaks HTTP/1 + unencrypted H2C; connect-go negotiates gRPC, gRPC-Web, and the Connect protocol on one handler. The contract source of truth is `services/chats/proto/chat_service.proto`; `buf generate` emits the Go stubs (`package chatv1`), and a connect-es TypeScript client for the BFF is the sanctioned cross-service artifact.
+connect-go mounted on the existing gin engine — the `grpchealth` surface and `/api/v1` probes are unchanged. The server speaks HTTP/1 + unencrypted H2C; connect-go negotiates gRPC, gRPC-Web, and the Connect protocol on one handler. The contract source of truth is `services/chats/proto/chats/chat_service.proto`; `buf generate` emits the Go stubs (`package chatv1`), and a connect-es TypeScript client for the BFF is the sanctioned cross-service artifact.
 
 ## Reflection
 

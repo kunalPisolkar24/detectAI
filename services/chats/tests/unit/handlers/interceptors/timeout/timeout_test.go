@@ -9,7 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	timeout "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/timeout"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
+	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
 )
 
 func TestTimeoutInterceptorEndsABlockedCall(t *testing.T) {

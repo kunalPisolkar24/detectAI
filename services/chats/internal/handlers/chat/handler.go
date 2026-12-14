@@ -9,8 +9,8 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
-	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
+	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
+	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
 )
 
 // Handler serves the ChatService surface; the identity of every request comes

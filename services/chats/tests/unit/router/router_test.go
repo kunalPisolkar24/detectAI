@@ -21,8 +21,8 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/router"
-	"github.com/kunalPisolkar24/detectAI/services/chats/proto"
-	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
+	"github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
+	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
 )
 
 const testAPIKey = "key-0123456789abcdef79"
@@ -202,13 +202,13 @@ func TestReflectionAdvertisesTheChatService(t *testing.T) {
 		t.Fatalf("FileContainingSymbol: %v", err)
 	}
 	if !carriesChatService(files) {
-		t.Fatalf("reflected files = %v, want chat_service.proto carrying ChatService", fileNames(files))
+		t.Fatalf("reflected files = %v, want chats/chat_service.proto carrying ChatService", fileNames(files))
 	}
 }
 
 func carriesChatService(files []*descriptorpb.FileDescriptorProto) bool {
 	for _, file := range files {
-		if file.GetName() != "chat_service.proto" {
+		if file.GetName() != "chats/chat_service.proto" {
 			continue
 		}
 		for _, service := range file.GetService() {

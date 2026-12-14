@@ -12,7 +12,7 @@ import (
 	chathandler "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
+	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
 )
 
 func TestEveryRPCRejectsAMissingOwner(t *testing.T) {

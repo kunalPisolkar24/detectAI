@@ -14,7 +14,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
+	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
 )
 
 const testAPIKey = "key-0123456789abcdef79"

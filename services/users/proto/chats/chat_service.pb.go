@@ -10,7 +10,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
-	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -24,352 +23,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type Role int32
-
-const (
-	Role_ROLE_UNSPECIFIED Role = 0
-	Role_ROLE_USER        Role = 1
-	Role_ROLE_ASSISTANT   Role = 2
-)
-
-// Enum value maps for Role.
-var (
-	Role_name = map[int32]string{
-		0: "ROLE_UNSPECIFIED",
-		1: "ROLE_USER",
-		2: "ROLE_ASSISTANT",
-	}
-	Role_value = map[string]int32{
-		"ROLE_UNSPECIFIED": 0,
-		"ROLE_USER":        1,
-		"ROLE_ASSISTANT":   2,
-	}
-)
-
-func (x Role) Enum() *Role {
-	p := new(Role)
-	*p = x
-	return p
-}
-
-func (x Role) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (Role) Descriptor() protoreflect.EnumDescriptor {
-	return file_chats_chat_service_proto_enumTypes[0].Descriptor()
-}
-
-func (Role) Type() protoreflect.EnumType {
-	return &file_chats_chat_service_proto_enumTypes[0]
-}
-
-func (x Role) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use Role.Descriptor instead.
-func (Role) EnumDescriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{0}
-}
-
-type Model int32
-
-const (
-	Model_MODEL_UNSPECIFIED Model = 0
-	Model_MODEL_SPARK       Model = 1
-	Model_MODEL_FLARE       Model = 2
-)
-
-// Enum value maps for Model.
-var (
-	Model_name = map[int32]string{
-		0: "MODEL_UNSPECIFIED",
-		1: "MODEL_SPARK",
-		2: "MODEL_FLARE",
-	}
-	Model_value = map[string]int32{
-		"MODEL_UNSPECIFIED": 0,
-		"MODEL_SPARK":       1,
-		"MODEL_FLARE":       2,
-	}
-)
-
-func (x Model) Enum() *Model {
-	p := new(Model)
-	*p = x
-	return p
-}
-
-func (x Model) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (Model) Descriptor() protoreflect.EnumDescriptor {
-	return file_chats_chat_service_proto_enumTypes[1].Descriptor()
-}
-
-func (Model) Type() protoreflect.EnumType {
-	return &file_chats_chat_service_proto_enumTypes[1]
-}
-
-func (x Model) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use Model.Descriptor instead.
-func (Model) EnumDescriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{1}
-}
-
-type AnalysisState int32
-
-const (
-	AnalysisState_ANALYSIS_STATE_UNSPECIFIED AnalysisState = 0
-	AnalysisState_ANALYSIS_STATE_RUNNING     AnalysisState = 1
-	AnalysisState_ANALYSIS_STATE_COMPLETED   AnalysisState = 2
-	AnalysisState_ANALYSIS_STATE_FAILED      AnalysisState = 3
-	AnalysisState_ANALYSIS_STATE_CANCELLED   AnalysisState = 4
-)
-
-// Enum value maps for AnalysisState.
-var (
-	AnalysisState_name = map[int32]string{
-		0: "ANALYSIS_STATE_UNSPECIFIED",
-		1: "ANALYSIS_STATE_RUNNING",
-		2: "ANALYSIS_STATE_COMPLETED",
-		3: "ANALYSIS_STATE_FAILED",
-		4: "ANALYSIS_STATE_CANCELLED",
-	}
-	AnalysisState_value = map[string]int32{
-		"ANALYSIS_STATE_UNSPECIFIED": 0,
-		"ANALYSIS_STATE_RUNNING":     1,
-		"ANALYSIS_STATE_COMPLETED":   2,
-		"ANALYSIS_STATE_FAILED":      3,
-		"ANALYSIS_STATE_CANCELLED":   4,
-	}
-)
-
-func (x AnalysisState) Enum() *AnalysisState {
-	p := new(AnalysisState)
-	*p = x
-	return p
-}
-
-func (x AnalysisState) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AnalysisState) Descriptor() protoreflect.EnumDescriptor {
-	return file_chats_chat_service_proto_enumTypes[2].Descriptor()
-}
-
-func (AnalysisState) Type() protoreflect.EnumType {
-	return &file_chats_chat_service_proto_enumTypes[2]
-}
-
-func (x AnalysisState) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AnalysisState.Descriptor instead.
-func (AnalysisState) EnumDescriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{2}
-}
-
-type Label int32
-
-const (
-	Label_LABEL_UNSPECIFIED Label = 0
-	Label_LABEL_AI          Label = 1
-	Label_LABEL_HUMAN       Label = 2
-)
-
-// Enum value maps for Label.
-var (
-	Label_name = map[int32]string{
-		0: "LABEL_UNSPECIFIED",
-		1: "LABEL_AI",
-		2: "LABEL_HUMAN",
-	}
-	Label_value = map[string]int32{
-		"LABEL_UNSPECIFIED": 0,
-		"LABEL_AI":          1,
-		"LABEL_HUMAN":       2,
-	}
-)
-
-func (x Label) Enum() *Label {
-	p := new(Label)
-	*p = x
-	return p
-}
-
-func (x Label) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (Label) Descriptor() protoreflect.EnumDescriptor {
-	return file_chats_chat_service_proto_enumTypes[3].Descriptor()
-}
-
-func (Label) Type() protoreflect.EnumType {
-	return &file_chats_chat_service_proto_enumTypes[3]
-}
-
-func (x Label) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use Label.Descriptor instead.
-func (Label) EnumDescriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{3}
-}
-
-type Chat struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	Messages      []*Message             `protobuf:"bytes,5,rep,name=messages,proto3" json:"messages,omitempty"`                       // head page only, GetChat
-	NextCursor    string                 `protobuf:"bytes,6,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"` // set when the messages page is not the end
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Chat) Reset() {
-	*x = Chat{}
-	mi := &file_chats_chat_service_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Chat) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Chat) ProtoMessage() {}
-
-func (x *Chat) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Chat.ProtoReflect.Descriptor instead.
-func (*Chat) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *Chat) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *Chat) GetTitle() string {
-	if x != nil {
-		return x.Title
-	}
-	return ""
-}
-
-func (x *Chat) GetCreatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.CreatedAt
-	}
-	return nil
-}
-
-func (x *Chat) GetUpdatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.UpdatedAt
-	}
-	return nil
-}
-
-func (x *Chat) GetMessages() []*Message {
-	if x != nil {
-		return x.Messages
-	}
-	return nil
-}
-
-func (x *Chat) GetNextCursor() string {
-	if x != nil {
-		return x.NextCursor
-	}
-	return ""
-}
-
-type ChatSummary struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ChatSummary) Reset() {
-	*x = ChatSummary{}
-	mi := &file_chats_chat_service_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ChatSummary) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ChatSummary) ProtoMessage() {}
-
-func (x *ChatSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ChatSummary.ProtoReflect.Descriptor instead.
-func (*ChatSummary) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *ChatSummary) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *ChatSummary) GetTitle() string {
-	if x != nil {
-		return x.Title
-	}
-	return ""
-}
-
-func (x *ChatSummary) GetUpdatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.UpdatedAt
-	}
-	return nil
-}
-
 type ListChatsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Chats         []*ChatSummary         `protobuf:"bytes,1,rep,name=chats,proto3" json:"chats,omitempty"`
@@ -379,7 +32,7 @@ type ListChatsResponse struct {
 
 func (x *ListChatsResponse) Reset() {
 	*x = ListChatsResponse{}
-	mi := &file_chats_chat_service_proto_msgTypes[2]
+	mi := &file_chats_chat_service_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -391,7 +44,7 @@ func (x *ListChatsResponse) String() string {
 func (*ListChatsResponse) ProtoMessage() {}
 
 func (x *ListChatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[2]
+	mi := &file_chats_chat_service_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -404,7 +57,7 @@ func (x *ListChatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatsResponse.ProtoReflect.Descriptor instead.
 func (*ListChatsResponse) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{2}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *ListChatsResponse) GetChats() []*ChatSummary {
@@ -412,362 +65,6 @@ func (x *ListChatsResponse) GetChats() []*ChatSummary {
 		return x.Chats
 	}
 	return nil
-}
-
-type Message struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	ChatId        string                 `protobuf:"bytes,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
-	Role          Role                   `protobuf:"varint,3,opt,name=role,proto3,enum=chats.v1.Role" json:"role,omitempty"`
-	Content       string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`   // empty on analysis messages
-	Analysis      *Analysis              `protobuf:"bytes,5,opt,name=analysis,proto3" json:"analysis,omitempty"` // set on analysis messages
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Message) Reset() {
-	*x = Message{}
-	mi := &file_chats_chat_service_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Message) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Message) ProtoMessage() {}
-
-func (x *Message) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Message.ProtoReflect.Descriptor instead.
-func (*Message) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *Message) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *Message) GetChatId() string {
-	if x != nil {
-		return x.ChatId
-	}
-	return ""
-}
-
-func (x *Message) GetRole() Role {
-	if x != nil {
-		return x.Role
-	}
-	return Role_ROLE_UNSPECIFIED
-}
-
-func (x *Message) GetContent() string {
-	if x != nil {
-		return x.Content
-	}
-	return ""
-}
-
-func (x *Message) GetAnalysis() *Analysis {
-	if x != nil {
-		return x.Analysis
-	}
-	return nil
-}
-
-func (x *Message) GetCreatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.CreatedAt
-	}
-	return nil
-}
-
-type Analysis struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	State           AnalysisState          `protobuf:"varint,1,opt,name=state,proto3,enum=chats.v1.AnalysisState" json:"state,omitempty"`
-	Model           Model                  `protobuf:"varint,2,opt,name=model,proto3,enum=chats.v1.Model" json:"model,omitempty"`
-	SourceMessageId string                 `protobuf:"bytes,3,opt,name=source_message_id,json=sourceMessageId,proto3" json:"source_message_id,omitempty"`
-	Error           string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`   // set on FAILED and CANCELLED
-	Result          *AnalysisResult        `protobuf:"bytes,5,opt,name=result,proto3" json:"result,omitempty"` // set on COMPLETED
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *Analysis) Reset() {
-	*x = Analysis{}
-	mi := &file_chats_chat_service_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Analysis) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Analysis) ProtoMessage() {}
-
-func (x *Analysis) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Analysis.ProtoReflect.Descriptor instead.
-func (*Analysis) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *Analysis) GetState() AnalysisState {
-	if x != nil {
-		return x.State
-	}
-	return AnalysisState_ANALYSIS_STATE_UNSPECIFIED
-}
-
-func (x *Analysis) GetModel() Model {
-	if x != nil {
-		return x.Model
-	}
-	return Model_MODEL_UNSPECIFIED
-}
-
-func (x *Analysis) GetSourceMessageId() string {
-	if x != nil {
-		return x.SourceMessageId
-	}
-	return ""
-}
-
-func (x *Analysis) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
-}
-
-func (x *Analysis) GetResult() *AnalysisResult {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-type AnalysisResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Label         Label                  `protobuf:"varint,1,opt,name=label,proto3,enum=chats.v1.Label" json:"label,omitempty"`
-	Confidence    float64                `protobuf:"fixed64,2,opt,name=confidence,proto3" json:"confidence,omitempty"`
-	Scores        *Scores                `protobuf:"bytes,3,opt,name=scores,proto3" json:"scores,omitempty"`
-	Highlights    []*Highlight           `protobuf:"bytes,4,rep,name=highlights,proto3" json:"highlights,omitempty"`
-	Raw           *structpb.Struct       `protobuf:"bytes,5,opt,name=raw,proto3" json:"raw,omitempty"` // capped at the service layer
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AnalysisResult) Reset() {
-	*x = AnalysisResult{}
-	mi := &file_chats_chat_service_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AnalysisResult) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AnalysisResult) ProtoMessage() {}
-
-func (x *AnalysisResult) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AnalysisResult.ProtoReflect.Descriptor instead.
-func (*AnalysisResult) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *AnalysisResult) GetLabel() Label {
-	if x != nil {
-		return x.Label
-	}
-	return Label_LABEL_UNSPECIFIED
-}
-
-func (x *AnalysisResult) GetConfidence() float64 {
-	if x != nil {
-		return x.Confidence
-	}
-	return 0
-}
-
-func (x *AnalysisResult) GetScores() *Scores {
-	if x != nil {
-		return x.Scores
-	}
-	return nil
-}
-
-func (x *AnalysisResult) GetHighlights() []*Highlight {
-	if x != nil {
-		return x.Highlights
-	}
-	return nil
-}
-
-func (x *AnalysisResult) GetRaw() *structpb.Struct {
-	if x != nil {
-		return x.Raw
-	}
-	return nil
-}
-
-type Scores struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ai            float64                `protobuf:"fixed64,1,opt,name=ai,proto3" json:"ai,omitempty"`
-	Human         float64                `protobuf:"fixed64,2,opt,name=human,proto3" json:"human,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Scores) Reset() {
-	*x = Scores{}
-	mi := &file_chats_chat_service_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Scores) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Scores) ProtoMessage() {}
-
-func (x *Scores) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Scores.ProtoReflect.Descriptor instead.
-func (*Scores) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *Scores) GetAi() float64 {
-	if x != nil {
-		return x.Ai
-	}
-	return 0
-}
-
-func (x *Scores) GetHuman() float64 {
-	if x != nil {
-		return x.Human
-	}
-	return 0
-}
-
-type Highlight struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CharStart     int32                  `protobuf:"varint,1,opt,name=char_start,json=charStart,proto3" json:"char_start,omitempty"`
-	CharEnd       int32                  `protobuf:"varint,2,opt,name=char_end,json=charEnd,proto3" json:"char_end,omitempty"`
-	AiConfidence  float64                `protobuf:"fixed64,3,opt,name=ai_confidence,json=aiConfidence,proto3" json:"ai_confidence,omitempty"`
-	Label         Label                  `protobuf:"varint,4,opt,name=label,proto3,enum=chats.v1.Label" json:"label,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Highlight) Reset() {
-	*x = Highlight{}
-	mi := &file_chats_chat_service_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Highlight) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Highlight) ProtoMessage() {}
-
-func (x *Highlight) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Highlight.ProtoReflect.Descriptor instead.
-func (*Highlight) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *Highlight) GetCharStart() int32 {
-	if x != nil {
-		return x.CharStart
-	}
-	return 0
-}
-
-func (x *Highlight) GetCharEnd() int32 {
-	if x != nil {
-		return x.CharEnd
-	}
-	return 0
-}
-
-func (x *Highlight) GetAiConfidence() float64 {
-	if x != nil {
-		return x.AiConfidence
-	}
-	return 0
-}
-
-func (x *Highlight) GetLabel() Label {
-	if x != nil {
-		return x.Label
-	}
-	return Label_LABEL_UNSPECIFIED
 }
 
 type CreateChatRequest struct {
@@ -779,7 +76,7 @@ type CreateChatRequest struct {
 
 func (x *CreateChatRequest) Reset() {
 	*x = CreateChatRequest{}
-	mi := &file_chats_chat_service_proto_msgTypes[8]
+	mi := &file_chats_chat_service_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -791,7 +88,7 @@ func (x *CreateChatRequest) String() string {
 func (*CreateChatRequest) ProtoMessage() {}
 
 func (x *CreateChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[8]
+	mi := &file_chats_chat_service_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -804,7 +101,7 @@ func (x *CreateChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateChatRequest.ProtoReflect.Descriptor instead.
 func (*CreateChatRequest) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{8}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *CreateChatRequest) GetInitialMessage() string {
@@ -823,7 +120,7 @@ type GetChatRequest struct {
 
 func (x *GetChatRequest) Reset() {
 	*x = GetChatRequest{}
-	mi := &file_chats_chat_service_proto_msgTypes[9]
+	mi := &file_chats_chat_service_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -835,7 +132,7 @@ func (x *GetChatRequest) String() string {
 func (*GetChatRequest) ProtoMessage() {}
 
 func (x *GetChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[9]
+	mi := &file_chats_chat_service_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,7 +145,7 @@ func (x *GetChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChatRequest.ProtoReflect.Descriptor instead.
 func (*GetChatRequest) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{9}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GetChatRequest) GetChatId() string {
@@ -867,7 +164,7 @@ type ListChatsRequest struct {
 
 func (x *ListChatsRequest) Reset() {
 	*x = ListChatsRequest{}
-	mi := &file_chats_chat_service_proto_msgTypes[10]
+	mi := &file_chats_chat_service_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -879,7 +176,7 @@ func (x *ListChatsRequest) String() string {
 func (*ListChatsRequest) ProtoMessage() {}
 
 func (x *ListChatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[10]
+	mi := &file_chats_chat_service_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -892,7 +189,7 @@ func (x *ListChatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatsRequest.ProtoReflect.Descriptor instead.
 func (*ListChatsRequest) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{10}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListChatsRequest) GetLimit() int32 {
@@ -912,7 +209,7 @@ type RenameChatRequest struct {
 
 func (x *RenameChatRequest) Reset() {
 	*x = RenameChatRequest{}
-	mi := &file_chats_chat_service_proto_msgTypes[11]
+	mi := &file_chats_chat_service_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -924,7 +221,7 @@ func (x *RenameChatRequest) String() string {
 func (*RenameChatRequest) ProtoMessage() {}
 
 func (x *RenameChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[11]
+	mi := &file_chats_chat_service_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -937,7 +234,7 @@ func (x *RenameChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameChatRequest.ProtoReflect.Descriptor instead.
 func (*RenameChatRequest) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{11}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RenameChatRequest) GetChatId() string {
@@ -963,7 +260,7 @@ type DeleteChatRequest struct {
 
 func (x *DeleteChatRequest) Reset() {
 	*x = DeleteChatRequest{}
-	mi := &file_chats_chat_service_proto_msgTypes[12]
+	mi := &file_chats_chat_service_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -975,7 +272,7 @@ func (x *DeleteChatRequest) String() string {
 func (*DeleteChatRequest) ProtoMessage() {}
 
 func (x *DeleteChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[12]
+	mi := &file_chats_chat_service_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -988,7 +285,7 @@ func (x *DeleteChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteChatRequest.ProtoReflect.Descriptor instead.
 func (*DeleteChatRequest) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{12}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DeleteChatRequest) GetChatId() string {
@@ -1010,7 +307,7 @@ type SaveUserMessageRequest struct {
 
 func (x *SaveUserMessageRequest) Reset() {
 	*x = SaveUserMessageRequest{}
-	mi := &file_chats_chat_service_proto_msgTypes[13]
+	mi := &file_chats_chat_service_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1022,7 +319,7 @@ func (x *SaveUserMessageRequest) String() string {
 func (*SaveUserMessageRequest) ProtoMessage() {}
 
 func (x *SaveUserMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[13]
+	mi := &file_chats_chat_service_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1035,7 +332,7 @@ func (x *SaveUserMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveUserMessageRequest.ProtoReflect.Descriptor instead.
 func (*SaveUserMessageRequest) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{13}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SaveUserMessageRequest) GetChatId() string {
@@ -1082,7 +379,7 @@ type SaveAnalysisMessageRequest struct {
 
 func (x *SaveAnalysisMessageRequest) Reset() {
 	*x = SaveAnalysisMessageRequest{}
-	mi := &file_chats_chat_service_proto_msgTypes[14]
+	mi := &file_chats_chat_service_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1094,7 +391,7 @@ func (x *SaveAnalysisMessageRequest) String() string {
 func (*SaveAnalysisMessageRequest) ProtoMessage() {}
 
 func (x *SaveAnalysisMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[14]
+	mi := &file_chats_chat_service_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1107,7 +404,7 @@ func (x *SaveAnalysisMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAnalysisMessageRequest.ProtoReflect.Descriptor instead.
 func (*SaveAnalysisMessageRequest) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{14}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SaveAnalysisMessageRequest) GetChatId() string {
@@ -1177,7 +474,7 @@ type GetChatHistoryRequest struct {
 
 func (x *GetChatHistoryRequest) Reset() {
 	*x = GetChatHistoryRequest{}
-	mi := &file_chats_chat_service_proto_msgTypes[15]
+	mi := &file_chats_chat_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1189,7 +486,7 @@ func (x *GetChatHistoryRequest) String() string {
 func (*GetChatHistoryRequest) ProtoMessage() {}
 
 func (x *GetChatHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[15]
+	mi := &file_chats_chat_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1202,7 +499,7 @@ func (x *GetChatHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChatHistoryRequest.ProtoReflect.Descriptor instead.
 func (*GetChatHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{15}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetChatHistoryRequest) GetChatId() string {
@@ -1236,7 +533,7 @@ type GetChatHistoryResponse struct {
 
 func (x *GetChatHistoryResponse) Reset() {
 	*x = GetChatHistoryResponse{}
-	mi := &file_chats_chat_service_proto_msgTypes[16]
+	mi := &file_chats_chat_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1248,7 +545,7 @@ func (x *GetChatHistoryResponse) String() string {
 func (*GetChatHistoryResponse) ProtoMessage() {}
 
 func (x *GetChatHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_chats_chat_service_proto_msgTypes[16]
+	mi := &file_chats_chat_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1261,7 +558,7 @@ func (x *GetChatHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChatHistoryResponse.ProtoReflect.Descriptor instead.
 func (*GetChatHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_chats_chat_service_proto_rawDescGZIP(), []int{16}
+	return file_chats_chat_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetChatHistoryResponse) GetMessages() []*Message {
@@ -1282,57 +579,9 @@ var File_chats_chat_service_proto protoreflect.FileDescriptor
 
 const file_chats_chat_service_proto_rawDesc = "" +
 	"\n" +
-	"\x18chats/chat_service.proto\x12\bchats.v1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf2\x01\n" +
-	"\x04Chat\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
-	"\x05title\x18\x02 \x01(\tR\x05title\x129\n" +
-	"\n" +
-	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
-	"\n" +
-	"updated_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12-\n" +
-	"\bmessages\x18\x05 \x03(\v2\x11.chats.v1.MessageR\bmessages\x12\x1f\n" +
-	"\vnext_cursor\x18\x06 \x01(\tR\n" +
-	"nextCursor\"n\n" +
-	"\vChatSummary\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
-	"\x05title\x18\x02 \x01(\tR\x05title\x129\n" +
-	"\n" +
-	"updated_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"@\n" +
+	"\x18chats/chat_service.proto\x12\bchats.v1\x1a\x14chats/analysis.proto\x1a\x10chats/chat.proto\x1a\x13chats/message.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"@\n" +
 	"\x11ListChatsResponse\x12+\n" +
-	"\x05chats\x18\x01 \x03(\v2\x15.chats.v1.ChatSummaryR\x05chats\"\xdb\x01\n" +
-	"\aMessage\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
-	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12\"\n" +
-	"\x04role\x18\x03 \x01(\x0e2\x0e.chats.v1.RoleR\x04role\x12\x18\n" +
-	"\acontent\x18\x04 \x01(\tR\acontent\x12.\n" +
-	"\banalysis\x18\x05 \x01(\v2\x12.chats.v1.AnalysisR\banalysis\x129\n" +
-	"\n" +
-	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xd4\x01\n" +
-	"\bAnalysis\x12-\n" +
-	"\x05state\x18\x01 \x01(\x0e2\x17.chats.v1.AnalysisStateR\x05state\x12%\n" +
-	"\x05model\x18\x02 \x01(\x0e2\x0f.chats.v1.ModelR\x05model\x12*\n" +
-	"\x11source_message_id\x18\x03 \x01(\tR\x0fsourceMessageId\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\x120\n" +
-	"\x06result\x18\x05 \x01(\v2\x18.chats.v1.AnalysisResultR\x06result\"\xe1\x01\n" +
-	"\x0eAnalysisResult\x12%\n" +
-	"\x05label\x18\x01 \x01(\x0e2\x0f.chats.v1.LabelR\x05label\x12\x1e\n" +
-	"\n" +
-	"confidence\x18\x02 \x01(\x01R\n" +
-	"confidence\x12(\n" +
-	"\x06scores\x18\x03 \x01(\v2\x10.chats.v1.ScoresR\x06scores\x123\n" +
-	"\n" +
-	"highlights\x18\x04 \x03(\v2\x13.chats.v1.HighlightR\n" +
-	"highlights\x12)\n" +
-	"\x03raw\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x03raw\".\n" +
-	"\x06Scores\x12\x0e\n" +
-	"\x02ai\x18\x01 \x01(\x01R\x02ai\x12\x14\n" +
-	"\x05human\x18\x02 \x01(\x01R\x05human\"\x91\x01\n" +
-	"\tHighlight\x12\x1d\n" +
-	"\n" +
-	"char_start\x18\x01 \x01(\x05R\tcharStart\x12\x19\n" +
-	"\bchar_end\x18\x02 \x01(\x05R\acharEnd\x12#\n" +
-	"\rai_confidence\x18\x03 \x01(\x01R\faiConfidence\x12%\n" +
-	"\x05label\x18\x04 \x01(\x0e2\x0f.chats.v1.LabelR\x05label\"<\n" +
+	"\x05chats\x18\x01 \x03(\v2\x15.chats.v1.ChatSummaryR\x05chats\"<\n" +
 	"\x11CreateChatRequest\x12'\n" +
 	"\x0finitial_message\x18\x01 \x01(\tR\x0einitialMessage\")\n" +
 	"\x0eGetChatRequest\x12\x17\n" +
@@ -1369,25 +618,7 @@ const file_chats_chat_service_proto_rawDesc = "" +
 	"\x16GetChatHistoryResponse\x12-\n" +
 	"\bmessages\x18\x01 \x03(\v2\x11.chats.v1.MessageR\bmessages\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor*?\n" +
-	"\x04Role\x12\x14\n" +
-	"\x10ROLE_UNSPECIFIED\x10\x00\x12\r\n" +
-	"\tROLE_USER\x10\x01\x12\x12\n" +
-	"\x0eROLE_ASSISTANT\x10\x02*@\n" +
-	"\x05Model\x12\x15\n" +
-	"\x11MODEL_UNSPECIFIED\x10\x00\x12\x0f\n" +
-	"\vMODEL_SPARK\x10\x01\x12\x0f\n" +
-	"\vMODEL_FLARE\x10\x02*\xa2\x01\n" +
-	"\rAnalysisState\x12\x1e\n" +
-	"\x1aANALYSIS_STATE_UNSPECIFIED\x10\x00\x12\x1a\n" +
-	"\x16ANALYSIS_STATE_RUNNING\x10\x01\x12\x1c\n" +
-	"\x18ANALYSIS_STATE_COMPLETED\x10\x02\x12\x19\n" +
-	"\x15ANALYSIS_STATE_FAILED\x10\x03\x12\x1c\n" +
-	"\x18ANALYSIS_STATE_CANCELLED\x10\x04*=\n" +
-	"\x05Label\x12\x15\n" +
-	"\x11LABEL_UNSPECIFIED\x10\x00\x12\f\n" +
-	"\bLABEL_AI\x10\x01\x12\x0f\n" +
-	"\vLABEL_HUMAN\x10\x022\xb5\x04\n" +
+	"nextCursor2\xb5\x04\n" +
 	"\vChatService\x129\n" +
 	"\n" +
 	"CreateChat\x12\x1b.chats.v1.CreateChatRequest\x1a\x0e.chats.v1.Chat\x123\n" +
@@ -1413,78 +644,56 @@ func file_chats_chat_service_proto_rawDescGZIP() []byte {
 	return file_chats_chat_service_proto_rawDescData
 }
 
-var file_chats_chat_service_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_chats_chat_service_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_chats_chat_service_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_chats_chat_service_proto_goTypes = []any{
-	(Role)(0),                          // 0: chats.v1.Role
-	(Model)(0),                         // 1: chats.v1.Model
-	(AnalysisState)(0),                 // 2: chats.v1.AnalysisState
-	(Label)(0),                         // 3: chats.v1.Label
-	(*Chat)(nil),                       // 4: chats.v1.Chat
-	(*ChatSummary)(nil),                // 5: chats.v1.ChatSummary
-	(*ListChatsResponse)(nil),          // 6: chats.v1.ListChatsResponse
-	(*Message)(nil),                    // 7: chats.v1.Message
-	(*Analysis)(nil),                   // 8: chats.v1.Analysis
-	(*AnalysisResult)(nil),             // 9: chats.v1.AnalysisResult
-	(*Scores)(nil),                     // 10: chats.v1.Scores
-	(*Highlight)(nil),                  // 11: chats.v1.Highlight
-	(*CreateChatRequest)(nil),          // 12: chats.v1.CreateChatRequest
-	(*GetChatRequest)(nil),             // 13: chats.v1.GetChatRequest
-	(*ListChatsRequest)(nil),           // 14: chats.v1.ListChatsRequest
-	(*RenameChatRequest)(nil),          // 15: chats.v1.RenameChatRequest
-	(*DeleteChatRequest)(nil),          // 16: chats.v1.DeleteChatRequest
-	(*SaveUserMessageRequest)(nil),     // 17: chats.v1.SaveUserMessageRequest
-	(*SaveAnalysisMessageRequest)(nil), // 18: chats.v1.SaveAnalysisMessageRequest
-	(*GetChatHistoryRequest)(nil),      // 19: chats.v1.GetChatHistoryRequest
-	(*GetChatHistoryResponse)(nil),     // 20: chats.v1.GetChatHistoryResponse
-	(*timestamppb.Timestamp)(nil),      // 21: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),            // 22: google.protobuf.Struct
-	(*emptypb.Empty)(nil),              // 23: google.protobuf.Empty
+	(*ListChatsResponse)(nil),          // 0: chats.v1.ListChatsResponse
+	(*CreateChatRequest)(nil),          // 1: chats.v1.CreateChatRequest
+	(*GetChatRequest)(nil),             // 2: chats.v1.GetChatRequest
+	(*ListChatsRequest)(nil),           // 3: chats.v1.ListChatsRequest
+	(*RenameChatRequest)(nil),          // 4: chats.v1.RenameChatRequest
+	(*DeleteChatRequest)(nil),          // 5: chats.v1.DeleteChatRequest
+	(*SaveUserMessageRequest)(nil),     // 6: chats.v1.SaveUserMessageRequest
+	(*SaveAnalysisMessageRequest)(nil), // 7: chats.v1.SaveAnalysisMessageRequest
+	(*GetChatHistoryRequest)(nil),      // 8: chats.v1.GetChatHistoryRequest
+	(*GetChatHistoryResponse)(nil),     // 9: chats.v1.GetChatHistoryResponse
+	(*ChatSummary)(nil),                // 10: chats.v1.ChatSummary
+	(*timestamppb.Timestamp)(nil),      // 11: google.protobuf.Timestamp
+	(AnalysisState)(0),                 // 12: chats.v1.AnalysisState
+	(Model)(0),                         // 13: chats.v1.Model
+	(*AnalysisResult)(nil),             // 14: chats.v1.AnalysisResult
+	(*Message)(nil),                    // 15: chats.v1.Message
+	(*Chat)(nil),                       // 16: chats.v1.Chat
+	(*emptypb.Empty)(nil),              // 17: google.protobuf.Empty
 }
 var file_chats_chat_service_proto_depIdxs = []int32{
-	21, // 0: chats.v1.Chat.created_at:type_name -> google.protobuf.Timestamp
-	21, // 1: chats.v1.Chat.updated_at:type_name -> google.protobuf.Timestamp
-	7,  // 2: chats.v1.Chat.messages:type_name -> chats.v1.Message
-	21, // 3: chats.v1.ChatSummary.updated_at:type_name -> google.protobuf.Timestamp
-	5,  // 4: chats.v1.ListChatsResponse.chats:type_name -> chats.v1.ChatSummary
-	0,  // 5: chats.v1.Message.role:type_name -> chats.v1.Role
-	8,  // 6: chats.v1.Message.analysis:type_name -> chats.v1.Analysis
-	21, // 7: chats.v1.Message.created_at:type_name -> google.protobuf.Timestamp
-	2,  // 8: chats.v1.Analysis.state:type_name -> chats.v1.AnalysisState
-	1,  // 9: chats.v1.Analysis.model:type_name -> chats.v1.Model
-	9,  // 10: chats.v1.Analysis.result:type_name -> chats.v1.AnalysisResult
-	3,  // 11: chats.v1.AnalysisResult.label:type_name -> chats.v1.Label
-	10, // 12: chats.v1.AnalysisResult.scores:type_name -> chats.v1.Scores
-	11, // 13: chats.v1.AnalysisResult.highlights:type_name -> chats.v1.Highlight
-	22, // 14: chats.v1.AnalysisResult.raw:type_name -> google.protobuf.Struct
-	3,  // 15: chats.v1.Highlight.label:type_name -> chats.v1.Label
-	21, // 16: chats.v1.SaveUserMessageRequest.created_at:type_name -> google.protobuf.Timestamp
-	21, // 17: chats.v1.SaveAnalysisMessageRequest.created_at:type_name -> google.protobuf.Timestamp
-	2,  // 18: chats.v1.SaveAnalysisMessageRequest.state:type_name -> chats.v1.AnalysisState
-	1,  // 19: chats.v1.SaveAnalysisMessageRequest.model:type_name -> chats.v1.Model
-	9,  // 20: chats.v1.SaveAnalysisMessageRequest.analysis:type_name -> chats.v1.AnalysisResult
-	7,  // 21: chats.v1.GetChatHistoryResponse.messages:type_name -> chats.v1.Message
-	12, // 22: chats.v1.ChatService.CreateChat:input_type -> chats.v1.CreateChatRequest
-	13, // 23: chats.v1.ChatService.GetChat:input_type -> chats.v1.GetChatRequest
-	14, // 24: chats.v1.ChatService.ListChats:input_type -> chats.v1.ListChatsRequest
-	15, // 25: chats.v1.ChatService.RenameChat:input_type -> chats.v1.RenameChatRequest
-	16, // 26: chats.v1.ChatService.DeleteChat:input_type -> chats.v1.DeleteChatRequest
-	17, // 27: chats.v1.ChatService.SaveUserMessage:input_type -> chats.v1.SaveUserMessageRequest
-	18, // 28: chats.v1.ChatService.SaveAnalysisMessage:input_type -> chats.v1.SaveAnalysisMessageRequest
-	19, // 29: chats.v1.ChatService.GetChatHistory:input_type -> chats.v1.GetChatHistoryRequest
-	4,  // 30: chats.v1.ChatService.CreateChat:output_type -> chats.v1.Chat
-	4,  // 31: chats.v1.ChatService.GetChat:output_type -> chats.v1.Chat
-	6,  // 32: chats.v1.ChatService.ListChats:output_type -> chats.v1.ListChatsResponse
-	5,  // 33: chats.v1.ChatService.RenameChat:output_type -> chats.v1.ChatSummary
-	23, // 34: chats.v1.ChatService.DeleteChat:output_type -> google.protobuf.Empty
-	7,  // 35: chats.v1.ChatService.SaveUserMessage:output_type -> chats.v1.Message
-	7,  // 36: chats.v1.ChatService.SaveAnalysisMessage:output_type -> chats.v1.Message
-	20, // 37: chats.v1.ChatService.GetChatHistory:output_type -> chats.v1.GetChatHistoryResponse
-	30, // [30:38] is the sub-list for method output_type
-	22, // [22:30] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	10, // 0: chats.v1.ListChatsResponse.chats:type_name -> chats.v1.ChatSummary
+	11, // 1: chats.v1.SaveUserMessageRequest.created_at:type_name -> google.protobuf.Timestamp
+	11, // 2: chats.v1.SaveAnalysisMessageRequest.created_at:type_name -> google.protobuf.Timestamp
+	12, // 3: chats.v1.SaveAnalysisMessageRequest.state:type_name -> chats.v1.AnalysisState
+	13, // 4: chats.v1.SaveAnalysisMessageRequest.model:type_name -> chats.v1.Model
+	14, // 5: chats.v1.SaveAnalysisMessageRequest.analysis:type_name -> chats.v1.AnalysisResult
+	15, // 6: chats.v1.GetChatHistoryResponse.messages:type_name -> chats.v1.Message
+	1,  // 7: chats.v1.ChatService.CreateChat:input_type -> chats.v1.CreateChatRequest
+	2,  // 8: chats.v1.ChatService.GetChat:input_type -> chats.v1.GetChatRequest
+	3,  // 9: chats.v1.ChatService.ListChats:input_type -> chats.v1.ListChatsRequest
+	4,  // 10: chats.v1.ChatService.RenameChat:input_type -> chats.v1.RenameChatRequest
+	5,  // 11: chats.v1.ChatService.DeleteChat:input_type -> chats.v1.DeleteChatRequest
+	6,  // 12: chats.v1.ChatService.SaveUserMessage:input_type -> chats.v1.SaveUserMessageRequest
+	7,  // 13: chats.v1.ChatService.SaveAnalysisMessage:input_type -> chats.v1.SaveAnalysisMessageRequest
+	8,  // 14: chats.v1.ChatService.GetChatHistory:input_type -> chats.v1.GetChatHistoryRequest
+	16, // 15: chats.v1.ChatService.CreateChat:output_type -> chats.v1.Chat
+	16, // 16: chats.v1.ChatService.GetChat:output_type -> chats.v1.Chat
+	0,  // 17: chats.v1.ChatService.ListChats:output_type -> chats.v1.ListChatsResponse
+	10, // 18: chats.v1.ChatService.RenameChat:output_type -> chats.v1.ChatSummary
+	17, // 19: chats.v1.ChatService.DeleteChat:output_type -> google.protobuf.Empty
+	15, // 20: chats.v1.ChatService.SaveUserMessage:output_type -> chats.v1.Message
+	15, // 21: chats.v1.ChatService.SaveAnalysisMessage:output_type -> chats.v1.Message
+	9,  // 22: chats.v1.ChatService.GetChatHistory:output_type -> chats.v1.GetChatHistoryResponse
+	15, // [15:23] is the sub-list for method output_type
+	7,  // [7:15] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_chats_chat_service_proto_init() }
@@ -1492,19 +701,21 @@ func file_chats_chat_service_proto_init() {
 	if File_chats_chat_service_proto != nil {
 		return
 	}
+	file_chats_analysis_proto_init()
+	file_chats_chat_proto_init()
+	file_chats_message_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_chats_chat_service_proto_rawDesc), len(file_chats_chat_service_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   17,
+			NumEnums:      0,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_chats_chat_service_proto_goTypes,
 		DependencyIndexes: file_chats_chat_service_proto_depIdxs,
-		EnumInfos:         file_chats_chat_service_proto_enumTypes,
 		MessageInfos:      file_chats_chat_service_proto_msgTypes,
 	}.Build()
 	File_chats_chat_service_proto = out.File
