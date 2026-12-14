@@ -1,23 +1,10 @@
 package chat
 
-import "time"
-
-type Role string
-
 type Model string
 
 type AnalysisState string
 
 type Label string
-
-type Message struct {
-	ID        string    `bson:"_id"`
-	ChatID    string    `bson:"chat_id"`
-	Role      Role      `bson:"role"`
-	Content   string    `bson:"content,omitempty"`
-	Analysis  *Analysis `bson:"analysis,omitempty"`
-	CreatedAt time.Time `bson:"created_at"`
-}
 
 type Analysis struct {
 	State           AnalysisState   `bson:"state"`
@@ -45,15 +32,4 @@ type Highlight struct {
 	CharEnd      int32   `bson:"char_end"`
 	AIConfidence float64 `bson:"ai_confidence"`
 	Label        Label   `bson:"label"`
-}
-
-type Page struct {
-	Messages   []Message `json:"messages"`
-	NextCursor string    `json:"next_cursor"`
-}
-
-type CursorKey struct {
-	ChatID string    `json:"chat_id"`
-	T      time.Time `json:"t"`
-	ID     string    `json:"i"`
 }

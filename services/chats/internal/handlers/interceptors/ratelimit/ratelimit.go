@@ -19,6 +19,14 @@ import (
 	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
 )
 
+type scope string
+
+type Limits struct {
+	Read   int
+	Create int
+	Write  int
+}
+
 // A procedure that is not listed is not limited.
 var scopeByProcedure = map[string]scope{
 	chatv1connect.ChatServiceCreateChatProcedure:          scopeCreate,
