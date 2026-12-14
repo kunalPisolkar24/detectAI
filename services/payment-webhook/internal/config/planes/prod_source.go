@@ -6,11 +6,6 @@ import (
 	"strings"
 )
 
-// Plane is a prod plane reader the adapters satisfy structurally.
-type Plane interface {
-	Fetch() (map[string]string, error)
-}
-
 // ProdSource merges the Secrets Manager blob with the SSM tree; the process env never reaches it.
 type ProdSource struct {
 	values map[string]string

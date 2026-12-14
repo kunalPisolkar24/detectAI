@@ -1,5 +1,5 @@
-// Package handlers holds the route handlers.
-package handlers
+// Package probes holds the probe handlers.
+package probes
 
 import (
 	"net/http"

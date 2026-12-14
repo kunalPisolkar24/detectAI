@@ -5,15 +5,12 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/router"
 )
-
-const telemetryBudget = 15 * time.Second
 
 func Run() error {
 	flick, err := config.DeploymentFlick()
@@ -35,7 +32,11 @@ func Run() error {
 	}
 	defer ShutdownObservability(obs)
 
-	srv := NewHTTPServer(cfg, router.New(cfg, publisher, obs))
+	srv := NewHTTPServer(cfg, router.New(router.Dependencies{
+		Config:    cfg,
+		Publisher: publisher,
+		Telemetry: obs,
+	}))
 	if err := server.Run(srv, cfg.DrainTimeout); err != nil {
 		return fmt.Errorf("server exited: %w", err)
 	}

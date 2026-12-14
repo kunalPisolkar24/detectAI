@@ -17,7 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/handlers"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/handlers/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/validator"
@@ -43,7 +43,12 @@ func (f *fakeQueue) Publish(_ context.Context, message queue.Message) error {
 
 func newHandler(target queue.Queue) gin.HandlerFunc {
 	gin.SetMode(gin.TestMode)
-	return handlers.NewPaddleWebhook(validator.NewPaddle(testSecret), max, queue.NewService(target, testBudget), observability.NullTelemetry{})
+	return paddle.New(paddle.Dependencies{
+		Verifier:  validator.NewPaddle(testSecret),
+		MaxBody:   max,
+		Publisher: queue.NewService(target, testBudget),
+		Telemetry: observability.NullTelemetry{},
+	}).Handle
 }
 
 func serve(t *testing.T, w *httptest.ResponseRecorder, req *http.Request, handler gin.HandlerFunc) {

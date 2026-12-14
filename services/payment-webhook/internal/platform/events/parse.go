@@ -7,47 +7,20 @@ import (
 	"strings"
 )
 
-// UnknownEventType labels a blank event_type.
-const UnknownEventType = "unknown"
-
-// Event carries the message-shaping inputs parsed from a Paddle body.
-type Event struct {
-	ID            string
-	Type          string
-	Sub           string
-	Customer      string
-	TransactionID string
-	OccurredAt    string
-	UserID        string
-}
-
-type payloadData struct {
-	ID             string         `json:"id"`
-	SubscriptionID string         `json:"subscription_id"`
-	TransactionID  string         `json:"transaction_id"`
-	CustomerID     string         `json:"customer_id"`
-	CustomData     map[string]any `json:"custom_data"`
-}
-
 // ParseEvent reads event metadata in one pass; a malformed body yields an unknown-typed Event.
 func ParseEvent(body []byte) Event {
-	var payload struct {
-		EventID    string      `json:"event_id"`
-		EventType  string      `json:"event_type"`
-		OccurredAt string      `json:"occurred_at"`
-		Data       payloadData `json:"data"`
-	}
-	if err := json.Unmarshal(body, &payload); err != nil {
+	var p payload
+	if err := json.Unmarshal(body, &p); err != nil {
 		return Event{Type: UnknownEventType}
 	}
-	data := payload.Data
+	data := p.Data
 	return Event{
-		ID:            payload.EventID,
-		Type:          eventType(payload.EventType),
+		ID:            p.EventID,
+		Type:          eventType(p.EventType),
 		Sub:           subscriptionID(data),
 		Customer:      customerID(data),
 		TransactionID: transactionID(data),
-		OccurredAt:    payload.OccurredAt,
+		OccurredAt:    p.OccurredAt,
 		UserID:        userID(data),
 	}
 }
@@ -64,7 +37,7 @@ func subscriptionID(data payloadData) string {
 	if data.SubscriptionID != "" {
 		return data.SubscriptionID
 	}
-	if strings.HasPrefix(data.ID, "sub_") {
+	if strings.HasPrefix(data.ID, subscriptionIDPrefix) {
 		return data.ID
 	}
 	return ""
@@ -74,7 +47,7 @@ func customerID(data payloadData) string {
 	if data.CustomerID != "" {
 		return data.CustomerID
 	}
-	if strings.HasPrefix(data.ID, "ctm_") {
+	if strings.HasPrefix(data.ID, customerIDPrefix) {
 		return data.ID
 	}
 	return ""
@@ -84,14 +57,14 @@ func transactionID(data payloadData) string {
 	if data.TransactionID != "" {
 		return data.TransactionID
 	}
-	if strings.HasPrefix(data.ID, "txn_") {
+	if strings.HasPrefix(data.ID, transactionIDPrefix) {
 		return data.ID
 	}
 	return ""
 }
 
 func userID(data payloadData) string {
-	text, ok := data.CustomData["user_id"].(string)
+	text, ok := data.CustomData[customDataUserID].(string)
 	if !ok {
 		return ""
 	}

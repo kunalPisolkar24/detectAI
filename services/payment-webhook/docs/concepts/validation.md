@@ -61,7 +61,7 @@ graph TB
     PASS --> END
 ```
 
-The gate sits behind one handler method — the flow above is `NewPaddleWebhook` read top to bottom; there is no alternate ordering anywhere in the surface.
+The gate sits behind one handler method — the flow above is `paddle.Handler.Handle` read top to bottom; there is no alternate ordering anywhere in the surface.
 
 ## The admission conversation
 

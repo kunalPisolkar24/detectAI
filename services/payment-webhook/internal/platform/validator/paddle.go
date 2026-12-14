@@ -4,23 +4,10 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"strconv"
 	"strings"
 	"time"
 )
-
-// maxSignatureAge is Paddle's ±5 minute freshness window; the exact boundary is
-// untested on purpose — a false invalid there is harmless under Paddle's retries.
-const maxSignatureAge = 5 * time.Minute
-
-// ErrInvalid collapses every signature failure class; callers cannot tell which failed.
-var ErrInvalid = errors.New("paddle: invalid signature")
-
-// Paddle authenticates raw ingress bodies before any other work.
-type Paddle struct {
-	secret string
-}
 
 func NewPaddle(secret string) *Paddle {
 	return &Paddle{secret: secret}
@@ -68,7 +55,7 @@ func parseHeader(header string) (ts, h1 string, ok bool) {
 		}
 		fields[key] = value
 	}
-	ts, h1 = fields["ts"], fields["h1"]
+	ts, h1 = fields[signatureTSKey], fields[signatureH1Key]
 	if !isDigits(ts) || !isLowerHex(h1) {
 		return "", "", false
 	}

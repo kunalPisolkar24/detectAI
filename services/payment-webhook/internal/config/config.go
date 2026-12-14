@@ -24,18 +24,6 @@ type Config struct {
 	OTelSampleRatio float64
 }
 
-const (
-	defaultPort        = 8080
-	defaultDrain       = 10 * time.Second
-	defaultBodyBound   = int64(1 << 20)
-	defaultBudget      = 5 * time.Second
-	drainSlack         = 5 * time.Second
-	minCredentialChars = 16
-	defaultOTelName    = "payment-webhook"
-	defaultOTelVersion = "dev"
-	defaultSampleRatio = 1.0
-)
-
 // Resolve reads one plane source: numeric bounds fail closed, PORT, the
 // credential, and the queue URL fail the boot, and a set OTel endpoint demands the license key.
 func Resolve(source Source) (Config, error) {

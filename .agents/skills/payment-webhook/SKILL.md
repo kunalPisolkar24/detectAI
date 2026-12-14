@@ -23,7 +23,8 @@ services/payment-webhook/
 ├── cmd/api/main.go       the boot: resolve config, bind the SQS publisher, boot observability, serve
 ├── internal/
 │   ├── router/           the gin engine — the /api/v1 group, probes + the single ingress
-│   ├── handlers/         the paddle face: bounded read, verify, envelope gate, one publish
+│   ├── handlers/paddle/  the paddle face: bounded read, verify, envelope gate, one publish
+│   ├── handlers/probes/  health + ready
 │   ├── validator/        ReadBounded · the Paddle HMAC verifier · CheckEnvelope
 │   ├── events/           ParseEvent — the one metadata walk over the body
 │   ├── queue/            the Message contract · Shape + the group ladder · the budget · SQS adapter

@@ -93,8 +93,18 @@ func resolvePlane(t *testing.T, extra map[string]string) config.Config {
 	return cfg
 }
 
+func otelConfig(cfg config.Config) otel.Config {
+	return otel.Config{
+		Endpoint:       cfg.OTelEndpoint,
+		LicenseKey:     cfg.NewRelicKey,
+		ServiceName:    cfg.OTelName,
+		ServiceVersion: cfg.OTelVersion,
+		SampleRatio:    cfg.OTelSampleRatio,
+	}
+}
+
 func TestBootWithoutEndpointBuildsTheNullBoot(t *testing.T) {
-	tel, err := otel.Boot(resolvePlane(t, nil), "dev")
+	tel, err := otel.Boot(otelConfig(resolvePlane(t, nil)), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +131,7 @@ func TestWiredBootPushesAllThreeSignals(t *testing.T) {
 		"OTEL_SERVICE_NAME":           "payment-webhook-test",
 		"OTEL_SERVICE_VERSION":        "1.2.3",
 	})
-	tel, err := otel.Boot(cfg, "prod")
+	tel, err := otel.Boot(otelConfig(cfg), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +197,7 @@ func TestWiredBootFallsBackToTheDevVersion(t *testing.T) {
 		"OTEL_EXPORTER_OTLP_ENDPOINT": receiver.endpoint,
 		"NEW_RELIC_LICENSE_KEY":       "unit-test-license-key-16",
 	})
-	tel, err := otel.Boot(cfg, "dev")
+	tel, err := otel.Boot(otelConfig(cfg), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}

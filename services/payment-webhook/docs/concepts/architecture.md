@@ -132,11 +132,12 @@ classDiagram
     }
     class router {
         <<package>>
-        +New(cfg, publish, obs)
+        +New(deps)
     }
-    class handlers {
+    class paddle {
         <<package>>
-        +NewPaddleWebhook(v, maxBody, publish, obs)
+        +New(deps)
+        +Handle(c)
     }
     class server {
         <<package>>
@@ -148,7 +149,7 @@ classDiagram
     main --> router : New with the bound Config, publisher and seam
     main --> server : Run until a signal
     observability ..> router : Wire joins otelgin on the engine
-    router --> handlers : the one face, composed
+    router --> paddle : the one face, composed
     note for observability "Wire type-switches on an unexported instrumenter - the null boot installs nothing, the engine stays identical"
     note for router "the read bound is clamped here - min of the env bound and the 256 KiB SQS ceiling"
 ```

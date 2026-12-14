@@ -185,7 +185,13 @@ func bootApp(t *testing.T, endpoint string) (baseURL string, client *sqs.Client,
 	if err != nil {
 		t.Fatal(err)
 	}
-	obs, err := otel.Boot(cfg, flick)
+	obs, err := otel.Boot(otel.Config{
+		Endpoint:       cfg.OTelEndpoint,
+		LicenseKey:     cfg.NewRelicKey,
+		ServiceName:    cfg.OTelName,
+		ServiceVersion: cfg.OTelVersion,
+		SampleRatio:    cfg.OTelSampleRatio,
+	}, flick)
 	if err != nil {
 		t.Fatalf("observability boot: %v", err)
 	}
@@ -195,7 +201,11 @@ func bootApp(t *testing.T, endpoint string) (baseURL string, client *sqs.Client,
 	}
 	client = sqs.NewFromConfig(awsCfg)
 	publish := queue.NewService(queue.NewSQSAdapter(client, cfg.QueueURL), cfg.PublishBudget)
-	server := httptest.NewServer(router.New(cfg, publish, obs))
+	server := httptest.NewServer(router.New(router.Dependencies{
+		Config:    cfg,
+		Publisher: publish,
+		Telemetry: obs,
+	}))
 	t.Cleanup(server.Close)
 	return server.URL, client, queueURL
 }

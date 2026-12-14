@@ -7,12 +7,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/events"
 )
 
-const (
-	SourcePaddle = "paddle"
-
-	DefaultGroupID = "default"
-)
-
 // Shape builds the outbound message; a body without event_id dedups on its
 // SHA-256 so identical bodies collide deterministically.
 func Shape(body []byte) Message {
@@ -41,10 +35,10 @@ func Shape(body []byte) Message {
 // Groups are per-entity ordering domains; the worker orders cross-entity via occurred_at.
 func GroupKey(event events.Event) string {
 	if event.Sub != "" {
-		return "subscription:" + event.Sub
+		return subscriptionGroupPrefix + event.Sub
 	}
 	if event.Customer != "" {
-		return "customer:" + event.Customer
+		return customerGroupPrefix + event.Customer
 	}
 	if event.Type != "" && event.Type != events.UnknownEventType {
 		return event.Type

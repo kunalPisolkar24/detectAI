@@ -18,24 +18,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability/adapters"
 )
 
-type (
-	Reason         = observability.Reason
-	AdvisoryReason = observability.AdvisoryReason
-	PublishStatus  = observability.PublishStatus
-)
-
-// Instrument names are frozen; a rename is a dashboard/alert migration, not an edit.
-const (
-	InstrumentReceived           = "payment_webhooks_received_total"
-	InstrumentPublished          = "payment_events_published_total"
-	InstrumentInvalidSignatures  = "payment_webhook_signatures_invalid_total"
-	InstrumentUnknownEventType   = "payment_webhooks_unknown_event_type_total"
-	InstrumentBodyErrors         = "payment_webhook_body_errors_total"
-	InstrumentEnvelopeRejections = "payment_webhook_envelope_rejections_total"
-	InstrumentEnvelopeAdvisories = "payment_webhook_envelope_advisories_total"
-	InstrumentEnqueueDuration    = "payment_events_enqueue_duration_seconds"
-)
-
 // TelemetryService realizes the Telemetry seam on the started SDK providers.
 type TelemetryService struct {
 	serviceName string
@@ -85,16 +67,16 @@ func newTelemetryService(serviceName string, traces *adapters.TracesAdapter, met
 
 // TrackProcessing opens the app span under the otelgin route span.
 func (s *TelemetryService) TrackProcessing(ctx context.Context, eventType, eventID string) (context.Context, func()) {
-	ctx, span := s.tracer.Start(ctx, "process", oteltrace.WithAttributes(
-		attribute.String("event_type", eventType),
-		attribute.String("event_id", eventID),
+	ctx, span := s.tracer.Start(ctx, spanProcess, oteltrace.WithAttributes(
+		attribute.String(attrEventType, eventType),
+		attribute.String(attrEventID, eventID),
 	))
 	return ctx, func() { span.End() }
 }
 
 func (s *TelemetryService) RecordBodyError(reason Reason) {
 	s.bodyErrors.Add(context.Background(), 1,
-		otelmetric.WithAttributes(attribute.String("reason", string(reason))))
+		otelmetric.WithAttributes(attribute.String(attrReason, string(reason))))
 }
 
 func (s *TelemetryService) RecordInvalidSignature() {
@@ -103,17 +85,17 @@ func (s *TelemetryService) RecordInvalidSignature() {
 
 func (s *TelemetryService) RecordEnvelopeRejection(reason string) {
 	s.envelopeRejections.Add(context.Background(), 1,
-		otelmetric.WithAttributes(attribute.String("reason", reason)))
+		otelmetric.WithAttributes(attribute.String(attrReason, reason)))
 }
 
 func (s *TelemetryService) RecordEnvelopeAdvisory(reason AdvisoryReason) {
 	s.envelopeAdvisories.Add(context.Background(), 1,
-		otelmetric.WithAttributes(attribute.String("reason", string(reason))))
+		otelmetric.WithAttributes(attribute.String(attrReason, string(reason))))
 }
 
 func (s *TelemetryService) RecordReceived(eventType string) {
 	s.received.Add(context.Background(), 1,
-		otelmetric.WithAttributes(attribute.String("event_type", eventType)))
+		otelmetric.WithAttributes(attribute.String(attrEventType, eventType)))
 }
 
 func (s *TelemetryService) RecordUnknownEventType() {
@@ -123,8 +105,8 @@ func (s *TelemetryService) RecordUnknownEventType() {
 // RecordPublish partitions the outcome and times it under one status label.
 func (s *TelemetryService) RecordPublish(eventType string, status PublishStatus, duration time.Duration) {
 	labels := otelmetric.WithAttributes(
-		attribute.String("event_type", eventType),
-		attribute.String("status", string(status)),
+		attribute.String(attrEventType, eventType),
+		attribute.String(attrStatus, string(status)),
 	)
 	s.published.Add(context.Background(), 1, labels)
 	s.enqueueDuration.Record(context.Background(), duration.Seconds(), labels)

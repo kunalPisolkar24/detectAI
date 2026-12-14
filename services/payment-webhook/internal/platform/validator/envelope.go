@@ -9,20 +9,14 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/events"
 )
 
-// EnvelopeIssues is the one-pass verdict; Missing rejects and Advisory only counts.
-type EnvelopeIssues struct {
-	Missing  []string
-	Advisory []string
-}
-
 // CheckEnvelope judges presence only; values and data contents stay the worker's interpretation.
 func CheckEnvelope(body []byte) *EnvelopeIssues {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(body, &fields); err != nil || fields == nil {
-		return &EnvelopeIssues{Missing: []string{"payload"}}
+		return &EnvelopeIssues{Missing: []string{fieldPayload}}
 	}
 	issues := &EnvelopeIssues{}
-	for _, hard := range []string{"event_id", "event_type", "occurred_at", "data"} {
+	for _, hard := range hardGateFields {
 		if !satisfiesHardGate(fields, hard) {
 			issues.Missing = append(issues.Missing, hard)
 		}
@@ -31,13 +25,13 @@ func CheckEnvelope(body []byte) *EnvelopeIssues {
 	if len(issues.Missing) > 0 {
 		return issues
 	}
-	if requiredString(fields, "notification_id") == "" {
+	if requiredString(fields, fieldNotification) == "" {
 		// Advisory: a counter, never a rejection.
-		issues.Advisory = append(issues.Advisory, "notification_id")
+		issues.Advisory = append(issues.Advisory, fieldNotification)
 	}
 	// The advisory sees the same addressability the group ladder will see.
 	if event := events.ParseEvent(body); event.Sub == "" && event.Customer == "" {
-		issues.Advisory = append(issues.Advisory, "addressable_id")
+		issues.Advisory = append(issues.Advisory, advisoryAddressable)
 	}
 	sort.Strings(issues.Advisory)
 	return issues
@@ -50,11 +44,11 @@ func satisfiesHardGate(fields map[string]json.RawMessage, name string) bool {
 		return false
 	}
 	switch name {
-	case "data":
+	case fieldData:
 		var object map[string]any
 		// json.Unmarshal("null") yields no error and a nil map — must fail.
 		return json.Unmarshal(raw, &object) == nil && object != nil
-	case "occurred_at":
+	case fieldOccurredAt:
 		stamp := requiredString(fields, name)
 		if stamp == "" {
 			return false

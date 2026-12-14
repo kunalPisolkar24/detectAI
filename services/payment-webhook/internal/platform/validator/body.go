@@ -1,15 +1,6 @@
 package validator
 
-import (
-	"errors"
-	"io"
-)
-
-// Bounded-read failure classes; transport maps them to 413 and 400.
-var (
-	ErrBodyTooLarge  = errors.New("ingress: body exceeds the bound")
-	ErrBodyMalformed = errors.New("ingress: body unreadable")
-)
+import "io"
 
 // ReadBounded reads up to max bytes, max included; the max+1 read detects an oversize body.
 func ReadBounded(r io.Reader, max int64) ([]byte, error) {

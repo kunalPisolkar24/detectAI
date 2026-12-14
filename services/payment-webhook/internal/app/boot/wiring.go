@@ -25,7 +25,13 @@ func NewPublisher(cfg config.Config) (*queue.Service, error) {
 }
 
 func BootObservability(cfg config.Config, flick string) (observability.Telemetry, error) {
-	obs, err := otel.Boot(cfg, flick)
+	obs, err := otel.Boot(otel.Config{
+		Endpoint:       cfg.OTelEndpoint,
+		LicenseKey:     cfg.NewRelicKey,
+		ServiceName:    cfg.OTelName,
+		ServiceVersion: cfg.OTelVersion,
+		SampleRatio:    cfg.OTelSampleRatio,
+	}, flick)
 	if err != nil {
 		return nil, fmt.Errorf("boot: observability: %w", err)
 	}

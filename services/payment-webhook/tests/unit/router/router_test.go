@@ -39,10 +39,14 @@ func (f *fakeQueue) Publish(_ context.Context, message queue.Message) error {
 func newEngine(t *testing.T, target queue.Queue) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	return router.New(config.Config{
-		PaddleSecret: paddleSecret,
-		MaxBodyBytes: 1 << 20,
-	}, queue.NewService(target, 1500*time.Millisecond), observability.NullTelemetry{})
+	return router.New(router.Dependencies{
+		Config: config.Config{
+			PaddleSecret: paddleSecret,
+			MaxBodyBytes: 1 << 20,
+		},
+		Publisher: queue.NewService(target, 1500*time.Millisecond),
+		Telemetry: observability.NullTelemetry{},
+	})
 }
 
 func TestPaddleFacePublishesASignedBody(t *testing.T) {

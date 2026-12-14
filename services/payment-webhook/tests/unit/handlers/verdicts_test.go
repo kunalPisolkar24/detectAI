@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/handlers"
+	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/handlers/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/validator"
@@ -171,8 +171,12 @@ func TestPaddleWebhookVerdictsAreRecorded(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			obs := &recordingTelemetry{}
-			handler := handlers.NewPaddleWebhook(validator.NewPaddle(testSecret), max,
-				queue.NewService(&fakeQueue{err: tc.queueErr}, testBudget), obs)
+			handler := paddle.New(paddle.Dependencies{
+				Verifier:  validator.NewPaddle(testSecret),
+				MaxBody:   max,
+				Publisher: queue.NewService(&fakeQueue{err: tc.queueErr}, testBudget),
+				Telemetry: obs,
+			}).Handle
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/webhook/paddle", strings.NewReader(string(tc.body)))
 			if tc.sign {
 				req.Header.Set("Paddle-Signature", sign(testSecret, freshTS(t), tc.body))
@@ -190,8 +194,12 @@ func TestPaddleWebhookVerdictsAreRecorded(t *testing.T) {
 // Drives the 400 transport fault through the seam beside the too_large row.
 func TestPaddleWebhookRecordsTheUnreadableReason(t *testing.T) {
 	obs := &recordingTelemetry{}
-	handler := handlers.NewPaddleWebhook(validator.NewPaddle(testSecret), max,
-		queue.NewService(&fakeQueue{}, testBudget), obs)
+	handler := paddle.New(paddle.Dependencies{
+		Verifier:  validator.NewPaddle(testSecret),
+		MaxBody:   max,
+		Publisher: queue.NewService(&fakeQueue{}, testBudget),
+		Telemetry: obs,
+	}).Handle
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/webhook/paddle",
 		io.MultiReader(strings.NewReader(`{"start"`), brokenReader{}))
 	w := httptest.NewRecorder()
@@ -208,8 +216,12 @@ func TestPaddleWebhookRecordsTheUnreadableReason(t *testing.T) {
 // An oversize unsigned body still lands in the body-error counter.
 func TestPaddleWebhookRecordsTheTooLargeReason(t *testing.T) {
 	obs := &recordingTelemetry{}
-	handler := handlers.NewPaddleWebhook(validator.NewPaddle(testSecret), max,
-		queue.NewService(&fakeQueue{}, testBudget), obs)
+	handler := paddle.New(paddle.Dependencies{
+		Verifier:  validator.NewPaddle(testSecret),
+		MaxBody:   max,
+		Publisher: queue.NewService(&fakeQueue{}, testBudget),
+		Telemetry: obs,
+	}).Handle
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/webhook/paddle", strings.NewReader(string(bytesOf(max+1))))
 	req.Header.Set("Paddle-Signature", "garbage")
 	w := httptest.NewRecorder()

@@ -5,3 +5,8 @@ package planes
 type Source interface {
 	Get(key string) (string, bool)
 }
+
+// Plane is a prod plane reader the adapters satisfy structurally.
+type Plane interface {
+	Fetch() (map[string]string, error)
+}
