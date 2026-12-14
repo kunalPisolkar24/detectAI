@@ -2,19 +2,13 @@ package chat
 
 import "time"
 
-type Chat struct {
-	ID        string    `bson:"_id"`
-	UserID    string    `bson:"user_id"`
-	Title     string    `bson:"title"`
-	CreatedAt time.Time `bson:"created_at"`
-	UpdatedAt time.Time `bson:"updated_at"`
-}
+type Role string
 
-type ChatSummary struct {
-	ID        string    `bson:"_id"`
-	Title     string    `bson:"title"`
-	UpdatedAt time.Time `bson:"updated_at"`
-}
+type Model string
+
+type AnalysisState string
+
+type Label string
 
 type Message struct {
 	ID        string    `bson:"_id"`
@@ -56,4 +50,10 @@ type Highlight struct {
 type Page struct {
 	Messages   []Message `json:"messages"`
 	NextCursor string    `json:"next_cursor"`
+}
+
+type CursorKey struct {
+	ChatID string    `json:"chat_id"`
+	T      time.Time `json:"t"`
+	ID     string    `json:"i"`
 }

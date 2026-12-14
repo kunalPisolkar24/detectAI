@@ -23,6 +23,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
@@ -51,7 +52,7 @@ func TestCreateChatPersistsTheFirstMessage(t *testing.T) {
 		t.Errorf("title = %q, want the derived first message", chat.Title)
 	}
 
-	messages, _, err := service.GetChatHistory(ctx, owner, chat.ID, "", 10)
+	messages, _, err := service.GetChatHistory(ctx, services.GetChatHistoryInput{OwnerID: owner, ChatID: chat.ID, Cursor: "", Limit: 10})
 	if err != nil {
 		t.Fatalf("GetChatHistory: %v", err)
 	}
@@ -131,7 +132,7 @@ func TestAnAppendInvalidatesTheCachedHead(t *testing.T) {
 		t.Fatalf("GetChat: %v", err)
 	}
 
-	if _, err := stack.service.SaveUserMessage(ctx, owner, chat.ID, uuid.NewString(), "second", time.Now().UTC()); err != nil {
+	if _, err := stack.service.SaveUserMessage(ctx, services.SaveUserMessageInput{OwnerID: owner, ChatID: chat.ID, MessageID: uuid.NewString(), Content: "second", CreatedAt: time.Now().UTC()}); err != nil {
 		t.Fatalf("SaveUserMessage: %v", err)
 	}
 	if exists := stack.redis.Exists(ctx, keys.ChatHeadKey(chat.ID)).Val(); exists != 0 {
@@ -276,7 +277,7 @@ func newStackWith(t *testing.T, endpoint string, logger *slog.Logger) *stack {
 	t.Cleanup(func() { _ = raw.Close() })
 
 	return &stack{
-		service: chatservice.NewChatService(repo, entries.New(store.NewRedis(cacheClient)), lock.NewRedis(cacheClient), coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), logger, observability.NullTelemetry{}),
+		service: chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries.New(store.NewRedis(cacheClient)), Locker: lock.NewRedis(cacheClient), Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: logger, Telemetry: observability.NullTelemetry{}}),
 		redis:   raw,
 	}
 }

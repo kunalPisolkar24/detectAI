@@ -3,7 +3,6 @@ package probes
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -25,5 +24,3 @@ func Ready(database db.Database) gin.HandlerFunc {
 		c.JSON(http.StatusOK, gin.H{"status": "ready"})
 	}
 }
-
-const readyPingBudget = 2 * time.Second

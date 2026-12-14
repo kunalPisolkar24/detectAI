@@ -7,10 +7,6 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-type Coalescer interface {
-	Do(ctx context.Context, key string, fn func(context.Context) (any, error)) (any, error)
-}
-
 type FlightGroup struct {
 	group singleflight.Group
 }

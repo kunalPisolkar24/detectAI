@@ -2,14 +2,12 @@ package chat
 
 import (
 	"context"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/apierrors"
-	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/types/known/emptypb"
 
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/apierrors"
+	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
 	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
 )
 
@@ -24,7 +22,7 @@ func New(service services.Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) CreateChat(ctx context.Context, req *connect.Request[chatv1.CreateChatRequest]) (*connect.Response[chatv1.Chat], error) {
+func (h *Handler) CreateChat(ctx context.Context, req *Request[CreateChatRequest]) (*Response[Chat], error) {
 	ownerID, err := auth.OwnerFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -36,7 +34,7 @@ func (h *Handler) CreateChat(ctx context.Context, req *connect.Request[chatv1.Cr
 	return connect.NewResponse(chatToProto(chat)), nil
 }
 
-func (h *Handler) GetChat(ctx context.Context, req *connect.Request[chatv1.GetChatRequest]) (*connect.Response[chatv1.Chat], error) {
+func (h *Handler) GetChat(ctx context.Context, req *Request[GetChatRequest]) (*Response[Chat], error) {
 	ownerID, err := auth.OwnerFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -46,18 +44,16 @@ func (h *Handler) GetChat(ctx context.Context, req *connect.Request[chatv1.GetCh
 		return nil, apierrors.ToConnectError(err)
 	}
 	protoChat := chatToProto(chat)
-	for _, message := range messages {
-		protoMessage, err := messageToProto(message)
-		if err != nil {
-			return nil, apierrors.ToConnectError(err)
-		}
-		protoChat.Messages = append(protoChat.Messages, protoMessage)
+	protoMessages, err := messagesToProto(messages)
+	if err != nil {
+		return nil, apierrors.ToConnectError(err)
 	}
+	protoChat.Messages = protoMessages
 	protoChat.NextCursor = cursor
 	return connect.NewResponse(protoChat), nil
 }
 
-func (h *Handler) ListChats(ctx context.Context, req *connect.Request[chatv1.ListChatsRequest]) (*connect.Response[chatv1.ListChatsResponse], error) {
+func (h *Handler) ListChats(ctx context.Context, req *Request[ListChatsRequest]) (*Response[ListChatsResponse], error) {
 	ownerID, err := auth.OwnerFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -66,14 +62,14 @@ func (h *Handler) ListChats(ctx context.Context, req *connect.Request[chatv1.Lis
 	if err != nil {
 		return nil, apierrors.ToConnectError(err)
 	}
-	response := &chatv1.ListChatsResponse{}
+	response := &ListChatsResponse{}
 	for _, summary := range summaries {
 		response.Chats = append(response.Chats, summaryToProto(summary))
 	}
 	return connect.NewResponse(response), nil
 }
 
-func (h *Handler) RenameChat(ctx context.Context, req *connect.Request[chatv1.RenameChatRequest]) (*connect.Response[chatv1.ChatSummary], error) {
+func (h *Handler) RenameChat(ctx context.Context, req *Request[RenameChatRequest]) (*Response[ChatSummary], error) {
 	ownerID, err := auth.OwnerFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -85,7 +81,7 @@ func (h *Handler) RenameChat(ctx context.Context, req *connect.Request[chatv1.Re
 	return connect.NewResponse(summaryToProto(summary)), nil
 }
 
-func (h *Handler) DeleteChat(ctx context.Context, req *connect.Request[chatv1.DeleteChatRequest]) (*connect.Response[emptypb.Empty], error) {
+func (h *Handler) DeleteChat(ctx context.Context, req *Request[DeleteChatRequest]) (*Response[Empty], error) {
 	ownerID, err := auth.OwnerFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -93,15 +89,21 @@ func (h *Handler) DeleteChat(ctx context.Context, req *connect.Request[chatv1.De
 	if err := h.service.DeleteChat(ctx, ownerID, req.Msg.ChatId); err != nil {
 		return nil, apierrors.ToConnectError(err)
 	}
-	return connect.NewResponse(&emptypb.Empty{}), nil
+	return connect.NewResponse(&Empty{}), nil
 }
 
-func (h *Handler) SaveUserMessage(ctx context.Context, req *connect.Request[chatv1.SaveUserMessageRequest]) (*connect.Response[chatv1.Message], error) {
+func (h *Handler) SaveUserMessage(ctx context.Context, req *Request[SaveUserMessageRequest]) (*Response[Message], error) {
 	ownerID, err := auth.OwnerFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	saved, err := h.service.SaveUserMessage(ctx, ownerID, req.Msg.ChatId, req.Msg.MessageId, req.Msg.Content, timestampOf(req.Msg.CreatedAt))
+	saved, err := h.service.SaveUserMessage(ctx, services.SaveUserMessageInput{
+		OwnerID:   ownerID,
+		ChatID:    req.Msg.ChatId,
+		MessageID: req.Msg.MessageId,
+		Content:   req.Msg.Content,
+		CreatedAt: timestampOf(req.Msg.CreatedAt),
+	})
 	if err != nil {
 		return nil, apierrors.ToConnectError(err)
 	}
@@ -112,16 +114,22 @@ func (h *Handler) SaveUserMessage(ctx context.Context, req *connect.Request[chat
 	return connect.NewResponse(message), nil
 }
 
-func (h *Handler) SaveAnalysisMessage(ctx context.Context, req *connect.Request[chatv1.SaveAnalysisMessageRequest]) (*connect.Response[chatv1.Message], error) {
+func (h *Handler) SaveAnalysisMessage(ctx context.Context, req *Request[SaveAnalysisMessageRequest]) (*Response[Message], error) {
 	ownerID, err := auth.OwnerFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	analysis, err := analysisFromProto(req.Msg.State, req.Msg.Model, req.Msg.SourceMessageId, req.Msg.Error, req.Msg.Analysis)
+	analysis, err := analysisFromProto(req.Msg)
 	if err != nil {
 		return nil, apierrors.ToConnectError(err)
 	}
-	saved, err := h.service.SaveAnalysisMessage(ctx, ownerID, req.Msg.ChatId, req.Msg.MessageId, timestampOf(req.Msg.CreatedAt), analysis)
+	saved, err := h.service.SaveAnalysisMessage(ctx, services.SaveAnalysisMessageInput{
+		OwnerID:   ownerID,
+		ChatID:    req.Msg.ChatId,
+		MessageID: req.Msg.MessageId,
+		CreatedAt: timestampOf(req.Msg.CreatedAt),
+		Analysis:  analysis,
+	})
 	if err != nil {
 		return nil, apierrors.ToConnectError(err)
 	}
@@ -132,22 +140,23 @@ func (h *Handler) SaveAnalysisMessage(ctx context.Context, req *connect.Request[
 	return connect.NewResponse(message), nil
 }
 
-func (h *Handler) GetChatHistory(ctx context.Context, req *connect.Request[chatv1.GetChatHistoryRequest]) (*connect.Response[chatv1.GetChatHistoryResponse], error) {
+func (h *Handler) GetChatHistory(ctx context.Context, req *Request[GetChatHistoryRequest]) (*Response[GetChatHistoryResponse], error) {
 	ownerID, err := auth.OwnerFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	messages, cursor, err := h.service.GetChatHistory(ctx, ownerID, req.Msg.ChatId, req.Msg.Cursor, int(req.Msg.Limit))
+	messages, cursor, err := h.service.GetChatHistory(ctx, services.GetChatHistoryInput{
+		OwnerID: ownerID,
+		ChatID:  req.Msg.ChatId,
+		Cursor:  req.Msg.Cursor,
+		Limit:   int(req.Msg.Limit),
+	})
 	if err != nil {
 		return nil, apierrors.ToConnectError(err)
 	}
-	response := &chatv1.GetChatHistoryResponse{NextCursor: cursor}
-	for _, message := range messages {
-		protoMessage, err := messageToProto(message)
-		if err != nil {
-			return nil, apierrors.ToConnectError(err)
-		}
-		response.Messages = append(response.Messages, protoMessage)
+	protoMessages, err := messagesToProto(messages)
+	if err != nil {
+		return nil, apierrors.ToConnectError(err)
 	}
-	return connect.NewResponse(response), nil
+	return connect.NewResponse(&GetChatHistoryResponse{Messages: protoMessages, NextCursor: cursor}), nil
 }

@@ -67,5 +67,5 @@ func newDegradedService(t *testing.T) *chatservice.ChatService {
 	}
 	t.Cleanup(func() { _ = drain(context.Background()) })
 
-	return chatservice.NewChatService(repo, plane.Entries, plane.Locker, coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.New(slog.DiscardHandler), observability.NullTelemetry{})
+	return chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: plane.Entries, Locker: plane.Locker, Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: slog.New(slog.DiscardHandler), Telemetry: observability.NullTelemetry{}})
 }

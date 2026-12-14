@@ -17,7 +17,7 @@ func NewTimeoutInterceptor(timeout time.Duration) connect.UnaryInterceptorFunc {
 			defer cancel()
 			resp, err := next(ctx, req)
 			if errors.Is(err, context.DeadlineExceeded) {
-				return nil, connect.NewError(connect.CodeDeadlineExceeded, errors.New("request deadline exceeded"))
+				return nil, connect.NewError(connect.CodeDeadlineExceeded, errDeadlineExceeded)
 			}
 			return resp, err
 		}

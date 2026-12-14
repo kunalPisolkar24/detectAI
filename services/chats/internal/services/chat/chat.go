@@ -3,18 +3,18 @@ package chat
 import (
 	"context"
 	"errors"
-	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
-	"time"
 
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 )
 
 func (s *ChatService) CreateChat(ctx context.Context, ownerID, initialMessage string) (chatmodels.Chat, error) {
-	if err := ValidateContent(initialMessage); err != nil {
+	if err := chatmodels.ValidateContent(initialMessage); err != nil {
 		return chatmodels.Chat{}, s.reject(err)
 	}
-	title := DeriveChatTitle(initialMessage)
-	if err := ValidateChatTitle(title); err != nil {
+	title := chatmodels.DeriveChatTitle(initialMessage)
+	if err := chatmodels.ValidateChatTitle(title); err != nil {
 		return chatmodels.Chat{}, s.reject(err)
 	}
 
@@ -35,7 +35,7 @@ func (s *ChatService) CreateChat(ctx context.Context, ownerID, initialMessage st
 }
 
 func (s *ChatService) GetChat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
-	if err := ValidateChatID(chatID); err != nil {
+	if err := chatmodels.ValidateChatID(chatID); err != nil {
 		return chatmodels.Chat{}, nil, "", s.reject(err)
 	}
 	chat, err := s.cachedChat(ctx, ownerID, chatID)
@@ -54,10 +54,10 @@ func (s *ChatService) ListChats(ctx context.Context, ownerID string, limit int) 
 }
 
 func (s *ChatService) RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {
-	if err := ValidateChatID(chatID); err != nil {
+	if err := chatmodels.ValidateChatID(chatID); err != nil {
 		return chatmodels.ChatSummary{}, s.reject(err)
 	}
-	if err := ValidateChatTitle(title); err != nil {
+	if err := chatmodels.ValidateChatTitle(title); err != nil {
 		return chatmodels.ChatSummary{}, s.reject(err)
 	}
 	summary, err := s.repo.RenameChat(ctx, ownerID, chatID, title)
@@ -69,7 +69,7 @@ func (s *ChatService) RenameChat(ctx context.Context, ownerID, chatID, title str
 }
 
 func (s *ChatService) DeleteChat(ctx context.Context, ownerID, chatID string) error {
-	if err := ValidateChatID(chatID); err != nil {
+	if err := chatmodels.ValidateChatID(chatID); err != nil {
 		return s.reject(err)
 	}
 	if err := s.repo.DeleteChat(ctx, ownerID, chatID); err != nil {
@@ -79,60 +79,62 @@ func (s *ChatService) DeleteChat(ctx context.Context, ownerID, chatID string) er
 	return nil
 }
 
-func (s *ChatService) SaveUserMessage(ctx context.Context, ownerID, chatID, messageID, content string, createdAt time.Time) (chatmodels.Message, error) {
+func (s *ChatService) SaveUserMessage(ctx context.Context, in services.SaveUserMessageInput) (chatmodels.Message, error) {
 	message := chatmodels.Message{
-		ID:        messageID,
-		ChatID:    chatID,
+		ID:        in.MessageID,
+		ChatID:    in.ChatID,
 		Role:      chatmodels.RoleUser,
-		Content:   content,
-		CreatedAt: createdAt,
+		Content:   in.Content,
+		CreatedAt: in.CreatedAt,
 	}
-	if err := ValidateUserMessage(message); err != nil {
+	if err := message.ValidateUser(); err != nil {
 		return chatmodels.Message{}, s.reject(err)
 	}
-	saved, err := s.repo.SaveUserMessage(ctx, ownerID, message)
+	saved, err := s.repo.SaveUserMessage(ctx, in.OwnerID, message)
 	if err != nil {
 		return chatmodels.Message{}, err
 	}
-	s.invalidateChat(ctx, chatID, ownerID)
+	s.invalidateChat(ctx, in.ChatID, in.OwnerID)
 	return saved, nil
 }
 
-func (s *ChatService) SaveAnalysisMessage(ctx context.Context, ownerID, chatID, messageID string, createdAt time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
+func (s *ChatService) SaveAnalysisMessage(ctx context.Context, in services.SaveAnalysisMessageInput) (chatmodels.Message, error) {
 	message := chatmodels.Message{
-		ID:        messageID,
-		ChatID:    chatID,
+		ID:        in.MessageID,
+		ChatID:    in.ChatID,
 		Role:      chatmodels.RoleAssistant,
-		CreatedAt: createdAt,
-		Analysis:  analysis,
+		CreatedAt: in.CreatedAt,
+		Analysis:  in.Analysis,
 	}
-	if err := ValidateAnalysisMessage(message); err != nil {
+	if err := message.ValidateAnalysis(); err != nil {
 		return chatmodels.Message{}, s.reject(err)
 	}
-	saved, err := s.repo.SaveAnalysisMessage(ctx, ownerID, message)
+	saved, err := s.repo.SaveAnalysisMessage(ctx, in.OwnerID, message)
 	if err != nil {
 		return chatmodels.Message{}, err
 	}
-	s.invalidateChat(ctx, chatID, ownerID)
+	s.invalidateChat(ctx, in.ChatID, in.OwnerID)
 	return saved, nil
 }
 
-func (s *ChatService) GetChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error) {
-	if err := ValidateChatID(chatID); err != nil {
+func (s *ChatService) GetChatHistory(ctx context.Context, in services.GetChatHistoryInput) ([]chatmodels.Message, string, error) {
+	if err := chatmodels.ValidateChatID(in.ChatID); err != nil {
 		return nil, "", s.reject(err)
 	}
-	limit = chatmodels.ClampHistoryLimit(limit)
-	if cursor != "" {
-		messages, next, err := s.repo.ChatHistory(ctx, ownerID, chatID, cursor, limit)
+	limit := chatmodels.ClampHistoryLimit(in.Limit)
+	if in.Cursor != "" {
+		messages, next, err := s.repo.ChatHistory(ctx, chatrepo.ChatHistoryInput{
+			OwnerID: in.OwnerID, ChatID: in.ChatID, Cursor: in.Cursor, Limit: limit,
+		})
 		if err != nil {
 			return nil, "", err
 		}
 		return messages, next, nil
 	}
-	if _, err := s.cachedChat(ctx, ownerID, chatID); err != nil {
+	if _, err := s.cachedChat(ctx, in.OwnerID, in.ChatID); err != nil {
 		return nil, "", err
 	}
-	page, err := s.headPage(ctx, ownerID, chatID, limit)
+	page, err := s.headPage(ctx, in.OwnerID, in.ChatID, limit)
 	if err != nil {
 		return nil, "", err
 	}
@@ -140,7 +142,7 @@ func (s *ChatService) GetChatHistory(ctx context.Context, ownerID, chatID, curso
 }
 
 func (s *ChatService) reject(err error) error {
-	var validation *services.ValidationError
+	var validation *chatmodels.ValidationError
 	if errors.As(err, &validation) {
 		s.telemetry.RecordValidationRejection(validation.Field)
 	}

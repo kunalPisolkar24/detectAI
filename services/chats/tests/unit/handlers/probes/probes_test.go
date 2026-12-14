@@ -1,7 +1,6 @@
 package probes_test
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,16 +9,10 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/probes"
+	"github.com/kunalPisolkar24/detectAI/services/chats/tests/support"
 )
 
-type fakeDatabase struct {
-	pingErr error
-}
-
-func (f fakeDatabase) Ping(context.Context) error       { return f.pingErr }
-func (f fakeDatabase) Disconnect(context.Context) error { return nil }
-
-func newServer(t *testing.T, database fakeDatabase) *httptest.Server {
+func newServer(t *testing.T, database testsupport.FakeDatabase) *httptest.Server {
 	t.Helper()
 	r := gin.New()
 	r.GET("/health", probes.Health)
@@ -30,7 +23,7 @@ func newServer(t *testing.T, database fakeDatabase) *httptest.Server {
 }
 
 func TestProbesServe(t *testing.T) {
-	srv := newServer(t, fakeDatabase{})
+	srv := newServer(t, testsupport.FakeDatabase{})
 
 	for _, path := range []string{"/health", "/ready"} {
 		resp, err := srv.Client().Get(srv.URL + path)
@@ -45,7 +38,7 @@ func TestProbesServe(t *testing.T) {
 }
 
 func TestReadyReflectsDatabaseHealth(t *testing.T) {
-	srv := newServer(t, fakeDatabase{pingErr: errors.New("down")})
+	srv := newServer(t, testsupport.FakeDatabase{PingErr: errors.New("down")})
 
 	resp, err := srv.Client().Get(srv.URL + "/ready")
 	if err != nil {

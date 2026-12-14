@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
+
 	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
 	"log/slog"
 	"strconv"
@@ -19,14 +19,6 @@ import (
 	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
 )
 
-type scope string
-
-const (
-	scopeRead   scope = "read"
-	scopeCreate scope = "create"
-	scopeWrite  scope = "write"
-)
-
 // A procedure that is not listed is not limited.
 var scopeByProcedure = map[string]scope{
 	chatv1connect.ChatServiceCreateChatProcedure:          scopeCreate,
@@ -39,12 +31,6 @@ var scopeByProcedure = map[string]scope{
 	chatv1connect.ChatServiceSaveAnalysisMessageProcedure: scopeWrite,
 }
 
-type Limits struct {
-	Read   int
-	Create int
-	Write  int
-}
-
 func (l Limits) forScope(s scope) int {
 	switch s {
 	case scopeRead:
@@ -55,8 +41,6 @@ func (l Limits) forScope(s scope) int {
 		return l.Write
 	}
 }
-
-const refusalLogSlots = 256
 
 type logSlot struct {
 	key   string
@@ -142,7 +126,7 @@ func logRefusal(ctx context.Context, logger *slog.Logger, ownerHash string, sele
 }
 
 func rateLimitError(decision limiter.Decision) error {
-	err := connect.NewError(connect.CodeResourceExhausted, errors.New("rate limit exceeded"))
+	err := connect.NewError(connect.CodeResourceExhausted, errRateLimitExceeded)
 	err.Meta().Set("retry-after-ms", strconv.FormatInt(decision.RetryAfter.Milliseconds(), 10))
 	err.Meta().Set("x-ratelimit-limit", strconv.Itoa(decision.Limit))
 	err.Meta().Set("x-ratelimit-remaining", strconv.Itoa(decision.Remaining))

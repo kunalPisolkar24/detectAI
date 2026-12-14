@@ -3,12 +3,9 @@ package client
 import (
 	"context"
 	"fmt"
-	"time"
 
 	driver "github.com/redis/go-redis/v9"
 )
-
-const dialTimeout = 5 * time.Second
 
 type Client struct {
 	client driver.UniversalClient

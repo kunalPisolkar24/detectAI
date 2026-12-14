@@ -4,18 +4,9 @@ package boot
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
-)
-
-const (
-	bootBudget           = 10 * time.Second
-	connectRetryInterval = 500 * time.Millisecond
-	disconnectBudget     = 5 * time.Second
-	redisBootBudget      = 5 * time.Second
-	telemetryBudget      = 15 * time.Second
 )
 
 func Run() error {

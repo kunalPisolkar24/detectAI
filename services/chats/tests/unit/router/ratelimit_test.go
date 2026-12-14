@@ -15,13 +15,8 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
 	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
+	"github.com/kunalPisolkar24/detectAI/services/chats/tests/support"
 )
-
-type allowAllLimiter struct{}
-
-func (allowAllLimiter) Consume(context.Context, string, string, int) (limiter.Decision, error) {
-	return limiter.Decision{Allowed: true}, nil
-}
 
 type stubLimiter struct {
 	err       error
@@ -56,7 +51,7 @@ func authenticated[T any](msg *T) *connect.Request[T] {
 
 func TestEveryProcedureDrawsFromItsScope(t *testing.T) {
 	stub := &stubLimiter{decision: limiter.Decision{Allowed: true}}
-	srv := newServerWithLimiter(t, fakeDatabase{}, stubService{}, stub)
+	srv := newServerWithLimiter(t, testsupport.FakeDatabase{}, testsupport.StubService{}, stub)
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 	ctx := context.Background()
 
@@ -125,7 +120,7 @@ func TestEveryProcedureDrawsFromItsScope(t *testing.T) {
 
 func TestAnOverLimitReadIsRefused(t *testing.T) {
 	stub := &stubLimiter{decision: limiter.Decision{Allowed: false, Remaining: 0, Limit: 600, RetryAfter: 42 * time.Second}}
-	srv := newServerWithLimiter(t, fakeDatabase{}, stubService{}, stub)
+	srv := newServerWithLimiter(t, testsupport.FakeDatabase{}, testsupport.StubService{}, stub)
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
 	_, err := client.GetChat(context.Background(), authenticated(&chatv1.GetChatRequest{ChatId: "chat-1"}))
@@ -147,7 +142,7 @@ func TestAnOverLimitReadIsRefused(t *testing.T) {
 
 func TestAnOverLimitCallIsRefused(t *testing.T) {
 	limiter := &stubLimiter{decision: limiter.Decision{Allowed: false, Remaining: 0, Limit: 10, RetryAfter: 42 * time.Second}}
-	srv := newServerWithLimiter(t, fakeDatabase{}, stubService{}, limiter)
+	srv := newServerWithLimiter(t, testsupport.FakeDatabase{}, testsupport.StubService{}, limiter)
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
 	_, err := client.CreateChat(context.Background(), authenticated(&chatv1.CreateChatRequest{InitialMessage: "hello"}))
@@ -174,7 +169,7 @@ func TestAnOverLimitCallIsRefused(t *testing.T) {
 func TestACacheFaultFailsOpen(t *testing.T) {
 	limiter := &stubLimiter{err: errors.New("redis: rate limit increment: connection refused")}
 	var logs bytes.Buffer
-	srv := newServerWithLogger(t, fakeDatabase{}, stubService{}, limiter, slog.New(slog.NewTextHandler(&logs, nil)))
+	srv := newServerWithLogger(t, testsupport.FakeDatabase{}, testsupport.StubService{}, limiter, slog.New(slog.NewTextHandler(&logs, nil)))
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
 	if _, err := client.CreateChat(context.Background(), authenticated(&chatv1.CreateChatRequest{InitialMessage: "hello"})); err != nil {
@@ -195,7 +190,7 @@ func TestARefusalIsLoggedOncePerExhaustion(t *testing.T) {
 		{Allowed: false, Limit: 10, RetryAfter: 42 * time.Second, ResetAfter: 20 * time.Millisecond},
 	}}
 	var logs bytes.Buffer
-	srv := newServerWithLogger(t, fakeDatabase{}, stubService{}, limiter, slog.New(slog.NewTextHandler(&logs, nil)))
+	srv := newServerWithLogger(t, testsupport.FakeDatabase{}, testsupport.StubService{}, limiter, slog.New(slog.NewTextHandler(&logs, nil)))
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
 	refuse := func() {
@@ -224,7 +219,7 @@ func TestARefusalIsLoggedOncePerExhaustion(t *testing.T) {
 
 func TestAnUnauthenticatedCallIsNeverCounted(t *testing.T) {
 	limiter := &stubLimiter{decision: limiter.Decision{Allowed: true}}
-	srv := newServerWithLimiter(t, fakeDatabase{}, stubService{}, limiter)
+	srv := newServerWithLimiter(t, testsupport.FakeDatabase{}, testsupport.StubService{}, limiter)
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
 	req := connect.NewRequest(&chatv1.CreateChatRequest{InitialMessage: "hello"})

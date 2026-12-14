@@ -17,12 +17,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/adapters"
 )
 
-const (
-	defaultServiceName    = "chats"
-	defaultServiceVersion = "dev"
-	defaultSampleRatio    = 1.0
-)
-
 type Config struct {
 	Endpoint       string
 	LicenseKey     string

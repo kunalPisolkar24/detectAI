@@ -5,53 +5,19 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
-	"time"
 
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
+	"github.com/kunalPisolkar24/detectAI/services/chats/tests/support"
 )
 
-type recordingTelemetry struct {
-	operations []string
-	results    []observability.CacheResult
-	rejections []string
-}
-
-var _ observability.Telemetry = (*recordingTelemetry)(nil)
-
-func (r *recordingTelemetry) TrackRPC(ctx context.Context, _ string) (context.Context, func(observability.RPCStatus)) {
-	return ctx, func(observability.RPCStatus) {}
-}
-
-func (r *recordingTelemetry) RecordRPC(string, observability.RPCStatus, time.Duration) {}
-
-func (r *recordingTelemetry) RecordCacheOp(operation string, result observability.CacheResult, _ time.Duration) {
-	r.operations = append(r.operations, operation)
-	r.results = append(r.results, result)
-}
-
-func (r *recordingTelemetry) RecordDatastoreOp(string, observability.DatastoreResult, time.Duration) {
-}
-
-func (r *recordingTelemetry) RecordRateLimitRefusal(string) {}
-
-func (r *recordingTelemetry) RecordValidationRejection(field string) {
-	r.rejections = append(r.rejections, field)
-}
-
-func (r *recordingTelemetry) Shutdown(context.Context) error { return nil }
-
-type cacheOp struct {
-	operation string
-	result    observability.CacheResult
-}
-
-func newRecordingService(repo *fakeRepository, entries *fakeCache) (*chatservice.ChatService, *recordingTelemetry) {
-	recorder := &recordingTelemetry{}
-	service := chatservice.NewChatService(repo, entries, lock.Null{}, coalescer.NewFlightGroup(), testPolicy(), slog.New(slog.DiscardHandler), recorder)
+func newRecordingService(repo *fakeRepository, entries *fakeCache) (*chatservice.ChatService, *testsupport.RecordingTelemetry) {
+	recorder := &testsupport.RecordingTelemetry{}
+	service := chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries, Locker: lock.Null{}, Flights: coalescer.NewFlightGroup(), Policy: testPolicy(), Logger: slog.New(slog.DiscardHandler), Telemetry: recorder})
 	return service, recorder
 }
 
@@ -60,8 +26,8 @@ func readingRepo() *fakeRepository {
 		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 			return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "a title"}, nil
 		},
-		chatHistory: func(_ context.Context, _ string, chatID string, _ string, _ int) ([]chatmodels.Message, string, error) {
-			return []chatmodels.Message{{ID: "m1", ChatID: chatID}}, "", nil
+		chatHistory: func(_ context.Context, in chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
+			return []chatmodels.Message{{ID: "m1", ChatID: in.ChatID}}, "", nil
 		},
 	}
 }
@@ -78,25 +44,26 @@ func TestTheServiceRecordsEveryCacheOperationItMakes(t *testing.T) {
 	// A cold fill reads the cache twice: once before the lock and once inside
 	// it, so the winner never repeats a fill another caller already finished.
 	// Each of those misses also consults the negative marker.
-	want := []cacheOp{
-		{observability.CacheOperationChat, observability.CacheMiss},
-		{observability.CacheOperationNegative, observability.CacheMiss},
-		{observability.CacheOperationChat, observability.CacheMiss},
-		{observability.CacheOperationNegative, observability.CacheMiss},
-		{observability.CacheOperationPutChat, observability.CacheOK},
-		{observability.CacheOperationHead, observability.CacheMiss},
-		{observability.CacheOperationHead, observability.CacheMiss},
-		{observability.CacheOperationPutHead, observability.CacheOK},
-		{observability.CacheOperationChat, observability.CacheHit},
-		{observability.CacheOperationHead, observability.CacheHit},
+	want := []testsupport.CacheOperation{
+		{Operation: observability.CacheOperationChat, Result: observability.CacheMiss},
+		{Operation: observability.CacheOperationNegative, Result: observability.CacheMiss},
+		{Operation: observability.CacheOperationChat, Result: observability.CacheMiss},
+		{Operation: observability.CacheOperationNegative, Result: observability.CacheMiss},
+		{Operation: observability.CacheOperationPutChat, Result: observability.CacheOK},
+		{Operation: observability.CacheOperationHead, Result: observability.CacheMiss},
+		{Operation: observability.CacheOperationHead, Result: observability.CacheMiss},
+		{Operation: observability.CacheOperationPutHead, Result: observability.CacheOK},
+		{Operation: observability.CacheOperationChat, Result: observability.CacheHit},
+		{Operation: observability.CacheOperationHead, Result: observability.CacheHit},
 	}
-	if len(recorder.operations) != len(want) {
-		t.Fatalf("cache operations = %v, want %v", recorder.operations, want)
+	got := recorder.CacheOperations()
+	if len(got) != len(want) {
+		t.Fatalf("cache operations = %v, want %v", got, want)
 	}
 	for index, expected := range want {
-		if recorder.operations[index] != expected.operation || recorder.results[index] != expected.result {
+		if got[index].Operation != expected.Operation || got[index].Result != expected.Result {
 			t.Errorf("cache operation %d = %s/%s, want %s/%s", index,
-				recorder.operations[index], recorder.results[index], expected.operation, expected.result)
+				got[index].Operation, got[index].Result, expected.Operation, expected.Result)
 		}
 	}
 }
@@ -110,21 +77,22 @@ func TestTheServiceRecordsAnAbsorbedCacheFault(t *testing.T) {
 		t.Fatalf("GetChat: %v", err)
 	}
 
-	want := []cacheOp{
-		{observability.CacheOperationChat, observability.CacheError},
-		{observability.CacheOperationChat, observability.CacheError},
-		{observability.CacheOperationPutChat, observability.CacheOK},
-		{observability.CacheOperationHead, observability.CacheError},
-		{observability.CacheOperationHead, observability.CacheError},
-		{observability.CacheOperationPutHead, observability.CacheOK},
+	want := []testsupport.CacheOperation{
+		{Operation: observability.CacheOperationChat, Result: observability.CacheError},
+		{Operation: observability.CacheOperationChat, Result: observability.CacheError},
+		{Operation: observability.CacheOperationPutChat, Result: observability.CacheOK},
+		{Operation: observability.CacheOperationHead, Result: observability.CacheError},
+		{Operation: observability.CacheOperationHead, Result: observability.CacheError},
+		{Operation: observability.CacheOperationPutHead, Result: observability.CacheOK},
 	}
-	if len(recorder.operations) != len(want) {
-		t.Fatalf("cache operations = %v, want %v", recorder.operations, want)
+	got := recorder.CacheOperations()
+	if len(got) != len(want) {
+		t.Fatalf("cache operations = %v, want %v", got, want)
 	}
 	for index, expected := range want {
-		if recorder.operations[index] != expected.operation || recorder.results[index] != expected.result {
+		if got[index].Operation != expected.Operation || got[index].Result != expected.Result {
 			t.Errorf("cache operation %d = %s/%s, want %s/%s", index,
-				recorder.operations[index], recorder.results[index], expected.operation, expected.result)
+				got[index].Operation, got[index].Result, expected.Operation, expected.Result)
 		}
 	}
 }
@@ -136,7 +104,7 @@ func TestTheServiceRecordsTheRejectedField(t *testing.T) {
 		t.Fatal("CreateChat = nil error, want a validation failure")
 	}
 
-	if len(recorder.rejections) != 1 || recorder.rejections[0] != "content" {
-		t.Errorf("rejected fields = %v, want [content]", recorder.rejections)
+	if rejections := recorder.ValidationRejections(); len(rejections) != 1 || rejections[0] != "content" {
+		t.Errorf("rejected fields = %v, want [content]", rejections)
 	}
 }

@@ -53,3 +53,41 @@ func TestDecodeCursorRejectsAnIncompleteKey(t *testing.T) {
 		t.Fatal("DecodeCursor = nil error, want a failure")
 	}
 }
+
+func TestClampHistoryLimit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		limit int
+		want  int
+	}{
+		"unset takes the default":    {limit: 0, want: chatmodels.DefaultHistoryLimit},
+		"negative takes the default": {limit: -5, want: chatmodels.DefaultHistoryLimit},
+		"inside the cap rides":       {limit: 10, want: 10},
+		"the cap holds exactly":      {limit: chatmodels.MaxHistoryLimit, want: chatmodels.MaxHistoryLimit},
+		"over the cap clamps":        {limit: chatmodels.MaxHistoryLimit + 1, want: chatmodels.MaxHistoryLimit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := chatmodels.ClampHistoryLimit(tc.limit); got != tc.want {
+				t.Errorf("ClampHistoryLimit(%d) = %d, want %d", tc.limit, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClampChatsLimit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		limit int
+		want  int
+	}{
+		"unset takes the default":    {limit: 0, want: chatmodels.DefaultChatsLimit},
+		"negative takes the default": {limit: -5, want: chatmodels.DefaultChatsLimit},
+		"inside the cap rides":       {limit: 10, want: 10},
+		"the cap holds exactly":      {limit: chatmodels.MaxChatsLimit, want: chatmodels.MaxChatsLimit},
+		"over the cap clamps":        {limit: chatmodels.MaxChatsLimit + 1, want: chatmodels.MaxChatsLimit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := chatmodels.ClampChatsLimit(tc.limit); got != tc.want {
+				t.Errorf("ClampChatsLimit(%d) = %d, want %d", tc.limit, got, tc.want)
+			}
+		})
+	}
+}

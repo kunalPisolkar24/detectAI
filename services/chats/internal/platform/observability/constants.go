@@ -1,37 +1,9 @@
 package observability
 
-import (
-	"context"
-	"time"
-
-	"github.com/gin-gonic/gin"
-)
-
-// Telemetry is the app-facing seam; no OTel import reaches it.
-type Telemetry interface {
-	TrackRPC(ctx context.Context, procedure string) (context.Context, func(RPCStatus))
-
-	RecordRPC(procedure string, code RPCStatus, duration time.Duration)
-
-	RecordCacheOp(operation string, result CacheResult, duration time.Duration)
-
-	RecordDatastoreOp(operation string, result DatastoreResult, duration time.Duration)
-
-	RecordRateLimitRefusal(scope string)
-
-	RecordValidationRejection(field string)
-
-	Shutdown(ctx context.Context) error
-}
-
-type RPCStatus string
-
 const (
 	RPCStatusOK       RPCStatus = "ok"
 	RPCStatusInternal RPCStatus = "internal"
 )
-
-type CacheResult string
 
 const (
 	CacheHit   CacheResult = "hit"
@@ -39,8 +11,6 @@ const (
 	CacheOK    CacheResult = "ok"
 	CacheError CacheResult = "error"
 )
-
-type DatastoreResult string
 
 const (
 	DatastoreOK            DatastoreResult = "ok"
@@ -76,15 +46,3 @@ const (
 	DatastoreOperationSaveAnalysisMessage = "save_analysis_message"
 	DatastoreOperationChatHistory         = "chat_history"
 )
-
-// Wire attaches the HTTP-level instrumentation (route spans) to the engine
-// when the telemetry implementation provides it.
-func Wire(t Telemetry, engine *gin.Engine) {
-	if instrumenter, ok := t.(engineInstrumenter); ok {
-		instrumenter.InstrumentEngine(engine)
-	}
-}
-
-type engineInstrumenter interface {
-	InstrumentEngine(*gin.Engine)
-}

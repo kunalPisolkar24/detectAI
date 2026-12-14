@@ -1,13 +1,6 @@
 package limiter
 
-import (
-	"context"
-	"time"
-)
-
-type Limiter interface {
-	Consume(ctx context.Context, ownerID, scope string, limit int) (Decision, error)
-}
+import "time"
 
 type Decision struct {
 	Allowed    bool

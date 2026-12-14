@@ -13,8 +13,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/client"
 )
 
-const ttlJitterPercent = 15
-
 type Redis struct {
 	client driver.Cmdable
 }

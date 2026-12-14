@@ -587,7 +587,7 @@ func TestChatHistoryPagesWithCursor(t *testing.T) {
 		}
 	}
 
-	first, cursor, err := repo.ChatHistory(testContext(t), ownerID, chat.ID, "", 2)
+	first, cursor, err := repo.ChatHistory(testContext(t), chatrepo.ChatHistoryInput{OwnerID: ownerID, ChatID: chat.ID, Cursor: "", Limit: 2})
 	if err != nil {
 		t.Fatalf("ChatHistory: %v", err)
 	}
@@ -598,7 +598,7 @@ func TestChatHistoryPagesWithCursor(t *testing.T) {
 		t.Fatal("cursor is empty, want the next page boundary")
 	}
 
-	second, cursor, err := repo.ChatHistory(testContext(t), ownerID, chat.ID, cursor, 2)
+	second, cursor, err := repo.ChatHistory(testContext(t), chatrepo.ChatHistoryInput{OwnerID: ownerID, ChatID: chat.ID, Cursor: cursor, Limit: 2})
 	if err != nil {
 		t.Fatalf("ChatHistory: %v", err)
 	}
@@ -606,7 +606,7 @@ func TestChatHistoryPagesWithCursor(t *testing.T) {
 		t.Fatalf("second page = %d messages, want 2", len(second))
 	}
 
-	last, cursor, err := repo.ChatHistory(testContext(t), ownerID, chat.ID, cursor, 2)
+	last, cursor, err := repo.ChatHistory(testContext(t), chatrepo.ChatHistoryInput{OwnerID: ownerID, ChatID: chat.ID, Cursor: cursor, Limit: 2})
 	if err != nil {
 		t.Fatalf("ChatHistory: %v", err)
 	}
@@ -643,7 +643,7 @@ func TestChatHistoryRejectsAMalformedCursor(t *testing.T) {
 	chat := createChat(t, repo, ownerID, "thread")
 
 	for _, cursor := range []string{"not base64!!", "bm90IGpzb24"} {
-		_, _, err := repo.ChatHistory(testContext(t), ownerID, chat.ID, cursor, 10)
+		_, _, err := repo.ChatHistory(testContext(t), chatrepo.ChatHistoryInput{OwnerID: ownerID, ChatID: chat.ID, Cursor: cursor, Limit: 10})
 		assertErrorIs(t, err, models.ErrInvalidCursor)
 	}
 }
@@ -673,7 +673,7 @@ func TestChatHistoryRejectsAForeignCursor(t *testing.T) {
 
 	// A page short enough to leave the second message behind yields the cursor
 	// the other chat must reject.
-	_, cursor, err := repo.ChatHistory(testContext(t), ownerID, first.ID, "", 1)
+	_, cursor, err := repo.ChatHistory(testContext(t), chatrepo.ChatHistoryInput{OwnerID: ownerID, ChatID: first.ID, Cursor: "", Limit: 1})
 	if err != nil {
 		t.Fatalf("ChatHistory: %v", err)
 	}
@@ -681,7 +681,7 @@ func TestChatHistoryRejectsAForeignCursor(t *testing.T) {
 		t.Fatal("cursor is empty, want the next page boundary")
 	}
 
-	_, _, err = repo.ChatHistory(testContext(t), ownerID, second.ID, cursor, 10)
+	_, _, err = repo.ChatHistory(testContext(t), chatrepo.ChatHistoryInput{OwnerID: ownerID, ChatID: second.ID, Cursor: cursor, Limit: 10})
 	assertErrorIs(t, err, models.ErrInvalidCursor)
 }
 
@@ -689,7 +689,7 @@ func TestChatHistoryRejectsAnotherOwner(t *testing.T) {
 	repo := newRepository(t)
 	chat := createChat(t, repo, owner(), "private")
 
-	_, _, err := repo.ChatHistory(testContext(t), owner(), chat.ID, "", 10)
+	_, _, err := repo.ChatHistory(testContext(t), chatrepo.ChatHistoryInput{OwnerID: owner(), ChatID: chat.ID, Cursor: "", Limit: 10})
 	assertErrorIs(t, err, models.ErrNotFound)
 }
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -15,76 +14,10 @@ import (
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
+	"github.com/kunalPisolkar24/detectAI/services/chats/tests/support"
 )
 
 const testAPIKey = "key-0123456789abcdef79"
-
-type stubService struct {
-	createChat          func(ctx context.Context, ownerID, initialMessage string) (chatmodels.Chat, error)
-	chat                func(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error)
-	chats               func(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error)
-	renameChat          func(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error)
-	deleteChat          func(ctx context.Context, ownerID, chatID string) error
-	saveUserMessage     func(ctx context.Context, ownerID, chatID, messageID, content string, createdAt time.Time) (chatmodels.Message, error)
-	saveAnalysisMessage func(ctx context.Context, ownerID, chatID, messageID string, createdAt time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error)
-	chatHistory         func(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error)
-}
-
-func (s stubService) CreateChat(ctx context.Context, ownerID, initialMessage string) (chatmodels.Chat, error) {
-	if s.createChat == nil {
-		return chatmodels.Chat{}, nil
-	}
-	return s.createChat(ctx, ownerID, initialMessage)
-}
-
-func (s stubService) GetChat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
-	if s.chat == nil {
-		return chatmodels.Chat{}, nil, "", nil
-	}
-	return s.chat(ctx, ownerID, chatID)
-}
-
-func (s stubService) ListChats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
-	if s.chats == nil {
-		return nil, nil
-	}
-	return s.chats(ctx, ownerID, limit)
-}
-
-func (s stubService) RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {
-	if s.renameChat == nil {
-		return chatmodels.ChatSummary{}, nil
-	}
-	return s.renameChat(ctx, ownerID, chatID, title)
-}
-
-func (s stubService) DeleteChat(ctx context.Context, ownerID, chatID string) error {
-	if s.deleteChat == nil {
-		return nil
-	}
-	return s.deleteChat(ctx, ownerID, chatID)
-}
-
-func (s stubService) SaveUserMessage(ctx context.Context, ownerID, chatID, messageID, content string, createdAt time.Time) (chatmodels.Message, error) {
-	if s.saveUserMessage == nil {
-		return chatmodels.Message{}, nil
-	}
-	return s.saveUserMessage(ctx, ownerID, chatID, messageID, content, createdAt)
-}
-
-func (s stubService) SaveAnalysisMessage(ctx context.Context, ownerID, chatID, messageID string, createdAt time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
-	if s.saveAnalysisMessage == nil {
-		return chatmodels.Message{}, nil
-	}
-	return s.saveAnalysisMessage(ctx, ownerID, chatID, messageID, createdAt, analysis)
-}
-
-func (s stubService) GetChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error) {
-	if s.chatHistory == nil {
-		return nil, "", nil
-	}
-	return s.chatHistory(ctx, ownerID, chatID, cursor, limit)
-}
 
 func ownerContext(t *testing.T, apiKey, ownerID string) context.Context {
 	t.Helper()
@@ -104,8 +37,8 @@ func ownerContext(t *testing.T, apiKey, ownerID string) context.Context {
 }
 
 func TestGetChatReturnsTheMetaAndTheHeadPage(t *testing.T) {
-	service := stubService{
-		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+	service := testsupport.StubService{
+		GetChatFunc: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "a title"},
 				[]chatmodels.Message{{ID: "m1", ChatID: chatID, Role: chatmodels.RoleUser, Content: "hello"}},
 				"cursor-1",
@@ -134,10 +67,10 @@ func TestGetChatReturnsTheMetaAndTheHeadPage(t *testing.T) {
 
 func TestSaveAnalysisMessageMapsTheAnalysisPayload(t *testing.T) {
 	var captured *chatmodels.Analysis
-	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
-			captured = analysis
-			return chatmodels.Message{ID: messageID, ChatID: chatID, Role: chatmodels.RoleAssistant, Analysis: analysis}, nil
+	service := testsupport.StubService{
+		SaveAnalysisMessageFunc: func(_ context.Context, in services.SaveAnalysisMessageInput) (chatmodels.Message, error) {
+			captured = in.Analysis
+			return chatmodels.Message{ID: in.MessageID, ChatID: in.ChatID, Role: chatmodels.RoleAssistant, Analysis: in.Analysis}, nil
 		},
 	}
 	handler := chathandler.New(service)
@@ -181,10 +114,10 @@ func TestSaveAnalysisMessageMapsTheAnalysisPayload(t *testing.T) {
 
 func TestSaveUserMessagePassesTheRequestThrough(t *testing.T) {
 	var ownerID, chatID, messageID, content string
-	service := stubService{
-		saveUserMessage: func(_ context.Context, owner, chat, message, body string, _ time.Time) (chatmodels.Message, error) {
-			ownerID, chatID, messageID, content = owner, chat, message, body
-			return chatmodels.Message{ID: message, ChatID: chat, Role: chatmodels.RoleUser, Content: body}, nil
+	service := testsupport.StubService{
+		SaveUserMessageFunc: func(_ context.Context, in services.SaveUserMessageInput) (chatmodels.Message, error) {
+			ownerID, chatID, messageID, content = in.OwnerID, in.ChatID, in.MessageID, in.Content
+			return chatmodels.Message{ID: in.MessageID, ChatID: in.ChatID, Role: chatmodels.RoleUser, Content: in.Content}, nil
 		},
 	}
 	handler := chathandler.New(service)
@@ -212,12 +145,12 @@ func TestTheServiceErrorsMapOntoConnectCodes(t *testing.T) {
 		"a malformed cursor":    {err: models.ErrInvalidCursor, want: connect.CodeInvalidArgument},
 		"a terminal state":      {err: models.ErrConflict, want: connect.CodeFailedPrecondition},
 		"an unreachable source": {err: models.ErrUnavailable, want: connect.CodeUnavailable},
-		"a validation failure":  {err: &services.ValidationError{Field: "title", Reason: "must not be empty"}, want: connect.CodeInvalidArgument},
+		"a validation failure":  {err: &chatmodels.ValidationError{Field: "title", Reason: "must not be empty"}, want: connect.CodeInvalidArgument},
 		"an unexpected failure": {err: errors.New("something broke"), want: connect.CodeInternal},
 	} {
 		t.Run(name, func(t *testing.T) {
-			service := stubService{
-				chat: func(_ context.Context, _, _ string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+			service := testsupport.StubService{
+				GetChatFunc: func(_ context.Context, _, _ string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 					return chatmodels.Chat{}, nil, "", tc.err
 				},
 			}
@@ -232,9 +165,9 @@ func TestTheServiceErrorsMapOntoConnectCodes(t *testing.T) {
 }
 
 func TestTheValidationFailureReachesTheClient(t *testing.T) {
-	service := stubService{
-		renameChat: func(_ context.Context, _, _, _ string) (chatmodels.ChatSummary, error) {
-			return chatmodels.ChatSummary{}, &services.ValidationError{Field: "title", Reason: "must not be empty"}
+	service := testsupport.StubService{
+		RenameChatFunc: func(_ context.Context, _, _, _ string) (chatmodels.ChatSummary, error) {
+			return chatmodels.ChatSummary{}, &chatmodels.ValidationError{Field: "title", Reason: "must not be empty"}
 		},
 	}
 	handler := chathandler.New(service)
@@ -250,8 +183,8 @@ func TestTheValidationFailureReachesTheClient(t *testing.T) {
 
 func TestTheHandlerRejectsACallWithoutAnOwner(t *testing.T) {
 	called := false
-	service := stubService{
-		chat: func(_ context.Context, _, _ string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+	service := testsupport.StubService{
+		GetChatFunc: func(_ context.Context, _, _ string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			called = true
 			return chatmodels.Chat{}, nil, "", nil
 		},

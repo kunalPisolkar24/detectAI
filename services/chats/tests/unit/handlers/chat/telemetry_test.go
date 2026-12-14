@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
-	"sync"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -17,55 +15,10 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
 	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
+	"github.com/kunalPisolkar24/detectAI/services/chats/tests/support"
 )
 
-type recordingTelemetry struct {
-	mu         sync.Mutex
-	tracked    []string
-	statuses   []observability.RPCStatus
-	codes      []observability.RPCStatus
-	procedures []string
-	durations  []time.Duration
-}
-
-var _ observability.Telemetry = (*recordingTelemetry)(nil)
-
-func (r *recordingTelemetry) TrackRPC(ctx context.Context, procedure string) (context.Context, func(observability.RPCStatus)) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.tracked = append(r.tracked, procedure)
-	return ctx, func(status observability.RPCStatus) {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.statuses = append(r.statuses, status)
-	}
-}
-
-func (r *recordingTelemetry) RecordRPC(procedure string, code observability.RPCStatus, duration time.Duration) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.procedures = append(r.procedures, procedure)
-	r.codes = append(r.codes, code)
-	r.durations = append(r.durations, duration)
-}
-
-func (r *recordingTelemetry) RecordCacheOp(string, observability.CacheResult, time.Duration) {}
-
-func (r *recordingTelemetry) RecordDatastoreOp(string, observability.DatastoreResult, time.Duration) {
-}
-
-func (r *recordingTelemetry) RecordRateLimitRefusal(string)    {}
-func (r *recordingTelemetry) RecordValidationRejection(string) {}
-
-func (r *recordingTelemetry) Shutdown(context.Context) error { return nil }
-
-func (r *recordingTelemetry) snapshot() ([]string, []observability.RPCStatus, []observability.RPCStatus, []string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.tracked, r.statuses, r.codes, r.procedures
-}
-
-func telemetryServer(t *testing.T, service *chathandler.Handler, recorder *recordingTelemetry) (*httptest.Server, chatv1connect.ChatServiceClient) {
+func telemetryServer(t *testing.T, service *chathandler.Handler, recorder *testsupport.RecordingTelemetry) (*httptest.Server, chatv1connect.ChatServiceClient) {
 	t.Helper()
 	path, handler := chatv1connect.NewChatServiceHandler(
 		service,
@@ -90,9 +43,9 @@ func getChatRequest() *connect.Request[chatv1.GetChatRequest] {
 }
 
 func TestTheInterceptorRecordsTheProcedureAndTheAnswer(t *testing.T) {
-	recorder := &recordingTelemetry{}
-	_, client := telemetryServer(t, chathandler.New(stubService{
-		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+	recorder := &testsupport.RecordingTelemetry{}
+	_, client := telemetryServer(t, chathandler.New(testsupport.StubService{
+		GetChatFunc: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			return chatmodels.Chat{ID: chatID, UserID: ownerID}, nil, "", nil
 		},
 	}), recorder)
@@ -101,7 +54,7 @@ func TestTheInterceptorRecordsTheProcedureAndTheAnswer(t *testing.T) {
 		t.Fatalf("GetChat: %v", err)
 	}
 
-	tracked, statuses, codes, procedures := recorder.snapshot()
+	tracked, statuses, codes, procedures := recorder.SnapshotRPC()
 	if len(tracked) != 1 || tracked[0] != "/chats.v1.ChatService/GetChat" {
 		t.Fatalf("tracked = %v, want the GetChat procedure", tracked)
 	}
@@ -117,9 +70,9 @@ func TestTheInterceptorRecordsTheProcedureAndTheAnswer(t *testing.T) {
 }
 
 func TestTheInterceptorRecordsTheFailingCode(t *testing.T) {
-	recorder := &recordingTelemetry{}
-	_, client := telemetryServer(t, chathandler.New(stubService{
-		chat: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+	recorder := &testsupport.RecordingTelemetry{}
+	_, client := telemetryServer(t, chathandler.New(testsupport.StubService{
+		GetChatFunc: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			return chatmodels.Chat{}, nil, "", errors.New("boom")
 		},
 	}), recorder)
@@ -128,7 +81,7 @@ func TestTheInterceptorRecordsTheFailingCode(t *testing.T) {
 		t.Fatal("GetChat answered without an error, want the stub's failure")
 	}
 
-	_, statuses, codes, _ := recorder.snapshot()
+	_, statuses, codes, _ := recorder.SnapshotRPC()
 	if len(codes) != 1 {
 		t.Fatalf("recorded codes = %v, want one code", codes)
 	}
@@ -143,9 +96,9 @@ func TestTheInterceptorRecordsTheFailingCode(t *testing.T) {
 // A panic must still close the span and count the call, or the crash is
 // invisible to the telemetry.
 func TestTheInterceptorRecordsAPanicAsAnInternalFailure(t *testing.T) {
-	recorder := &recordingTelemetry{}
-	server, client := telemetryServer(t, chathandler.New(stubService{
-		chat: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+	recorder := &testsupport.RecordingTelemetry{}
+	server, client := telemetryServer(t, chathandler.New(testsupport.StubService{
+		GetChatFunc: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			panic("boom")
 		},
 	}), recorder)
@@ -156,7 +109,7 @@ func TestTheInterceptorRecordsAPanicAsAnInternalFailure(t *testing.T) {
 	// Closing waits for the outstanding request, so the recorder is settled.
 	server.Close()
 
-	_, statuses, codes, _ := recorder.snapshot()
+	_, statuses, codes, _ := recorder.SnapshotRPC()
 	if len(codes) != 1 || codes[0] != observability.RPCStatusInternal {
 		t.Fatalf("recorded codes = %v, want one internal code", codes)
 	}

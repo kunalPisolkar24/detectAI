@@ -1,11 +1,10 @@
-package services_test
+package models_test
 
 import (
 	"strings"
 	"testing"
 
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
-	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 )
 
 func userMessage(content string) chatmodels.Message {
@@ -49,15 +48,15 @@ func TestValidateChatTitle(t *testing.T) {
 		"whitespace-only fails":  {title: "   ", wantErr: "title must not be empty"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assertPayload(t, chatservice.ValidateChatTitle(tc.title), tc.wantErr)
+			assertPayload(t, chatmodels.ValidateChatTitle(tc.title), tc.wantErr)
 		})
 	}
 }
 
 func TestValidateChatID(t *testing.T) {
-	assertPayload(t, chatservice.ValidateChatID("chat-1"), "")
-	assertPayload(t, chatservice.ValidateChatID(""), "chat_id must not be empty")
-	assertPayload(t, chatservice.ValidateChatID("   "), "chat_id must not be empty")
+	assertPayload(t, chatmodels.ValidateChatID("chat-1"), "")
+	assertPayload(t, chatmodels.ValidateChatID(""), "chat_id must not be empty")
+	assertPayload(t, chatmodels.ValidateChatID("   "), "chat_id must not be empty")
 }
 
 func TestValidateUserMessage(t *testing.T) {
@@ -76,7 +75,7 @@ func TestValidateUserMessage(t *testing.T) {
 		"an analysis payload fails":         {msg: chatmodels.Message{ChatID: "chat-1", Role: chatmodels.RoleUser, Content: "hi", Analysis: &chatmodels.Analysis{}}, wantErr: "analysis must be unset on a user message"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assertPayload(t, chatservice.ValidateUserMessage(tc.msg), tc.wantErr)
+			assertPayload(t, tc.msg.ValidateUser(), tc.wantErr)
 		})
 	}
 }
@@ -100,45 +99,7 @@ func TestValidateAnalysisMessage(t *testing.T) {
 		"failed without an error fails":    {msg: analysisMessage(func(a *chatmodels.Analysis) { a.State = chatmodels.StateFailed }), wantErr: "error is required when the state is failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assertPayload(t, chatservice.ValidateAnalysisMessage(tc.msg), tc.wantErr)
-		})
-	}
-}
-
-func TestClampHistoryLimit(t *testing.T) {
-	for name, tc := range map[string]struct {
-		limit int
-		want  int
-	}{
-		"unset takes the default":    {limit: 0, want: chatmodels.DefaultHistoryLimit},
-		"negative takes the default": {limit: -5, want: chatmodels.DefaultHistoryLimit},
-		"inside the cap rides":       {limit: 10, want: 10},
-		"the cap holds exactly":      {limit: chatmodels.MaxHistoryLimit, want: chatmodels.MaxHistoryLimit},
-		"over the cap clamps":        {limit: chatmodels.MaxHistoryLimit + 1, want: chatmodels.MaxHistoryLimit},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if got := chatmodels.ClampHistoryLimit(tc.limit); got != tc.want {
-				t.Errorf("ClampHistoryLimit(%d) = %d, want %d", tc.limit, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestClampChatsLimit(t *testing.T) {
-	for name, tc := range map[string]struct {
-		limit int
-		want  int
-	}{
-		"unset takes the default":    {limit: 0, want: chatmodels.DefaultChatsLimit},
-		"negative takes the default": {limit: -5, want: chatmodels.DefaultChatsLimit},
-		"inside the cap rides":       {limit: 10, want: 10},
-		"the cap holds exactly":      {limit: chatmodels.MaxChatsLimit, want: chatmodels.MaxChatsLimit},
-		"over the cap clamps":        {limit: chatmodels.MaxChatsLimit + 1, want: chatmodels.MaxChatsLimit},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if got := chatmodels.ClampChatsLimit(tc.limit); got != tc.want {
-				t.Errorf("ClampChatsLimit(%d) = %d, want %d", tc.limit, got, tc.want)
-			}
+			assertPayload(t, tc.msg.ValidateAnalysis(), tc.wantErr)
 		})
 	}
 }

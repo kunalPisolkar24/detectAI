@@ -19,15 +19,25 @@ func NewRouter(cfg config.Config, deps *Dependencies) http.Handler {
 		Create: cfg.RateLimitCreateMax,
 		Write:  cfg.RateLimitWriteMax,
 	}
-	return router.New(
-		deps.DBClient, service, cfg.APIKey, deps.Plane.Limiter, limits, slog.Default(), deps.Obs,
-	)
+	return router.New(router.Dependencies{
+		Database:    deps.DBClient,
+		Service:     service,
+		APIKey:      cfg.APIKey,
+		RateLimiter: deps.Plane.Limiter,
+		Limits:      limits,
+		Logger:      slog.Default(),
+		Telemetry:   deps.Obs,
+	})
 }
 
 func NewChatService(cfg config.Config, deps *Dependencies) *chatservice.ChatService {
-	return chatservice.NewChatService(
-		deps.Repo, deps.Plane.Entries, deps.Plane.Locker,
-		coalescer.NewFlightGroup(), lock.NewPolicy(cfg.LockTTL),
-		slog.Default(), deps.Obs,
-	)
+	return chatservice.NewChatService(chatservice.Dependencies{
+		Repo:      deps.Repo,
+		Cache:     deps.Plane.Entries,
+		Locker:    deps.Plane.Locker,
+		Flights:   coalescer.NewFlightGroup(),
+		Policy:    lock.NewPolicy(cfg.LockTTL),
+		Logger:    slog.Default(),
+		Telemetry: deps.Obs,
+	})
 }

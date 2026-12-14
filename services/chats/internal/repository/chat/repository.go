@@ -10,35 +10,8 @@ import (
 	driver "go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
-	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
-
-const (
-	chatsCollection    = "chats"
-	messagesCollection = "messages"
-)
-
-// Repository is the chat data-access contract the service codes against. Every
-// method threads the owner's id — a chat missing or not owned answers models.ErrNotFound.
-type Repository interface {
-	CreateChat(ctx context.Context, ownerID, title string) (chatmodels.Chat, error)
-	Chat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, error)
-	Chats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error)
-	RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error)
-	// DeleteChat runs without a transaction: re-deleting an already-deleted chat succeeds,
-	// another owner's chat is models.ErrNotFound.
-	DeleteChat(ctx context.Context, ownerID, chatID string) error
-	// SaveUserMessage is insert-only: a duplicate id replays the existing message, never overwrites it.
-	SaveUserMessage(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error)
-	// SaveAnalysisMessage upserts the analysis state machine keyed on id: created_at
-	// is set once, a foreign chat id is models.ErrNotFound, and a non-replay write
-	// into a terminal state is models.ErrConflict.
-	SaveAnalysisMessage(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error)
-	// ChatHistory pages newest-first on the (created_at, _id) keyset; an empty cursor
-	// is the first page and the next-cursor return is empty at the end.
-	ChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error)
-}
 
 type Mongo struct {
 	chats     *driver.Collection
@@ -61,6 +34,20 @@ func New(ctx context.Context, database *driver.Database, telemetry observability
 
 func (r *Mongo) record(operation string, err error, start time.Time) {
 	r.telemetry.RecordDatastoreOp(operation, datastoreResult(err), time.Since(start))
+}
+
+func (r *Mongo) recorded[T any](operation string, fn func() (T, error)) (T, error) {
+	start := time.Now()
+	value, err := fn()
+	r.record(operation, err, start)
+	return value, err
+}
+
+func (r *Mongo) recordedPair[T any, U any](operation string, fn func() (T, U, error)) (T, U, error) {
+	start := time.Now()
+	first, second, err := fn()
+	r.record(operation, err, start)
+	return first, second, err
 }
 
 func datastoreResult(err error) observability.DatastoreResult {

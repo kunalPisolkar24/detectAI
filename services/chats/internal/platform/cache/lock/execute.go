@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-const releaseTimeout = time.Second
-
 func Execute[T any](
 	ctx context.Context,
 	locker Locker,

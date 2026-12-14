@@ -7,6 +7,7 @@ import (
 
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 )
 
 func TestNullCacheServesEveryReadFromTheRepository(t *testing.T) {
@@ -14,8 +15,8 @@ func TestNullCacheServesEveryReadFromTheRepository(t *testing.T) {
 		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 			return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "from the source"}, nil
 		},
-		chatHistory: func(_ context.Context, _ string, chatID, _ string, _ int) ([]chatmodels.Message, string, error) {
-			return []chatmodels.Message{{ID: "m1", ChatID: chatID}}, "", nil
+		chatHistory: func(_ context.Context, in chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
+			return []chatmodels.Message{{ID: "m1", ChatID: in.ChatID}}, "", nil
 		},
 	}
 	service := newService(repo, entries.Null{})
