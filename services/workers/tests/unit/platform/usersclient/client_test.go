@@ -2,6 +2,7 @@ package usersclient_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -80,8 +81,12 @@ func TestPostNonJSONErrorBody(t *testing.T) {
 	}))
 	defer server.Close()
 	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
-	if _, err := client.IngestEvent(context.Background(), usersclient.IngestRequest{EventID: "e1"}); err == nil {
+	_, err := client.IngestEvent(context.Background(), usersclient.IngestRequest{EventID: "e1"})
+	if err == nil {
 		t.Fatal("a 502 with a plain body must fail")
+	}
+	if errors.Is(err, usersclient.ErrInvalidArgument) {
+		t.Fatalf("error = %v, want a retryable error, not ErrInvalidArgument", err)
 	}
 }
 
@@ -96,5 +101,12 @@ func TestPostSurfacesErrorStatus(t *testing.T) {
 	_, err := client.IngestEvent(context.Background(), usersclient.IngestRequest{EventID: "e1"})
 	if err == nil || !strings.Contains(err.Error(), "invalid_argument") {
 		t.Fatalf("error = %v, want invalid_argument surfaced", err)
+	}
+	if !errors.Is(err, usersclient.ErrInvalidArgument) {
+		t.Fatalf("error = %v, want ErrInvalidArgument", err)
+	}
+	var rpcErr *usersclient.Error
+	if !errors.As(err, &rpcErr) || rpcErr.Code != "invalid_argument" || rpcErr.StatusCode != http.StatusBadRequest {
+		t.Fatalf("error = %#v, want typed invalid_argument error", err)
 	}
 }
