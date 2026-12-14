@@ -92,9 +92,9 @@ no module (the `count` gate removes it entirely).
   change.
 
 Ledgers, value keys, plane switch, failure modes:
-[references/infra-values.md](references/infra-values.md) ·
-[references/infra-fabrics.md](references/infra-fabrics.md) ·
-[references/infra-operations.md](references/infra-operations.md)
+[references/infra/values.md](references/infra/values.md) ·
+[references/infra/fabrics.md](references/infra/fabrics.md) ·
+[references/infra/operations.md](references/infra/operations.md)
 
 ### Docker twins — the short tour
 
@@ -132,7 +132,7 @@ Pure New Relic: no AWS provider in this root, and no edits reaching into
   and drop; apps keep serving. Telemetry never fails a run.
 
 Details and per-service endpoints:
-[references/observability-telemetry-pipeline.md](references/observability-telemetry-pipeline.md)
+[references/observability/telemetry-pipeline.md](references/observability/telemetry-pipeline.md)
 
 ### Add or change dashboards and alerts
 
@@ -149,8 +149,8 @@ Details and per-service endpoints:
    is shared (60 s, `event_flow`, 120 s delay) — vary only query and
    thresholds. Email routing needs no change unless adding a policy area.
 
-Cookbooks: [references/observability-dashboards.md](references/observability-dashboards.md) ·
-[references/observability-alerts.md](references/observability-alerts.md)
+Cookbooks: [references/observability/dashboards.md](references/observability/dashboards.md) ·
+[references/observability/alerts.md](references/observability/alerts.md)
 
 ### Publish and state recovery
 
@@ -173,7 +173,7 @@ the live plane and adopts it). **Never apply an "N to add" plan while boards are
 — that duplicates the whole plane; the plan-guard exists to stop it.
 
 Planes, recovery ladder, failure modes:
-[references/observability-publishing.md](references/observability-publishing.md)
+[references/observability/publishing.md](references/observability/publishing.md)
 
 ## Config — per-service config planes (`iac/config`)
 
@@ -197,7 +197,7 @@ them — extra care, and the mocked `tests/plane.tftest.hcl` is the gate.
 This skill owns **how seeding works**; each service skill owns its own keys,
 length floors, and boot fail-fast semantics.
 
-Mechanism, inputs, outputs: [references/config-seeding.md](references/config-seeding.md)
+Mechanism, inputs, outputs: [references/config/seeding.md](references/config/seeding.md)
 
 ## Guardrails
 
@@ -220,14 +220,14 @@ Mechanism, inputs, outputs: [references/config-seeding.md](references/config-see
 
 | Need | Go to |
 |------|-------|
-| Fabric resources and contracts | [references/infra-fabrics.md](references/infra-fabrics.md) |
-| Ledgers, every value key, plane flick | [references/infra-values.md](references/infra-values.md) |
-| Infra commands, failure modes, cleanup | [references/infra-operations.md](references/infra-operations.md) |
-| Board JSON, widget/NRQL cookbook, twin parity | [references/observability-dashboards.md](references/observability-dashboards.md) |
-| Policies, conditions, thresholds, notifications | [references/observability-alerts.md](references/observability-alerts.md) |
-| Publish flow, state planes, recovery ladder | [references/observability-publishing.md](references/observability-publishing.md) |
-| Push/scrape paths, labels, load-test telemetry | [references/observability-telemetry-pipeline.md](references/observability-telemetry-pipeline.md) |
-| Blob vs SSM planes, inputs, outputs, offline gate | [references/config-seeding.md](references/config-seeding.md) |
+| Fabric resources and contracts | [references/infra/fabrics.md](references/infra/fabrics.md) |
+| Ledgers, every value key, plane flick | [references/infra/values.md](references/infra/values.md) |
+| Infra commands, failure modes, cleanup | [references/infra/operations.md](references/infra/operations.md) |
+| Board JSON, widget/NRQL cookbook, twin parity | [references/observability/dashboards.md](references/observability/dashboards.md) |
+| Policies, conditions, thresholds, notifications | [references/observability/alerts.md](references/observability/alerts.md) |
+| Publish flow, state planes, recovery ladder | [references/observability/publishing.md](references/observability/publishing.md) |
+| Push/scrape paths, labels, load-test telemetry | [references/observability/telemetry-pipeline.md](references/observability/telemetry-pipeline.md) |
+| Blob vs SSM planes, inputs, outputs, offline gate | [references/config/seeding.md](references/config/seeding.md) |
 | Infra docs (quickstart, concepts, reference) | `iac/infra/docs/README.md` |
 | Observability docs, board tours, runbooks | `iac/observability/docs/README.md` |
 | Config root overview | `iac/config/README.md` |
