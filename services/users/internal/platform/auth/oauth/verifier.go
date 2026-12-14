@@ -19,13 +19,6 @@ import (
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 )
 
-const (
-	googleCertsURL  = "https://www.googleapis.com/oauth2/v3/certs"
-	githubUserURL   = "https://api.github.com/user"
-	githubEmailURL  = "https://api.github.com/user/emails"
-	maxProviderBody = 1 << 20
-)
-
 type Verifier struct {
 	googleClientID string
 	googleKeys     keyfunc.Keyfunc
@@ -78,16 +71,6 @@ func (v *Verifier) Verify(ctx context.Context, provider authmodels.Provider, cre
 	}
 }
 
-type googleClaims struct {
-	jwt.RegisteredClaims
-	Email         string `json:"email"`
-	EmailVerified bool   `json:"email_verified"`
-	GivenName     string `json:"given_name"`
-	FamilyName    string `json:"family_name"`
-	Name          string `json:"name"`
-	Picture       string `json:"picture"`
-}
-
 func (v *Verifier) verifyGoogle(ctx context.Context, idToken string) (authmodels.OAuthProfile, error) {
 	claims := new(googleClaims)
 	_, err := jwt.ParseWithClaims(idToken, claims, v.googleKeys.KeyfuncCtx(ctx), jwt.WithValidMethods([]string{"RS256"}))
@@ -115,19 +98,6 @@ func (v *Verifier) verifyGoogle(ctx context.Context, idToken string) (authmodels
 		Name:              claims.Name,
 		Image:             claims.Picture,
 	}, nil
-}
-
-type githubUser struct {
-	ID        int64  `json:"id"`
-	Login     string `json:"login"`
-	Name      string `json:"name"`
-	AvatarURL string `json:"avatar_url"`
-}
-
-type githubEmail struct {
-	Email    string `json:"email"`
-	Primary  bool   `json:"primary"`
-	Verified bool   `json:"verified"`
 }
 
 func (v *Verifier) verifyGitHub(ctx context.Context, accessToken string) (authmodels.OAuthProfile, error) {

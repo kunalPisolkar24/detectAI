@@ -6,13 +6,6 @@ import (
 	"github.com/mileusna/useragent"
 )
 
-type Description struct {
-	Browser    string
-	Version    string
-	OS         string
-	DeviceType string
-}
-
 func Describe(raw string) Description {
 	if strings.TrimSpace(raw) == "" {
 		return Description{DeviceType: "unknown"}

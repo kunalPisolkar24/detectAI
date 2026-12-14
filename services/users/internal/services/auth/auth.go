@@ -15,19 +15,20 @@ import (
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
 type AuthService struct {
-	users      repository.UserRepository
-	sessions   repository.SessionRepository
+	users      authrepo.UserRepository
+	sessions   authrepo.SessionRepository
 	hasher     password.Hasher
 	sessionTTL time.Duration
 	locator    geo.Locator
 }
 
-func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstName, lastName string, client authmodels.ClientInfo) (services.AuthSession, error) {
+func (s *AuthService) Register(ctx context.Context, in services.RegisterInput) (services.AuthSession, error) {
+	email, rawPassword, firstName, lastName, client := in.Email, in.Password, in.FirstName, in.LastName, in.Client
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || rawPassword == "" || len(rawPassword) > password.MaxPasswordBytes {
 		return services.AuthSession{}, services.ErrInvalidInput
@@ -57,7 +58,8 @@ func (s *AuthService) Register(ctx context.Context, email, rawPassword, firstNam
 	return services.AuthSession{SessionID: session.ID, User: user}, nil
 }
 
-func (s *AuthService) Login(ctx context.Context, email, rawPassword string, client authmodels.ClientInfo) (services.AuthSession, error) {
+func (s *AuthService) Login(ctx context.Context, in services.LoginInput) (services.AuthSession, error) {
+	email, rawPassword, client := in.Email, in.Password, in.Client
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || rawPassword == "" || len(rawPassword) > password.MaxPasswordBytes {
 		return services.AuthSession{}, services.ErrInvalidCredentials

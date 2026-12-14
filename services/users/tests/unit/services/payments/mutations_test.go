@@ -96,7 +96,7 @@ func TestCancelSubscriptionOptions(t *testing.T) {
 			"cancel": {Status: "active", ScheduledChange: &paddle.ScheduledChange{Action: "cancel", EffectiveAt: periodEnd}},
 		}}
 		svc := newReadService(repo, client)
-		view, err := svc.CancelSubscription(ctx, userID, paymentsvc.EffectiveFromNextBillingPeriod)
+		view, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod)
 		if err != nil {
 			t.Fatalf("cancel: %v", err)
 		}
@@ -118,7 +118,7 @@ func TestCancelSubscriptionOptions(t *testing.T) {
 			"cancel": {Status: "canceled", CanceledAt: now},
 		}}
 		svc := newReadService(repo, client)
-		view, err := svc.CancelSubscription(ctx, userID, paymentsvc.EffectiveFromImmediately)
+		view, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromImmediately)
 		if err != nil {
 			t.Fatalf("cancel: %v", err)
 		}
@@ -136,7 +136,7 @@ func TestCancelSubscriptionOptions(t *testing.T) {
 		seedSub(repo, baseSub(userID, "paused", now))
 		client := &recordingPaddle{}
 		svc := newReadService(repo, client)
-		if _, err := svc.CancelSubscription(ctx, userID, paymentsvc.EffectiveFromNextBillingPeriod); !errors.Is(err, services.ErrInvalidInput) {
+		if _, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod); !errors.Is(err, services.ErrInvalidInput) {
 			t.Fatalf("paused next-period cancel error = %v, want ErrInvalidInput", err)
 		}
 		if len(client.calls) != 0 {
@@ -152,7 +152,7 @@ func TestCancelSubscriptionOptions(t *testing.T) {
 		seedSub(repo, sub)
 		client := &recordingPaddle{}
 		svc := newReadService(repo, client)
-		if _, err := svc.CancelSubscription(ctx, userID, paymentsvc.EffectiveFromImmediately); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+		if _, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromImmediately); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
 			t.Fatalf("locked cancel error = %v, want ErrSubscriptionLocked", err)
 		}
 		if len(client.calls) != 0 {
@@ -165,7 +165,7 @@ func TestCancelSubscriptionOptions(t *testing.T) {
 		seedSub(repo, baseSub(userID, "canceled", now))
 		client := &recordingPaddle{}
 		svc := newReadService(repo, client)
-		view, err := svc.CancelSubscription(ctx, userID, paymentsvc.EffectiveFromNextBillingPeriod)
+		view, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod)
 		if err != nil || view.Subscription == nil || view.Subscription.Status != "canceled" {
 			t.Fatalf("cancel = (%+v, %v), want canceled view", view.Subscription, err)
 		}
@@ -176,7 +176,7 @@ func TestCancelSubscriptionOptions(t *testing.T) {
 
 	t.Run("no subscription is not found", func(t *testing.T) {
 		svc := newReadService(newFakeRepo(), &recordingPaddle{})
-		if _, err := svc.CancelSubscription(ctx, userID, paymentsvc.EffectiveFromNextBillingPeriod); !errors.Is(err, models.ErrNotFound) {
+		if _, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod); !errors.Is(err, models.ErrNotFound) {
 			t.Fatalf("error = %v, want ErrNotFound", err)
 		}
 	})
@@ -198,7 +198,7 @@ func TestCancelSubscriptionOptions(t *testing.T) {
 			client := &recordingPaddle{}
 			client.err = tc.err
 			svc := newReadService(repo, client)
-			if _, err := svc.CancelSubscription(ctx, userID, paymentsvc.EffectiveFromNextBillingPeriod); !errors.Is(err, tc.want) {
+			if _, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod); !errors.Is(err, tc.want) {
 				t.Fatalf("%s: error = %v, want %v", tc.name, err, tc.want)
 			}
 		}
@@ -219,10 +219,10 @@ func TestPauseSubscriptionOptions(t *testing.T) {
 			"pause": {Status: "active", ScheduledChange: &paddle.ScheduledChange{Action: "pause", EffectiveAt: periodEnd, ResumeAt: resumeAt}},
 		}}
 		svc := newReadService(repo, client)
-		view, err := svc.PauseSubscription(ctx, userID, paymentsvc.PauseOptions{
-			EffectiveFrom: paymentsvc.EffectiveFromNextBillingPeriod,
+		view, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{
+			EffectiveFrom: services.EffectiveFromNextBillingPeriod,
 			ResumeAt:      resumeAt,
-			OnResume:      paymentsvc.OnResumeContinueExistingBillingPeriod,
+			OnResume:      services.OnResumeContinueExistingBillingPeriod,
 		})
 		if err != nil {
 			t.Fatalf("pause: %v", err)
@@ -245,7 +245,7 @@ func TestPauseSubscriptionOptions(t *testing.T) {
 			"pause": {Status: "paused", PausedAt: now},
 		}}
 		svc := newReadService(repo, client)
-		view, err := svc.PauseSubscription(ctx, userID, paymentsvc.PauseOptions{EffectiveFrom: paymentsvc.EffectiveFromImmediately})
+		view, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately})
 		if err != nil {
 			t.Fatalf("pause: %v", err)
 		}
@@ -262,8 +262,8 @@ func TestPauseSubscriptionOptions(t *testing.T) {
 		seedSub(repo, baseSub(userID, "active", now))
 		client := &recordingPaddle{}
 		svc := newReadService(repo, client)
-		_, err := svc.PauseSubscription(ctx, userID, paymentsvc.PauseOptions{
-			EffectiveFrom: paymentsvc.EffectiveFromNextBillingPeriod,
+		_, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{
+			EffectiveFrom: services.EffectiveFromNextBillingPeriod,
 			ResumeAt:      now.Add(-time.Hour),
 		})
 		if !errors.Is(err, services.ErrInvalidInput) || len(client.calls) != 0 {
@@ -276,8 +276,8 @@ func TestPauseSubscriptionOptions(t *testing.T) {
 		seedSub(repo, baseSub(userID, "active", now))
 		client := &recordingPaddle{}
 		svc := newReadService(repo, client)
-		_, err := svc.PauseSubscription(ctx, userID, paymentsvc.PauseOptions{
-			EffectiveFrom: paymentsvc.EffectiveFromNextBillingPeriod,
+		_, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{
+			EffectiveFrom: services.EffectiveFromNextBillingPeriod,
 			ResumeAt:      now.Add(24 * time.Hour),
 		})
 		if !errors.Is(err, services.ErrInvalidInput) || len(client.calls) != 0 {
@@ -290,9 +290,9 @@ func TestPauseSubscriptionOptions(t *testing.T) {
 		seedSub(repo, baseSub(userID, "past_due", now))
 		client := &recordingPaddle{}
 		svc := newReadService(repo, client)
-		_, err := svc.PauseSubscription(ctx, userID, paymentsvc.PauseOptions{
-			EffectiveFrom: paymentsvc.EffectiveFromNextBillingPeriod,
-			OnResume:      paymentsvc.OnResumeContinueExistingBillingPeriod,
+		_, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{
+			EffectiveFrom: services.EffectiveFromNextBillingPeriod,
+			OnResume:      services.OnResumeContinueExistingBillingPeriod,
 		})
 		if !errors.Is(err, services.ErrInvalidInput) || len(client.calls) != 0 {
 			t.Fatalf("error = %v calls = %v, want ErrInvalidInput and no calls", err, client.calls)
@@ -304,7 +304,7 @@ func TestPauseSubscriptionOptions(t *testing.T) {
 		seedSub(repo, baseSub(userID, "paused", now))
 		client := &recordingPaddle{}
 		svc := newReadService(repo, client)
-		view, err := svc.PauseSubscription(ctx, userID, paymentsvc.PauseOptions{EffectiveFrom: paymentsvc.EffectiveFromImmediately})
+		view, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately})
 		if err != nil || view.Subscription == nil || view.Subscription.Status != "paused" || len(client.calls) != 0 {
 			t.Fatalf("pause = (%+v, %v) calls = %v, want paused view without calls", view.Subscription, err, client.calls)
 		}
@@ -319,10 +319,10 @@ func TestPauseSubscriptionOptions(t *testing.T) {
 		seedSub(repo, sub)
 		client := &recordingPaddle{}
 		svc := newReadService(repo, client)
-		if _, err := svc.PauseSubscription(ctx, userID, paymentsvc.PauseOptions{ResumeAt: resumeAt}); err != nil {
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{ResumeAt: resumeAt}); err != nil {
 			t.Fatalf("same-date pause: %v", err)
 		}
-		if _, err := svc.PauseSubscription(ctx, userID, paymentsvc.PauseOptions{ResumeAt: resumeAt.Add(24 * time.Hour)}); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{ResumeAt: resumeAt.Add(24 * time.Hour)}); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
 			t.Fatalf("different-date pause error = %v, want ErrSubscriptionLocked", err)
 		}
 		if len(client.calls) != 0 {
@@ -344,7 +344,7 @@ func TestPauseSubscriptionOptions(t *testing.T) {
 			seedSub(repo, sub)
 			client := &recordingPaddle{}
 			svc := newReadService(repo, client)
-			if _, err := svc.PauseSubscription(ctx, userID, paymentsvc.PauseOptions{}); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+			if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{}); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
 				t.Fatalf("%s: error = %v, want ErrSubscriptionLocked", name, err)
 			}
 			if len(client.calls) != 0 {
@@ -367,7 +367,7 @@ func TestResumeSubscriptionOptions(t *testing.T) {
 			"resume": {Status: "active", CurrentPeriodStart: now, CurrentPeriodEnd: now.Add(30 * 24 * time.Hour)},
 		}}
 		svc := newReadService(repo, client)
-		view, err := svc.ResumeSubscription(ctx, userID, paymentsvc.ResumeOptions{Immediate: true})
+		view, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{Immediate: true})
 		if err != nil {
 			t.Fatalf("resume: %v", err)
 		}
@@ -387,9 +387,9 @@ func TestResumeSubscriptionOptions(t *testing.T) {
 			"resume": {Status: "paused", ScheduledChange: &paddle.ScheduledChange{Action: "resume", EffectiveAt: at}},
 		}}
 		svc := newReadService(repo, client)
-		view, err := svc.ResumeSubscription(ctx, userID, paymentsvc.ResumeOptions{
+		view, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{
 			At:       at,
-			OnResume: paymentsvc.OnResumeContinueExistingBillingPeriod,
+			OnResume: services.OnResumeContinueExistingBillingPeriod,
 		})
 		if err != nil {
 			t.Fatalf("resume: %v", err)
@@ -407,9 +407,9 @@ func TestResumeSubscriptionOptions(t *testing.T) {
 		seedSub(repo, baseSub(userID, "paused", now))
 		client := &recordingPaddle{}
 		svc := newReadService(repo, client)
-		_, err := svc.ResumeSubscription(ctx, userID, paymentsvc.ResumeOptions{
+		_, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{
 			At:       periodEnd.Add(24 * time.Hour),
-			OnResume: paymentsvc.OnResumeContinueExistingBillingPeriod,
+			OnResume: services.OnResumeContinueExistingBillingPeriod,
 		})
 		if !errors.Is(err, services.ErrInvalidInput) || len(client.calls) != 0 {
 			t.Fatalf("error = %v calls = %v, want ErrInvalidInput and no calls", err, client.calls)
@@ -427,7 +427,7 @@ func TestResumeSubscriptionOptions(t *testing.T) {
 			"resume": {Status: "paused", ScheduledChange: &paddle.ScheduledChange{Action: "resume", EffectiveAt: at}},
 		}}
 		svc := newReadService(repo, client)
-		if _, err := svc.ResumeSubscription(ctx, userID, paymentsvc.ResumeOptions{At: at}); err != nil {
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{At: at}); err != nil {
 			t.Fatalf("resume: %v", err)
 		}
 		if client.resumeEffective != at.UTC().Format(time.RFC3339) {
@@ -447,10 +447,10 @@ func TestResumeSubscriptionOptions(t *testing.T) {
 			"resume": {Status: "active", ScheduledChange: &paddle.ScheduledChange{Action: "pause", EffectiveAt: periodEnd, ResumeAt: newResume}},
 		}}
 		svc := newReadService(repo, client)
-		if _, err := svc.ResumeSubscription(ctx, userID, paymentsvc.ResumeOptions{Immediate: true}); !errors.Is(err, services.ErrInvalidInput) {
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{Immediate: true}); !errors.Is(err, services.ErrInvalidInput) {
 			t.Fatalf("immediate resume error = %v, want ErrInvalidInput", err)
 		}
-		view, err := svc.ResumeSubscription(ctx, userID, paymentsvc.ResumeOptions{At: newResume})
+		view, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{At: newResume})
 		if err != nil {
 			t.Fatalf("resume: %v", err)
 		}
@@ -476,7 +476,7 @@ func TestResumeSubscriptionOptions(t *testing.T) {
 			seedSub(repo, sub)
 			client := &recordingPaddle{}
 			svc := newReadService(repo, client)
-			if _, err := svc.ResumeSubscription(ctx, userID, paymentsvc.ResumeOptions{Immediate: true}); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+			if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{Immediate: true}); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
 				t.Fatalf("%s: error = %v, want ErrSubscriptionLocked", name, err)
 			}
 			if len(client.calls) != 0 {
@@ -489,7 +489,7 @@ func TestResumeSubscriptionOptions(t *testing.T) {
 		repo := newFakeRepo()
 		seedSub(repo, baseSub(userID, "paused", now))
 		svc := newReadService(repo, &recordingPaddle{})
-		if _, err := svc.ResumeSubscription(ctx, userID, paymentsvc.ResumeOptions{}); !errors.Is(err, services.ErrInvalidInput) {
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{}); !errors.Is(err, services.ErrInvalidInput) {
 			t.Fatalf("error = %v, want ErrInvalidInput", err)
 		}
 	})
@@ -567,7 +567,7 @@ func TestScheduledResumeMirror(t *testing.T) {
 	scheduled := eventWithPayload(&userID, "subscription.updated", payload)
 	scheduled.OccurredAt = now.Add(-time.Hour)
 	_, _ = svc.IngestEvent(ctx, scheduled)
-	if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+	if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err != nil {
 		t.Fatalf("batch: %v", err)
 	}
 	sub := repo.subscriptions["production|sub_1"]

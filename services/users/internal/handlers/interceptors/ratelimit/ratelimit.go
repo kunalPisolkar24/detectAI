@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	auth "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	client "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/client"
 	"log/slog"
@@ -20,13 +19,6 @@ import (
 	chatsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/chats/usersv1connect"
 	inferenceconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/inference/usersv1connect"
 	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
-)
-
-type scope string
-
-const (
-	scopeRead  scope = "read"
-	scopeWrite scope = "write"
 )
 
 // A procedure that is not listed is not limited.
@@ -54,20 +46,6 @@ var scopeByProcedure = map[string]scope{
 	inferenceconnect.InferenceServiceDetectProcedure:          scopeWrite,
 	inferenceconnect.InferenceServiceAnalyzeDocumentProcedure: scopeWrite,
 }
-
-type Limits struct {
-	Read  int
-	Write int
-}
-
-func (l Limits) forScope(s scope) int {
-	if s == scopeRead {
-		return l.Read
-	}
-	return l.Write
-}
-
-const refusalLogSlots = 256
 
 type logSlot struct {
 	key   string
@@ -212,7 +190,7 @@ func logRefusal(ctx context.Context, logger *slog.Logger, identity string, selec
 }
 
 func rateLimitError(decision limiter.Decision) error {
-	err := connectrpc.NewError(connectrpc.CodeResourceExhausted, errors.New("rate limit exceeded"))
+	err := connectrpc.NewError(connectrpc.CodeResourceExhausted, errRateLimitExceeded)
 	err.Meta().Set("retry-after-ms", strconv.FormatInt(decision.RetryAfter.Milliseconds(), 10))
 	err.Meta().Set("x-ratelimit-limit", strconv.Itoa(decision.Limit))
 	err.Meta().Set("x-ratelimit-remaining", strconv.Itoa(decision.Remaining))

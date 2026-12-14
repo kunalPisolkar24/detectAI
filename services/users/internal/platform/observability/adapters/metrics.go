@@ -3,15 +3,12 @@ package adapters
 import (
 	"context"
 	"fmt"
-	"time"
 
 	otelmetric "go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdkmetricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 )
-
-const exportInterval = 15 * time.Second
 
 type MetricsAdapter struct {
 	exporter sdkmetric.Exporter

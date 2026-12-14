@@ -70,7 +70,7 @@ func (f fakeSubscriptions) ListPaymentSubscriptionsForUser(context.Context, uuid
 
 func newClient(t *testing.T, usage *usageservice.Service) userconnect.UserServiceClient {
 	t.Helper()
-	handler := authhandlers.NewUser(nil, usage, nil)
+	handler := authhandlers.NewUser(authhandlers.UserDependencies{Users: nil, Usage: usage, OAuth: nil})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
@@ -96,7 +96,7 @@ func TestGetUsage(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("free user snapshot", func(t *testing.T) {
-		usage := usageservice.NewService(fakeCounter{daily: 30, total: 130}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+		usage := usageservice.NewService(usageservice.Dependencies{Counter: fakeCounter{daily: 30, total: 130}, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		client := newClient(t, usage)
 		resp, err := client.GetUsage(ctx, getUsageRequest(testSessionID))
 		if err != nil {
@@ -114,7 +114,7 @@ func TestGetUsage(t *testing.T) {
 			Status:           "active",
 			CurrentPeriodEnd: sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true},
 		}}}
-		usage := usageservice.NewService(fakeCounter{daily: 250, total: 900}, subs, 100, observability.NullTelemetry{}, "production")
+		usage := usageservice.NewService(usageservice.Dependencies{Counter: fakeCounter{daily: 250, total: 900}, Subscriptions: subs, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		client := newClient(t, usage)
 		resp, err := client.GetUsage(ctx, getUsageRequest(testSessionID))
 		if err != nil {
@@ -127,7 +127,7 @@ func TestGetUsage(t *testing.T) {
 	})
 
 	t.Run("missing session refused", func(t *testing.T) {
-		usage := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+		usage := usageservice.NewService(usageservice.Dependencies{Counter: fakeCounter{}, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		client := newClient(t, usage)
 		if _, err := client.GetUsage(ctx, getUsageRequest(uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Fatalf("GetUsage error = %v, want unauthenticated", err)

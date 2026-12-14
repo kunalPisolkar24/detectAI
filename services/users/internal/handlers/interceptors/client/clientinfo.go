@@ -19,9 +19,9 @@ func ClientInfoFrom(ctx context.Context) authmodels.ClientInfo {
 }
 
 func clientInfo(header http.Header, peerAddr string) authmodels.ClientInfo {
-	raw := header.Get("X-Client-User-Agent")
+	raw := header.Get(clientUserAgentHeader)
 	if raw == "" {
-		raw = header.Get("User-Agent")
+		raw = header.Get(userAgentHeader)
 	}
 	parsed := device.Describe(raw)
 	return authmodels.ClientInfo{

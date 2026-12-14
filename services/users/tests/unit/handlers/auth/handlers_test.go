@@ -21,6 +21,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
+	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
 	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
 	authv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/auth"
@@ -127,7 +128,8 @@ func (f *fakeStore) RegisterUser(_ context.Context, user authmodels.User, sessio
 	return nil
 }
 
-func (f *fakeStore) RegisterOAuthUser(_ context.Context, user authmodels.User, session authmodels.Session, identityID uuid.UUID, _ time.Time, provider authmodels.Provider, accountID string) error {
+func (f *fakeStore) RegisterOAuthUser(_ context.Context, in authrepo.RegisterOAuthUserInput) error {
+	user, session, identityID, provider, accountID := in.User, in.Session, in.IdentityID, in.Provider, in.ProviderAccountID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.storeUser(user)
@@ -156,7 +158,8 @@ func (f *fakeStore) GetSessionByID(_ context.Context, id uuid.UUID) (authmodels.
 	return authmodels.SessionLookup{Session: session}, nil
 }
 
-func (f *fakeStore) TouchSession(_ context.Context, id uuid.UUID, seenAt, expiresAt time.Time, _ time.Duration) (bool, error) {
+func (f *fakeStore) TouchSession(_ context.Context, in authrepo.TouchSessionInput) (bool, error) {
+	id, seenAt, expiresAt := in.ID, in.SeenAt, in.ExpiresAt
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	session, ok := f.sessions[id]
@@ -291,19 +294,19 @@ func newStack(t *testing.T, verifier authsvc.OAuthVerifier) testStack {
 func newStackInternal(t *testing.T, verifier authsvc.OAuthVerifier, usageOverride *usageservice.Service) testStack {
 	t.Helper()
 	store := newFakeStore()
-	authService := authsvc.NewAuthService(store, store, password.New(), time.Hour, geo.Null{})
-	oauthService := authsvc.NewOAuthService(store, store, store, verifier, time.Hour, geo.Null{})
+	authService := authsvc.NewAuthService(authsvc.Dependencies{Users: store, Sessions: store, Hasher: password.New(), SessionTTL: time.Hour, Locator: geo.Null{}})
+	oauthService := authsvc.NewOAuthService(authsvc.OAuthDependencies{Users: store, Identities: store, Sessions: store, Verifier: verifier, SessionTTL: time.Hour, Locator: geo.Null{}})
 	invalidator := &fakeInvalidator{}
-	userService := authsvc.NewUserService(store, store, invalidator)
+	userService := authsvc.NewUserService(authsvc.UserDependencies{Users: store, Sessions: store, Cache: invalidator})
 
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(store, observability.NullTelemetry{}),
 	)
 	mux := http.NewServeMux()
-	authPath, authHandler := authconnect.NewAuthServiceHandler(authhandlers.NewAuth(authService, oauthService), interceptors)
+	authPath, authHandler := authconnect.NewAuthServiceHandler(authhandlers.NewAuth(authhandlers.Dependencies{Auth: authService, OAuth: oauthService}), interceptors)
 	mux.Handle(authPath, authHandler)
-	userPath, userHandler := userconnect.NewUserServiceHandler(authhandlers.NewUser(userService, usageOverride, oauthService), interceptors)
+	userPath, userHandler := userconnect.NewUserServiceHandler(authhandlers.NewUser(authhandlers.UserDependencies{Users: userService, Usage: usageOverride, OAuth: oauthService}), interceptors)
 	mux.Handle(userPath, userHandler)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
@@ -439,7 +442,7 @@ func TestOAuthSignInHandler(t *testing.T) {
 }
 
 func TestNilAuthServiceUnimplemented(t *testing.T) {
-	handler := authhandlers.NewAuth(nil, nil)
+	handler := authhandlers.NewAuth(authhandlers.Dependencies{Auth: nil, OAuth: nil})
 	req := connect.NewRequest(&authv1.RegisterRequest{Email: "a@x.io", Password: "pw"})
 	if _, err := handler.Register(context.Background(), req); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Register error = %v, want unimplemented", err)
@@ -454,7 +457,7 @@ func TestNilAuthServiceUnimplemented(t *testing.T) {
 }
 
 func TestNilUserServiceUnimplemented(t *testing.T) {
-	handler := authhandlers.NewUser(nil, nil, nil)
+	handler := authhandlers.NewUser(authhandlers.UserDependencies{Users: nil, Usage: nil, OAuth: nil})
 	ctx := context.Background()
 	if _, err := handler.GetUsage(ctx, connect.NewRequest(&userv1.GetUsageRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("GetUsage error = %v, want unimplemented", err)
@@ -720,7 +723,7 @@ func TestHandlerServiceErrorBranches(t *testing.T) {
 
 	t.Run("getusage counter failure is internal", func(t *testing.T) {
 		failing := &failingCounter{err: boom}
-		usageSvc := usageservice.NewService(failing, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+		usageSvc := usageservice.NewService(usageservice.Dependencies{Counter: failing, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		stack := newStackWithUsage(t, usageSvc)
 		registered := register(t, stack, "usageerr@example.com")
 		req := sessionReq(connect.NewRequest(&userv1.GetUsageRequest{}), registered.GetSessionId())
@@ -753,8 +756,8 @@ func TestLogoutInvalidatorFailureStillSucceeds(t *testing.T) {
 
 func TestUserHandlerDirectUnauthenticatedBranches(t *testing.T) {
 	store := newFakeStore()
-	usageSvc := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
-	handler := authhandlers.NewUser(authsvc.NewUserService(store, store, fakeInvalidator{}), usageSvc, nil)
+	usageSvc := usageservice.NewService(usageservice.Dependencies{Counter: fakeCounter{}, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
+	handler := authhandlers.NewUser(authhandlers.UserDependencies{Users: authsvc.NewUserService(authsvc.UserDependencies{Users: store, Sessions: store, Cache: fakeInvalidator{}}), Usage: usageSvc, OAuth: nil})
 	ctx := context.Background()
 
 	if _, err := handler.GetMe(ctx, connect.NewRequest(&userv1.GetMeRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {

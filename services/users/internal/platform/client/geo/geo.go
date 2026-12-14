@@ -1,18 +1,6 @@
 package geo
 
-import (
-	"context"
-	"net/netip"
-)
-
-type Location struct {
-	CountryCode string
-	City        string
-}
-
-type Locator interface {
-	Locate(ctx context.Context, ip netip.Addr) (Location, error)
-}
+import "net/netip"
 
 func Public(ip netip.Addr) bool {
 	return ip.IsValid() &&

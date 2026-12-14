@@ -4,18 +4,10 @@ package boot
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	otelobs "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability/otel"
-)
-
-const (
-	bootBudget           = 10 * time.Second
-	connectRetryInterval = 500 * time.Millisecond
-	disconnectBudget     = 5 * time.Second
-	redisBootBudget      = 5 * time.Second
 )
 
 func Run() error {

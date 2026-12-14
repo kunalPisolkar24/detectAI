@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	chatsclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/chats"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/chats"
 )
 
@@ -16,9 +17,11 @@ type Service struct {
 	client chatsclient.Client
 }
 
-func NewService(client chatsclient.Client) *Service {
-	return &Service{client: client}
+func NewService(deps Dependencies) *Service {
+	return &Service{client: deps.Client}
 }
+
+var _ services.ChatsService = (*Service)(nil)
 
 func (s *Service) CreateChat(ctx context.Context, userID uuid.UUID, req *chatv1.CreateChatRequest) (*chatv1.Chat, error) {
 	return s.client.CreateChat(ctx, userID.String(), req)

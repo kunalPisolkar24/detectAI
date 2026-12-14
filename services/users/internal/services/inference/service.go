@@ -8,24 +8,20 @@ import (
 	"github.com/google/uuid"
 
 	inferenceclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/inference"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	inferencev1 "github.com/kunalPisolkar24/detectAI/services/users/proto/inference"
 )
-
-// UsageGate is the daily allowance check and accounting the facade runs
-// around inference work. A nil gate disables both.
-type UsageGate interface {
-	Check(ctx context.Context, userID uuid.UUID) error
-	Charge(ctx context.Context, userID uuid.UUID)
-}
 
 type Service struct {
 	client inferenceclient.Client
 	gate   UsageGate
 }
 
-func NewService(client inferenceclient.Client, gate UsageGate) *Service {
-	return &Service{client: client, gate: gate}
+func NewService(deps Dependencies) *Service {
+	return &Service{client: deps.Client, gate: deps.Gate}
 }
+
+var _ services.InferenceService = (*Service)(nil)
 
 func (s *Service) Detect(ctx context.Context, userID uuid.UUID, req *inferencev1.DetectRequest) (*inferencev1.DetectionResult, error) {
 	if s.gate != nil {

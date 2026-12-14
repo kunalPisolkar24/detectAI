@@ -13,6 +13,7 @@ import (
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/tests/integration/support"
 )
 
@@ -83,7 +84,7 @@ func TestRegisterOAuthUserAndIdentities(t *testing.T) {
 	session := testSession(user.ID, time.Now().Add(time.Hour))
 
 	verifiedAt := time.Now()
-	err := repo.RegisterOAuthUser(ctx, user, session, uuid.New(), verifiedAt, authmodels.ProviderGoogle, "google-123")
+	err := repo.RegisterOAuthUser(ctx, authrepo.RegisterOAuthUserInput{User: user, Session: session, IdentityID: uuid.New(), EmailVerifiedAt: verifiedAt, Provider: authmodels.ProviderGoogle, ProviderAccountID: "google-123"})
 	if err != nil {
 		t.Fatalf("RegisterOAuthUser: %v", err)
 	}
@@ -113,7 +114,7 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 
 	now := time.Now()
-	touched, err := repo.TouchSession(ctx, session.ID, now, now.Add(7*24*time.Hour), 14*24*time.Hour)
+	touched, err := repo.TouchSession(ctx, authrepo.TouchSessionInput{ID: session.ID, SeenAt: now, ExpiresAt: now.Add(7 * 24 * time.Hour), MaxAge: 14 * 24 * time.Hour})
 	if err != nil || !touched {
 		t.Fatalf("TouchSession = (%v, %v), want true", touched, err)
 	}
@@ -127,7 +128,7 @@ func TestSessionLifecycle(t *testing.T) {
 
 	// A touch asking for +30d with a 1h max age clamps to created_at + 1h.
 	now = time.Now()
-	touched, err = repo.TouchSession(ctx, session.ID, now, now.Add(30*24*time.Hour), time.Hour)
+	touched, err = repo.TouchSession(ctx, authrepo.TouchSessionInput{ID: session.ID, SeenAt: now, ExpiresAt: now.Add(30 * 24 * time.Hour), MaxAge: time.Hour})
 	if err != nil || !touched {
 		t.Fatalf("TouchSession clamp = (%v, %v), want true", touched, err)
 	}

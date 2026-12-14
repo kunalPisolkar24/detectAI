@@ -32,55 +32,34 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	cachedUsers := newCachedUsers(cfg, deps, policy, flights)
 	cachedSessions := newCachedSessions(cfg, deps, policy, flights)
 	authService := newAuthService(cfg, deps, cachedUsers, cachedSessions)
-	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
+	userService := auth.NewUserService(auth.UserDependencies{Users: cachedUsers, Sessions: cachedSessions, Cache: cachedUsers})
 	oauthService := newOAuthService(cfg, deps, cachedUsers, cachedSessions)
-	cachedSubscriptions := paymentscache.NewCachedSubscriptions(deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights, deps.telemetry)
-	paymentService := payments.NewPaymentService(deps.repo, deps.repo, cachedSubscriptions, deps.repo, deps.repo, deps.repo, deps.paddleClient, cachedUsers, cachedSubscriptions, deps.telemetry, cfg.PaddleEnvironment)
-	chatsService := chatsservice.NewService(deps.chatsClient)
-	usageService := usageservice.NewService(deps.repo, cachedSubscriptions, cfg.UsageDailyLimit, deps.telemetry, cfg.PaddleEnvironment)
-	inferenceService := inferenceservice.NewService(deps.inferenceClient, usageService)
+	cachedSubscriptions := paymentscache.NewCachedSubscriptions(paymentscache.Dependencies{Repo: deps.repo, Store: deps.plane.Store, Locker: deps.plane.Locker, Policy: policy, QueryTimeout: cfg.QueryTimeout, Flights: flights, Telemetry: deps.telemetry})
+	paymentService := payments.NewPaymentService(payments.Dependencies{Tx: deps.repo, Events: deps.repo, Subscriptions: cachedSubscriptions, Transactions: deps.repo, Methods: deps.repo, Addresses: deps.repo, Paddle: deps.paddleClient, Cache: cachedUsers, SubscriptionCache: cachedSubscriptions, Telemetry: deps.telemetry, Environment: cfg.PaddleEnvironment})
+	chatsService := chatsservice.NewService(chatsservice.Dependencies{Client: deps.chatsClient})
+	usageService := usageservice.NewService(usageservice.Dependencies{Counter: deps.repo, Subscriptions: cachedSubscriptions, DailyLimit: cfg.UsageDailyLimit, Telemetry: deps.telemetry, Environment: cfg.PaddleEnvironment})
+	inferenceService := inferenceservice.NewService(inferenceservice.Dependencies{Client: deps.inferenceClient, Gate: usageService})
 
 	limits := ratelimit.Limits{Read: cfg.RateLimitReadMax, Write: cfg.RateLimitWriteMax}
 	rateLimiter := ratelimit.NewRateLimiter(deps.plane.Limiter, limits, slog.Default(), deps.telemetry)
 	clientInfo := client.NewClientInfoInterceptor()
 	clientInfoStreaming := client.NewClientInfoStreamingInterceptor()
-	activityInterceptor := activity.NewSessionActivityInterceptor(deps.repo, deps.plane.Store, slog.Default(), cfg.SessionTTL, cfg.SessionMaxLifetime)
-	return router.New(
-		deps.dbClient,
-		authhandlers.NewAuth(authService, oauthService),
-		authhandlers.NewUser(userService, usageService, oauthService),
-		paymenthandlers.NewPayment(paymentService),
-		paymenthandlers.NewWorker(paymentService),
-		chathandlers.NewChat(chatsService),
-		inferencehandlers.NewInference(inferenceService),
-		cfg.APIKey,
-		cachedSessions,
-		rateLimiter,
-		clientInfo,
-		clientInfoStreaming,
-		activityInterceptor,
-		deps.telemetry,
-	)
+	activityInterceptor := activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: deps.repo, Cache: deps.plane.Store, Logger: slog.Default(), SessionTTL: cfg.SessionTTL, SessionMaxLifetime: cfg.SessionMaxLifetime})
+	return router.New(router.Dependencies{Database: deps.dbClient, Auth: authhandlers.NewAuth(authhandlers.Dependencies{Auth: authService, OAuth: oauthService}), User: authhandlers.NewUser(authhandlers.UserDependencies{Users: userService, Usage: usageService, OAuth: oauthService}), Payment: paymenthandlers.NewPayment(paymenthandlers.Dependencies{Payments: paymentService}), PaymentWorker: paymenthandlers.NewWorker(paymenthandlers.Dependencies{Payments: paymentService}), Chat: chathandlers.NewChat(chathandlers.Dependencies{Chats: chatsService}), Inference: inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceService}), APIKey: cfg.APIKey, Sessions: cachedSessions, RateLimiter: rateLimiter, ClientInfo: clientInfo, ClientInfoStreaming: clientInfoStreaming, Activity: activityInterceptor, Telemetry: deps.telemetry})
 }
 
 func newCachedUsers(cfg config.Config, deps *dependencies, policy lock.Policy, flights coalescer.Coalescer) *authcache.CachedUsers {
-	return authcache.NewCachedUsers(
-		deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights, deps.telemetry,
-	)
+	return authcache.NewCachedUsers(authcache.CachedUsersDependencies{Repo: deps.repo, Store: deps.plane.Store, Locker: deps.plane.Locker, Policy: policy, QueryTimeout: cfg.QueryTimeout, Flights: flights, Telemetry: deps.telemetry})
 }
 
 func newCachedSessions(cfg config.Config, deps *dependencies, policy lock.Policy, flights coalescer.Coalescer) *authcache.CachedSessions {
-	return authcache.NewCachedSessions(
-		deps.repo, deps.plane.Store, deps.plane.Locker, policy, cfg.QueryTimeout, flights, deps.telemetry,
-	)
+	return authcache.NewCachedSessions(authcache.CachedSessionsDependencies{Repo: deps.repo, Store: deps.plane.Store, Locker: deps.plane.Locker, Policy: policy, QueryTimeout: cfg.QueryTimeout, Flights: flights, Telemetry: deps.telemetry})
 }
 
 func newAuthService(cfg config.Config, deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions) *auth.AuthService {
-	return auth.NewAuthService(
-		users, sessions, password.New(), cfg.SessionTTL, deps.locator,
-	)
+	return auth.NewAuthService(auth.Dependencies{Users: users, Sessions: sessions, Hasher: password.New(), SessionTTL: cfg.SessionTTL, Locator: deps.locator})
 }
 
 func newOAuthService(cfg config.Config, deps *dependencies, users *authcache.CachedUsers, sessions *authcache.CachedSessions) *auth.OAuthService {
-	return auth.NewOAuthService(users, deps.repo, sessions, deps.verifier, cfg.SessionTTL, deps.locator)
+	return auth.NewOAuthService(auth.OAuthDependencies{Users: users, Identities: deps.repo, Sessions: sessions, Verifier: deps.verifier, SessionTTL: cfg.SessionTTL, Locator: deps.locator})
 }

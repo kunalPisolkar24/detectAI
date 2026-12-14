@@ -80,7 +80,7 @@ func TestDetectGateAndCharge(t *testing.T) {
 	t.Run("gate refusal skips downstream", func(t *testing.T) {
 		client := &fakeClient{}
 		gate := &fakeGate{checkErr: errors.New("exhausted")}
-		svc := inferenceservice.NewService(client, gate)
+		svc := inferenceservice.NewService(inferenceservice.Dependencies{Client: client, Gate: gate})
 		if _, err := svc.Detect(ctx, testUserID, req); err == nil {
 			t.Fatal("Detect error = nil, want gate error")
 		}
@@ -92,7 +92,7 @@ func TestDetectGateAndCharge(t *testing.T) {
 	t.Run("success charges once", func(t *testing.T) {
 		client := &fakeClient{}
 		gate := &fakeGate{}
-		svc := inferenceservice.NewService(client, gate)
+		svc := inferenceservice.NewService(inferenceservice.Dependencies{Client: client, Gate: gate})
 		if _, err := svc.Detect(ctx, testUserID, req); err != nil {
 			t.Fatalf("Detect: %v", err)
 		}
@@ -104,7 +104,7 @@ func TestDetectGateAndCharge(t *testing.T) {
 	t.Run("downstream error does not charge", func(t *testing.T) {
 		client := &fakeClient{detectErr: connect.NewError(connect.CodeUnavailable, errors.New("down"))}
 		gate := &fakeGate{}
-		svc := inferenceservice.NewService(client, gate)
+		svc := inferenceservice.NewService(inferenceservice.Dependencies{Client: client, Gate: gate})
 		if _, err := svc.Detect(ctx, testUserID, req); err == nil {
 			t.Fatal("Detect error = nil, want downstream error")
 		}
@@ -114,7 +114,7 @@ func TestDetectGateAndCharge(t *testing.T) {
 	})
 
 	t.Run("nil gate passes through", func(t *testing.T) {
-		svc := inferenceservice.NewService(&fakeClient{}, nil)
+		svc := inferenceservice.NewService(inferenceservice.Dependencies{Client: &fakeClient{}, Gate: nil})
 		if _, err := svc.Detect(ctx, testUserID, req); err != nil {
 			t.Fatalf("Detect: %v", err)
 		}
@@ -128,7 +128,7 @@ func TestAnalyzeDocumentChargeOnResult(t *testing.T) {
 	t.Run("result event charges exactly once before EOF", func(t *testing.T) {
 		client := &fakeClient{stream: &fakeStream{events: []*inferencev1.AnalyzeDocumentEvent{startedEvent(), resultEvent(), resultEvent()}}}
 		gate := &fakeGate{}
-		svc := inferenceservice.NewService(client, gate)
+		svc := inferenceservice.NewService(inferenceservice.Dependencies{Client: client, Gate: gate})
 
 		stream, err := svc.AnalyzeDocument(ctx, testUserID, req)
 		if err != nil {
@@ -153,7 +153,7 @@ func TestAnalyzeDocumentChargeOnResult(t *testing.T) {
 		boom := errors.New("inference blew up")
 		client := &fakeClient{stream: &fakeStream{events: []*inferencev1.AnalyzeDocumentEvent{startedEvent()}, err: boom}}
 		gate := &fakeGate{}
-		svc := inferenceservice.NewService(client, gate)
+		svc := inferenceservice.NewService(inferenceservice.Dependencies{Client: client, Gate: gate})
 
 		stream, err := svc.AnalyzeDocument(ctx, testUserID, req)
 		if err != nil {
@@ -174,7 +174,7 @@ func TestAnalyzeDocumentChargeOnResult(t *testing.T) {
 	t.Run("gate refusal skips downstream", func(t *testing.T) {
 		client := &fakeClient{}
 		gate := &fakeGate{checkErr: errors.New("exhausted")}
-		svc := inferenceservice.NewService(client, gate)
+		svc := inferenceservice.NewService(inferenceservice.Dependencies{Client: client, Gate: gate})
 		if _, err := svc.AnalyzeDocument(ctx, testUserID, req); err == nil {
 			t.Fatal("AnalyzeDocument error = nil, want gate error")
 		}
@@ -186,7 +186,7 @@ func TestAnalyzeDocumentChargeOnResult(t *testing.T) {
 
 func TestAnalyzeDocumentNilGatePassthrough(t *testing.T) {
 	client := &fakeClient{stream: &fakeStream{events: []*inferencev1.AnalyzeDocumentEvent{startedEvent(), resultEvent()}}}
-	svc := inferenceservice.NewService(client, nil)
+	svc := inferenceservice.NewService(inferenceservice.Dependencies{Client: client, Gate: nil})
 
 	stream, err := svc.AnalyzeDocument(context.Background(), testUserID, &inferencev1.AnalyzeDocumentRequest{Text: "x", ModelId: "spark"})
 	if err != nil {

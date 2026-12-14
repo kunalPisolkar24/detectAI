@@ -3,21 +3,17 @@ package activity
 import (
 	"context"
 	auth "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
-	"log/slog"
 	"time"
 
 	connectrpc "connectrpc.com/connect"
-	"github.com/google/uuid"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
+	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 )
 
-type SessionToucher interface {
-	TouchSession(ctx context.Context, id uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error)
-}
-
-func NewSessionActivityInterceptor(touch SessionToucher, cache store.Store, logger *slog.Logger, sessionTTL, sessionMaxLifetime time.Duration) connectrpc.UnaryInterceptorFunc {
+func NewSessionActivityInterceptor(deps Dependencies) connectrpc.UnaryInterceptorFunc {
+	touch, cache, logger := deps.Touch, deps.Cache, deps.Logger
+	sessionTTL, sessionMaxLifetime := deps.SessionTTL, deps.SessionMaxLifetime
 	return func(next connectrpc.UnaryFunc) connectrpc.UnaryFunc {
 		return func(ctx context.Context, req connectrpc.AnyRequest) (connectrpc.AnyResponse, error) {
 			if _, ok := auth.UserIDFrom(ctx); !ok || touch == nil {
@@ -41,7 +37,7 @@ func NewSessionActivityInterceptor(touch SessionToucher, cache store.Store, logg
 			}
 
 			now := time.Now()
-			if _, err := touch.TouchSession(ctx, id, now, now.Add(sessionTTL), sessionMaxLifetime); err != nil {
+			if _, err := touch.TouchSession(ctx, authrepo.TouchSessionInput{ID: id, SeenAt: now, ExpiresAt: now.Add(sessionTTL), MaxAge: sessionMaxLifetime}); err != nil {
 				logger.WarnContext(ctx, "handlers: session activity update failed", "error", err)
 			}
 			return next(ctx, req)

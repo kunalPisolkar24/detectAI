@@ -43,23 +43,6 @@ type Config struct {
 	OTelSampleRatio     float64
 }
 
-const (
-	defaultPort               = 8090
-	defaultDrain              = 5 * time.Second
-	minCredentialChars        = 16
-	defaultSessionTTL         = 7 * 24 * time.Hour
-	defaultSessionMaxLifetime = 14 * 24 * time.Hour
-	defaultQueryTimeout       = 3 * time.Second
-	defaultLockTTL            = 10 * time.Second
-	lockTTLSlack              = time.Second
-	defaultRateLimitReadMax   = 120
-	defaultRateLimitWriteMax  = 20
-	defaultChatsTimeout       = 10 * time.Second
-	defaultInferenceTimeout   = 60 * time.Second
-	defaultPaddleTimeout      = 10 * time.Second
-	defaultUsageDailyLimit    = 100
-)
-
 // Resolve reads one plane source: PORT and API_KEY fail the boot, while an
 // unreadable DRAIN_TIMEOUT falls back to the safe default.
 func Resolve(source Source) (Config, error) {

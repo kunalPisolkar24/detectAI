@@ -18,6 +18,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
+	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 	authcache "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth/cache"
 )
 
@@ -193,7 +194,8 @@ func (f *fakeRepo) RegisterUser(context.Context, authmodels.User, authmodels.Ses
 	return nil
 }
 
-func (f *fakeRepo) RegisterOAuthUser(_ context.Context, user authmodels.User, session authmodels.Session, identityID uuid.UUID, _ time.Time, provider authmodels.Provider, accountID string) error {
+func (f *fakeRepo) RegisterOAuthUser(_ context.Context, in authrepo.RegisterOAuthUserInput) error {
+	user, session, identityID, provider, accountID := in.User, in.Session, in.IdentityID, in.Provider, in.ProviderAccountID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.registerOAuthErr != nil {
@@ -228,7 +230,8 @@ func (f *fakeRepo) GetSessionByID(_ context.Context, id uuid.UUID) (authmodels.S
 	return authmodels.SessionLookup{Session: session}, nil
 }
 
-func (f *fakeRepo) TouchSession(_ context.Context, id uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error) {
+func (f *fakeRepo) TouchSession(_ context.Context, in authrepo.TouchSessionInput) (bool, error) {
+	id, seenAt, expiresAt, maxAge := in.ID, in.SeenAt, in.ExpiresAt, in.MaxAge
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.inc("TouchSession")
@@ -328,11 +331,11 @@ func testSession(userID uuid.UUID) authmodels.Session {
 }
 
 func newCachedUsers(repo *fakeRepo, store *fakeStore) *authcache.CachedUsers {
-	return authcache.NewCachedUsers(repo, store, lock.Null{}, lock.NewPolicy(time.Minute), 3*time.Second, coalescer.NewFlightGroup(), observability.NullTelemetry{})
+	return authcache.NewCachedUsers(authcache.CachedUsersDependencies{Repo: repo, Store: store, Locker: lock.Null{}, Policy: lock.NewPolicy(time.Minute), QueryTimeout: 3 * time.Second, Flights: coalescer.NewFlightGroup(), Telemetry: observability.NullTelemetry{}})
 }
 
 func newCachedSessions(repo *fakeRepo, store *fakeStore) *authcache.CachedSessions {
-	return authcache.NewCachedSessions(repo, store, lock.Null{}, lock.NewPolicy(time.Minute), 3*time.Second, coalescer.NewFlightGroup(), observability.NullTelemetry{})
+	return authcache.NewCachedSessions(authcache.CachedSessionsDependencies{Repo: repo, Store: store, Locker: lock.Null{}, Policy: lock.NewPolicy(time.Minute), QueryTimeout: 3 * time.Second, Flights: coalescer.NewFlightGroup(), Telemetry: observability.NullTelemetry{}})
 }
 
 func TestCachedUsersHitAndNegative(t *testing.T) {
@@ -430,7 +433,7 @@ func TestCachedUsersContendedLockFallsBack(t *testing.T) {
 	user := testUser("ada@example.com")
 	repo.seedUser(user)
 	policy := lock.Policy{TTL: time.Minute, MaxAttempts: 2, BaseDelay: time.Millisecond, MaxDelay: 2 * time.Millisecond}
-	cached := authcache.NewCachedUsers(repo, newFakeStore(), heldLocker{}, policy, 3*time.Second, coalescer.NewFlightGroup(), observability.NullTelemetry{})
+	cached := authcache.NewCachedUsers(authcache.CachedUsersDependencies{Repo: repo, Store: newFakeStore(), Locker: heldLocker{}, Policy: policy, QueryTimeout: 3 * time.Second, Flights: coalescer.NewFlightGroup(), Telemetry: observability.NullTelemetry{}})
 
 	got, err := cached.GetUserByID(ctx, user.ID)
 	if err != nil || got.Email != "ada@example.com" {
@@ -489,7 +492,7 @@ func TestCachedSessionsLifecycle(t *testing.T) {
 	cached := newCachedSessions(repo, store)
 
 	seenAt := time.Now()
-	touched, err := cached.TouchSession(ctx, session.ID, seenAt, seenAt.Add(7*24*time.Hour), 14*24*time.Hour)
+	touched, err := cached.TouchSession(ctx, authrepo.TouchSessionInput{ID: session.ID, SeenAt: seenAt, ExpiresAt: seenAt.Add(7 * 24 * time.Hour), MaxAge: 14 * 24 * time.Hour})
 	if err != nil || !touched {
 		t.Fatalf("TouchSession = (%v, %v)", touched, err)
 	}
@@ -545,7 +548,7 @@ func TestCachedSessionsRegisterOAuthUserInvalidates(t *testing.T) {
 	_ = store.Set(ctx, keys.MissKey(email), "1", time.Hour)
 
 	user := testUser("grace@example.com")
-	err := cached.RegisterOAuthUser(ctx, user, testSession(user.ID), uuid.New(), time.Now(), authmodels.ProviderGoogle, "google-1")
+	err := cached.RegisterOAuthUser(ctx, authrepo.RegisterOAuthUserInput{User: user, Session: testSession(user.ID), IdentityID: uuid.New(), EmailVerifiedAt: time.Now(), Provider: authmodels.ProviderGoogle, ProviderAccountID: "google-1"})
 	if err != nil {
 		t.Fatalf("RegisterOAuthUser: %v", err)
 	}
@@ -638,7 +641,7 @@ func TestCachedSessionsLockedDoubleCheckNegative(t *testing.T) {
 	locker := seedingLocker{onAcquire: func() {
 		_ = store.Set(context.Background(), missKey, "1", time.Minute)
 	}}
-	cached := authcache.NewCachedSessions(repo, store, locker, lock.NewPolicy(time.Minute), 3*time.Second, coalescer.NewFlightGroup(), observability.NullTelemetry{})
+	cached := authcache.NewCachedSessions(authcache.CachedSessionsDependencies{Repo: repo, Store: store, Locker: locker, Policy: lock.NewPolicy(time.Minute), QueryTimeout: 3 * time.Second, Flights: coalescer.NewFlightGroup(), Telemetry: observability.NullTelemetry{}})
 
 	if _, err := cached.GetSessionByID(ctx, session.ID); !errors.Is(err, models.ErrInvalidToken) {
 		t.Fatalf("GetSessionByID error = %v, want ErrInvalidToken from locked double-check", err)
@@ -738,7 +741,7 @@ func TestCachedSessionsLockedDoubleCheckHit(t *testing.T) {
 		}
 		_ = store.Set(context.Background(), keys.DataKey(resource), envelope, time.Minute)
 	}}
-	cached := authcache.NewCachedSessions(repo, store, locker, lock.NewPolicy(time.Minute), 3*time.Second, coalescer.NewFlightGroup(), observability.NullTelemetry{})
+	cached := authcache.NewCachedSessions(authcache.CachedSessionsDependencies{Repo: repo, Store: store, Locker: locker, Policy: lock.NewPolicy(time.Minute), QueryTimeout: 3 * time.Second, Flights: coalescer.NewFlightGroup(), Telemetry: observability.NullTelemetry{}})
 
 	lookup, err := cached.GetSessionByID(ctx, session.ID)
 	if err != nil || lookup.Session.ID != session.ID {
@@ -867,7 +870,7 @@ func TestCachedUsersLockedDoubleCheckHit(t *testing.T) {
 		envelope := map[string]any{"v": 1, "user": user}
 		_ = store.Set(context.Background(), keys.DataKey(resource), envelope, time.Minute)
 	}}
-	cached := authcache.NewCachedUsers(repo, store, locker, lock.NewPolicy(time.Minute), 3*time.Second, coalescer.NewFlightGroup(), observability.NullTelemetry{})
+	cached := authcache.NewCachedUsers(authcache.CachedUsersDependencies{Repo: repo, Store: store, Locker: locker, Policy: lock.NewPolicy(time.Minute), QueryTimeout: 3 * time.Second, Flights: coalescer.NewFlightGroup(), Telemetry: observability.NullTelemetry{}})
 
 	got, err := cached.GetUserByID(ctx, user.ID)
 	if err != nil || got.ID != user.ID {
@@ -972,7 +975,7 @@ func TestCachedUsersLockedDoubleCheckNegative(t *testing.T) {
 	locker := seedingLocker{onAcquire: func() {
 		_ = store.Set(context.Background(), missKey, "1", time.Minute)
 	}}
-	cached := authcache.NewCachedUsers(repo, store, locker, lock.NewPolicy(time.Minute), 3*time.Second, coalescer.NewFlightGroup(), observability.NullTelemetry{})
+	cached := authcache.NewCachedUsers(authcache.CachedUsersDependencies{Repo: repo, Store: store, Locker: locker, Policy: lock.NewPolicy(time.Minute), QueryTimeout: 3 * time.Second, Flights: coalescer.NewFlightGroup(), Telemetry: observability.NullTelemetry{}})
 
 	if _, err := cached.GetUserByID(ctx, user.ID); !errors.Is(err, models.ErrNotFound) {
 		t.Fatalf("GetUserByID double-check error = %v, want ErrNotFound", err)
@@ -1007,7 +1010,7 @@ func TestCachedSessionsOAuthRegisterAndRevokeAllErrors(t *testing.T) {
 
 	repo.registerOAuthErr = boom
 	user := testUser("ada@example.com")
-	err := cached.RegisterOAuthUser(ctx, user, testSession(user.ID), uuid.New(), time.Now(), authmodels.ProviderGoogle, "g-1")
+	err := cached.RegisterOAuthUser(ctx, authrepo.RegisterOAuthUserInput{User: user, Session: testSession(user.ID), IdentityID: uuid.New(), EmailVerifiedAt: time.Now(), Provider: authmodels.ProviderGoogle, ProviderAccountID: "g-1"})
 	if !errors.Is(err, boom) {
 		t.Fatalf("RegisterOAuthUser error = %v, want boom", err)
 	}

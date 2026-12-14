@@ -8,27 +8,24 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/types/known/emptypb"
 
-	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
-	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
-	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
-type User struct {
-	users *authsvc.UserService
-	usage *usageservice.Service
-	oauth *authsvc.OAuthService
+type UserHandler struct {
+	users services.UserService
+	usage services.UsageService
+	oauth services.OAuthService
 }
 
-var _ userconnect.UserServiceHandler = (*User)(nil)
+var _ userconnect.UserServiceHandler = (*UserHandler)(nil)
 
-func NewUser(users *authsvc.UserService, usage *usageservice.Service, oauth *authsvc.OAuthService) *User {
-	return &User{users: users, usage: usage, oauth: oauth}
+func NewUser(deps UserDependencies) *UserHandler {
+	return &UserHandler{users: deps.Users, usage: deps.Usage, oauth: deps.OAuth}
 }
 
-func (u *User) GetUsage(ctx context.Context, req *connect.Request[userv1.GetUsageRequest]) (*connect.Response[userv1.Usage], error) {
+func (u *UserHandler) GetUsage(ctx context.Context, req *Request[GetUsageRequest]) (*Response[Usage], error) {
 	if u.usage == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -43,7 +40,7 @@ func (u *User) GetUsage(ctx context.Context, req *connect.Request[userv1.GetUsag
 	return connect.NewResponse(usageProto(view)), nil
 }
 
-func (u *User) GetMe(ctx context.Context, req *connect.Request[userv1.GetMeRequest]) (*connect.Response[userv1.User], error) {
+func (u *UserHandler) GetMe(ctx context.Context, req *Request[GetMeRequest]) (*Response[User], error) {
 	if u.users == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -58,7 +55,7 @@ func (u *User) GetMe(ctx context.Context, req *connect.Request[userv1.GetMeReque
 	return connect.NewResponse(userProto(user)), nil
 }
 
-func (u *User) Logout(ctx context.Context, req *connect.Request[userv1.LogoutRequest]) (*connect.Response[emptypb.Empty], error) {
+func (u *UserHandler) Logout(ctx context.Context, req *Request[LogoutRequest]) (*Response[Empty], error) {
 	if u.users == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -73,10 +70,10 @@ func (u *User) Logout(ctx context.Context, req *connect.Request[userv1.LogoutReq
 	if err := u.users.Logout(ctx, userID, id); err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&emptypb.Empty{}), nil
+	return connect.NewResponse(&Empty{}), nil
 }
 
-func (u *User) LogoutAll(ctx context.Context, req *connect.Request[userv1.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error) {
+func (u *UserHandler) LogoutAll(ctx context.Context, req *Request[LogoutAllRequest]) (*Response[Empty], error) {
 	if u.users == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -87,10 +84,10 @@ func (u *User) LogoutAll(ctx context.Context, req *connect.Request[userv1.Logout
 	if err := u.users.LogoutAll(ctx, userID); err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&emptypb.Empty{}), nil
+	return connect.NewResponse(&Empty{}), nil
 }
 
-func (u *User) ListSessions(ctx context.Context, req *connect.Request[userv1.ListSessionsRequest]) (*connect.Response[userv1.ListSessionsResponse], error) {
+func (u *UserHandler) ListSessions(ctx context.Context, req *Request[ListSessionsRequest]) (*Response[ListSessionsResponse], error) {
 	if u.users == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -103,14 +100,14 @@ func (u *User) ListSessions(ctx context.Context, req *connect.Request[userv1.Lis
 	if err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	items := make([]*userv1.Session, 0, len(sessions))
+	items := make([]*Session, 0, len(sessions))
 	for _, session := range sessions {
 		items = append(items, sessionProto(session, currentID))
 	}
-	return connect.NewResponse(&userv1.ListSessionsResponse{Sessions: items}), nil
+	return connect.NewResponse(&ListSessionsResponse{Sessions: items}), nil
 }
 
-func (u *User) RevokeSession(ctx context.Context, req *connect.Request[userv1.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
+func (u *UserHandler) RevokeSession(ctx context.Context, req *Request[RevokeSessionRequest]) (*Response[Empty], error) {
 	if u.users == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -125,10 +122,10 @@ func (u *User) RevokeSession(ctx context.Context, req *connect.Request[userv1.Re
 	if err := u.users.RevokeSession(ctx, userID, id); err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&emptypb.Empty{}), nil
+	return connect.NewResponse(&Empty{}), nil
 }
 
-func (u *User) UpdateProfile(ctx context.Context, req *connect.Request[userv1.UpdateProfileRequest]) (*connect.Response[userv1.User], error) {
+func (u *UserHandler) UpdateProfile(ctx context.Context, req *Request[UpdateProfileRequest]) (*Response[User], error) {
 	if u.users == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -143,7 +140,7 @@ func (u *User) UpdateProfile(ctx context.Context, req *connect.Request[userv1.Up
 	return connect.NewResponse(userProto(user)), nil
 }
 
-func (u *User) ListLinkedAccounts(ctx context.Context, req *connect.Request[userv1.ListLinkedAccountsRequest]) (*connect.Response[userv1.ListLinkedAccountsResponse], error) {
+func (u *UserHandler) ListLinkedAccounts(ctx context.Context, req *Request[ListLinkedAccountsRequest]) (*Response[ListLinkedAccountsResponse], error) {
 	if u.oauth == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -155,10 +152,10 @@ func (u *User) ListLinkedAccounts(ctx context.Context, req *connect.Request[user
 	if err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&userv1.ListLinkedAccountsResponse{Accounts: linkedAccountsProto(linked)}), nil
+	return connect.NewResponse(&ListLinkedAccountsResponse{Accounts: linkedAccountsProto(linked)}), nil
 }
 
-func (u *User) LinkOAuthAccount(ctx context.Context, req *connect.Request[userv1.LinkOAuthAccountRequest]) (*connect.Response[userv1.ListLinkedAccountsResponse], error) {
+func (u *UserHandler) LinkOAuthAccount(ctx context.Context, req *Request[LinkOAuthAccountRequest]) (*Response[ListLinkedAccountsResponse], error) {
 	if u.oauth == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -170,14 +167,14 @@ func (u *User) LinkOAuthAccount(ctx context.Context, req *connect.Request[userv1
 	if err != nil {
 		return nil, err
 	}
-	linked, err := u.oauth.Link(ctx, userID, provider, credential)
+	linked, err := u.oauth.Link(ctx, services.LinkInput{UserID: userID, Provider: provider, Credential: credential})
 	if err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&userv1.ListLinkedAccountsResponse{Accounts: linkedAccountsProto(linked)}), nil
+	return connect.NewResponse(&ListLinkedAccountsResponse{Accounts: linkedAccountsProto(linked)}), nil
 }
 
-func (u *User) Cleanup(ctx context.Context, req *connect.Request[userv1.CleanupRequest]) (*connect.Response[userv1.CleanupResponse], error) {
+func (u *UserHandler) Cleanup(ctx context.Context, req *Request[CleanupRequest]) (*Response[CleanupResponse], error) {
 	if u.users == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -185,5 +182,5 @@ func (u *User) Cleanup(ctx context.Context, req *connect.Request[userv1.CleanupR
 	if err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&userv1.CleanupResponse{Deleted: int32(deleted)}), nil
+	return connect.NewResponse(&CleanupResponse{Deleted: int32(deleted)}), nil
 }

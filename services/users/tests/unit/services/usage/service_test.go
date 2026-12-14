@@ -92,7 +92,7 @@ func TestUsageRecording(t *testing.T) {
 	ctx := context.Background()
 
 	recorder := &recordingTelemetry{}
-	svc := usageservice.NewService(&fakeCounter{daily: 100}, fakeSubscriptions{}, 100, recorder, "production")
+	svc := usageservice.NewService(usageservice.Dependencies{Counter: &fakeCounter{daily: 100}, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: recorder, Environment: "production"})
 	if err := svc.Check(ctx, testUserID); !errors.Is(err, services.ErrLimitExceeded) {
 		t.Fatalf("Check error = %v, want ErrLimitExceeded", err)
 	}
@@ -101,14 +101,14 @@ func TestUsageRecording(t *testing.T) {
 	}
 
 	freeRecorder := &recordingTelemetry{}
-	freeSvc := usageservice.NewService(&fakeCounter{}, fakeSubscriptions{}, 100, freeRecorder, "production")
+	freeSvc := usageservice.NewService(usageservice.Dependencies{Counter: &fakeCounter{}, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: freeRecorder, Environment: "production"})
 	freeSvc.Charge(ctx, testUserID)
 	if len(freeRecorder.charges) != 1 || freeRecorder.charges[0] {
 		t.Fatalf("free charges = %v, want [false]", freeRecorder.charges)
 	}
 
 	premiumRecorder := &recordingTelemetry{}
-	premiumSvc := usageservice.NewService(&fakeCounter{}, premiumSubs("active"), 100, premiumRecorder, "production")
+	premiumSvc := usageservice.NewService(usageservice.Dependencies{Counter: &fakeCounter{}, Subscriptions: premiumSubs("active"), DailyLimit: 100, Telemetry: premiumRecorder, Environment: "production"})
 	premiumSvc.Charge(ctx, testUserID)
 	if len(premiumRecorder.charges) != 1 || !premiumRecorder.charges[0] {
 		t.Fatalf("premium charges = %v, want [true]", premiumRecorder.charges)
@@ -117,7 +117,7 @@ func TestUsageRecording(t *testing.T) {
 
 func TestCheckRefusesWhenExhausted(t *testing.T) {
 	counter := &fakeCounter{daily: 100}
-	svc := usageservice.NewService(counter, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+	svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 
 	if err := svc.Check(context.Background(), testUserID); !errors.Is(err, services.ErrLimitExceeded) {
 		t.Fatalf("Check error = %v, want ErrLimitExceeded", err)
@@ -126,7 +126,7 @@ func TestCheckRefusesWhenExhausted(t *testing.T) {
 
 func TestCheckPremiumBypassesGate(t *testing.T) {
 	counter := &fakeCounter{daily: 100}
-	svc := usageservice.NewService(counter, premiumSubs("active"), 100, observability.NullTelemetry{}, "production")
+	svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: premiumSubs("active"), DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 
 	if err := svc.Check(context.Background(), testUserID); err != nil {
 		t.Fatalf("Check: %v", err)
@@ -140,13 +140,13 @@ func TestCheckFailsOpen(t *testing.T) {
 	boom := errors.New("db down")
 
 	t.Run("counter error", func(t *testing.T) {
-		svc := usageservice.NewService(&fakeCounter{getErr: boom}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+		svc := usageservice.NewService(usageservice.Dependencies{Counter: &fakeCounter{getErr: boom}, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		if err := svc.Check(context.Background(), testUserID); err != nil {
 			t.Fatalf("Check: %v", err)
 		}
 	})
 	t.Run("subscription error", func(t *testing.T) {
-		svc := usageservice.NewService(&fakeCounter{}, fakeSubscriptions{err: boom}, 100, observability.NullTelemetry{}, "production")
+		svc := usageservice.NewService(usageservice.Dependencies{Counter: &fakeCounter{}, Subscriptions: fakeSubscriptions{err: boom}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		if err := svc.Check(context.Background(), testUserID); err != nil {
 			t.Fatalf("Check: %v", err)
 		}
@@ -156,7 +156,7 @@ func TestCheckFailsOpen(t *testing.T) {
 func TestCharge(t *testing.T) {
 	t.Run("free user charged at configured limit", func(t *testing.T) {
 		counter := &fakeCounter{}
-		svc := usageservice.NewService(counter, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+		svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		svc.Charge(context.Background(), testUserID)
 		if counter.consumeCalls != 1 || counter.lastLimit != 100 || counter.daily != 1 {
 			t.Fatalf("calls=%d limit=%d daily=%d", counter.consumeCalls, counter.lastLimit, counter.daily)
@@ -165,7 +165,7 @@ func TestCharge(t *testing.T) {
 
 	t.Run("premium charged unlimited", func(t *testing.T) {
 		counter := &fakeCounter{daily: 100}
-		svc := usageservice.NewService(counter, premiumSubs("trialing"), 100, observability.NullTelemetry{}, "production")
+		svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: premiumSubs("trialing"), DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		svc.Charge(context.Background(), testUserID)
 		if counter.lastLimit != 0 || counter.daily != 101 {
 			t.Fatalf("limit=%d daily=%d, want 0/101", counter.lastLimit, counter.daily)
@@ -174,7 +174,7 @@ func TestCharge(t *testing.T) {
 
 	t.Run("counter error swallowed", func(t *testing.T) {
 		counter := &fakeCounter{consumeErr: errors.New("db down")}
-		svc := usageservice.NewService(counter, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+		svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		svc.Charge(context.Background(), testUserID)
 		if counter.consumeCalls != 1 {
 			t.Fatalf("consume calls = %d, want 1", counter.consumeCalls)
@@ -185,12 +185,12 @@ func TestCharge(t *testing.T) {
 func TestUsageView(t *testing.T) {
 	t.Run("free user", func(t *testing.T) {
 		counter := &fakeCounter{daily: 30, total: 130}
-		svc := usageservice.NewService(counter, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+		svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		view, err := svc.Usage(context.Background(), testUserID)
 		if err != nil {
 			t.Fatalf("Usage: %v", err)
 		}
-		want := usageservice.View{DailyCount: 30, TotalCount: 130, Remaining: 70, DailyLimit: 100, Premium: false}
+		want := services.UsageView{DailyCount: 30, TotalCount: 130, Remaining: 70, DailyLimit: 100, Premium: false}
 		if view != want {
 			t.Fatalf("view = %+v, want %+v", view, want)
 		}
@@ -198,19 +198,19 @@ func TestUsageView(t *testing.T) {
 
 	t.Run("premium user", func(t *testing.T) {
 		counter := &fakeCounter{daily: 250, total: 900}
-		svc := usageservice.NewService(counter, premiumSubs("active"), 100, observability.NullTelemetry{}, "production")
+		svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: premiumSubs("active"), DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		view, err := svc.Usage(context.Background(), testUserID)
 		if err != nil {
 			t.Fatalf("Usage: %v", err)
 		}
-		want := usageservice.View{DailyCount: 250, TotalCount: 900, Remaining: -1, DailyLimit: 0, Premium: true}
+		want := services.UsageView{DailyCount: 250, TotalCount: 900, Remaining: -1, DailyLimit: 0, Premium: true}
 		if view != want {
 			t.Fatalf("view = %+v, want %+v", view, want)
 		}
 	})
 
 	t.Run("counter error surfaces", func(t *testing.T) {
-		svc := usageservice.NewService(&fakeCounter{getErr: errors.New("db down")}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+		svc := usageservice.NewService(usageservice.Dependencies{Counter: &fakeCounter{getErr: errors.New("db down")}, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 		if _, err := svc.Usage(context.Background(), testUserID); err == nil {
 			t.Fatal("Usage error = nil, want error")
 		}
@@ -219,7 +219,7 @@ func TestUsageView(t *testing.T) {
 
 func TestDayIsTodayUTC(t *testing.T) {
 	counter := &fakeCounter{}
-	svc := usageservice.NewService(counter, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
+	svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: fakeSubscriptions{}, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 	svc.Charge(context.Background(), testUserID)
 
 	now := time.Now().UTC()
@@ -235,7 +235,7 @@ func TestSubscriptionErrorFallbacks(t *testing.T) {
 	subs := fakeSubscriptions{err: boom}
 
 	counter := &fakeCounter{}
-	svc := usageservice.NewService(counter, subs, 100, observability.NullTelemetry{}, "production")
+	svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: subs, DailyLimit: 100, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 	svc.Charge(ctx, testUserID)
 	if counter.lastLimit != 100 || counter.daily != 1 {
 		t.Fatalf("Charge fallback limit=%d daily=%d, want configured 100 charged", counter.lastLimit, counter.daily)
@@ -252,7 +252,7 @@ func TestSubscriptionErrorFallbacks(t *testing.T) {
 
 func TestCheckUnlimitedSkipsCounter(t *testing.T) {
 	counter := &fakeCounter{daily: 9999}
-	svc := usageservice.NewService(counter, fakeSubscriptions{}, 0, observability.NullTelemetry{}, "production")
+	svc := usageservice.NewService(usageservice.Dependencies{Counter: counter, Subscriptions: fakeSubscriptions{}, DailyLimit: 0, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 	if err := svc.Check(context.Background(), testUserID); err != nil {
 		t.Fatalf("Check unlimited: %v", err)
 	}

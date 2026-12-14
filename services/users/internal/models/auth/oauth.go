@@ -10,7 +10,3 @@ type OAuthProfile struct {
 	Name              string
 	Image             string
 }
-
-func (p Provider) IsOAuth() bool {
-	return p == ProviderGoogle || p == ProviderGitHub
-}

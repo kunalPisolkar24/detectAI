@@ -9,8 +9,6 @@ import (
 	connectrpc "connectrpc.com/connect"
 )
 
-const clientIPHeader = "X-Client-IP"
-
 func ClientIP(req connectrpc.AnyRequest) string {
 	return IPFrom(req.Header(), req.Peer().Addr)
 }
@@ -22,13 +20,13 @@ func IPFrom(header http.Header, peerAddr string) string {
 			return ip
 		}
 	}
-	if forwarded := header.Get("X-Forwarded-For"); forwarded != "" {
+	if forwarded := header.Get(forwardedForHeader); forwarded != "" {
 		first, _, _ := strings.Cut(forwarded, ",")
 		if ip := strings.TrimSpace(first); ip != "" {
 			return ip
 		}
 	}
-	if real := header.Get("X-Real-IP"); real != "" {
+	if real := header.Get(realIPHeader); real != "" {
 		return strings.TrimSpace(real)
 	}
 	host, _, err := net.SplitHostPort(peerAddr)

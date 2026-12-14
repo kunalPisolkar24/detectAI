@@ -6,10 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/ratelimit"
 	telemetryintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/telemetry"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/probes"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	authconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/auth/usersv1connect"
 	chatsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/chats/usersv1connect"
@@ -18,46 +16,46 @@ import (
 	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
-func New(database db.Database, authHandler authconnect.AuthServiceHandler, user userconnect.UserServiceHandler, payment paymentsconnect.PaymentServiceHandler, paymentWorker paymentsconnect.PaymentWorkerServiceHandler, chat chatsconnect.ChatServiceHandler, inference inferenceconnect.InferenceServiceHandler, apiKey string, sessions auth.SessionLookup, rateLimiter *ratelimit.RateLimiter, clientInfo connectrpc.UnaryInterceptorFunc, clientInfoStreaming connectrpc.Interceptor, activity connectrpc.UnaryInterceptorFunc, telemetry observability.Telemetry) *gin.Engine {
+func New(deps Dependencies) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
-	observability.Wire(telemetry, r)
+	observability.Wire(deps.Telemetry, r)
 
 	v1 := r.Group("/api/v1")
 	v1.GET("/health", probes.Health)
-	v1.GET("/ready", probes.Ready(database))
+	v1.GET("/ready", probes.Ready(deps.Database))
 
 	interceptors := connectrpc.WithInterceptors(
-		telemetryintercept.NewTelemetryInterceptor(telemetry),
-		telemetryintercept.NewTelemetryStreamingInterceptor(telemetry),
-		auth.NewAPIKeyInterceptor(apiKey, telemetry),
-		auth.NewAPIKeyStreamingInterceptor(apiKey, telemetry),
-		clientInfo,
-		clientInfoStreaming,
-		auth.NewUserAuthInterceptor(sessions, telemetry),
-		auth.NewUserAuthStreamingInterceptor(sessions, telemetry),
-		activity,
-		rateLimiter.Unary(),
-		rateLimiter.Streaming(),
+		telemetryintercept.NewTelemetryInterceptor(deps.Telemetry),
+		telemetryintercept.NewTelemetryStreamingInterceptor(deps.Telemetry),
+		auth.NewAPIKeyInterceptor(deps.APIKey, deps.Telemetry),
+		auth.NewAPIKeyStreamingInterceptor(deps.APIKey, deps.Telemetry),
+		deps.ClientInfo,
+		deps.ClientInfoStreaming,
+		auth.NewUserAuthInterceptor(deps.Sessions, deps.Telemetry),
+		auth.NewUserAuthStreamingInterceptor(deps.Sessions, deps.Telemetry),
+		deps.Activity,
+		deps.RateLimiter.Unary(),
+		deps.RateLimiter.Streaming(),
 	)
 
-	authPath, authServe := authconnect.NewAuthServiceHandler(authHandler, interceptors)
+	authPath, authServe := authconnect.NewAuthServiceHandler(deps.Auth, interceptors)
 	r.Any(authPath+"*any", gin.WrapH(authServe))
 
-	userPath, userHandler := userconnect.NewUserServiceHandler(user, interceptors)
+	userPath, userHandler := userconnect.NewUserServiceHandler(deps.User, interceptors)
 	r.Any(userPath+"*any", gin.WrapH(userHandler))
 
-	paymentPath, paymentHandler := paymentsconnect.NewPaymentServiceHandler(payment, interceptors)
+	paymentPath, paymentHandler := paymentsconnect.NewPaymentServiceHandler(deps.Payment, interceptors)
 	r.Any(paymentPath+"*any", gin.WrapH(paymentHandler))
 
-	paymentWorkerPath, paymentWorkerHandler := paymentsconnect.NewPaymentWorkerServiceHandler(paymentWorker, interceptors)
+	paymentWorkerPath, paymentWorkerHandler := paymentsconnect.NewPaymentWorkerServiceHandler(deps.PaymentWorker, interceptors)
 	r.Any(paymentWorkerPath+"*any", gin.WrapH(paymentWorkerHandler))
 
-	chatPath, chatHandler := chatsconnect.NewChatServiceHandler(chat, interceptors)
+	chatPath, chatHandler := chatsconnect.NewChatServiceHandler(deps.Chat, interceptors)
 	r.Any(chatPath+"*any", gin.WrapH(chatHandler))
 
-	inferencePath, inferenceHandler := inferenceconnect.NewInferenceServiceHandler(inference, interceptors)
+	inferencePath, inferenceHandler := inferenceconnect.NewInferenceServiceHandler(deps.Inference, interceptors)
 	r.Any(inferencePath+"*any", gin.WrapH(inferenceHandler))
 
 	return r

@@ -25,40 +25,18 @@ type Postgres struct {
 	tx      pgx.Tx
 }
 
-type Repositories struct {
-	Events        PaymentEventRepository
-	Customers     PaymentCustomerRepository
-	Addresses     PaymentAddressRepository
-	Subscriptions PaymentSubscriptionRepository
-	Transactions  PaymentTransactionRepository
-	Methods       PaymentMethodRepository
-	Usage         UsageCounterRepository
-	scoped        *Postgres
-}
-
-func (r Repositories) WithSavepoint(ctx context.Context, fn func(Repositories) error) error {
-	if r.scoped == nil {
-		return fn(r)
-	}
-	return r.scoped.WithSavepoint(ctx, fn)
-}
-
-type Transactor interface {
-	WithTx(ctx context.Context, fn func(Repositories) error) error
-}
-
 var (
-	_ UserRepository                = (*auth.AuthStore)(nil)
-	_ AuthIdentityRepository        = (*auth.AuthStore)(nil)
-	_ SessionRepository             = (*auth.AuthStore)(nil)
-	_ PaymentCustomerRepository     = (*payments.PaymentStore)(nil)
-	_ PaymentAddressRepository      = (*payments.PaymentStore)(nil)
-	_ PaymentSubscriptionRepository = (*payments.PaymentStore)(nil)
-	_ PaymentTransactionRepository  = (*payments.PaymentStore)(nil)
-	_ PaymentMethodRepository       = (*payments.PaymentStore)(nil)
-	_ PaymentEventRepository        = (*payments.PaymentStore)(nil)
-	_ UsageCounterRepository        = (*usage.UsageStore)(nil)
-	_ Transactor                    = (*Postgres)(nil)
+	_ auth.UserRepository                    = (*auth.AuthStore)(nil)
+	_ auth.AuthIdentityRepository            = (*auth.AuthStore)(nil)
+	_ auth.SessionRepository                 = (*auth.AuthStore)(nil)
+	_ payments.PaymentCustomerRepository     = (*payments.PaymentStore)(nil)
+	_ payments.PaymentAddressRepository      = (*payments.PaymentStore)(nil)
+	_ payments.PaymentSubscriptionRepository = (*payments.PaymentStore)(nil)
+	_ payments.PaymentTransactionRepository  = (*payments.PaymentStore)(nil)
+	_ payments.PaymentMethodRepository       = (*payments.PaymentStore)(nil)
+	_ payments.PaymentEventRepository        = (*payments.PaymentStore)(nil)
+	_ usage.UsageCounterRepository           = (*usage.UsageStore)(nil)
+	_ Transactor                             = (*Postgres)(nil)
 )
 
 func New(queries sqlc.Querier, pool *pgxpool.Pool) *Postgres {

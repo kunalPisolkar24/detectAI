@@ -65,11 +65,7 @@ func baseURL(environment string) (string, error) {
 
 func (c *client) GetInvoiceURL(ctx context.Context, environment, transactionID string) (InvoiceURL, error) {
 	path := "/transactions/" + url.PathEscape(transactionID) + "/invoice?disposition=attachment"
-	var out struct {
-		Data struct {
-			URL string `json:"url"`
-		} `json:"data"`
-	}
+	var out invoiceURLResponse
 	header, err := c.do(ctx, "get_invoice_url", environment, http.MethodGet, path, nil, 0, &out)
 	if err != nil {
 		return InvoiceURL{}, err
@@ -88,23 +84,7 @@ func (c *client) GetInvoiceURL(ctx context.Context, environment, transactionID s
 
 func (c *client) GetPaymentMethod(ctx context.Context, environment, customerID, paymentMethodID string) (*PaymentMethod, error) {
 	path := "/customers/" + url.PathEscape(customerID) + "/payment-methods/" + url.PathEscape(paymentMethodID)
-	var out struct {
-		Data struct {
-			ID         string `json:"id"`
-			CustomerID string `json:"customer_id"`
-			AddressID  string `json:"address_id"`
-			Type       string `json:"type"`
-			Card       *struct {
-				Type        string `json:"type"`
-				Last4       string `json:"last4"`
-				ExpiryMonth int32  `json:"expiry_month"`
-				ExpiryYear  int32  `json:"expiry_year"`
-			} `json:"card"`
-			Paypal *struct {
-				Email string `json:"email"`
-			} `json:"paypal"`
-		} `json:"data"`
-	}
+	var out paymentMethodResponse
 	if _, err := c.do(ctx, "get_payment_method", environment, http.MethodGet, path, nil, 0, &out); err != nil {
 		return nil, err
 	}
@@ -165,24 +145,7 @@ func (c *client) RemoveScheduledChange(ctx context.Context, environment, subscri
 }
 
 func (c *client) subscriptionCall(ctx context.Context, procedure, environment, method, path string, body any, timeout time.Duration) (Subscription, error) {
-	var out struct {
-		Data struct {
-			ID                   string `json:"id"`
-			Status               string `json:"status"`
-			CurrentBillingPeriod struct {
-				StartsAt string `json:"starts_at"`
-				EndsAt   string `json:"ends_at"`
-			} `json:"current_billing_period"`
-			ScheduledChange *struct {
-				Action      string `json:"action"`
-				EffectiveAt string `json:"effective_at"`
-				ResumeAt    string `json:"resume_at"`
-			} `json:"scheduled_change"`
-			NextBilledAt string `json:"next_billed_at"`
-			CanceledAt   string `json:"canceled_at"`
-			PausedAt     string `json:"paused_at"`
-		} `json:"data"`
-	}
+	var out subscriptionResponse
 	if _, err := c.do(ctx, procedure, environment, method, path, body, timeout, &out); err != nil {
 		return Subscription{}, err
 	}

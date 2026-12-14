@@ -2,17 +2,9 @@
 package password
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/alexedwards/argon2id"
-)
-
-const MaxPasswordBytes = 1024
-
-var (
-	ErrTooLong     = errors.New("password: password exceeds maximum length")
-	ErrInvalidHash = errors.New("password: invalid hash")
 )
 
 var params = &argon2id.Params{
@@ -21,19 +13,6 @@ var params = &argon2id.Params{
 	Parallelism: 1,
 	SaltLength:  16,
 	KeyLength:   32,
-}
-
-const (
-	maxMemory      = 64 * 1024
-	maxIterations  = 10
-	maxParallelism = 4
-	maxSaltLength  = 64
-	maxKeyLength   = 128
-)
-
-type Hasher interface {
-	Hash(password string) (string, error)
-	Verify(hash, password string) (bool, error)
 }
 
 type argon2Hasher struct{}

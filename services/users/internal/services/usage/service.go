@@ -10,28 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
-	usagemodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/usage"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
-
-type Counter interface {
-	ConsumeUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (usagemodels.UsageDecision, error)
-	GetUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (usagemodels.Usage, error)
-}
-
-type Subscriptions interface {
-	ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentSubscription, error)
-}
-
-type View struct {
-	DailyCount int
-	TotalCount int64
-	Remaining  int
-	DailyLimit int
-	Premium    bool
-}
 
 type Service struct {
 	counter       Counter
@@ -42,16 +23,18 @@ type Service struct {
 	environment   string
 }
 
-func NewService(counter Counter, subscriptions Subscriptions, dailyLimit int, telemetry observability.Telemetry, environment string) *Service {
+func NewService(deps Dependencies) *Service {
 	return &Service{
-		counter:       counter,
-		subscriptions: subscriptions,
-		dailyLimit:    dailyLimit,
+		counter:       deps.Counter,
+		subscriptions: deps.Subscriptions,
+		dailyLimit:    deps.DailyLimit,
 		logger:        slog.Default(),
-		telemetry:     telemetry,
-		environment:   environment,
+		telemetry:     deps.Telemetry,
+		environment:   deps.Environment,
 	}
 }
+
+var _ services.UsageService = (*Service)(nil)
 
 // Check refuses only when the caller's daily allowance is definitively
 // exhausted. Store failures fail open.
@@ -96,7 +79,7 @@ func (s *Service) Charge(ctx context.Context, userID uuid.UUID) {
 }
 
 // Usage returns the caller's allowance snapshot for display.
-func (s *Service) Usage(ctx context.Context, userID uuid.UUID) (View, error) {
+func (s *Service) Usage(ctx context.Context, userID uuid.UUID) (services.UsageView, error) {
 	limit, premium, err := s.effectiveLimit(ctx, userID)
 	if err != nil {
 		s.logger.WarnContext(ctx, "usage: limit resolution failed, reporting configured limit", "user_id", userID, "error", err)
@@ -104,13 +87,13 @@ func (s *Service) Usage(ctx context.Context, userID uuid.UUID) (View, error) {
 	}
 	usage, err := s.counter.GetUsage(ctx, userID, today(), limit)
 	if err != nil {
-		return View{}, err
+		return services.UsageView{}, err
 	}
 	effectiveLimit := limit
 	if premium {
 		effectiveLimit = 0
 	}
-	return View{
+	return services.UsageView{
 		DailyCount: usage.DailyCount,
 		TotalCount: usage.TotalCount,
 		Remaining:  usage.Remaining,

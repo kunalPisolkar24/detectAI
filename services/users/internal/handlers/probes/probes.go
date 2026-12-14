@@ -3,14 +3,11 @@ package probes
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 )
-
-const readyPingBudget = 2 * time.Second
 
 func Health(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})

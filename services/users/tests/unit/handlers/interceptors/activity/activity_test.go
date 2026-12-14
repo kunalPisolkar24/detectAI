@@ -19,6 +19,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
+	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
 	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
@@ -45,7 +46,8 @@ type fakeToucher struct {
 	maxAge    time.Duration
 }
 
-func (f *fakeToucher) TouchSession(_ context.Context, _ uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error) {
+func (f *fakeToucher) TouchSession(_ context.Context, in authrepo.TouchSessionInput) (bool, error) {
+	seenAt, expiresAt, maxAge := in.SeenAt, in.ExpiresAt, in.MaxAge
 	f.calls++
 	f.seenAt = seenAt
 	f.expiresAt = expiresAt
@@ -145,7 +147,7 @@ func newServer(t *testing.T, toucher *fakeToucher, cacheStore *fakeStore) userco
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
-		activity.NewSessionActivityInterceptor(toucher, cacheStore, slog.New(slog.DiscardHandler), testSessionTTL, testSessionMaxLifetime),
+		activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: toucher, Cache: cacheStore, Logger: slog.New(slog.DiscardHandler), SessionTTL: testSessionTTL, SessionMaxLifetime: testSessionMaxLifetime}),
 	)
 	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
@@ -199,7 +201,7 @@ func TestActivityTouchesDespiteCacheError(t *testing.T) {
 
 type errToucher struct{}
 
-func (errToucher) TouchSession(context.Context, uuid.UUID, time.Time, time.Time, time.Duration) (bool, error) {
+func (errToucher) TouchSession(context.Context, authrepo.TouchSessionInput) (bool, error) {
 	return false, errors.New("touch failed")
 }
 
@@ -208,7 +210,7 @@ func TestActivityTouchErrorStillServes(t *testing.T) {
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
-		activity.NewSessionActivityInterceptor(toucher, newFakeStore(), slog.New(slog.DiscardHandler), testSessionTTL, testSessionMaxLifetime),
+		activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: toucher, Cache: newFakeStore(), Logger: slog.New(slog.DiscardHandler), SessionTTL: testSessionTTL, SessionMaxLifetime: testSessionMaxLifetime}),
 	)
 	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
@@ -229,7 +231,7 @@ func TestActivityMarkerWriteFailureStillTouches(t *testing.T) {
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
-		activity.NewSessionActivityInterceptor(toucher, store, slog.New(slog.DiscardHandler), testSessionTTL, testSessionMaxLifetime),
+		activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: toucher, Cache: store, Logger: slog.New(slog.DiscardHandler), SessionTTL: testSessionTTL, SessionMaxLifetime: testSessionMaxLifetime}),
 	)
 	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()

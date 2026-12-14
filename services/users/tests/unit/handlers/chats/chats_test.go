@@ -103,7 +103,7 @@ func newClient(t *testing.T) chatsconnect.ChatServiceClient {
 
 func newClientWith(t *testing.T, fake *fakeChatsClient) chatsconnect.ChatServiceClient {
 	t.Helper()
-	handler := chathandlers.NewChat(chatsservice.NewService(fake))
+	handler := chathandlers.NewChat(chathandlers.Dependencies{Chats: chatsservice.NewService(chatsservice.Dependencies{Client: fake})})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
@@ -200,13 +200,13 @@ func TestChatHandlerRemainingRPCs(t *testing.T) {
 
 func TestChatHandlerDirectGuards(t *testing.T) {
 	ctx := context.Background()
-	handler := chathandlers.NewChat(chatsservice.NewService(&fakeChatsClient{}))
+	handler := chathandlers.NewChat(chathandlers.Dependencies{Chats: chatsservice.NewService(chatsservice.Dependencies{Client: &fakeChatsClient{}})})
 	req := connect.NewRequest(&chatv1.ListChatsRequest{})
 	if _, err := handler.ListChats(ctx, req); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("no-session ListChats error = %v, want unauthenticated", err)
 	}
 
-	nilHandler := chathandlers.NewChat(nil)
+	nilHandler := chathandlers.NewChat(chathandlers.Dependencies{Chats: nil})
 	if _, err := nilHandler.CreateChat(ctx, connect.NewRequest(&chatv1.CreateChatRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("nil-service CreateChat error = %v, want unimplemented", err)
 	}
@@ -259,7 +259,7 @@ func TestChatHandlerDownstreamErrorsPreserved(t *testing.T) {
 }
 
 func TestChatHandlerDirectUnauthenticatedBranches(t *testing.T) {
-	handler := chathandlers.NewChat(chatsservice.NewService(&fakeChatsClient{}))
+	handler := chathandlers.NewChat(chathandlers.Dependencies{Chats: chatsservice.NewService(chatsservice.Dependencies{Client: &fakeChatsClient{}})})
 	ctx := context.Background()
 
 	if _, err := handler.GetChat(ctx, connect.NewRequest(&chatv1.GetChatRequest{ChatId: "c1"})); connect.CodeOf(err) != connect.CodeUnauthenticated {

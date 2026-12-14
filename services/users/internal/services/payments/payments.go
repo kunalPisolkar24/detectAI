@@ -15,68 +15,22 @@ import (
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	paymentsrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
-const (
-	maxPaymentBatch   = 10000
-	maxPaymentEvents  = 5
-	maxOrphanAttempts = 50
-
-	reasonUserNotResolved               = "user not resolved"
-	reasonSubscriptionNotPresent        = "subscription not present yet"
-	reasonAttemptsExhausted             = "attempts exhausted"
-	reasonUnknownEventType              = "unknown event type"
-	reasonSubscriptionOwnerMismatch     = "subscription owner mismatch"
-	reasonTransactionOwnerMismatch      = "transaction owner mismatch"
-	reasonCustomerOwnerMismatch         = "customer owner mismatch"
-	reasonAddressCustomerMismatch       = "address customer mismatch"
-	reasonPaymentMethodCustomerMismatch = "payment method customer mismatch"
-	reasonStaleOccurrence               = "stale occurrence"
-
-	statusReceived = "received"
-	statusOrphan   = "orphan"
-	statusFailed   = "failed"
-	statusApplied  = "applied"
-	statusStale    = "stale"
-	statusIgnored  = "ignored"
-	statusCanceled = "canceled"
-
-	outcomeApplied  = "applied"
-	outcomeStale    = "stale"
-	outcomeIgnored  = "ignored"
-	outcomeRetried  = "retried"
-	outcomeOrphaned = "orphaned"
-)
-
-var errNoMoreEvents = errors.New("services: no more payment events")
-
-type PaymentBatchResult struct {
-	Applied  int
-	Stale    int
-	Ignored  int
-	Retried  int
-	Orphaned int
-}
-
 type PaymentService struct {
 	tx            repository.Transactor
-	events        repository.PaymentEventRepository
+	events        paymentsrepo.PaymentEventRepository
 	subscriptions SubscriptionLister
-	transactions  repository.PaymentTransactionRepository
-	methods       repository.PaymentMethodRepository
-	addresses     repository.PaymentAddressRepository
+	transactions  paymentsrepo.PaymentTransactionRepository
+	methods       paymentsrepo.PaymentMethodRepository
+	addresses     paymentsrepo.PaymentAddressRepository
 	paddle        paddle.Client
 	cache         services.UserCacheInvalidator
 	subCache      services.UserCacheInvalidator
 	telemetry     outcomeRecorder
 	environment   string
-}
-
-type paymentMethodEnrichment struct {
-	environment     string
-	customerID      string
-	paymentMethodID string
 }
 
 func (s *PaymentService) IngestEvent(ctx context.Context, event paymentmodels.PaymentEvent) (bool, error) {
@@ -96,8 +50,9 @@ func (s *PaymentService) IngestEvent(ctx context.Context, event paymentmodels.Pa
 	return inserted, nil
 }
 
-func (s *PaymentService) ProcessBatch(ctx context.Context, batchLimit int, lease time.Duration) (PaymentBatchResult, error) {
-	var result PaymentBatchResult
+func (s *PaymentService) ProcessBatch(ctx context.Context, in services.ProcessBatchInput) (services.PaymentBatchResult, error) {
+	batchLimit, lease := in.BatchLimit, in.Lease
+	var result services.PaymentBatchResult
 	if batchLimit < 1 || batchLimit > maxPaymentBatch || lease <= 0 {
 		return result, services.ErrInvalidInput
 	}
@@ -208,7 +163,8 @@ func (s *PaymentService) recordOutcome(outcome string) {
 	}
 }
 
-func (s *PaymentService) Sweep(ctx context.Context, environment string, batchLimit int, sweepTime time.Time) (int, error) {
+func (s *PaymentService) Sweep(ctx context.Context, in services.SweepInput) (int, error) {
+	environment, batchLimit, sweepTime := in.Environment, in.BatchLimit, in.SweepTime
 	if batchLimit < 1 || batchLimit > maxPaymentBatch || sweepTime.IsZero() {
 		return 0, services.ErrInvalidInput
 	}
@@ -243,7 +199,8 @@ func (s *PaymentService) Sweep(ctx context.Context, environment string, batchLim
 	return canceled, nil
 }
 
-func (s *PaymentService) Cleanup(ctx context.Context, olderThan time.Duration, batchLimit int) (int, error) {
+func (s *PaymentService) Cleanup(ctx context.Context, in services.CleanupInput) (int, error) {
+	olderThan, batchLimit := in.OlderThan, in.BatchLimit
 	if batchLimit < 1 || batchLimit > maxPaymentBatch || olderThan <= 0 {
 		return 0, services.ErrInvalidInput
 	}
@@ -379,7 +336,7 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 	}
 
 	if errors.Is(err, models.ErrNotFound) {
-		if desired != "active" && desired != "trialing" && !strings.HasSuffix(event.EventType, ".imported") {
+		if desired != paymentmodels.SubscriptionStatusActive && desired != paymentmodels.SubscriptionStatusTrialing && !strings.HasSuffix(event.EventType, ".imported") {
 			outcome, _, _, err := s.retry(ctx, tx, event, reasonSubscriptionNotPresent, outcomeOrphaned)
 			return outcome, err
 		}
@@ -435,7 +392,7 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 			at = parsed.CanceledAt
 		}
 		current.CancelRequestedAt = nullTimeValue(at)
-	case parsed.ScheduledAction == "cancel":
+	case parsed.ScheduledAction == paymentmodels.ScheduledActionCancel:
 		if !current.CancelRequestedAt.Valid {
 			current.CancelRequestedAt = nullTimeValue(event.OccurredAt)
 		}
@@ -449,7 +406,7 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 		current.CurrentPeriodEnd = nullTimeValue(parsed.CurrentPeriodEnd)
 	}
 	current.NextBilledAt = nullTimeValue(parsed.NextBilledAt)
-	if desired == "paused" {
+	if desired == paymentmodels.SubscriptionStatusPaused {
 		if !parsed.PausedAt.IsZero() {
 			current.PausedAt = nullTimeValue(parsed.PausedAt)
 		} else {
@@ -675,7 +632,7 @@ func (s *PaymentService) applyPaymentMethod(ctx context.Context, tx repository.R
 	if deleted {
 		method.Status = "deleted"
 	} else {
-		method.Status = "active"
+		method.Status = paymentmodels.PaymentMethodStatusActive
 	}
 	if !parsed.SavedAt.IsZero() {
 		method.SavedAt = nullTimeValue(parsed.SavedAt)

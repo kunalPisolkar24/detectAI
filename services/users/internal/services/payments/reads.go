@@ -18,31 +18,10 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
-var ErrInvoiceUnavailable = errors.New("payments: invoice unavailable")
-
-const (
-	defaultTransactionPageSize = 20
-	maxTransactionPageSize     = 100
-	maxInvoiceContainsLength   = 100
-)
-
-var visibleTransactionStatuses = []string{"billed", "paid", "pending", "completed", "past_due", "canceled", "voided"}
-
-var knownTransactionStatuses = map[string]bool{
-	"draft": true, "ready": true, "billed": true, "paid": true,
-	"pending": true, "completed": true, "past_due": true,
-	"canceled": true, "voided": true,
-}
-
-type SubscriptionView struct {
-	Subscription *paymentmodels.PaymentSubscription
-	Address      *paymentmodels.PaymentAddress
-}
-
-func (s *PaymentService) GetSubscription(ctx context.Context, userID uuid.UUID) (SubscriptionView, error) {
+func (s *PaymentService) GetSubscription(ctx context.Context, userID uuid.UUID) (services.SubscriptionView, error) {
 	current, err := s.currentSubscription(ctx, userID)
 	if err != nil {
-		return SubscriptionView{}, err
+		return services.SubscriptionView{}, err
 	}
 	return s.subscriptionView(ctx, current), nil
 }
@@ -71,11 +50,11 @@ func (s *PaymentService) currentSubscription(ctx context.Context, userID uuid.UU
 	return &current, nil
 }
 
-func (s *PaymentService) subscriptionView(ctx context.Context, current *paymentmodels.PaymentSubscription) SubscriptionView {
+func (s *PaymentService) subscriptionView(ctx context.Context, current *paymentmodels.PaymentSubscription) services.SubscriptionView {
 	if current == nil {
-		return SubscriptionView{}
+		return services.SubscriptionView{}
 	}
-	view := SubscriptionView{Subscription: current}
+	view := services.SubscriptionView{Subscription: current}
 	if current.AddressID.Valid && current.AddressID.String != "" && s.addresses != nil {
 		address, err := s.addresses.GetPaymentAddress(ctx, current.Environment, current.AddressID.String)
 		if err != nil {

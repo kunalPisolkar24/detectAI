@@ -61,7 +61,7 @@ func (f *fakeClient) GetChatHistory(_ context.Context, userID string, _ *chatv1.
 
 func TestServiceDelegatesWithUserIDString(t *testing.T) {
 	client := &fakeClient{}
-	svc := chatsservice.NewService(client)
+	svc := chatsservice.NewService(chatsservice.Dependencies{Client: client})
 	ctx := context.Background()
 	userID := uuid.MustParse("11111111-1111-1111-1111-111111111111")
 

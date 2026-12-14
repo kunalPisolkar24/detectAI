@@ -17,17 +17,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 )
 
-const envelopeVersion = 1
-
-type envelope struct {
-	Version       int                                 `json:"v"`
-	Subscriptions []paymentmodels.PaymentSubscription `json:"subscriptions"`
-}
-
-type SubscriptionLister interface {
-	ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentSubscription, error)
-}
-
 type CachedSubscriptions struct {
 	repo         SubscriptionLister
 	store        store.Store
@@ -36,26 +25,6 @@ type CachedSubscriptions struct {
 	queryTimeout time.Duration
 	flights      coalescer.Coalescer
 	telemetry    observability.Telemetry
-}
-
-func NewCachedSubscriptions(
-	repo SubscriptionLister,
-	store store.Store,
-	locker lock.Locker,
-	policy lock.Policy,
-	queryTimeout time.Duration,
-	flights coalescer.Coalescer,
-	telemetry observability.Telemetry,
-) *CachedSubscriptions {
-	return &CachedSubscriptions{
-		repo:         repo,
-		store:        store,
-		locker:       locker,
-		policy:       policy,
-		queryTimeout: queryTimeout,
-		flights:      flights,
-		telemetry:    telemetry,
-	}
 }
 
 func (s *CachedSubscriptions) ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentSubscription, error) {

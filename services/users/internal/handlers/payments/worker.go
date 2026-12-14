@@ -6,22 +6,21 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
-	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
-	paymentsv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	paymentsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/payments/usersv1connect"
 )
 
-type Worker struct {
-	payments *paymentsvc.PaymentService
+type WorkerHandler struct {
+	payments services.PaymentService
 }
 
-var _ paymentsconnect.PaymentWorkerServiceHandler = (*Worker)(nil)
+var _ paymentsconnect.PaymentWorkerServiceHandler = (*WorkerHandler)(nil)
 
-func NewWorker(payments *paymentsvc.PaymentService) *Worker {
-	return &Worker{payments: payments}
+func NewWorker(deps Dependencies) *WorkerHandler {
+	return &WorkerHandler{payments: deps.Payments}
 }
 
-func (w *Worker) IngestEvent(ctx context.Context, req *connect.Request[paymentsv1.IngestEventRequest]) (*connect.Response[paymentsv1.IngestEventResponse], error) {
+func (w *WorkerHandler) IngestEvent(ctx context.Context, req *Request[IngestEventRequest]) (*Response[IngestEventResponse], error) {
 	if w.payments == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -33,21 +32,18 @@ func (w *Worker) IngestEvent(ctx context.Context, req *connect.Request[paymentsv
 	if err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&paymentsv1.IngestEventResponse{Inserted: inserted}), nil
+	return connect.NewResponse(&IngestEventResponse{Inserted: inserted}), nil
 }
 
-func (w *Worker) ProcessBatch(ctx context.Context, req *connect.Request[paymentsv1.ProcessBatchRequest]) (*connect.Response[paymentsv1.ProcessBatchResponse], error) {
+func (w *WorkerHandler) ProcessBatch(ctx context.Context, req *Request[ProcessBatchRequest]) (*Response[ProcessBatchResponse], error) {
 	if w.payments == nil {
 		return nil, apierrors.Unimplemented()
 	}
-	result, err := w.payments.ProcessBatch(ctx,
-		int(req.Msg.GetBatchLimit()),
-		req.Msg.GetLease().AsDuration(),
-	)
+	result, err := w.payments.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: int(req.Msg.GetBatchLimit()), Lease: req.Msg.GetLease().AsDuration()})
 	if err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&paymentsv1.ProcessBatchResponse{
+	return connect.NewResponse(&ProcessBatchResponse{
 		Applied:  int32(result.Applied),
 		Stale:    int32(result.Stale),
 		Ignored:  int32(result.Ignored),
@@ -56,7 +52,7 @@ func (w *Worker) ProcessBatch(ctx context.Context, req *connect.Request[payments
 	}), nil
 }
 
-func (w *Worker) Sweep(ctx context.Context, req *connect.Request[paymentsv1.PaymentSweepRequest]) (*connect.Response[paymentsv1.PaymentSweepResponse], error) {
+func (w *WorkerHandler) Sweep(ctx context.Context, req *Request[PaymentSweepRequest]) (*Response[PaymentSweepResponse], error) {
 	if w.payments == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -64,26 +60,20 @@ func (w *Worker) Sweep(ctx context.Context, req *connect.Request[paymentsv1.Paym
 	if !validEnvironment(environment) || req.Msg.GetSweepTime() == nil {
 		return nil, invalidPaymentArgument()
 	}
-	canceled, err := w.payments.Sweep(ctx, environment,
-		int(req.Msg.GetBatchLimit()),
-		req.Msg.GetSweepTime().AsTime(),
-	)
+	canceled, err := w.payments.Sweep(ctx, services.SweepInput{Environment: environment, BatchLimit: int(req.Msg.GetBatchLimit()), SweepTime: req.Msg.GetSweepTime().AsTime()})
 	if err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&paymentsv1.PaymentSweepResponse{Canceled: int32(canceled)}), nil
+	return connect.NewResponse(&PaymentSweepResponse{Canceled: int32(canceled)}), nil
 }
 
-func (w *Worker) Cleanup(ctx context.Context, req *connect.Request[paymentsv1.PaymentCleanupRequest]) (*connect.Response[paymentsv1.PaymentCleanupResponse], error) {
+func (w *WorkerHandler) Cleanup(ctx context.Context, req *Request[PaymentCleanupRequest]) (*Response[PaymentCleanupResponse], error) {
 	if w.payments == nil {
 		return nil, apierrors.Unimplemented()
 	}
-	deleted, err := w.payments.Cleanup(ctx,
-		req.Msg.GetOlderThan().AsDuration(),
-		int(req.Msg.GetBatchLimit()),
-	)
+	deleted, err := w.payments.Cleanup(ctx, services.CleanupInput{OlderThan: req.Msg.GetOlderThan().AsDuration(), BatchLimit: int(req.Msg.GetBatchLimit())})
 	if err != nil {
 		return nil, apierrors.ConnectError(err)
 	}
-	return connect.NewResponse(&paymentsv1.PaymentCleanupResponse{Deleted: int32(deleted)}), nil
+	return connect.NewResponse(&PaymentCleanupResponse{Deleted: int32(deleted)}), nil
 }

@@ -17,22 +17,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability/adapters"
 )
 
-const (
-	defaultServiceName    = "users"
-	defaultServiceVersion = "dev"
-	defaultEnvironment    = "dev"
-	defaultSampleRatio    = 1.0
-)
-
-type Config struct {
-	Endpoint       string
-	LicenseKey     string
-	ServiceName    string
-	ServiceVersion string
-	Environment    string
-	SampleRatio    float64
-}
-
 func Boot(cfg Config) (observability.Telemetry, error) {
 	if cfg.Endpoint == "" {
 		return observability.NullTelemetry{}, nil

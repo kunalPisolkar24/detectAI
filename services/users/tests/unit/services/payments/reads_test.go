@@ -67,7 +67,7 @@ func (f fakePaddle) RemoveScheduledChange(context.Context, string, string) (padd
 }
 
 func newReadService(repo *fakeRepo, client paddle.Client) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(repo, repo, repo, repo, repo, repo, client, &fakeInvalidator{}, nil, observability.NullTelemetry{}, "production")
+	return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: client, Cache: &fakeInvalidator{}, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 }
 
 func TestApplyAddressAndPaymentMethod(t *testing.T) {
@@ -100,7 +100,7 @@ func TestApplyAddressAndPaymentMethod(t *testing.T) {
 		t.Fatalf("ingest payment method: %v", err)
 	}
 
-	result, err := svc.ProcessBatch(ctx, 10, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 10, Lease: time.Minute})
 	if err != nil || result.Applied != 2 {
 		t.Fatalf("batch = (%+v, %v), want 2 applied", result, err)
 	}
@@ -120,7 +120,7 @@ func TestApplyAddressAndPaymentMethod(t *testing.T) {
 	if _, err := svc.IngestEvent(ctx, deleted); err != nil {
 		t.Fatalf("ingest delete: %v", err)
 	}
-	if _, err := svc.ProcessBatch(ctx, 10, time.Minute); err != nil {
+	if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 10, Lease: time.Minute}); err != nil {
 		t.Fatalf("delete batch: %v", err)
 	}
 	methods, err := svc.ListPaymentMethods(ctx, userID, "production")
@@ -145,7 +145,7 @@ func TestPauseResumeMirror(t *testing.T) {
 		`{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1","current_billing_period":{"ends_at":"2027-01-01T00:00:00Z"},"scheduled_change":{"action":"pause","effective_at":"2027-01-01T00:00:00Z","resume_at":"2027-03-01T00:00:00Z"}}}`)
 	scheduled.OccurredAt = now.Add(-2 * time.Hour)
 	_, _ = svc.IngestEvent(ctx, scheduled)
-	if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+	if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err != nil {
 		t.Fatalf("scheduled pause batch: %v", err)
 	}
 	sub := repo.subscriptions["production|sub_1"]
@@ -157,7 +157,7 @@ func TestPauseResumeMirror(t *testing.T) {
 		`{"data":{"id":"sub_1","status":"paused","customer_id":"ctm_1","paused_at":"2027-01-01T00:00:00Z"}}`)
 	paused.OccurredAt = now.Add(-time.Hour)
 	_, _ = svc.IngestEvent(ctx, paused)
-	if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+	if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err != nil {
 		t.Fatalf("paused batch: %v", err)
 	}
 	sub = repo.subscriptions["production|sub_1"]
@@ -169,7 +169,7 @@ func TestPauseResumeMirror(t *testing.T) {
 		`{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1","current_billing_period":{"starts_at":"2027-03-01T00:00:00Z","ends_at":"2027-04-01T00:00:00Z"},"next_billed_at":"2027-04-01T00:00:00Z"}}`)
 	resumed.OccurredAt = now
 	_, _ = svc.IngestEvent(ctx, resumed)
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Applied != 1 {
 		t.Fatalf("resumed batch = (%+v, %v), want 1 applied", result, err)
 	}
@@ -194,7 +194,7 @@ func TestPastDueToPausedTransition(t *testing.T) {
 		`{"data":{"id":"sub_1","status":"paused","customer_id":"ctm_1","paused_at":"2027-01-01T00:00:00Z"}}`)
 	paused.OccurredAt = now
 	_, _ = svc.IngestEvent(ctx, paused)
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Applied != 1 {
 		t.Fatalf("batch = (%+v, %v), want 1 applied (past_due->paused)", result, err)
 	}

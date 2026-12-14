@@ -3,14 +3,11 @@ package auth
 import (
 	"context"
 	"crypto/subtle"
-	"errors"
 
 	"connectrpc.com/connect"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 )
-
-const apiKeyHeader = "x-api-key"
 
 // NewAPIKeyInterceptor authenticates the caller before any user token,
 // datastore, or limiter work happens.
@@ -19,7 +16,7 @@ func NewAPIKeyInterceptor(apiKey string, telemetry observability.Telemetry) conn
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			if !credentialMatches(apiKey, req.Header().Get(apiKeyHeader)) {
 				recordAuthRefusal(telemetry, observability.AuthRefusalAPIKey)
-				return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid or missing API key"))
+				return nil, connect.NewError(connect.CodeUnauthenticated, errInvalidAPIKey)
 			}
 			return next(ctx, req)
 		}
@@ -53,7 +50,7 @@ func NewAPIKeyStreamingInterceptor(apiKey string, telemetry observability.Teleme
 		return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 			if !credentialMatches(apiKey, conn.RequestHeader().Get(apiKeyHeader)) {
 				recordAuthRefusal(telemetry, observability.AuthRefusalAPIKey)
-				return connect.NewError(connect.CodeUnauthenticated, errors.New("invalid or missing API key"))
+				return connect.NewError(connect.CodeUnauthenticated, errInvalidAPIKey)
 			}
 			return next(ctx, conn)
 		}

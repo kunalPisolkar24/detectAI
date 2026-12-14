@@ -9,8 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const dialTimeout = 5 * time.Second
-
 type Client struct {
 	pool *pgxpool.Pool
 }

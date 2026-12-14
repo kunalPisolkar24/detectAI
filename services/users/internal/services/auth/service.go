@@ -1,41 +1,47 @@
 package auth
 
 import (
-	"time"
-
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
-func NewAuthService(
-	users repository.UserRepository,
-	sessions repository.SessionRepository,
-	hasher password.Hasher,
-	sessionTTL time.Duration,
-	locator geo.Locator,
-) *AuthService {
-	if locator == nil {
-		locator = geo.Null{}
+func NewAuthService(deps Dependencies) *AuthService {
+	if deps.Locator == nil {
+		deps.Locator = geo.Null{}
 	}
 	return &AuthService{
-		users:      users,
-		sessions:   sessions,
-		hasher:     hasher,
-		sessionTTL: sessionTTL,
-		locator:    locator,
+		users:      deps.Users,
+		sessions:   deps.Sessions,
+		hasher:     deps.Hasher,
+		sessionTTL: deps.SessionTTL,
+		locator:    deps.Locator,
 	}
 }
 
-func NewUserService(
-	users repository.UserRepository,
-	sessions repository.SessionRepository,
-	cache services.UserCacheInvalidator,
-) *UserService {
+func NewUserService(deps UserDependencies) *UserService {
 	return &UserService{
-		users:    users,
-		sessions: sessions,
-		cache:    cache,
+		users:    deps.Users,
+		sessions: deps.Sessions,
+		cache:    deps.Cache,
 	}
 }
+
+func NewOAuthService(deps OAuthDependencies) *OAuthService {
+	if deps.Locator == nil {
+		deps.Locator = geo.Null{}
+	}
+	return &OAuthService{
+		users:      deps.Users,
+		identities: deps.Identities,
+		sessions:   deps.Sessions,
+		verifier:   deps.Verifier,
+		sessionTTL: deps.SessionTTL,
+		locator:    deps.Locator,
+	}
+}
+
+var (
+	_ services.AuthService  = (*AuthService)(nil)
+	_ services.UserService  = (*UserService)(nil)
+	_ services.OAuthService = (*OAuthService)(nil)
+)

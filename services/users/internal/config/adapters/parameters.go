@@ -10,14 +10,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm/types"
 )
 
-// The SSM tree the seeding contract provisions for this service.
-const SSMPrefix = "/detectai/users/"
-
-// ParametersClient is the transport interface; the SDK ships no service-wide equivalent.
-type ParametersClient interface {
-	GetParametersByPath(ctx context.Context, params *ssm.GetParametersByPathInput, optFns ...func(*ssm.Options)) (*ssm.GetParametersByPathOutput, error)
-}
-
 // Reads the service's SSM tree: paged, prefix-stripped, plain strings.
 type ParameterStoreAdapter struct {
 	client ParametersClient

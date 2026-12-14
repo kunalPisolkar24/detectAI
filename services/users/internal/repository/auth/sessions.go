@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"net/netip"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -37,18 +36,19 @@ func (r *AuthStore) RegisterUser(ctx context.Context, user authmodels.User, sess
 	return pgutil.Wrap("register user", err, nil, models.ErrEmailTaken)
 }
 
-func (r *AuthStore) RegisterOAuthUser(ctx context.Context, user authmodels.User, session authmodels.Session, identityID uuid.UUID, emailVerifiedAt time.Time, provider authmodels.Provider, providerAccountID string) error {
+func (r *AuthStore) RegisterOAuthUser(ctx context.Context, in RegisterOAuthUserInput) error {
+	user, session := in.User, in.Session
 	err := r.queries.RegisterOAuthUser(ctx, sqlc.RegisterOAuthUserParams{
 		ID:                user.ID,
-		IdentityID:        identityID,
+		IdentityID:        in.IdentityID,
 		Email:             user.Email,
-		EmailVerifiedAt:   pgutil.Timestamp(emailVerifiedAt),
+		EmailVerifiedAt:   pgutil.Timestamp(in.EmailVerifiedAt),
 		FirstName:         pgutil.Text(user.FirstName),
 		LastName:          pgutil.Text(user.LastName),
 		Name:              pgutil.Text(user.Name),
 		Image:             pgutil.Text(user.Image),
-		Provider:          string(provider),
-		ProviderAccountID: providerAccountID,
+		Provider:          string(in.Provider),
+		ProviderAccountID: in.ProviderAccountID,
 		SessionID:         session.ID,
 		ExpiresAt:         pgutil.Timestamp(session.ExpiresAt),
 		IpAddress:         inetValue(session.IPAddress),
@@ -106,12 +106,12 @@ func (r *AuthStore) GetSessionByID(ctx context.Context, id uuid.UUID) (authmodel
 	}, nil
 }
 
-func (r *AuthStore) TouchSession(ctx context.Context, id uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error) {
+func (r *AuthStore) TouchSession(ctx context.Context, in TouchSessionInput) (bool, error) {
 	touched, err := r.queries.TouchSession(ctx, sqlc.TouchSessionParams{
-		ID:        id,
-		SeenAt:    pgutil.Timestamp(seenAt),
-		ExpiresAt: pgutil.Timestamp(expiresAt),
-		MaxAge:    pgutil.Interval(maxAge),
+		ID:        in.ID,
+		SeenAt:    pgutil.Timestamp(in.SeenAt),
+		ExpiresAt: pgutil.Timestamp(in.ExpiresAt),
+		MaxAge:    pgutil.Interval(in.MaxAge),
 	})
 	if err != nil {
 		return false, pgutil.Wrap("touch session", err, nil, nil)

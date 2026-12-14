@@ -16,21 +16,11 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 )
-
-const (
-	envelopeVersion = 1
-	missingMarker   = "1"
-)
-
-type envelope struct {
-	Version int             `json:"v"`
-	User    authmodels.User `json:"user"`
-}
 
 type CachedUsers struct {
-	repo         repository.UserRepository
+	repo         authrepo.UserRepository
 	store        store.Store
 	locker       lock.Locker
 	policy       lock.Policy
@@ -45,7 +35,7 @@ func (s *CachedUsers) recordCache(operation string, result observability.CacheRe
 	}
 }
 
-var _ repository.UserRepository = (*CachedUsers)(nil)
+var _ authrepo.UserRepository = (*CachedUsers)(nil)
 
 func (s *CachedUsers) GetCredentialsByEmail(ctx context.Context, email string) (authmodels.Credentials, error) {
 	resource := keys.EmailResource(email)

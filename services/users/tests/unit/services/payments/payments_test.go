@@ -505,11 +505,11 @@ func (f *fakeOutcomeTelemetry) RecordPaymentEventOutcome(outcome string) {
 }
 
 func newService(repo *fakeRepo, invalidator *fakeInvalidator) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(repo, repo, repo, repo, repo, repo, nil, invalidator, nil, observability.NullTelemetry{}, "production")
+	return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: nil, Cache: invalidator, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 }
 
 func newServiceWithTelemetry(repo *fakeRepo, invalidator *fakeInvalidator, telemetry *fakeOutcomeTelemetry) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(repo, repo, repo, repo, repo, repo, nil, invalidator, nil, telemetry, "production")
+	return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: nil, Cache: invalidator, SubscriptionCache: nil, Telemetry: telemetry, Environment: "production"})
 }
 
 func eventWithPayload(userID *uuid.UUID, eventType, payload string) paymentmodels.PaymentEvent {
@@ -656,7 +656,7 @@ func TestProcessBatchRecordsOutcomes(t *testing.T) {
 
 	_, _ = svc.IngestEvent(ctx, eventWithPayload(&userID, "ping", `{}`))
 	_, _ = svc.IngestEvent(ctx, eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_1","status":"active"}}`))
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Applied != 1 || result.Ignored != 1 {
 		t.Fatalf("result = (%+v, %v), want 1 applied 1 ignored", result, err)
 	}
@@ -669,14 +669,14 @@ func TestProcessBatchValidation(t *testing.T) {
 	svc := newService(newFakeRepo(), &fakeInvalidator{})
 	ctx := context.Background()
 
-	if _, err := svc.ProcessBatch(ctx, 0, time.Minute); !errors.Is(err, services.ErrInvalidInput) {
+	if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 0, Lease: time.Minute}); !errors.Is(err, services.ErrInvalidInput) {
 		t.Fatalf("zero limit error = %v, want ErrInvalidInput", err)
 	}
-	if _, err := svc.ProcessBatch(ctx, 10, 0); !errors.Is(err, services.ErrInvalidInput) {
+	if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 10, Lease: 0}); !errors.Is(err, services.ErrInvalidInput) {
 		t.Fatalf("zero lease error = %v, want ErrInvalidInput", err)
 	}
-	result, err := svc.ProcessBatch(ctx, 10, time.Minute)
-	if err != nil || result != (paymentsvc.PaymentBatchResult{}) {
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 10, Lease: time.Minute})
+	if err != nil || result != (services.PaymentBatchResult{}) {
 		t.Fatalf("empty batch = (%+v, %v), want zeros", result, err)
 	}
 }
@@ -696,7 +696,7 @@ func TestProcessBatchSubscriptionLifecycle(t *testing.T) {
 		t.Fatalf("Ingest: %v", err)
 	}
 
-	result, err := svc.ProcessBatch(ctx, 10, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 10, Lease: time.Minute})
 	if err != nil {
 		t.Fatalf("ProcessBatch: %v", err)
 	}
@@ -720,7 +720,7 @@ func TestProcessBatchSubscriptionLifecycle(t *testing.T) {
 	if _, err := svc.IngestEvent(ctx, canceled); err != nil {
 		t.Fatalf("Ingest canceled: %v", err)
 	}
-	result, err = svc.ProcessBatch(ctx, 10, time.Minute)
+	result, err = svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 10, Lease: time.Minute})
 	if err != nil || result.Applied != 1 {
 		t.Fatalf("cancel batch = (%+v, %v), want 1 applied", result, err)
 	}
@@ -740,7 +740,7 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "ping", `{}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Ignored != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 ignored", result, err)
 		}
@@ -754,7 +754,7 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `not json`)
 		seedEvent(repo, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -770,7 +770,7 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		event.Attempts = 5
 		event.LastError = sql.NullString{String: "malformed payload", Valid: true}
 		seedEvent(repo, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Ignored != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 ignored", result, err)
 		}
@@ -786,13 +786,13 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		first := eventWithPayload(&userID, "subscription.created", payload)
 		first.OccurredAt = now
 		_, _ = svc.IngestEvent(ctx, first)
-		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+		if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err != nil {
 			t.Fatalf("first batch: %v", err)
 		}
 		replay := eventWithPayload(&userID, "subscription.updated", payload)
 		replay.OccurredAt = now
 		_, _ = svc.IngestEvent(ctx, replay)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Stale != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 stale", result, err)
 		}
@@ -807,13 +807,13 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		created := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_7","status":"active","customer_id":"ctm_7"}}`)
 		created.OccurredAt = now.Add(-time.Hour)
 		_, _ = svc.IngestEvent(ctx, created)
-		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+		if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err != nil {
 			t.Fatalf("create batch: %v", err)
 		}
 		downgrade := eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_7","status":"trialing","customer_id":"ctm_7"}}`)
 		downgrade.OccurredAt = now
 		_, _ = svc.IngestEvent(ctx, downgrade)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Ignored != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 ignored (active->trialing invalid)", result, err)
 		}
@@ -827,7 +827,7 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.canceled", `{"data":{"id":"sub_missing","status":"canceled"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Orphaned != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 orphaned", result, err)
 		}
@@ -848,7 +848,7 @@ func TestProcessBatchTransactionAndCustomer(t *testing.T) {
 		`{"data":{"id":"ctm_1","email":"ada@example.com","status":"active"}}`)
 	_, _ = svc.IngestEvent(ctx, customer)
 
-	result, err := svc.ProcessBatch(ctx, 10, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 10, Lease: time.Minute})
 	if err != nil || result.Applied != 2 {
 		t.Fatalf("result = (%+v, %v), want 2 applied", result, err)
 	}
@@ -889,7 +889,7 @@ func TestProcessBatchTransactionAmountParsing(t *testing.T) {
 			payload := fmt.Sprintf(`{"data":{"id":"txn_1","status":"completed","currency_code":"usd","customer_id":"ctm_1","total":%q}}`, tc.raw)
 			event := eventWithPayload(&userID, "transaction.completed", payload)
 			_, _ = svc.IngestEvent(ctx, event)
-			result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+			result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 			if err != nil || result.Applied != 1 {
 				t.Fatalf("result = (%+v, %v), want 1 applied", result, err)
 			}
@@ -909,7 +909,7 @@ func TestProcessBatchTransactionAmountParsing(t *testing.T) {
 				t.Fatalf("ingest malformed amount %q err = %v, want ErrInvalidInput", raw, err)
 			}
 			seedEvent(repo, event)
-			result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+			result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 			if err != nil || result.Retried != 1 || result.Applied != 0 {
 				t.Fatalf("result = (%+v, %v), want 1 retried and none applied", result, err)
 			}
@@ -934,7 +934,7 @@ func TestProcessBatchResolvesUserViaCustomer(t *testing.T) {
 	event.CustomerID = sql.NullString{String: "ctm_9", Valid: true}
 	_, _ = svc.IngestEvent(ctx, event)
 
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Applied != 1 {
 		t.Fatalf("result = (%+v, %v), want 1 applied via customer resolution", result, err)
 	}
@@ -948,10 +948,10 @@ func TestSweepAndCleanup(t *testing.T) {
 	userID := uuid.New()
 	now := time.Now().UTC()
 
-	if _, err := svc.Sweep(ctx, "production", 10, time.Time{}); !errors.Is(err, services.ErrInvalidInput) {
+	if _, err := svc.Sweep(ctx, services.SweepInput{Environment: "production", BatchLimit: 10, SweepTime: time.Time{}}); !errors.Is(err, services.ErrInvalidInput) {
 		t.Fatalf("zero sweep time error = %v, want ErrInvalidInput", err)
 	}
-	if _, err := svc.Cleanup(ctx, 0, 10); !errors.Is(err, services.ErrInvalidInput) {
+	if _, err := svc.Cleanup(ctx, services.CleanupInput{OlderThan: 0, BatchLimit: 10}); !errors.Is(err, services.ErrInvalidInput) {
 		t.Fatalf("zero olderThan error = %v, want ErrInvalidInput", err)
 	}
 
@@ -970,7 +970,7 @@ func TestSweepAndCleanup(t *testing.T) {
 		repo.subscriptions[subscriptionKey(sub.Environment, sub.SubscriptionID)] = sub
 	}
 
-	canceled, err := svc.Sweep(ctx, "production", 10, now)
+	canceled, err := svc.Sweep(ctx, services.SweepInput{Environment: "production", BatchLimit: 10, SweepTime: now})
 	if err != nil || canceled != 1 {
 		t.Fatalf("Sweep = (%d, %v), want 1 canceled (future-event row skipped)", canceled, err)
 	}
@@ -986,7 +986,7 @@ func TestSweepAndCleanup(t *testing.T) {
 	old.Status = "applied"
 	repo.events[old.EventID] = old
 	repo.eventOrder = append(repo.eventOrder, old.EventID)
-	deleted, err := svc.Cleanup(ctx, time.Hour, 10)
+	deleted, err := svc.Cleanup(ctx, services.CleanupInput{OlderThan: time.Hour, BatchLimit: 10})
 	if err != nil || deleted != 1 {
 		t.Fatalf("Cleanup = (%d, %v), want 1 deleted", deleted, err)
 	}
@@ -1005,7 +1005,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		event := eventWithPayload(nil, "subscription.created",
 			fmt.Sprintf(`{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1","custom_data":{"user_id":%q}}}`, userID.String()))
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Applied != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 applied via custom_data resolution", result, err)
 		}
@@ -1019,7 +1019,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `{"data":{"status":"active"}}`)
 		seedEvent(repo, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1030,7 +1030,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "transaction.completed", `{"data":{"id":"txn_1","status":"completed"}}`)
 		seedEvent(repo, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried (missing currency)", result, err)
 		}
@@ -1041,7 +1041,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "customer.created", `{"data":{"email":"a@example.com"}}`)
 		seedEvent(repo, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried (missing customer id)", result, err)
 		}
@@ -1054,7 +1054,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		event := eventWithPayload(&userID, "transaction.completed",
 			`{"data":{"id":"txn_9","status":"completed","currency_code":"USD","total":"1.00"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried (domain error)", result, err)
 		}
@@ -1066,7 +1066,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		event := eventWithPayload(&userID, "transaction.completed",
 			`{"data":{"id":"txn_2","status":"completed","currency_code":"usd","subtotal":"abc","total":"5.00"}}`)
 		seedEvent(repo, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 || result.Applied != 0 {
 			t.Fatalf("result = (%+v, %v), want 1 retried and none applied", result, err)
 		}
@@ -1081,7 +1081,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		event := eventWithPayload(&userID, "transaction.completed",
 			`{"data":{"id":"txn_2","status":"completed","currency_code":"usd","subtotal":"5.00","total":"5.00","billed_at":"not-a-time"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Applied != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 applied", result, err)
 		}
@@ -1105,7 +1105,7 @@ func TestProcessBatchScheduledChangeAndUserCancel(t *testing.T) {
 	created := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`)
 	created.OccurredAt = now.Add(-2 * time.Hour)
 	_, _ = svc.IngestEvent(ctx, created)
-	if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+	if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err != nil {
 		t.Fatalf("create batch: %v", err)
 	}
 
@@ -1113,7 +1113,7 @@ func TestProcessBatchScheduledChangeAndUserCancel(t *testing.T) {
 		`{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1","scheduled_change":{"action":"cancel","effective_at":"2026-12-20T00:00:00Z"}}}`)
 	scheduled.OccurredAt = now.Add(-time.Hour)
 	_, _ = svc.IngestEvent(ctx, scheduled)
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Applied != 1 {
 		t.Fatalf("scheduled batch = (%+v, %v)", result, err)
 	}
@@ -1129,7 +1129,7 @@ func TestProcessBatchScheduledChangeAndUserCancel(t *testing.T) {
 		`{"data":{"id":"sub_1","status":"active","canceled_at":"2026-12-08T00:00:00Z"}}`)
 	cancel.OccurredAt = now
 	_, _ = svc.IngestEvent(ctx, cancel)
-	result, err = svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err = svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Applied != 1 {
 		t.Fatalf("user-cancel batch = (%+v, %v)", result, err)
 	}
@@ -1151,7 +1151,7 @@ func TestProcessBatchRemainingBranches(t *testing.T) {
 		event := eventWithPayload(nil, "subscription.created", `{"data":{"id":"sub_1","status":"active"}}`)
 		event.CustomerID = sql.NullString{String: "ctm_x", Valid: true}
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1166,7 +1166,7 @@ func TestProcessBatchRemainingBranches(t *testing.T) {
 		event := eventWithPayload(nil, "subscription.created", `{"data":{"id":"sub_1","status":"active"}}`)
 		event.CustomerID = sql.NullString{String: "ctm_missing", Valid: true}
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Orphaned != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 orphaned", result, err)
 		}
@@ -1178,7 +1178,7 @@ func TestProcessBatchRemainingBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "customer.created", `{"data":{"id":"ctm_1","email":"a@example.com"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1193,7 +1193,7 @@ func TestProcessBatchRemainingBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1210,7 +1210,7 @@ func TestProcessBatchRemainingBranches(t *testing.T) {
 		event.Status = "received"
 		repo.events[event.EventID] = event
 		repo.eventOrder = append(repo.eventOrder, event.EventID)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1225,7 +1225,7 @@ func TestProcessBatchRemainingBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_t","status":"trialing","customer_id":"ctm_1"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Applied != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 applied", result, err)
 		}
@@ -1246,7 +1246,7 @@ func TestProcessBatchRemainingBranches(t *testing.T) {
 		event.Status = "received"
 		repo.events[event.EventID] = event
 		repo.eventOrder = append(repo.eventOrder, event.EventID)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Stale != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 stale (zero occurredAt against a stamped row)", result, err)
 		}
@@ -1257,7 +1257,7 @@ func TestProcessBatchRemainingBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{err: errors.New("cache down")})
 		event := eventWithPayload(&userID, "customer.created", `{"data":{"id":"ctm_2","email":"a@example.com"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Applied != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 applied despite invalidator failure", result, err)
 		}
@@ -1275,7 +1275,7 @@ func TestProcessBatchErrorBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1287,7 +1287,7 @@ func TestProcessBatchErrorBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "customer.created", `{"data":{"id":"ctm_1","email":"a@example.com"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1299,7 +1299,7 @@ func TestProcessBatchErrorBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `not json`)
 		seedEvent(repo, event)
-		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+		if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err == nil {
 			t.Fatal("ProcessBatch succeeded, want mark-failed error")
 		}
 	})
@@ -1312,13 +1312,13 @@ func TestProcessBatchErrorBranches(t *testing.T) {
 		first := eventWithPayload(&userID, "subscription.created", payload)
 		first.OccurredAt = time.Now().UTC()
 		_, _ = svc.IngestEvent(ctx, first)
-		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+		if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err != nil {
 			t.Fatalf("first batch: %v", err)
 		}
 		replay := eventWithPayload(&userID, "subscription.updated", payload)
 		replay.OccurredAt = first.OccurredAt
 		_, _ = svc.IngestEvent(ctx, replay)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1332,7 +1332,7 @@ func TestProcessBatchErrorBranches(t *testing.T) {
 		}
 		event := eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_z","status":"active","customer_id":"ctm_1"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Applied != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 applied (zero last-occurred never stale)", result, err)
 		}
@@ -1350,7 +1350,7 @@ func TestProcessBatchRemainingErrorBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "customer.created", `{"data":{"id":"ctm_1","email":"a@example.com"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1362,7 +1362,7 @@ func TestProcessBatchRemainingErrorBranches(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `not json`)
 		seedEvent(repo, event)
-		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err == nil {
+		if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err == nil {
 			t.Fatal("ProcessBatch succeeded, want mark-failed error")
 		}
 	})
@@ -1375,14 +1375,14 @@ func TestProcessBatchRemainingErrorBranches(t *testing.T) {
 		first := eventWithPayload(&userID, "subscription.created", payload)
 		first.OccurredAt = now
 		_, _ = svc.IngestEvent(ctx, first)
-		if _, err := svc.ProcessBatch(ctx, 5, time.Minute); err != nil {
+		if _, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute}); err != nil {
 			t.Fatalf("first batch: %v", err)
 		}
 		repo.setStatusErr = boom
 		replay := eventWithPayload(&userID, "subscription.updated", payload)
 		replay.OccurredAt = now
 		_, _ = svc.IngestEvent(ctx, replay)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1395,7 +1395,7 @@ func TestProcessBatchRemainingErrorBranches(t *testing.T) {
 		event := eventWithPayload(&userID, "subscription.created", `{"data":{"id":"sub_1","status":"active"}}`)
 		event.Attempts = 5
 		_, _ = svc.IngestEvent(ctx, event)
-		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 retried", result, err)
 		}
@@ -1415,7 +1415,7 @@ func TestProcessBatchGenericFailureDoesNotStallBatch(t *testing.T) {
 	good := eventWithPayload(&userID, "customer.created", `{"data":{"id":"ctm_1","email":"a@example.com"}}`)
 	_, _ = svc.IngestEvent(ctx, good)
 
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil {
 		t.Fatalf("ProcessBatch: %v", err)
 	}
@@ -1440,7 +1440,7 @@ func TestProcessBatchOrphanBudgetExceedsFailedCap(t *testing.T) {
 	event.LastError = sql.NullString{String: "user not resolved", Valid: true}
 	seedEvent(repo, event)
 
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Orphaned != 1 {
 		t.Fatalf("result = (%+v, %v), want 1 orphaned (attempt 11 is within the orphan budget)", result, err)
 	}
@@ -1464,7 +1464,7 @@ func TestProcessBatchOwnershipMismatchIgnored(t *testing.T) {
 	event := eventWithPayload(&other, "subscription.updated", `{"data":{"id":"sub_1","status":"past_due","customer_id":"ctm_1"}}`)
 	event.OccurredAt = now
 	_, _ = svc.IngestEvent(ctx, event)
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Ignored != 1 {
 		t.Fatalf("result = (%+v, %v), want 1 ignored (owner mismatch)", result, err)
 	}
@@ -1493,7 +1493,7 @@ func TestProcessBatchTransactionStaleReplay(t *testing.T) {
 		`{"data":{"id":"txn_1","status":"pending","currency_code":"usd","total":"1.00"}}`)
 	event.OccurredAt = now.Add(-time.Hour)
 	_, _ = svc.IngestEvent(ctx, event)
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Stale != 1 {
 		t.Fatalf("result = (%+v, %v), want 1 stale", result, err)
 	}
@@ -1517,7 +1517,7 @@ func TestProcessBatchReactivationClearsCanceledAt(t *testing.T) {
 	event := eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`)
 	event.OccurredAt = now.Add(-time.Hour)
 	_, _ = svc.IngestEvent(ctx, event)
-	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 	if err != nil || result.Applied != 1 {
 		t.Fatalf("result = (%+v, %v), want 1 applied", result, err)
 	}

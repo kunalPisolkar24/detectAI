@@ -23,13 +23,14 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	paymentsrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/payments"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
 	paymentsv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/payments"
 	paymentsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/payments/usersv1connect"
 )
 
 type fakeEvents struct {
-	repository.PaymentEventRepository
+	paymentsrepo.PaymentEventRepository
 	created     []paymentmodels.PaymentEvent
 	cleanupHits int
 	createErr   error
@@ -61,7 +62,7 @@ func (f *fakeEvents) CleanupPaymentEvents(_ context.Context, _ time.Duration, _ 
 }
 
 type fakeSubscriptions struct {
-	repository.PaymentSubscriptionRepository
+	paymentsrepo.PaymentSubscriptionRepository
 	listErr error
 }
 
@@ -84,13 +85,13 @@ type fakeInvalidator struct{}
 
 func (fakeInvalidator) Invalidate(context.Context, uuid.UUID) error { return nil }
 
-func newWorkerHandler(events *fakeEvents) *paymenthandlers.Worker {
+func newWorkerHandler(events *fakeEvents) *paymenthandlers.WorkerHandler {
 	return newWorkerHandlerWith(events, fakeSubscriptions{})
 }
 
-func newWorkerHandlerWith(events *fakeEvents, subs fakeSubscriptions) *paymenthandlers.Worker {
+func newWorkerHandlerWith(events *fakeEvents, subs fakeSubscriptions) *paymenthandlers.WorkerHandler {
 	tx := fakeTx{repos: repository.Repositories{Events: events, Subscriptions: subs}}
-	return paymenthandlers.NewWorker(paymentsvc.NewPaymentService(tx, events, subs, nil, nil, nil, nil, fakeInvalidator{}, nil, observability.NullTelemetry{}, "production"))
+	return paymenthandlers.NewWorker(paymenthandlers.Dependencies{Payments: paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: tx, Events: events, Subscriptions: subs, Transactions: nil, Methods: nil, Addresses: nil, Paddle: nil, Cache: fakeInvalidator{}, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})})
 }
 
 func TestIngestEventMapping(t *testing.T) {
@@ -176,7 +177,7 @@ func TestBatchSweepCleanupHandlers(t *testing.T) {
 }
 
 func TestNilPaymentsServiceUnimplemented(t *testing.T) {
-	handler := paymenthandlers.NewWorker(nil)
+	handler := paymenthandlers.NewWorker(paymenthandlers.Dependencies{Payments: nil})
 	ctx := context.Background()
 	if _, err := handler.IngestEvent(ctx, connect.NewRequest(&paymentsv1.IngestEventRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("IngestEvent error = %v, want unimplemented", err)
@@ -310,8 +311,8 @@ func mutationSub(status, scheduledAction string, now time.Time) paymentmodels.Pa
 
 func newMutationClient(t *testing.T, subs []paymentmodels.PaymentSubscription, paddleFake *fakeMutationPaddle) paymentsconnect.PaymentServiceClient {
 	t.Helper()
-	svc := paymentsvc.NewPaymentService(fakeTx{}, nil, fakeSubscriptionLister{subs: subs}, nil, nil, nil, paddleFake, fakeInvalidator{}, nil, observability.NullTelemetry{}, "production")
-	handler := paymenthandlers.NewPayment(svc)
+	svc := paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: fakeTx{}, Events: nil, Subscriptions: fakeSubscriptionLister{subs: subs}, Transactions: nil, Methods: nil, Addresses: nil, Paddle: paddleFake, Cache: fakeInvalidator{}, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
+	handler := paymenthandlers.NewPayment(paymenthandlers.Dependencies{Payments: svc})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(mutationAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(mutationSessions{}, observability.NullTelemetry{}),

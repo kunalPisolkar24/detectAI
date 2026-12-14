@@ -8,18 +8,13 @@ import (
 	"github.com/google/uuid"
 
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
+	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
-const (
-	maxCleanupBatch = 10000
-	maxNameLength   = 50
-)
-
 type UserService struct {
-	users    repository.UserRepository
-	sessions repository.SessionRepository
+	users    authrepo.UserRepository
+	sessions authrepo.SessionRepository
 	cache    services.UserCacheInvalidator
 }
 

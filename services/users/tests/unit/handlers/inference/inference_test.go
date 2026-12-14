@@ -103,7 +103,7 @@ func newClient(t *testing.T, downstream *fakeInferenceClient, gate *fakeGate) in
 	if gate != nil {
 		serviceGate = gate
 	}
-	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream, serviceGate))
+	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceservice.NewService(inferenceservice.Dependencies{Client: downstream, Gate: serviceGate})})
 	limiter := ratelimit.NewRateLimiter(allowLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), observability.NullTelemetry{})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
@@ -236,7 +236,7 @@ func TestStreamingRateLimitRefusal(t *testing.T) {
 	downstream := &fakeInferenceClient{}
 	recorder := &recordingTelemetry{}
 	rateLimiter := ratelimit.NewRateLimiter(denyLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), recorder)
-	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream, nil))
+	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceservice.NewService(inferenceservice.Dependencies{Client: downstream, Gate: nil})})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewAPIKeyStreamingInterceptor(testAPIKey, observability.NullTelemetry{}),
@@ -297,7 +297,7 @@ func TestInferenceHandlerUsageExhausted(t *testing.T) {
 }
 
 func TestNilInferenceServiceUnimplemented(t *testing.T) {
-	handler := inferencehandlers.NewInference(nil)
+	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: nil})
 	ctx := context.Background()
 	if _, err := handler.Detect(ctx, connect.NewRequest(&inferencev1.DetectRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Detect error = %v, want unimplemented", err)
@@ -326,7 +326,7 @@ func TestStreamingRateLimitIPIdentity(t *testing.T) {
 	downstream := &fakeInferenceClient{}
 	recorder := &recordingTelemetry{}
 	rateLimiter := ratelimit.NewRateLimiter(denyLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), recorder)
-	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream, nil))
+	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceservice.NewService(inferenceservice.Dependencies{Client: downstream, Gate: nil})})
 	// No session interceptor: identity must fall back to the client IP.
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyStreamingInterceptor(testAPIKey, observability.NullTelemetry{}),
@@ -370,7 +370,7 @@ func (errLimiter) Consume(context.Context, string, string, int) (cachelimiter.De
 func TestUnaryRateLimitFailsOpen(t *testing.T) {
 	downstream := &fakeInferenceClient{}
 	rateLimiter := ratelimit.NewRateLimiter(errLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), observability.NullTelemetry{})
-	handler := inferencehandlers.NewInference(inferenceservice.NewService(downstream, nil))
+	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceservice.NewService(inferenceservice.Dependencies{Client: downstream, Gate: nil})})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
@@ -428,7 +428,7 @@ func (fakeClientConn) CloseResponse() error         { return nil }
 var _ connect.StreamingClientConn = fakeClientConn{}
 
 func TestDirectUnauthenticatedBranches(t *testing.T) {
-	handler := inferencehandlers.NewInference(inferenceservice.NewService(&fakeInferenceClient{}, nil))
+	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceservice.NewService(inferenceservice.Dependencies{Client: &fakeInferenceClient{}, Gate: nil})})
 	ctx := context.Background()
 	if _, err := handler.Detect(ctx, connect.NewRequest(&inferencev1.DetectRequest{Text: "x", ModelId: "spark"})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("Detect without user error = %v, want unauthenticated", err)
