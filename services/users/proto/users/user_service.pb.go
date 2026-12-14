@@ -75,6 +75,104 @@ func (OAuthProvider) EnumDescriptor() ([]byte, []int) {
 	return file_users_user_service_proto_rawDescGZIP(), []int{0}
 }
 
+type SubscriptionEffectiveFrom int32
+
+const (
+	SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_UNSPECIFIED         SubscriptionEffectiveFrom = 0
+	SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_NEXT_BILLING_PERIOD SubscriptionEffectiveFrom = 1
+	SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_IMMEDIATELY         SubscriptionEffectiveFrom = 2
+)
+
+// Enum value maps for SubscriptionEffectiveFrom.
+var (
+	SubscriptionEffectiveFrom_name = map[int32]string{
+		0: "SUBSCRIPTION_EFFECTIVE_FROM_UNSPECIFIED",
+		1: "SUBSCRIPTION_EFFECTIVE_FROM_NEXT_BILLING_PERIOD",
+		2: "SUBSCRIPTION_EFFECTIVE_FROM_IMMEDIATELY",
+	}
+	SubscriptionEffectiveFrom_value = map[string]int32{
+		"SUBSCRIPTION_EFFECTIVE_FROM_UNSPECIFIED":         0,
+		"SUBSCRIPTION_EFFECTIVE_FROM_NEXT_BILLING_PERIOD": 1,
+		"SUBSCRIPTION_EFFECTIVE_FROM_IMMEDIATELY":         2,
+	}
+)
+
+func (x SubscriptionEffectiveFrom) Enum() *SubscriptionEffectiveFrom {
+	p := new(SubscriptionEffectiveFrom)
+	*p = x
+	return p
+}
+
+func (x SubscriptionEffectiveFrom) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SubscriptionEffectiveFrom) Descriptor() protoreflect.EnumDescriptor {
+	return file_users_user_service_proto_enumTypes[1].Descriptor()
+}
+
+func (SubscriptionEffectiveFrom) Type() protoreflect.EnumType {
+	return &file_users_user_service_proto_enumTypes[1]
+}
+
+func (x SubscriptionEffectiveFrom) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SubscriptionEffectiveFrom.Descriptor instead.
+func (SubscriptionEffectiveFrom) EnumDescriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{1}
+}
+
+type OnResume int32
+
+const (
+	OnResume_ON_RESUME_UNSPECIFIED                      OnResume = 0
+	OnResume_ON_RESUME_START_NEW_BILLING_PERIOD         OnResume = 1
+	OnResume_ON_RESUME_CONTINUE_EXISTING_BILLING_PERIOD OnResume = 2
+)
+
+// Enum value maps for OnResume.
+var (
+	OnResume_name = map[int32]string{
+		0: "ON_RESUME_UNSPECIFIED",
+		1: "ON_RESUME_START_NEW_BILLING_PERIOD",
+		2: "ON_RESUME_CONTINUE_EXISTING_BILLING_PERIOD",
+	}
+	OnResume_value = map[string]int32{
+		"ON_RESUME_UNSPECIFIED":                      0,
+		"ON_RESUME_START_NEW_BILLING_PERIOD":         1,
+		"ON_RESUME_CONTINUE_EXISTING_BILLING_PERIOD": 2,
+	}
+)
+
+func (x OnResume) Enum() *OnResume {
+	p := new(OnResume)
+	*p = x
+	return p
+}
+
+func (x OnResume) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OnResume) Descriptor() protoreflect.EnumDescriptor {
+	return file_users_user_service_proto_enumTypes[2].Descriptor()
+}
+
+func (OnResume) Type() protoreflect.EnumType {
+	return &file_users_user_service_proto_enumTypes[2]
+}
+
+func (x OnResume) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OnResume.Descriptor instead.
+func (OnResume) EnumDescriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{2}
+}
+
 type OAuthSignInRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Provider OAuthProvider          `protobuf:"varint,1,opt,name=provider,proto3,enum=users.v1.OAuthProvider" json:"provider,omitempty"`
@@ -2787,6 +2885,412 @@ func (x *GetTransactionInvoiceURLResponse) GetExpiresAt() *timestamppb.Timestamp
 	return nil
 }
 
+type CancelSubscriptionRequest struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	EffectiveFrom SubscriptionEffectiveFrom `protobuf:"varint,1,opt,name=effective_from,json=effectiveFrom,proto3,enum=users.v1.SubscriptionEffectiveFrom" json:"effective_from,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelSubscriptionRequest) Reset() {
+	*x = CancelSubscriptionRequest{}
+	mi := &file_users_user_service_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelSubscriptionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelSubscriptionRequest) ProtoMessage() {}
+
+func (x *CancelSubscriptionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelSubscriptionRequest.ProtoReflect.Descriptor instead.
+func (*CancelSubscriptionRequest) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *CancelSubscriptionRequest) GetEffectiveFrom() SubscriptionEffectiveFrom {
+	if x != nil {
+		return x.EffectiveFrom
+	}
+	return SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_UNSPECIFIED
+}
+
+type CancelSubscriptionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscription  *Subscription          `protobuf:"bytes,1,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelSubscriptionResponse) Reset() {
+	*x = CancelSubscriptionResponse{}
+	mi := &file_users_user_service_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelSubscriptionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelSubscriptionResponse) ProtoMessage() {}
+
+func (x *CancelSubscriptionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelSubscriptionResponse.ProtoReflect.Descriptor instead.
+func (*CancelSubscriptionResponse) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *CancelSubscriptionResponse) GetSubscription() *Subscription {
+	if x != nil {
+		return x.Subscription
+	}
+	return nil
+}
+
+type PauseSubscriptionRequest struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	EffectiveFrom SubscriptionEffectiveFrom `protobuf:"varint,1,opt,name=effective_from,json=effectiveFrom,proto3,enum=users.v1.SubscriptionEffectiveFrom" json:"effective_from,omitempty"`
+	ResumeAt      *timestamppb.Timestamp    `protobuf:"bytes,2,opt,name=resume_at,json=resumeAt,proto3" json:"resume_at,omitempty"`
+	OnResume      OnResume                  `protobuf:"varint,3,opt,name=on_resume,json=onResume,proto3,enum=users.v1.OnResume" json:"on_resume,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PauseSubscriptionRequest) Reset() {
+	*x = PauseSubscriptionRequest{}
+	mi := &file_users_user_service_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PauseSubscriptionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PauseSubscriptionRequest) ProtoMessage() {}
+
+func (x *PauseSubscriptionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PauseSubscriptionRequest.ProtoReflect.Descriptor instead.
+func (*PauseSubscriptionRequest) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *PauseSubscriptionRequest) GetEffectiveFrom() SubscriptionEffectiveFrom {
+	if x != nil {
+		return x.EffectiveFrom
+	}
+	return SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_UNSPECIFIED
+}
+
+func (x *PauseSubscriptionRequest) GetResumeAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ResumeAt
+	}
+	return nil
+}
+
+func (x *PauseSubscriptionRequest) GetOnResume() OnResume {
+	if x != nil {
+		return x.OnResume
+	}
+	return OnResume_ON_RESUME_UNSPECIFIED
+}
+
+type PauseSubscriptionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscription  *Subscription          `protobuf:"bytes,1,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PauseSubscriptionResponse) Reset() {
+	*x = PauseSubscriptionResponse{}
+	mi := &file_users_user_service_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PauseSubscriptionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PauseSubscriptionResponse) ProtoMessage() {}
+
+func (x *PauseSubscriptionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PauseSubscriptionResponse.ProtoReflect.Descriptor instead.
+func (*PauseSubscriptionResponse) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *PauseSubscriptionResponse) GetSubscription() *Subscription {
+	if x != nil {
+		return x.Subscription
+	}
+	return nil
+}
+
+type ResumeSubscriptionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to EffectiveFrom:
+	//
+	//	*ResumeSubscriptionRequest_Immediately
+	//	*ResumeSubscriptionRequest_At
+	EffectiveFrom isResumeSubscriptionRequest_EffectiveFrom `protobuf_oneof:"effective_from"`
+	OnResume      OnResume                                  `protobuf:"varint,3,opt,name=on_resume,json=onResume,proto3,enum=users.v1.OnResume" json:"on_resume,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResumeSubscriptionRequest) Reset() {
+	*x = ResumeSubscriptionRequest{}
+	mi := &file_users_user_service_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResumeSubscriptionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResumeSubscriptionRequest) ProtoMessage() {}
+
+func (x *ResumeSubscriptionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResumeSubscriptionRequest.ProtoReflect.Descriptor instead.
+func (*ResumeSubscriptionRequest) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ResumeSubscriptionRequest) GetEffectiveFrom() isResumeSubscriptionRequest_EffectiveFrom {
+	if x != nil {
+		return x.EffectiveFrom
+	}
+	return nil
+}
+
+func (x *ResumeSubscriptionRequest) GetImmediately() *emptypb.Empty {
+	if x != nil {
+		if x, ok := x.EffectiveFrom.(*ResumeSubscriptionRequest_Immediately); ok {
+			return x.Immediately
+		}
+	}
+	return nil
+}
+
+func (x *ResumeSubscriptionRequest) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		if x, ok := x.EffectiveFrom.(*ResumeSubscriptionRequest_At); ok {
+			return x.At
+		}
+	}
+	return nil
+}
+
+func (x *ResumeSubscriptionRequest) GetOnResume() OnResume {
+	if x != nil {
+		return x.OnResume
+	}
+	return OnResume_ON_RESUME_UNSPECIFIED
+}
+
+type isResumeSubscriptionRequest_EffectiveFrom interface {
+	isResumeSubscriptionRequest_EffectiveFrom()
+}
+
+type ResumeSubscriptionRequest_Immediately struct {
+	Immediately *emptypb.Empty `protobuf:"bytes,1,opt,name=immediately,proto3,oneof"`
+}
+
+type ResumeSubscriptionRequest_At struct {
+	At *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3,oneof"`
+}
+
+func (*ResumeSubscriptionRequest_Immediately) isResumeSubscriptionRequest_EffectiveFrom() {}
+
+func (*ResumeSubscriptionRequest_At) isResumeSubscriptionRequest_EffectiveFrom() {}
+
+type ResumeSubscriptionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscription  *Subscription          `protobuf:"bytes,1,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResumeSubscriptionResponse) Reset() {
+	*x = ResumeSubscriptionResponse{}
+	mi := &file_users_user_service_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResumeSubscriptionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResumeSubscriptionResponse) ProtoMessage() {}
+
+func (x *ResumeSubscriptionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResumeSubscriptionResponse.ProtoReflect.Descriptor instead.
+func (*ResumeSubscriptionResponse) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *ResumeSubscriptionResponse) GetSubscription() *Subscription {
+	if x != nil {
+		return x.Subscription
+	}
+	return nil
+}
+
+type RemoveScheduledChangeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveScheduledChangeRequest) Reset() {
+	*x = RemoveScheduledChangeRequest{}
+	mi := &file_users_user_service_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveScheduledChangeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveScheduledChangeRequest) ProtoMessage() {}
+
+func (x *RemoveScheduledChangeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveScheduledChangeRequest.ProtoReflect.Descriptor instead.
+func (*RemoveScheduledChangeRequest) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{47}
+}
+
+type RemoveScheduledChangeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscription  *Subscription          `protobuf:"bytes,1,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveScheduledChangeResponse) Reset() {
+	*x = RemoveScheduledChangeResponse{}
+	mi := &file_users_user_service_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveScheduledChangeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveScheduledChangeResponse) ProtoMessage() {}
+
+func (x *RemoveScheduledChangeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_user_service_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveScheduledChangeResponse.ProtoReflect.Descriptor instead.
+func (*RemoveScheduledChangeResponse) Descriptor() ([]byte, []int) {
+	return file_users_user_service_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *RemoveScheduledChangeResponse) GetSubscription() *Subscription {
+	if x != nil {
+		return x.Subscription
+	}
+	return nil
+}
+
 var File_users_user_service_proto protoreflect.FileDescriptor
 
 const file_users_user_service_proto_rawDesc = "" +
@@ -3026,11 +3530,39 @@ const file_users_user_service_proto_rawDesc = "" +
 	" GetTransactionInvoiceURLResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt*e\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"g\n" +
+	"\x19CancelSubscriptionRequest\x12J\n" +
+	"\x0eeffective_from\x18\x01 \x01(\x0e2#.users.v1.SubscriptionEffectiveFromR\reffectiveFrom\"X\n" +
+	"\x1aCancelSubscriptionResponse\x12:\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x16.users.v1.SubscriptionR\fsubscription\"\xd0\x01\n" +
+	"\x18PauseSubscriptionRequest\x12J\n" +
+	"\x0eeffective_from\x18\x01 \x01(\x0e2#.users.v1.SubscriptionEffectiveFromR\reffectiveFrom\x127\n" +
+	"\tresume_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bresumeAt\x12/\n" +
+	"\ton_resume\x18\x03 \x01(\x0e2\x12.users.v1.OnResumeR\bonResume\"W\n" +
+	"\x19PauseSubscriptionResponse\x12:\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x16.users.v1.SubscriptionR\fsubscription\"\xc8\x01\n" +
+	"\x19ResumeSubscriptionRequest\x12:\n" +
+	"\vimmediately\x18\x01 \x01(\v2\x16.google.protobuf.EmptyH\x00R\vimmediately\x12,\n" +
+	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x02at\x12/\n" +
+	"\ton_resume\x18\x03 \x01(\x0e2\x12.users.v1.OnResumeR\bonResumeB\x10\n" +
+	"\x0eeffective_from\"X\n" +
+	"\x1aResumeSubscriptionResponse\x12:\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x16.users.v1.SubscriptionR\fsubscription\"\x1e\n" +
+	"\x1cRemoveScheduledChangeRequest\"[\n" +
+	"\x1dRemoveScheduledChangeResponse\x12:\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x16.users.v1.SubscriptionR\fsubscription*e\n" +
 	"\rOAuthProvider\x12\x1e\n" +
 	"\x1aOAUTH_PROVIDER_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15OAUTH_PROVIDER_GOOGLE\x10\x01\x12\x19\n" +
-	"\x15OAUTH_PROVIDER_GITHUB\x10\x022\xc7\x01\n" +
+	"\x15OAUTH_PROVIDER_GITHUB\x10\x02*\xaa\x01\n" +
+	"\x19SubscriptionEffectiveFrom\x12+\n" +
+	"'SUBSCRIPTION_EFFECTIVE_FROM_UNSPECIFIED\x10\x00\x123\n" +
+	"/SUBSCRIPTION_EFFECTIVE_FROM_NEXT_BILLING_PERIOD\x10\x01\x12+\n" +
+	"'SUBSCRIPTION_EFFECTIVE_FROM_IMMEDIATELY\x10\x02*}\n" +
+	"\bOnResume\x12\x19\n" +
+	"\x15ON_RESUME_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"ON_RESUME_START_NEW_BILLING_PERIOD\x10\x01\x12.\n" +
+	"*ON_RESUME_CONTINUE_EXISTING_BILLING_PERIOD\x10\x022\xc7\x01\n" +
 	"\vAuthService\x12<\n" +
 	"\bRegister\x12\x19.users.v1.RegisterRequest\x1a\x15.users.v1.AuthSession\x126\n" +
 	"\x05Login\x12\x16.users.v1.LoginRequest\x1a\x15.users.v1.AuthSession\x12B\n" +
@@ -3045,7 +3577,7 @@ const file_users_user_service_proto_rawDesc = "" +
 	"\rUpdateProfile\x12\x1e.users.v1.UpdateProfileRequest\x1a\x0e.users.v1.User\x12_\n" +
 	"\x12ListLinkedAccounts\x12#.users.v1.ListLinkedAccountsRequest\x1a$.users.v1.ListLinkedAccountsResponse\x12[\n" +
 	"\x10LinkOAuthAccount\x12!.users.v1.LinkOAuthAccountRequest\x1a$.users.v1.ListLinkedAccountsResponse\x12>\n" +
-	"\aCleanup\x12\x18.users.v1.CleanupRequest\x1a\x19.users.v1.CleanupResponse2\xc8\x05\n" +
+	"\aCleanup\x12\x18.users.v1.CleanupRequest\x1a\x19.users.v1.CleanupResponse2\xd2\b\n" +
 	"\x0ePaymentService\x12J\n" +
 	"\vIngestEvent\x12\x1c.users.v1.IngestEventRequest\x1a\x1d.users.v1.IngestEventResponse\x12M\n" +
 	"\fProcessBatch\x12\x1d.users.v1.ProcessBatchRequest\x1a\x1e.users.v1.ProcessBatchResponse\x12F\n" +
@@ -3054,7 +3586,11 @@ const file_users_user_service_proto_rawDesc = "" +
 	"\x0fGetSubscription\x12 .users.v1.GetSubscriptionRequest\x1a!.users.v1.GetSubscriptionResponse\x12Y\n" +
 	"\x10ListTransactions\x12!.users.v1.ListTransactionsRequest\x1a\".users.v1.ListTransactionsResponse\x12_\n" +
 	"\x12ListPaymentMethods\x12#.users.v1.ListPaymentMethodsRequest\x1a$.users.v1.ListPaymentMethodsResponse\x12q\n" +
-	"\x18GetTransactionInvoiceURL\x12).users.v1.GetTransactionInvoiceURLRequest\x1a*.users.v1.GetTransactionInvoiceURLResponse2\xb5\x04\n" +
+	"\x18GetTransactionInvoiceURL\x12).users.v1.GetTransactionInvoiceURLRequest\x1a*.users.v1.GetTransactionInvoiceURLResponse\x12_\n" +
+	"\x12CancelSubscription\x12#.users.v1.CancelSubscriptionRequest\x1a$.users.v1.CancelSubscriptionResponse\x12\\\n" +
+	"\x11PauseSubscription\x12\".users.v1.PauseSubscriptionRequest\x1a#.users.v1.PauseSubscriptionResponse\x12_\n" +
+	"\x12ResumeSubscription\x12#.users.v1.ResumeSubscriptionRequest\x1a$.users.v1.ResumeSubscriptionResponse\x12h\n" +
+	"\x15RemoveScheduledChange\x12&.users.v1.RemoveScheduledChangeRequest\x1a'.users.v1.RemoveScheduledChangeResponse2\xb5\x04\n" +
 	"\vChatService\x129\n" +
 	"\n" +
 	"CreateChat\x12\x1b.chats.v1.CreateChatRequest\x1a\x0e.chats.v1.Chat\x123\n" +
@@ -3083,173 +3619,202 @@ func file_users_user_service_proto_rawDescGZIP() []byte {
 	return file_users_user_service_proto_rawDescData
 }
 
-var file_users_user_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_users_user_service_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
+var file_users_user_service_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_users_user_service_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_users_user_service_proto_goTypes = []any{
 	(OAuthProvider)(0),                       // 0: users.v1.OAuthProvider
-	(*OAuthSignInRequest)(nil),               // 1: users.v1.OAuthSignInRequest
-	(*RegisterRequest)(nil),                  // 2: users.v1.RegisterRequest
-	(*LoginRequest)(nil),                     // 3: users.v1.LoginRequest
-	(*GetMeRequest)(nil),                     // 4: users.v1.GetMeRequest
-	(*GetUsageRequest)(nil),                  // 5: users.v1.GetUsageRequest
-	(*Usage)(nil),                            // 6: users.v1.Usage
-	(*LogoutRequest)(nil),                    // 7: users.v1.LogoutRequest
-	(*LogoutAllRequest)(nil),                 // 8: users.v1.LogoutAllRequest
-	(*ListSessionsRequest)(nil),              // 9: users.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),             // 10: users.v1.ListSessionsResponse
-	(*RevokeSessionRequest)(nil),             // 11: users.v1.RevokeSessionRequest
-	(*UpdateProfileRequest)(nil),             // 12: users.v1.UpdateProfileRequest
-	(*ListLinkedAccountsRequest)(nil),        // 13: users.v1.ListLinkedAccountsRequest
-	(*LinkOAuthAccountRequest)(nil),          // 14: users.v1.LinkOAuthAccountRequest
-	(*LinkedAccount)(nil),                    // 15: users.v1.LinkedAccount
-	(*ListLinkedAccountsResponse)(nil),       // 16: users.v1.ListLinkedAccountsResponse
-	(*Session)(nil),                          // 17: users.v1.Session
-	(*CleanupRequest)(nil),                   // 18: users.v1.CleanupRequest
-	(*CleanupResponse)(nil),                  // 19: users.v1.CleanupResponse
-	(*User)(nil),                             // 20: users.v1.User
-	(*AuthSession)(nil),                      // 21: users.v1.AuthSession
-	(*IngestEventRequest)(nil),               // 22: users.v1.IngestEventRequest
-	(*IngestEventResponse)(nil),              // 23: users.v1.IngestEventResponse
-	(*ProcessBatchRequest)(nil),              // 24: users.v1.ProcessBatchRequest
-	(*ProcessBatchResponse)(nil),             // 25: users.v1.ProcessBatchResponse
-	(*PaymentSweepRequest)(nil),              // 26: users.v1.PaymentSweepRequest
-	(*PaymentSweepResponse)(nil),             // 27: users.v1.PaymentSweepResponse
-	(*PaymentCleanupRequest)(nil),            // 28: users.v1.PaymentCleanupRequest
-	(*PaymentCleanupResponse)(nil),           // 29: users.v1.PaymentCleanupResponse
-	(*GetSubscriptionRequest)(nil),           // 30: users.v1.GetSubscriptionRequest
-	(*GetSubscriptionResponse)(nil),          // 31: users.v1.GetSubscriptionResponse
-	(*Subscription)(nil),                     // 32: users.v1.Subscription
-	(*BillingAddress)(nil),                   // 33: users.v1.BillingAddress
-	(*ListTransactionsRequest)(nil),          // 34: users.v1.ListTransactionsRequest
-	(*ListTransactionsResponse)(nil),         // 35: users.v1.ListTransactionsResponse
-	(*PaymentTransaction)(nil),               // 36: users.v1.PaymentTransaction
-	(*ListPaymentMethodsRequest)(nil),        // 37: users.v1.ListPaymentMethodsRequest
-	(*ListPaymentMethodsResponse)(nil),       // 38: users.v1.ListPaymentMethodsResponse
-	(*PaymentMethod)(nil),                    // 39: users.v1.PaymentMethod
-	(*GetTransactionInvoiceURLRequest)(nil),  // 40: users.v1.GetTransactionInvoiceURLRequest
-	(*GetTransactionInvoiceURLResponse)(nil), // 41: users.v1.GetTransactionInvoiceURLResponse
-	(*timestamppb.Timestamp)(nil),            // 42: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),              // 43: google.protobuf.Duration
-	(*chats.CreateChatRequest)(nil),          // 44: chats.v1.CreateChatRequest
-	(*chats.GetChatRequest)(nil),             // 45: chats.v1.GetChatRequest
-	(*chats.ListChatsRequest)(nil),           // 46: chats.v1.ListChatsRequest
-	(*chats.RenameChatRequest)(nil),          // 47: chats.v1.RenameChatRequest
-	(*chats.DeleteChatRequest)(nil),          // 48: chats.v1.DeleteChatRequest
-	(*chats.SaveUserMessageRequest)(nil),     // 49: chats.v1.SaveUserMessageRequest
-	(*chats.SaveAnalysisMessageRequest)(nil), // 50: chats.v1.SaveAnalysisMessageRequest
-	(*chats.GetChatHistoryRequest)(nil),      // 51: chats.v1.GetChatHistoryRequest
-	(*inference.DetectRequest)(nil),          // 52: inference.v1.DetectRequest
-	(*inference.AnalyzeDocumentRequest)(nil), // 53: inference.v1.AnalyzeDocumentRequest
+	(SubscriptionEffectiveFrom)(0),           // 1: users.v1.SubscriptionEffectiveFrom
+	(OnResume)(0),                            // 2: users.v1.OnResume
+	(*OAuthSignInRequest)(nil),               // 3: users.v1.OAuthSignInRequest
+	(*RegisterRequest)(nil),                  // 4: users.v1.RegisterRequest
+	(*LoginRequest)(nil),                     // 5: users.v1.LoginRequest
+	(*GetMeRequest)(nil),                     // 6: users.v1.GetMeRequest
+	(*GetUsageRequest)(nil),                  // 7: users.v1.GetUsageRequest
+	(*Usage)(nil),                            // 8: users.v1.Usage
+	(*LogoutRequest)(nil),                    // 9: users.v1.LogoutRequest
+	(*LogoutAllRequest)(nil),                 // 10: users.v1.LogoutAllRequest
+	(*ListSessionsRequest)(nil),              // 11: users.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),             // 12: users.v1.ListSessionsResponse
+	(*RevokeSessionRequest)(nil),             // 13: users.v1.RevokeSessionRequest
+	(*UpdateProfileRequest)(nil),             // 14: users.v1.UpdateProfileRequest
+	(*ListLinkedAccountsRequest)(nil),        // 15: users.v1.ListLinkedAccountsRequest
+	(*LinkOAuthAccountRequest)(nil),          // 16: users.v1.LinkOAuthAccountRequest
+	(*LinkedAccount)(nil),                    // 17: users.v1.LinkedAccount
+	(*ListLinkedAccountsResponse)(nil),       // 18: users.v1.ListLinkedAccountsResponse
+	(*Session)(nil),                          // 19: users.v1.Session
+	(*CleanupRequest)(nil),                   // 20: users.v1.CleanupRequest
+	(*CleanupResponse)(nil),                  // 21: users.v1.CleanupResponse
+	(*User)(nil),                             // 22: users.v1.User
+	(*AuthSession)(nil),                      // 23: users.v1.AuthSession
+	(*IngestEventRequest)(nil),               // 24: users.v1.IngestEventRequest
+	(*IngestEventResponse)(nil),              // 25: users.v1.IngestEventResponse
+	(*ProcessBatchRequest)(nil),              // 26: users.v1.ProcessBatchRequest
+	(*ProcessBatchResponse)(nil),             // 27: users.v1.ProcessBatchResponse
+	(*PaymentSweepRequest)(nil),              // 28: users.v1.PaymentSweepRequest
+	(*PaymentSweepResponse)(nil),             // 29: users.v1.PaymentSweepResponse
+	(*PaymentCleanupRequest)(nil),            // 30: users.v1.PaymentCleanupRequest
+	(*PaymentCleanupResponse)(nil),           // 31: users.v1.PaymentCleanupResponse
+	(*GetSubscriptionRequest)(nil),           // 32: users.v1.GetSubscriptionRequest
+	(*GetSubscriptionResponse)(nil),          // 33: users.v1.GetSubscriptionResponse
+	(*Subscription)(nil),                     // 34: users.v1.Subscription
+	(*BillingAddress)(nil),                   // 35: users.v1.BillingAddress
+	(*ListTransactionsRequest)(nil),          // 36: users.v1.ListTransactionsRequest
+	(*ListTransactionsResponse)(nil),         // 37: users.v1.ListTransactionsResponse
+	(*PaymentTransaction)(nil),               // 38: users.v1.PaymentTransaction
+	(*ListPaymentMethodsRequest)(nil),        // 39: users.v1.ListPaymentMethodsRequest
+	(*ListPaymentMethodsResponse)(nil),       // 40: users.v1.ListPaymentMethodsResponse
+	(*PaymentMethod)(nil),                    // 41: users.v1.PaymentMethod
+	(*GetTransactionInvoiceURLRequest)(nil),  // 42: users.v1.GetTransactionInvoiceURLRequest
+	(*GetTransactionInvoiceURLResponse)(nil), // 43: users.v1.GetTransactionInvoiceURLResponse
+	(*CancelSubscriptionRequest)(nil),        // 44: users.v1.CancelSubscriptionRequest
+	(*CancelSubscriptionResponse)(nil),       // 45: users.v1.CancelSubscriptionResponse
+	(*PauseSubscriptionRequest)(nil),         // 46: users.v1.PauseSubscriptionRequest
+	(*PauseSubscriptionResponse)(nil),        // 47: users.v1.PauseSubscriptionResponse
+	(*ResumeSubscriptionRequest)(nil),        // 48: users.v1.ResumeSubscriptionRequest
+	(*ResumeSubscriptionResponse)(nil),       // 49: users.v1.ResumeSubscriptionResponse
+	(*RemoveScheduledChangeRequest)(nil),     // 50: users.v1.RemoveScheduledChangeRequest
+	(*RemoveScheduledChangeResponse)(nil),    // 51: users.v1.RemoveScheduledChangeResponse
+	(*timestamppb.Timestamp)(nil),            // 52: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),              // 53: google.protobuf.Duration
 	(*emptypb.Empty)(nil),                    // 54: google.protobuf.Empty
-	(*chats.Chat)(nil),                       // 55: chats.v1.Chat
-	(*chats.ListChatsResponse)(nil),          // 56: chats.v1.ListChatsResponse
-	(*chats.ChatSummary)(nil),                // 57: chats.v1.ChatSummary
-	(*chats.Message)(nil),                    // 58: chats.v1.Message
-	(*chats.GetChatHistoryResponse)(nil),     // 59: chats.v1.GetChatHistoryResponse
-	(*inference.DetectionResult)(nil),        // 60: inference.v1.DetectionResult
-	(*inference.AnalyzeDocumentEvent)(nil),   // 61: inference.v1.AnalyzeDocumentEvent
+	(*chats.CreateChatRequest)(nil),          // 55: chats.v1.CreateChatRequest
+	(*chats.GetChatRequest)(nil),             // 56: chats.v1.GetChatRequest
+	(*chats.ListChatsRequest)(nil),           // 57: chats.v1.ListChatsRequest
+	(*chats.RenameChatRequest)(nil),          // 58: chats.v1.RenameChatRequest
+	(*chats.DeleteChatRequest)(nil),          // 59: chats.v1.DeleteChatRequest
+	(*chats.SaveUserMessageRequest)(nil),     // 60: chats.v1.SaveUserMessageRequest
+	(*chats.SaveAnalysisMessageRequest)(nil), // 61: chats.v1.SaveAnalysisMessageRequest
+	(*chats.GetChatHistoryRequest)(nil),      // 62: chats.v1.GetChatHistoryRequest
+	(*inference.DetectRequest)(nil),          // 63: inference.v1.DetectRequest
+	(*inference.AnalyzeDocumentRequest)(nil), // 64: inference.v1.AnalyzeDocumentRequest
+	(*chats.Chat)(nil),                       // 65: chats.v1.Chat
+	(*chats.ListChatsResponse)(nil),          // 66: chats.v1.ListChatsResponse
+	(*chats.ChatSummary)(nil),                // 67: chats.v1.ChatSummary
+	(*chats.Message)(nil),                    // 68: chats.v1.Message
+	(*chats.GetChatHistoryResponse)(nil),     // 69: chats.v1.GetChatHistoryResponse
+	(*inference.DetectionResult)(nil),        // 70: inference.v1.DetectionResult
+	(*inference.AnalyzeDocumentEvent)(nil),   // 71: inference.v1.AnalyzeDocumentEvent
 }
 var file_users_user_service_proto_depIdxs = []int32{
 	0,  // 0: users.v1.OAuthSignInRequest.provider:type_name -> users.v1.OAuthProvider
-	17, // 1: users.v1.ListSessionsResponse.sessions:type_name -> users.v1.Session
+	19, // 1: users.v1.ListSessionsResponse.sessions:type_name -> users.v1.Session
 	0,  // 2: users.v1.LinkOAuthAccountRequest.provider:type_name -> users.v1.OAuthProvider
 	0,  // 3: users.v1.LinkedAccount.provider:type_name -> users.v1.OAuthProvider
-	42, // 4: users.v1.LinkedAccount.connected_at:type_name -> google.protobuf.Timestamp
-	15, // 5: users.v1.ListLinkedAccountsResponse.accounts:type_name -> users.v1.LinkedAccount
-	42, // 6: users.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	42, // 7: users.v1.Session.last_seen_at:type_name -> google.protobuf.Timestamp
-	42, // 8: users.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
-	42, // 9: users.v1.User.created_at:type_name -> google.protobuf.Timestamp
-	20, // 10: users.v1.AuthSession.user:type_name -> users.v1.User
-	42, // 11: users.v1.IngestEventRequest.occurred_at:type_name -> google.protobuf.Timestamp
-	43, // 12: users.v1.ProcessBatchRequest.lease:type_name -> google.protobuf.Duration
-	42, // 13: users.v1.PaymentSweepRequest.sweep_time:type_name -> google.protobuf.Timestamp
-	43, // 14: users.v1.PaymentCleanupRequest.older_than:type_name -> google.protobuf.Duration
-	32, // 15: users.v1.GetSubscriptionResponse.subscription:type_name -> users.v1.Subscription
-	42, // 16: users.v1.Subscription.current_period_start:type_name -> google.protobuf.Timestamp
-	42, // 17: users.v1.Subscription.current_period_end:type_name -> google.protobuf.Timestamp
-	42, // 18: users.v1.Subscription.next_billed_at:type_name -> google.protobuf.Timestamp
-	42, // 19: users.v1.Subscription.scheduled_effective_at:type_name -> google.protobuf.Timestamp
-	42, // 20: users.v1.Subscription.scheduled_resume_at:type_name -> google.protobuf.Timestamp
-	42, // 21: users.v1.Subscription.cancel_requested_at:type_name -> google.protobuf.Timestamp
-	42, // 22: users.v1.Subscription.canceled_at:type_name -> google.protobuf.Timestamp
-	42, // 23: users.v1.Subscription.paused_at:type_name -> google.protobuf.Timestamp
-	42, // 24: users.v1.Subscription.started_at:type_name -> google.protobuf.Timestamp
-	33, // 25: users.v1.Subscription.address:type_name -> users.v1.BillingAddress
-	42, // 26: users.v1.ListTransactionsRequest.billed_from:type_name -> google.protobuf.Timestamp
-	42, // 27: users.v1.ListTransactionsRequest.billed_to:type_name -> google.protobuf.Timestamp
-	36, // 28: users.v1.ListTransactionsResponse.transactions:type_name -> users.v1.PaymentTransaction
-	42, // 29: users.v1.PaymentTransaction.billed_at:type_name -> google.protobuf.Timestamp
-	39, // 30: users.v1.ListPaymentMethodsResponse.payment_methods:type_name -> users.v1.PaymentMethod
-	42, // 31: users.v1.PaymentMethod.saved_at:type_name -> google.protobuf.Timestamp
-	42, // 32: users.v1.GetTransactionInvoiceURLResponse.expires_at:type_name -> google.protobuf.Timestamp
-	2,  // 33: users.v1.AuthService.Register:input_type -> users.v1.RegisterRequest
-	3,  // 34: users.v1.AuthService.Login:input_type -> users.v1.LoginRequest
-	1,  // 35: users.v1.AuthService.OAuthSignIn:input_type -> users.v1.OAuthSignInRequest
-	4,  // 36: users.v1.UserService.GetMe:input_type -> users.v1.GetMeRequest
-	5,  // 37: users.v1.UserService.GetUsage:input_type -> users.v1.GetUsageRequest
-	7,  // 38: users.v1.UserService.Logout:input_type -> users.v1.LogoutRequest
-	8,  // 39: users.v1.UserService.LogoutAll:input_type -> users.v1.LogoutAllRequest
-	9,  // 40: users.v1.UserService.ListSessions:input_type -> users.v1.ListSessionsRequest
-	11, // 41: users.v1.UserService.RevokeSession:input_type -> users.v1.RevokeSessionRequest
-	12, // 42: users.v1.UserService.UpdateProfile:input_type -> users.v1.UpdateProfileRequest
-	13, // 43: users.v1.UserService.ListLinkedAccounts:input_type -> users.v1.ListLinkedAccountsRequest
-	14, // 44: users.v1.UserService.LinkOAuthAccount:input_type -> users.v1.LinkOAuthAccountRequest
-	18, // 45: users.v1.UserService.Cleanup:input_type -> users.v1.CleanupRequest
-	22, // 46: users.v1.PaymentService.IngestEvent:input_type -> users.v1.IngestEventRequest
-	24, // 47: users.v1.PaymentService.ProcessBatch:input_type -> users.v1.ProcessBatchRequest
-	26, // 48: users.v1.PaymentService.Sweep:input_type -> users.v1.PaymentSweepRequest
-	28, // 49: users.v1.PaymentService.Cleanup:input_type -> users.v1.PaymentCleanupRequest
-	30, // 50: users.v1.PaymentService.GetSubscription:input_type -> users.v1.GetSubscriptionRequest
-	34, // 51: users.v1.PaymentService.ListTransactions:input_type -> users.v1.ListTransactionsRequest
-	37, // 52: users.v1.PaymentService.ListPaymentMethods:input_type -> users.v1.ListPaymentMethodsRequest
-	40, // 53: users.v1.PaymentService.GetTransactionInvoiceURL:input_type -> users.v1.GetTransactionInvoiceURLRequest
-	44, // 54: users.v1.ChatService.CreateChat:input_type -> chats.v1.CreateChatRequest
-	45, // 55: users.v1.ChatService.GetChat:input_type -> chats.v1.GetChatRequest
-	46, // 56: users.v1.ChatService.ListChats:input_type -> chats.v1.ListChatsRequest
-	47, // 57: users.v1.ChatService.RenameChat:input_type -> chats.v1.RenameChatRequest
-	48, // 58: users.v1.ChatService.DeleteChat:input_type -> chats.v1.DeleteChatRequest
-	49, // 59: users.v1.ChatService.SaveUserMessage:input_type -> chats.v1.SaveUserMessageRequest
-	50, // 60: users.v1.ChatService.SaveAnalysisMessage:input_type -> chats.v1.SaveAnalysisMessageRequest
-	51, // 61: users.v1.ChatService.GetChatHistory:input_type -> chats.v1.GetChatHistoryRequest
-	52, // 62: users.v1.InferenceService.Detect:input_type -> inference.v1.DetectRequest
-	53, // 63: users.v1.InferenceService.AnalyzeDocument:input_type -> inference.v1.AnalyzeDocumentRequest
-	21, // 64: users.v1.AuthService.Register:output_type -> users.v1.AuthSession
-	21, // 65: users.v1.AuthService.Login:output_type -> users.v1.AuthSession
-	21, // 66: users.v1.AuthService.OAuthSignIn:output_type -> users.v1.AuthSession
-	20, // 67: users.v1.UserService.GetMe:output_type -> users.v1.User
-	6,  // 68: users.v1.UserService.GetUsage:output_type -> users.v1.Usage
-	54, // 69: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
-	54, // 70: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
-	10, // 71: users.v1.UserService.ListSessions:output_type -> users.v1.ListSessionsResponse
-	54, // 72: users.v1.UserService.RevokeSession:output_type -> google.protobuf.Empty
-	20, // 73: users.v1.UserService.UpdateProfile:output_type -> users.v1.User
-	16, // 74: users.v1.UserService.ListLinkedAccounts:output_type -> users.v1.ListLinkedAccountsResponse
-	16, // 75: users.v1.UserService.LinkOAuthAccount:output_type -> users.v1.ListLinkedAccountsResponse
-	19, // 76: users.v1.UserService.Cleanup:output_type -> users.v1.CleanupResponse
-	23, // 77: users.v1.PaymentService.IngestEvent:output_type -> users.v1.IngestEventResponse
-	25, // 78: users.v1.PaymentService.ProcessBatch:output_type -> users.v1.ProcessBatchResponse
-	27, // 79: users.v1.PaymentService.Sweep:output_type -> users.v1.PaymentSweepResponse
-	29, // 80: users.v1.PaymentService.Cleanup:output_type -> users.v1.PaymentCleanupResponse
-	31, // 81: users.v1.PaymentService.GetSubscription:output_type -> users.v1.GetSubscriptionResponse
-	35, // 82: users.v1.PaymentService.ListTransactions:output_type -> users.v1.ListTransactionsResponse
-	38, // 83: users.v1.PaymentService.ListPaymentMethods:output_type -> users.v1.ListPaymentMethodsResponse
-	41, // 84: users.v1.PaymentService.GetTransactionInvoiceURL:output_type -> users.v1.GetTransactionInvoiceURLResponse
-	55, // 85: users.v1.ChatService.CreateChat:output_type -> chats.v1.Chat
-	55, // 86: users.v1.ChatService.GetChat:output_type -> chats.v1.Chat
-	56, // 87: users.v1.ChatService.ListChats:output_type -> chats.v1.ListChatsResponse
-	57, // 88: users.v1.ChatService.RenameChat:output_type -> chats.v1.ChatSummary
-	54, // 89: users.v1.ChatService.DeleteChat:output_type -> google.protobuf.Empty
-	58, // 90: users.v1.ChatService.SaveUserMessage:output_type -> chats.v1.Message
-	58, // 91: users.v1.ChatService.SaveAnalysisMessage:output_type -> chats.v1.Message
-	59, // 92: users.v1.ChatService.GetChatHistory:output_type -> chats.v1.GetChatHistoryResponse
-	60, // 93: users.v1.InferenceService.Detect:output_type -> inference.v1.DetectionResult
-	61, // 94: users.v1.InferenceService.AnalyzeDocument:output_type -> inference.v1.AnalyzeDocumentEvent
-	64, // [64:95] is the sub-list for method output_type
-	33, // [33:64] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	52, // 4: users.v1.LinkedAccount.connected_at:type_name -> google.protobuf.Timestamp
+	17, // 5: users.v1.ListLinkedAccountsResponse.accounts:type_name -> users.v1.LinkedAccount
+	52, // 6: users.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	52, // 7: users.v1.Session.last_seen_at:type_name -> google.protobuf.Timestamp
+	52, // 8: users.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
+	52, // 9: users.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	22, // 10: users.v1.AuthSession.user:type_name -> users.v1.User
+	52, // 11: users.v1.IngestEventRequest.occurred_at:type_name -> google.protobuf.Timestamp
+	53, // 12: users.v1.ProcessBatchRequest.lease:type_name -> google.protobuf.Duration
+	52, // 13: users.v1.PaymentSweepRequest.sweep_time:type_name -> google.protobuf.Timestamp
+	53, // 14: users.v1.PaymentCleanupRequest.older_than:type_name -> google.protobuf.Duration
+	34, // 15: users.v1.GetSubscriptionResponse.subscription:type_name -> users.v1.Subscription
+	52, // 16: users.v1.Subscription.current_period_start:type_name -> google.protobuf.Timestamp
+	52, // 17: users.v1.Subscription.current_period_end:type_name -> google.protobuf.Timestamp
+	52, // 18: users.v1.Subscription.next_billed_at:type_name -> google.protobuf.Timestamp
+	52, // 19: users.v1.Subscription.scheduled_effective_at:type_name -> google.protobuf.Timestamp
+	52, // 20: users.v1.Subscription.scheduled_resume_at:type_name -> google.protobuf.Timestamp
+	52, // 21: users.v1.Subscription.cancel_requested_at:type_name -> google.protobuf.Timestamp
+	52, // 22: users.v1.Subscription.canceled_at:type_name -> google.protobuf.Timestamp
+	52, // 23: users.v1.Subscription.paused_at:type_name -> google.protobuf.Timestamp
+	52, // 24: users.v1.Subscription.started_at:type_name -> google.protobuf.Timestamp
+	35, // 25: users.v1.Subscription.address:type_name -> users.v1.BillingAddress
+	52, // 26: users.v1.ListTransactionsRequest.billed_from:type_name -> google.protobuf.Timestamp
+	52, // 27: users.v1.ListTransactionsRequest.billed_to:type_name -> google.protobuf.Timestamp
+	38, // 28: users.v1.ListTransactionsResponse.transactions:type_name -> users.v1.PaymentTransaction
+	52, // 29: users.v1.PaymentTransaction.billed_at:type_name -> google.protobuf.Timestamp
+	41, // 30: users.v1.ListPaymentMethodsResponse.payment_methods:type_name -> users.v1.PaymentMethod
+	52, // 31: users.v1.PaymentMethod.saved_at:type_name -> google.protobuf.Timestamp
+	52, // 32: users.v1.GetTransactionInvoiceURLResponse.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 33: users.v1.CancelSubscriptionRequest.effective_from:type_name -> users.v1.SubscriptionEffectiveFrom
+	34, // 34: users.v1.CancelSubscriptionResponse.subscription:type_name -> users.v1.Subscription
+	1,  // 35: users.v1.PauseSubscriptionRequest.effective_from:type_name -> users.v1.SubscriptionEffectiveFrom
+	52, // 36: users.v1.PauseSubscriptionRequest.resume_at:type_name -> google.protobuf.Timestamp
+	2,  // 37: users.v1.PauseSubscriptionRequest.on_resume:type_name -> users.v1.OnResume
+	34, // 38: users.v1.PauseSubscriptionResponse.subscription:type_name -> users.v1.Subscription
+	54, // 39: users.v1.ResumeSubscriptionRequest.immediately:type_name -> google.protobuf.Empty
+	52, // 40: users.v1.ResumeSubscriptionRequest.at:type_name -> google.protobuf.Timestamp
+	2,  // 41: users.v1.ResumeSubscriptionRequest.on_resume:type_name -> users.v1.OnResume
+	34, // 42: users.v1.ResumeSubscriptionResponse.subscription:type_name -> users.v1.Subscription
+	34, // 43: users.v1.RemoveScheduledChangeResponse.subscription:type_name -> users.v1.Subscription
+	4,  // 44: users.v1.AuthService.Register:input_type -> users.v1.RegisterRequest
+	5,  // 45: users.v1.AuthService.Login:input_type -> users.v1.LoginRequest
+	3,  // 46: users.v1.AuthService.OAuthSignIn:input_type -> users.v1.OAuthSignInRequest
+	6,  // 47: users.v1.UserService.GetMe:input_type -> users.v1.GetMeRequest
+	7,  // 48: users.v1.UserService.GetUsage:input_type -> users.v1.GetUsageRequest
+	9,  // 49: users.v1.UserService.Logout:input_type -> users.v1.LogoutRequest
+	10, // 50: users.v1.UserService.LogoutAll:input_type -> users.v1.LogoutAllRequest
+	11, // 51: users.v1.UserService.ListSessions:input_type -> users.v1.ListSessionsRequest
+	13, // 52: users.v1.UserService.RevokeSession:input_type -> users.v1.RevokeSessionRequest
+	14, // 53: users.v1.UserService.UpdateProfile:input_type -> users.v1.UpdateProfileRequest
+	15, // 54: users.v1.UserService.ListLinkedAccounts:input_type -> users.v1.ListLinkedAccountsRequest
+	16, // 55: users.v1.UserService.LinkOAuthAccount:input_type -> users.v1.LinkOAuthAccountRequest
+	20, // 56: users.v1.UserService.Cleanup:input_type -> users.v1.CleanupRequest
+	24, // 57: users.v1.PaymentService.IngestEvent:input_type -> users.v1.IngestEventRequest
+	26, // 58: users.v1.PaymentService.ProcessBatch:input_type -> users.v1.ProcessBatchRequest
+	28, // 59: users.v1.PaymentService.Sweep:input_type -> users.v1.PaymentSweepRequest
+	30, // 60: users.v1.PaymentService.Cleanup:input_type -> users.v1.PaymentCleanupRequest
+	32, // 61: users.v1.PaymentService.GetSubscription:input_type -> users.v1.GetSubscriptionRequest
+	36, // 62: users.v1.PaymentService.ListTransactions:input_type -> users.v1.ListTransactionsRequest
+	39, // 63: users.v1.PaymentService.ListPaymentMethods:input_type -> users.v1.ListPaymentMethodsRequest
+	42, // 64: users.v1.PaymentService.GetTransactionInvoiceURL:input_type -> users.v1.GetTransactionInvoiceURLRequest
+	44, // 65: users.v1.PaymentService.CancelSubscription:input_type -> users.v1.CancelSubscriptionRequest
+	46, // 66: users.v1.PaymentService.PauseSubscription:input_type -> users.v1.PauseSubscriptionRequest
+	48, // 67: users.v1.PaymentService.ResumeSubscription:input_type -> users.v1.ResumeSubscriptionRequest
+	50, // 68: users.v1.PaymentService.RemoveScheduledChange:input_type -> users.v1.RemoveScheduledChangeRequest
+	55, // 69: users.v1.ChatService.CreateChat:input_type -> chats.v1.CreateChatRequest
+	56, // 70: users.v1.ChatService.GetChat:input_type -> chats.v1.GetChatRequest
+	57, // 71: users.v1.ChatService.ListChats:input_type -> chats.v1.ListChatsRequest
+	58, // 72: users.v1.ChatService.RenameChat:input_type -> chats.v1.RenameChatRequest
+	59, // 73: users.v1.ChatService.DeleteChat:input_type -> chats.v1.DeleteChatRequest
+	60, // 74: users.v1.ChatService.SaveUserMessage:input_type -> chats.v1.SaveUserMessageRequest
+	61, // 75: users.v1.ChatService.SaveAnalysisMessage:input_type -> chats.v1.SaveAnalysisMessageRequest
+	62, // 76: users.v1.ChatService.GetChatHistory:input_type -> chats.v1.GetChatHistoryRequest
+	63, // 77: users.v1.InferenceService.Detect:input_type -> inference.v1.DetectRequest
+	64, // 78: users.v1.InferenceService.AnalyzeDocument:input_type -> inference.v1.AnalyzeDocumentRequest
+	23, // 79: users.v1.AuthService.Register:output_type -> users.v1.AuthSession
+	23, // 80: users.v1.AuthService.Login:output_type -> users.v1.AuthSession
+	23, // 81: users.v1.AuthService.OAuthSignIn:output_type -> users.v1.AuthSession
+	22, // 82: users.v1.UserService.GetMe:output_type -> users.v1.User
+	8,  // 83: users.v1.UserService.GetUsage:output_type -> users.v1.Usage
+	54, // 84: users.v1.UserService.Logout:output_type -> google.protobuf.Empty
+	54, // 85: users.v1.UserService.LogoutAll:output_type -> google.protobuf.Empty
+	12, // 86: users.v1.UserService.ListSessions:output_type -> users.v1.ListSessionsResponse
+	54, // 87: users.v1.UserService.RevokeSession:output_type -> google.protobuf.Empty
+	22, // 88: users.v1.UserService.UpdateProfile:output_type -> users.v1.User
+	18, // 89: users.v1.UserService.ListLinkedAccounts:output_type -> users.v1.ListLinkedAccountsResponse
+	18, // 90: users.v1.UserService.LinkOAuthAccount:output_type -> users.v1.ListLinkedAccountsResponse
+	21, // 91: users.v1.UserService.Cleanup:output_type -> users.v1.CleanupResponse
+	25, // 92: users.v1.PaymentService.IngestEvent:output_type -> users.v1.IngestEventResponse
+	27, // 93: users.v1.PaymentService.ProcessBatch:output_type -> users.v1.ProcessBatchResponse
+	29, // 94: users.v1.PaymentService.Sweep:output_type -> users.v1.PaymentSweepResponse
+	31, // 95: users.v1.PaymentService.Cleanup:output_type -> users.v1.PaymentCleanupResponse
+	33, // 96: users.v1.PaymentService.GetSubscription:output_type -> users.v1.GetSubscriptionResponse
+	37, // 97: users.v1.PaymentService.ListTransactions:output_type -> users.v1.ListTransactionsResponse
+	40, // 98: users.v1.PaymentService.ListPaymentMethods:output_type -> users.v1.ListPaymentMethodsResponse
+	43, // 99: users.v1.PaymentService.GetTransactionInvoiceURL:output_type -> users.v1.GetTransactionInvoiceURLResponse
+	45, // 100: users.v1.PaymentService.CancelSubscription:output_type -> users.v1.CancelSubscriptionResponse
+	47, // 101: users.v1.PaymentService.PauseSubscription:output_type -> users.v1.PauseSubscriptionResponse
+	49, // 102: users.v1.PaymentService.ResumeSubscription:output_type -> users.v1.ResumeSubscriptionResponse
+	51, // 103: users.v1.PaymentService.RemoveScheduledChange:output_type -> users.v1.RemoveScheduledChangeResponse
+	65, // 104: users.v1.ChatService.CreateChat:output_type -> chats.v1.Chat
+	65, // 105: users.v1.ChatService.GetChat:output_type -> chats.v1.Chat
+	66, // 106: users.v1.ChatService.ListChats:output_type -> chats.v1.ListChatsResponse
+	67, // 107: users.v1.ChatService.RenameChat:output_type -> chats.v1.ChatSummary
+	54, // 108: users.v1.ChatService.DeleteChat:output_type -> google.protobuf.Empty
+	68, // 109: users.v1.ChatService.SaveUserMessage:output_type -> chats.v1.Message
+	68, // 110: users.v1.ChatService.SaveAnalysisMessage:output_type -> chats.v1.Message
+	69, // 111: users.v1.ChatService.GetChatHistory:output_type -> chats.v1.GetChatHistoryResponse
+	70, // 112: users.v1.InferenceService.Detect:output_type -> inference.v1.DetectionResult
+	71, // 113: users.v1.InferenceService.AnalyzeDocument:output_type -> inference.v1.AnalyzeDocumentEvent
+	79, // [79:114] is the sub-list for method output_type
+	44, // [44:79] is the sub-list for method input_type
+	44, // [44:44] is the sub-list for extension type_name
+	44, // [44:44] is the sub-list for extension extendee
+	0,  // [0:44] is the sub-list for field type_name
 }
 
 func init() { file_users_user_service_proto_init() }
@@ -3265,13 +3830,17 @@ func file_users_user_service_proto_init() {
 		(*LinkOAuthAccountRequest_IdToken)(nil),
 		(*LinkOAuthAccountRequest_AccessToken)(nil),
 	}
+	file_users_user_service_proto_msgTypes[45].OneofWrappers = []any{
+		(*ResumeSubscriptionRequest_Immediately)(nil),
+		(*ResumeSubscriptionRequest_At)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_users_user_service_proto_rawDesc), len(file_users_user_service_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   41,
+			NumEnums:      3,
+			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   5,
 		},

@@ -3,6 +3,7 @@ package paddle
 import (
 	"context"
 	"errors"
+	"time"
 
 	"connectrpc.com/connect"
 )
@@ -22,4 +23,20 @@ func (Null) GetInvoiceURL(context.Context, string, string) (InvoiceURL, error) {
 
 func (Null) GetPaymentMethod(context.Context, string, string, string) (*PaymentMethod, error) {
 	return nil, unavailable()
+}
+
+func (Null) CancelSubscription(context.Context, string, string, string) (Subscription, error) {
+	return Subscription{}, unavailable()
+}
+
+func (Null) PauseSubscription(context.Context, string, string, string, time.Time, string) (Subscription, error) {
+	return Subscription{}, unavailable()
+}
+
+func (Null) ResumeSubscription(context.Context, string, string, string, string) (Subscription, error) {
+	return Subscription{}, unavailable()
+}
+
+func (Null) RemoveScheduledChange(context.Context, string, string) (Subscription, error) {
+	return Subscription{}, unavailable()
 }

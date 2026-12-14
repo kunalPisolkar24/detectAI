@@ -97,6 +97,18 @@ const (
 	// PaymentServiceGetTransactionInvoiceURLProcedure is the fully-qualified name of the
 	// PaymentService's GetTransactionInvoiceURL RPC.
 	PaymentServiceGetTransactionInvoiceURLProcedure = "/users.v1.PaymentService/GetTransactionInvoiceURL"
+	// PaymentServiceCancelSubscriptionProcedure is the fully-qualified name of the PaymentService's
+	// CancelSubscription RPC.
+	PaymentServiceCancelSubscriptionProcedure = "/users.v1.PaymentService/CancelSubscription"
+	// PaymentServicePauseSubscriptionProcedure is the fully-qualified name of the PaymentService's
+	// PauseSubscription RPC.
+	PaymentServicePauseSubscriptionProcedure = "/users.v1.PaymentService/PauseSubscription"
+	// PaymentServiceResumeSubscriptionProcedure is the fully-qualified name of the PaymentService's
+	// ResumeSubscription RPC.
+	PaymentServiceResumeSubscriptionProcedure = "/users.v1.PaymentService/ResumeSubscription"
+	// PaymentServiceRemoveScheduledChangeProcedure is the fully-qualified name of the PaymentService's
+	// RemoveScheduledChange RPC.
+	PaymentServiceRemoveScheduledChangeProcedure = "/users.v1.PaymentService/RemoveScheduledChange"
 	// ChatServiceCreateChatProcedure is the fully-qualified name of the ChatService's CreateChat RPC.
 	ChatServiceCreateChatProcedure = "/users.v1.ChatService/CreateChat"
 	// ChatServiceGetChatProcedure is the fully-qualified name of the ChatService's GetChat RPC.
@@ -559,6 +571,10 @@ type PaymentServiceClient interface {
 	ListTransactions(context.Context, *connect.Request[users.ListTransactionsRequest]) (*connect.Response[users.ListTransactionsResponse], error)
 	ListPaymentMethods(context.Context, *connect.Request[users.ListPaymentMethodsRequest]) (*connect.Response[users.ListPaymentMethodsResponse], error)
 	GetTransactionInvoiceURL(context.Context, *connect.Request[users.GetTransactionInvoiceURLRequest]) (*connect.Response[users.GetTransactionInvoiceURLResponse], error)
+	CancelSubscription(context.Context, *connect.Request[users.CancelSubscriptionRequest]) (*connect.Response[users.CancelSubscriptionResponse], error)
+	PauseSubscription(context.Context, *connect.Request[users.PauseSubscriptionRequest]) (*connect.Response[users.PauseSubscriptionResponse], error)
+	ResumeSubscription(context.Context, *connect.Request[users.ResumeSubscriptionRequest]) (*connect.Response[users.ResumeSubscriptionResponse], error)
+	RemoveScheduledChange(context.Context, *connect.Request[users.RemoveScheduledChangeRequest]) (*connect.Response[users.RemoveScheduledChangeResponse], error)
 }
 
 // NewPaymentServiceClient constructs a client for the users.v1.PaymentService service. By default,
@@ -620,6 +636,30 @@ func NewPaymentServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(paymentServiceMethods.ByName("GetTransactionInvoiceURL")),
 			connect.WithClientOptions(opts...),
 		),
+		cancelSubscription: connect.NewClient[users.CancelSubscriptionRequest, users.CancelSubscriptionResponse](
+			httpClient,
+			baseURL+PaymentServiceCancelSubscriptionProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("CancelSubscription")),
+			connect.WithClientOptions(opts...),
+		),
+		pauseSubscription: connect.NewClient[users.PauseSubscriptionRequest, users.PauseSubscriptionResponse](
+			httpClient,
+			baseURL+PaymentServicePauseSubscriptionProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("PauseSubscription")),
+			connect.WithClientOptions(opts...),
+		),
+		resumeSubscription: connect.NewClient[users.ResumeSubscriptionRequest, users.ResumeSubscriptionResponse](
+			httpClient,
+			baseURL+PaymentServiceResumeSubscriptionProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("ResumeSubscription")),
+			connect.WithClientOptions(opts...),
+		),
+		removeScheduledChange: connect.NewClient[users.RemoveScheduledChangeRequest, users.RemoveScheduledChangeResponse](
+			httpClient,
+			baseURL+PaymentServiceRemoveScheduledChangeProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("RemoveScheduledChange")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -633,6 +673,10 @@ type paymentServiceClient struct {
 	listTransactions         *connect.Client[users.ListTransactionsRequest, users.ListTransactionsResponse]
 	listPaymentMethods       *connect.Client[users.ListPaymentMethodsRequest, users.ListPaymentMethodsResponse]
 	getTransactionInvoiceURL *connect.Client[users.GetTransactionInvoiceURLRequest, users.GetTransactionInvoiceURLResponse]
+	cancelSubscription       *connect.Client[users.CancelSubscriptionRequest, users.CancelSubscriptionResponse]
+	pauseSubscription        *connect.Client[users.PauseSubscriptionRequest, users.PauseSubscriptionResponse]
+	resumeSubscription       *connect.Client[users.ResumeSubscriptionRequest, users.ResumeSubscriptionResponse]
+	removeScheduledChange    *connect.Client[users.RemoveScheduledChangeRequest, users.RemoveScheduledChangeResponse]
 }
 
 // IngestEvent calls users.v1.PaymentService.IngestEvent.
@@ -675,6 +719,26 @@ func (c *paymentServiceClient) GetTransactionInvoiceURL(ctx context.Context, req
 	return c.getTransactionInvoiceURL.CallUnary(ctx, req)
 }
 
+// CancelSubscription calls users.v1.PaymentService.CancelSubscription.
+func (c *paymentServiceClient) CancelSubscription(ctx context.Context, req *connect.Request[users.CancelSubscriptionRequest]) (*connect.Response[users.CancelSubscriptionResponse], error) {
+	return c.cancelSubscription.CallUnary(ctx, req)
+}
+
+// PauseSubscription calls users.v1.PaymentService.PauseSubscription.
+func (c *paymentServiceClient) PauseSubscription(ctx context.Context, req *connect.Request[users.PauseSubscriptionRequest]) (*connect.Response[users.PauseSubscriptionResponse], error) {
+	return c.pauseSubscription.CallUnary(ctx, req)
+}
+
+// ResumeSubscription calls users.v1.PaymentService.ResumeSubscription.
+func (c *paymentServiceClient) ResumeSubscription(ctx context.Context, req *connect.Request[users.ResumeSubscriptionRequest]) (*connect.Response[users.ResumeSubscriptionResponse], error) {
+	return c.resumeSubscription.CallUnary(ctx, req)
+}
+
+// RemoveScheduledChange calls users.v1.PaymentService.RemoveScheduledChange.
+func (c *paymentServiceClient) RemoveScheduledChange(ctx context.Context, req *connect.Request[users.RemoveScheduledChangeRequest]) (*connect.Response[users.RemoveScheduledChangeResponse], error) {
+	return c.removeScheduledChange.CallUnary(ctx, req)
+}
+
 // PaymentServiceHandler is an implementation of the users.v1.PaymentService service.
 type PaymentServiceHandler interface {
 	IngestEvent(context.Context, *connect.Request[users.IngestEventRequest]) (*connect.Response[users.IngestEventResponse], error)
@@ -685,6 +749,10 @@ type PaymentServiceHandler interface {
 	ListTransactions(context.Context, *connect.Request[users.ListTransactionsRequest]) (*connect.Response[users.ListTransactionsResponse], error)
 	ListPaymentMethods(context.Context, *connect.Request[users.ListPaymentMethodsRequest]) (*connect.Response[users.ListPaymentMethodsResponse], error)
 	GetTransactionInvoiceURL(context.Context, *connect.Request[users.GetTransactionInvoiceURLRequest]) (*connect.Response[users.GetTransactionInvoiceURLResponse], error)
+	CancelSubscription(context.Context, *connect.Request[users.CancelSubscriptionRequest]) (*connect.Response[users.CancelSubscriptionResponse], error)
+	PauseSubscription(context.Context, *connect.Request[users.PauseSubscriptionRequest]) (*connect.Response[users.PauseSubscriptionResponse], error)
+	ResumeSubscription(context.Context, *connect.Request[users.ResumeSubscriptionRequest]) (*connect.Response[users.ResumeSubscriptionResponse], error)
+	RemoveScheduledChange(context.Context, *connect.Request[users.RemoveScheduledChangeRequest]) (*connect.Response[users.RemoveScheduledChangeResponse], error)
 }
 
 // NewPaymentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -742,6 +810,30 @@ func NewPaymentServiceHandler(svc PaymentServiceHandler, opts ...connect.Handler
 		connect.WithSchema(paymentServiceMethods.ByName("GetTransactionInvoiceURL")),
 		connect.WithHandlerOptions(opts...),
 	)
+	paymentServiceCancelSubscriptionHandler := connect.NewUnaryHandler(
+		PaymentServiceCancelSubscriptionProcedure,
+		svc.CancelSubscription,
+		connect.WithSchema(paymentServiceMethods.ByName("CancelSubscription")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServicePauseSubscriptionHandler := connect.NewUnaryHandler(
+		PaymentServicePauseSubscriptionProcedure,
+		svc.PauseSubscription,
+		connect.WithSchema(paymentServiceMethods.ByName("PauseSubscription")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServiceResumeSubscriptionHandler := connect.NewUnaryHandler(
+		PaymentServiceResumeSubscriptionProcedure,
+		svc.ResumeSubscription,
+		connect.WithSchema(paymentServiceMethods.ByName("ResumeSubscription")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServiceRemoveScheduledChangeHandler := connect.NewUnaryHandler(
+		PaymentServiceRemoveScheduledChangeProcedure,
+		svc.RemoveScheduledChange,
+		connect.WithSchema(paymentServiceMethods.ByName("RemoveScheduledChange")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/users.v1.PaymentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PaymentServiceIngestEventProcedure:
@@ -760,6 +852,14 @@ func NewPaymentServiceHandler(svc PaymentServiceHandler, opts ...connect.Handler
 			paymentServiceListPaymentMethodsHandler.ServeHTTP(w, r)
 		case PaymentServiceGetTransactionInvoiceURLProcedure:
 			paymentServiceGetTransactionInvoiceURLHandler.ServeHTTP(w, r)
+		case PaymentServiceCancelSubscriptionProcedure:
+			paymentServiceCancelSubscriptionHandler.ServeHTTP(w, r)
+		case PaymentServicePauseSubscriptionProcedure:
+			paymentServicePauseSubscriptionHandler.ServeHTTP(w, r)
+		case PaymentServiceResumeSubscriptionProcedure:
+			paymentServiceResumeSubscriptionHandler.ServeHTTP(w, r)
+		case PaymentServiceRemoveScheduledChangeProcedure:
+			paymentServiceRemoveScheduledChangeHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -799,6 +899,22 @@ func (UnimplementedPaymentServiceHandler) ListPaymentMethods(context.Context, *c
 
 func (UnimplementedPaymentServiceHandler) GetTransactionInvoiceURL(context.Context, *connect.Request[users.GetTransactionInvoiceURLRequest]) (*connect.Response[users.GetTransactionInvoiceURLResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.GetTransactionInvoiceURL is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) CancelSubscription(context.Context, *connect.Request[users.CancelSubscriptionRequest]) (*connect.Response[users.CancelSubscriptionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.CancelSubscription is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) PauseSubscription(context.Context, *connect.Request[users.PauseSubscriptionRequest]) (*connect.Response[users.PauseSubscriptionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.PauseSubscription is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) ResumeSubscription(context.Context, *connect.Request[users.ResumeSubscriptionRequest]) (*connect.Response[users.ResumeSubscriptionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.ResumeSubscription is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) RemoveScheduledChange(context.Context, *connect.Request[users.RemoveScheduledChangeRequest]) (*connect.Response[users.RemoveScheduledChangeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.RemoveScheduledChange is not implemented"))
 }
 
 // ChatServiceClient is a client for the users.v1.ChatService service.

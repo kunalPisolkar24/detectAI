@@ -2,21 +2,30 @@ package payments_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	paymenthandlers "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
 	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
+	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
 )
 
 type fakeEvents struct {
@@ -215,5 +224,200 @@ func TestHandlerServiceErrorBranches(t *testing.T) {
 	cleanupReq := connect.NewRequest(&usersv1.PaymentCleanupRequest{BatchLimit: 5, OlderThan: durationpb.New(time.Hour)})
 	if _, err := handler.Cleanup(ctx, cleanupReq); connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatalf("Cleanup error = %v, want internal", err)
+	}
+}
+
+const mutationAPIKey = "users-inbound-key-16"
+
+var (
+	mutationUserID    = uuid.MustParse("11111111-1111-1111-1111-111111111111")
+	mutationSessionID = uuid.MustParse("22222222-2222-2222-2222-222222222222")
+)
+
+type mutationSessions struct{}
+
+func (mutationSessions) GetSessionByID(_ context.Context, id uuid.UUID) (authmodels.SessionLookup, error) {
+	if id != mutationSessionID {
+		return authmodels.SessionLookup{}, models.ErrNotFound
+	}
+	return authmodels.SessionLookup{Session: authmodels.Session{UserID: mutationUserID, ExpiresAt: time.Now().Add(time.Hour)}}, nil
+}
+
+type fakeSubscriptionLister struct {
+	subs []paymentmodels.PaymentSubscription
+}
+
+func (f fakeSubscriptionLister) ListPaymentSubscriptionsForUser(context.Context, uuid.UUID) ([]paymentmodels.PaymentSubscription, error) {
+	return f.subs, nil
+}
+
+type fakeMutationPaddle struct {
+	subscription    paddle.Subscription
+	calls           []string
+	cancelEffective string
+	pauseEffective  string
+	resumeEffective string
+}
+
+func (f *fakeMutationPaddle) GetInvoiceURL(context.Context, string, string) (paddle.InvoiceURL, error) {
+	return paddle.InvoiceURL{}, nil
+}
+
+func (f *fakeMutationPaddle) GetPaymentMethod(context.Context, string, string, string) (*paddle.PaymentMethod, error) {
+	return nil, nil
+}
+
+func (f *fakeMutationPaddle) CancelSubscription(_ context.Context, _, _, effectiveFrom string) (paddle.Subscription, error) {
+	f.calls = append(f.calls, "cancel")
+	f.cancelEffective = effectiveFrom
+	return f.subscription, nil
+}
+
+func (f *fakeMutationPaddle) PauseSubscription(_ context.Context, _, _, effectiveFrom string, _ time.Time, _ string) (paddle.Subscription, error) {
+	f.calls = append(f.calls, "pause")
+	f.pauseEffective = effectiveFrom
+	return f.subscription, nil
+}
+
+func (f *fakeMutationPaddle) ResumeSubscription(_ context.Context, _, _, effectiveFrom, _ string) (paddle.Subscription, error) {
+	f.calls = append(f.calls, "resume")
+	f.resumeEffective = effectiveFrom
+	return f.subscription, nil
+}
+
+func (f *fakeMutationPaddle) RemoveScheduledChange(context.Context, string, string) (paddle.Subscription, error) {
+	f.calls = append(f.calls, "remove")
+	return f.subscription, nil
+}
+
+func mutationSub(status, scheduledAction string, now time.Time) paymentmodels.PaymentSubscription {
+	sub := paymentmodels.PaymentSubscription{
+		Environment:        "production",
+		SubscriptionID:     "sub_1",
+		UserID:             mutationUserID,
+		Status:             status,
+		CurrentPeriodStart: sql.NullTime{Time: now.Add(-15 * 24 * time.Hour), Valid: true},
+		CurrentPeriodEnd:   sql.NullTime{Time: now.Add(15 * 24 * time.Hour), Valid: true},
+		NextBilledAt:       sql.NullTime{Time: now.Add(15 * 24 * time.Hour), Valid: true},
+		LastOccurredAt:     now,
+	}
+	if scheduledAction != "" {
+		sub.ScheduledAction = sql.NullString{String: scheduledAction, Valid: true}
+		sub.ScheduledEffectiveAt = sql.NullTime{Time: now.Add(15 * 24 * time.Hour), Valid: true}
+	}
+	return sub
+}
+
+func newMutationClient(t *testing.T, subs []paymentmodels.PaymentSubscription, paddleFake *fakeMutationPaddle) usersv1connect.PaymentServiceClient {
+	t.Helper()
+	svc := paymentsvc.NewPaymentService(fakeTx{}, nil, fakeSubscriptionLister{subs: subs}, nil, nil, nil, paddleFake, fakeInvalidator{}, nil, observability.NullTelemetry{}, "production")
+	handler := paymenthandlers.NewPayment(svc)
+	interceptors := connect.WithInterceptors(
+		auth.NewAPIKeyInterceptor(mutationAPIKey, observability.NullTelemetry{}),
+		auth.NewUserAuthInterceptor(mutationSessions{}, observability.NullTelemetry{}),
+	)
+	path, h := usersv1connect.NewPaymentServiceHandler(handler, interceptors)
+	mux := http.NewServeMux()
+	mux.Handle(path, h)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return usersv1connect.NewPaymentServiceClient(srv.Client(), srv.URL)
+}
+
+func mutationRequest[T any](msg *T, sessionID uuid.UUID) *connect.Request[T] {
+	req := connect.NewRequest(msg)
+	req.Header().Set("x-api-key", mutationAPIKey)
+	if sessionID != uuid.Nil {
+		req.Header().Set("X-Session-Id", sessionID.String())
+	}
+	return req
+}
+
+func TestPaymentMutationHandlers(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	effectiveAt := now.Add(15 * 24 * time.Hour)
+
+	fake := &fakeMutationPaddle{subscription: paddle.Subscription{
+		Status:          "active",
+		ScheduledChange: &paddle.ScheduledChange{Action: "cancel", EffectiveAt: effectiveAt},
+	}}
+	client := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "", now)}, fake)
+
+	resp, err := client.CancelSubscription(ctx, mutationRequest(&usersv1.CancelSubscriptionRequest{}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("CancelSubscription: %v", err)
+	}
+	if fake.cancelEffective != paddle.EffectiveNextBillingPeriod {
+		t.Fatalf("cancel effective = %q, want default %q", fake.cancelEffective, paddle.EffectiveNextBillingPeriod)
+	}
+	subscription := resp.Msg.GetSubscription()
+	if subscription.GetScheduledAction() != "cancel" || !subscription.GetScheduledEffectiveAt().AsTime().Equal(effectiveAt) {
+		t.Fatalf("subscription = %+v, want scheduled cancel at %v", subscription, effectiveAt)
+	}
+
+	if _, err := client.CancelSubscription(ctx, mutationRequest(&usersv1.CancelSubscriptionRequest{
+		EffectiveFrom: usersv1.SubscriptionEffectiveFrom(99),
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("invalid enum error = %v, want invalid_argument", err)
+	}
+
+	if _, err := client.CancelSubscription(ctx, mutationRequest(&usersv1.CancelSubscriptionRequest{}, uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("missing session error = %v, want unauthenticated", err)
+	}
+
+	resumeAt := now.Add(45 * 24 * time.Hour)
+	fake.calls = nil
+	pauseResp, err := client.PauseSubscription(ctx, mutationRequest(&usersv1.PauseSubscriptionRequest{
+		ResumeAt: timestamppb.New(resumeAt),
+	}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("PauseSubscription: %v", err)
+	}
+	if fake.pauseEffective != paddle.EffectiveNextBillingPeriod {
+		t.Fatalf("pause effective = %q, want default %q", fake.pauseEffective, paddle.EffectiveNextBillingPeriod)
+	}
+	if pauseResp.Msg.GetSubscription() == nil {
+		t.Fatal("PauseSubscription returned no subscription")
+	}
+
+	if _, err := client.ResumeSubscription(ctx, mutationRequest(&usersv1.ResumeSubscriptionRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("empty resume error = %v, want invalid_argument", err)
+	}
+	fake.subscription = paddle.Subscription{Status: "active"}
+	if _, err := client.ResumeSubscription(ctx, mutationRequest(&usersv1.ResumeSubscriptionRequest{
+		EffectiveFrom: &usersv1.ResumeSubscriptionRequest_Immediately{Immediately: &emptypb.Empty{}},
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("resume on active unscheduled sub error = %v, want failed_precondition", err)
+	}
+	if fake.resumeEffective != "" {
+		t.Fatalf("resume effective = %q, want no paddle call for locked subscription", fake.resumeEffective)
+	}
+}
+
+func TestPaymentMutationLockedAndRemoveHandlers(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	lockedFake := &fakeMutationPaddle{}
+	lockedClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "cancel", now)}, lockedFake)
+	if _, err := lockedClient.CancelSubscription(ctx, mutationRequest(&usersv1.CancelSubscriptionRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("locked cancel error = %v, want failed_precondition", err)
+	}
+	if len(lockedFake.calls) != 0 {
+		t.Fatalf("paddle calls = %v, want none for locked subscription", lockedFake.calls)
+	}
+
+	removeFake := &fakeMutationPaddle{subscription: paddle.Subscription{Status: "active"}}
+	removeClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "pause", now)}, removeFake)
+	resp, err := removeClient.RemoveScheduledChange(ctx, mutationRequest(&usersv1.RemoveScheduledChangeRequest{}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("RemoveScheduledChange: %v", err)
+	}
+	if resp.Msg.GetSubscription().GetScheduledAction() != "" {
+		t.Fatalf("scheduled action = %q, want cleared", resp.Msg.GetSubscription().GetScheduledAction())
+	}
+	if len(removeFake.calls) != 1 || removeFake.calls[0] != "remove" {
+		t.Fatalf("paddle calls = %v, want [remove]", removeFake.calls)
 	}
 }

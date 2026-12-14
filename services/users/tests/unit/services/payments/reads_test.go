@@ -18,9 +18,10 @@ import (
 )
 
 type fakePaddle struct {
-	invoiceURL string
-	method     *paddle.PaymentMethod
-	err        error
+	invoiceURL   string
+	method       *paddle.PaymentMethod
+	err          error
+	subscription paddle.Subscription
 }
 
 func (f fakePaddle) GetInvoiceURL(context.Context, string, string) (paddle.InvoiceURL, error) {
@@ -35,6 +36,34 @@ func (f fakePaddle) GetPaymentMethod(context.Context, string, string, string) (*
 		return nil, f.err
 	}
 	return f.method, nil
+}
+
+func (f fakePaddle) CancelSubscription(context.Context, string, string, string) (paddle.Subscription, error) {
+	if f.err != nil {
+		return paddle.Subscription{}, f.err
+	}
+	return f.subscription, nil
+}
+
+func (f fakePaddle) PauseSubscription(context.Context, string, string, string, time.Time, string) (paddle.Subscription, error) {
+	if f.err != nil {
+		return paddle.Subscription{}, f.err
+	}
+	return f.subscription, nil
+}
+
+func (f fakePaddle) ResumeSubscription(context.Context, string, string, string, string) (paddle.Subscription, error) {
+	if f.err != nil {
+		return paddle.Subscription{}, f.err
+	}
+	return f.subscription, nil
+}
+
+func (f fakePaddle) RemoveScheduledChange(context.Context, string, string) (paddle.Subscription, error) {
+	if f.err != nil {
+		return paddle.Subscription{}, f.err
+	}
+	return f.subscription, nil
 }
 
 func newReadService(repo *fakeRepo, client paddle.Client) *paymentsvc.PaymentService {

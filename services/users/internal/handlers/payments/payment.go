@@ -186,6 +186,129 @@ func (p *Payment) GetTransactionInvoiceURL(ctx context.Context, req *connect.Req
 	}), nil
 }
 
+func (p *Payment) CancelSubscription(ctx context.Context, req *connect.Request[usersv1.CancelSubscriptionRequest]) (*connect.Response[usersv1.CancelSubscriptionResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	effectiveFrom, err := effectiveFromProto(req.Msg.GetEffectiveFrom())
+	if err != nil {
+		return nil, err
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	view, err := p.payments.CancelSubscription(ctx, userID, effectiveFrom)
+	if err != nil {
+		return nil, mutationError(err)
+	}
+	return connect.NewResponse(&usersv1.CancelSubscriptionResponse{Subscription: subscriptionProto(view)}), nil
+}
+
+func (p *Payment) PauseSubscription(ctx context.Context, req *connect.Request[usersv1.PauseSubscriptionRequest]) (*connect.Response[usersv1.PauseSubscriptionResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	effectiveFrom, err := effectiveFromProto(req.Msg.GetEffectiveFrom())
+	if err != nil {
+		return nil, err
+	}
+	onResume, err := onResumeProto(req.Msg.GetOnResume())
+	if err != nil {
+		return nil, err
+	}
+	opts := paymentsvc.PauseOptions{EffectiveFrom: effectiveFrom, OnResume: onResume}
+	if req.Msg.GetResumeAt() != nil {
+		opts.ResumeAt = req.Msg.GetResumeAt().AsTime()
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	view, err := p.payments.PauseSubscription(ctx, userID, opts)
+	if err != nil {
+		return nil, mutationError(err)
+	}
+	return connect.NewResponse(&usersv1.PauseSubscriptionResponse{Subscription: subscriptionProto(view)}), nil
+}
+
+func (p *Payment) ResumeSubscription(ctx context.Context, req *connect.Request[usersv1.ResumeSubscriptionRequest]) (*connect.Response[usersv1.ResumeSubscriptionResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	onResume, err := onResumeProto(req.Msg.GetOnResume())
+	if err != nil {
+		return nil, err
+	}
+	opts := paymentsvc.ResumeOptions{OnResume: onResume}
+	switch effectiveFrom := req.Msg.GetEffectiveFrom().(type) {
+	case *usersv1.ResumeSubscriptionRequest_Immediately:
+		opts.Immediate = true
+	case *usersv1.ResumeSubscriptionRequest_At:
+		if effectiveFrom.At == nil {
+			return nil, invalidPaymentArgument()
+		}
+		opts.At = effectiveFrom.At.AsTime()
+	default:
+		return nil, invalidPaymentArgument()
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	view, err := p.payments.ResumeSubscription(ctx, userID, opts)
+	if err != nil {
+		return nil, mutationError(err)
+	}
+	return connect.NewResponse(&usersv1.ResumeSubscriptionResponse{Subscription: subscriptionProto(view)}), nil
+}
+
+func (p *Payment) RemoveScheduledChange(ctx context.Context, req *connect.Request[usersv1.RemoveScheduledChangeRequest]) (*connect.Response[usersv1.RemoveScheduledChangeResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	view, err := p.payments.RemoveScheduledChange(ctx, userID)
+	if err != nil {
+		return nil, mutationError(err)
+	}
+	return connect.NewResponse(&usersv1.RemoveScheduledChangeResponse{Subscription: subscriptionProto(view)}), nil
+}
+
+func effectiveFromProto(value usersv1.SubscriptionEffectiveFrom) (paymentsvc.EffectiveFrom, error) {
+	switch value {
+	case usersv1.SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_UNSPECIFIED,
+		usersv1.SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_NEXT_BILLING_PERIOD:
+		return paymentsvc.EffectiveFromNextBillingPeriod, nil
+	case usersv1.SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_IMMEDIATELY:
+		return paymentsvc.EffectiveFromImmediately, nil
+	default:
+		return paymentsvc.EffectiveFromNextBillingPeriod, invalidPaymentArgument()
+	}
+}
+
+func onResumeProto(value usersv1.OnResume) (paymentsvc.OnResume, error) {
+	switch value {
+	case usersv1.OnResume_ON_RESUME_UNSPECIFIED,
+		usersv1.OnResume_ON_RESUME_START_NEW_BILLING_PERIOD:
+		return paymentsvc.OnResumeStartNewBillingPeriod, nil
+	case usersv1.OnResume_ON_RESUME_CONTINUE_EXISTING_BILLING_PERIOD:
+		return paymentsvc.OnResumeContinueExistingBillingPeriod, nil
+	default:
+		return paymentsvc.OnResumeStartNewBillingPeriod, invalidPaymentArgument()
+	}
+}
+
+func mutationError(err error) error {
+	if errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("subscription operation not allowed"))
+	}
+	return apierrors.ConnectError(err)
+}
+
 func userIDFrom(ctx context.Context) (uuid.UUID, error) {
 	userID, ok := authintercept.UserIDFrom(ctx)
 	if !ok {

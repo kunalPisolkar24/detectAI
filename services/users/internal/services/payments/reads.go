@@ -40,12 +40,20 @@ type SubscriptionView struct {
 }
 
 func (s *PaymentService) GetSubscription(ctx context.Context, userID uuid.UUID) (SubscriptionView, error) {
+	current, err := s.currentSubscription(ctx, userID)
+	if err != nil {
+		return SubscriptionView{}, err
+	}
+	return s.subscriptionView(ctx, current), nil
+}
+
+func (s *PaymentService) currentSubscription(ctx context.Context, userID uuid.UUID) (*paymentmodels.PaymentSubscription, error) {
 	subscriptions, err := s.subscriptions.ListPaymentSubscriptionsForUser(ctx, userID)
 	if err != nil {
-		return SubscriptionView{}, fmt.Errorf("services: get subscription: %w", err)
+		return nil, fmt.Errorf("services: get subscription: %w", err)
 	}
 	if len(subscriptions) == 0 {
-		return SubscriptionView{}, nil
+		return nil, nil
 	}
 	sorted := make([]paymentmodels.PaymentSubscription, len(subscriptions))
 	copy(sorted, subscriptions)
@@ -60,7 +68,14 @@ func (s *PaymentService) GetSubscription(ctx context.Context, userID uuid.UUID) 
 			break
 		}
 	}
-	view := SubscriptionView{Subscription: &current}
+	return &current, nil
+}
+
+func (s *PaymentService) subscriptionView(ctx context.Context, current *paymentmodels.PaymentSubscription) SubscriptionView {
+	if current == nil {
+		return SubscriptionView{}
+	}
+	view := SubscriptionView{Subscription: current}
 	if current.AddressID.Valid && current.AddressID.String != "" && s.addresses != nil {
 		address, err := s.addresses.GetPaymentAddress(ctx, current.Environment, current.AddressID.String)
 		if err != nil {
@@ -69,7 +84,7 @@ func (s *PaymentService) GetSubscription(ctx context.Context, userID uuid.UUID) 
 			view.Address = &address
 		}
 	}
-	return view, nil
+	return view
 }
 
 func (s *PaymentService) ListTransactions(ctx context.Context, userID uuid.UUID, filter paymentmodels.TransactionFilter) ([]paymentmodels.PaymentTransaction, int64, int, int, error) {

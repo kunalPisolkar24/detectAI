@@ -1,6 +1,7 @@
 package paddle
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -20,17 +21,35 @@ type client struct {
 	timeout   time.Duration
 	http      *http.Client
 	telemetry observability.Telemetry
+	// baseURLOverride replaces the per-environment base URL when set (tests).
+	baseURLOverride string
 }
 
 func New(apiKey string, timeout time.Duration, telemetry observability.Telemetry) (Client, error) {
+	return newClient(apiKey, timeout, telemetry, "")
+}
+
+func NewWithBaseURL(apiKey string, timeout time.Duration, telemetry observability.Telemetry, baseURL string) (Client, error) {
+	return newClient(apiKey, timeout, telemetry, baseURL)
+}
+
+func newClient(apiKey string, timeout time.Duration, telemetry observability.Telemetry, baseURLOverride string) (Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = 4
 	return &client{
-		apiKey:    apiKey,
-		timeout:   timeout,
-		http:      &http.Client{Transport: transport},
-		telemetry: telemetry,
+		apiKey:          apiKey,
+		timeout:         timeout,
+		http:            &http.Client{Transport: transport},
+		telemetry:       telemetry,
+		baseURLOverride: baseURLOverride,
 	}, nil
+}
+
+func (c *client) resolveBaseURL(environment string) (string, error) {
+	if c.baseURLOverride != "" {
+		return c.baseURLOverride, nil
+	}
+	return baseURL(environment)
 }
 
 func baseURL(environment string) (string, error) {
@@ -51,7 +70,7 @@ func (c *client) GetInvoiceURL(ctx context.Context, environment, transactionID s
 			URL string `json:"url"`
 		} `json:"data"`
 	}
-	header, err := c.do(ctx, "get_invoice_url", environment, path, &out)
+	header, err := c.do(ctx, "get_invoice_url", environment, http.MethodGet, path, nil, 0, &out)
 	if err != nil {
 		return InvoiceURL{}, err
 	}
@@ -86,7 +105,7 @@ func (c *client) GetPaymentMethod(ctx context.Context, environment, customerID, 
 			} `json:"paypal"`
 		} `json:"data"`
 	}
-	if _, err := c.do(ctx, "get_payment_method", environment, path, &out); err != nil {
+	if _, err := c.do(ctx, "get_payment_method", environment, http.MethodGet, path, nil, 0, &out); err != nil {
 		return nil, err
 	}
 	method := &PaymentMethod{
@@ -107,30 +126,135 @@ func (c *client) GetPaymentMethod(ctx context.Context, environment, customerID, 
 	return method, nil
 }
 
-func (c *client) do(ctx context.Context, procedure, environment, path string, out any) (http.Header, error) {
+func (c *client) CancelSubscription(ctx context.Context, environment, subscriptionID, effectiveFrom string) (Subscription, error) {
+	path := "/subscriptions/" + url.PathEscape(subscriptionID) + "/cancel"
+	body := map[string]any{"effective_from": effectiveFrom}
+	return c.subscriptionCall(ctx, "cancel_subscription", environment, http.MethodPost, path, body, 0)
+}
+
+func (c *client) PauseSubscription(ctx context.Context, environment, subscriptionID, effectiveFrom string, resumeAt time.Time, onResume string) (Subscription, error) {
+	path := "/subscriptions/" + url.PathEscape(subscriptionID) + "/pause"
+	body := map[string]any{"effective_from": effectiveFrom}
+	if !resumeAt.IsZero() {
+		body["resume_at"] = resumeAt.UTC().Format(time.RFC3339)
+	}
+	if onResume != "" {
+		body["on_resume"] = onResume
+	}
+	return c.subscriptionCall(ctx, "pause_subscription", environment, http.MethodPost, path, body, 0)
+}
+
+func (c *client) ResumeSubscription(ctx context.Context, environment, subscriptionID, effectiveFrom, onResume string) (Subscription, error) {
+	path := "/subscriptions/" + url.PathEscape(subscriptionID) + "/resume"
+	body := map[string]any{"effective_from": effectiveFrom}
+	if onResume != "" {
+		body["on_resume"] = onResume
+	}
+	// Resuming immediately can charge synchronously, so allow longer than the default timeout.
+	timeout := c.timeout
+	if timeout < 30*time.Second {
+		timeout = 30 * time.Second
+	}
+	return c.subscriptionCall(ctx, "resume_subscription", environment, http.MethodPost, path, body, timeout)
+}
+
+func (c *client) RemoveScheduledChange(ctx context.Context, environment, subscriptionID string) (Subscription, error) {
+	path := "/subscriptions/" + url.PathEscape(subscriptionID)
+	body := map[string]any{"scheduled_change": nil}
+	return c.subscriptionCall(ctx, "remove_scheduled_change", environment, http.MethodPatch, path, body, 0)
+}
+
+func (c *client) subscriptionCall(ctx context.Context, procedure, environment, method, path string, body any, timeout time.Duration) (Subscription, error) {
+	var out struct {
+		Data struct {
+			ID                   string `json:"id"`
+			Status               string `json:"status"`
+			CurrentBillingPeriod struct {
+				StartsAt string `json:"starts_at"`
+				EndsAt   string `json:"ends_at"`
+			} `json:"current_billing_period"`
+			ScheduledChange *struct {
+				Action      string `json:"action"`
+				EffectiveAt string `json:"effective_at"`
+				ResumeAt    string `json:"resume_at"`
+			} `json:"scheduled_change"`
+			NextBilledAt string `json:"next_billed_at"`
+			CanceledAt   string `json:"canceled_at"`
+			PausedAt     string `json:"paused_at"`
+		} `json:"data"`
+	}
+	if _, err := c.do(ctx, procedure, environment, method, path, body, timeout, &out); err != nil {
+		return Subscription{}, err
+	}
+	subscription := Subscription{
+		ID:                 out.Data.ID,
+		Status:             out.Data.Status,
+		CurrentPeriodStart: parsePaddleTime(out.Data.CurrentBillingPeriod.StartsAt),
+		CurrentPeriodEnd:   parsePaddleTime(out.Data.CurrentBillingPeriod.EndsAt),
+		NextBilledAt:       parsePaddleTime(out.Data.NextBilledAt),
+		CanceledAt:         parsePaddleTime(out.Data.CanceledAt),
+		PausedAt:           parsePaddleTime(out.Data.PausedAt),
+	}
+	if out.Data.ScheduledChange != nil {
+		subscription.ScheduledChange = &ScheduledChange{
+			Action:      out.Data.ScheduledChange.Action,
+			EffectiveAt: parsePaddleTime(out.Data.ScheduledChange.EffectiveAt),
+			ResumeAt:    parsePaddleTime(out.Data.ScheduledChange.ResumeAt),
+		}
+	}
+	return subscription, nil
+}
+
+func parsePaddleTime(raw string) time.Time {
+	if raw == "" {
+		return time.Time{}
+	}
+	parsed, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return time.Time{}
+	}
+	return parsed
+}
+
+func (c *client) do(ctx context.Context, procedure, environment, method, path string, body any, timeout time.Duration, out any) (http.Header, error) {
 	start := time.Now()
 	record := func(code string) {
 		if c.telemetry != nil {
 			c.telemetry.RecordDownstream(observability.DownstreamPaddle, procedure, code, time.Since(start))
 		}
 	}
-	base, err := baseURL(environment)
+	base, err := c.resolveBaseURL(environment)
 	if err != nil {
 		record("internal")
 		return nil, err
 	}
-	if c.timeout > 0 {
+	if timeout <= 0 {
+		timeout = c.timeout
+	}
+	if timeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, c.timeout)
+		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+	var requestBody io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			record("internal")
+			return nil, fmt.Errorf("paddle: %s: encode body: %w", procedure, err)
+		}
+		requestBody = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, requestBody)
 	if err != nil {
 		record("internal")
 		return nil, fmt.Errorf("paddle: %s: %w", procedure, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -139,7 +263,7 @@ func (c *client) do(ctx context.Context, procedure, environment, path string, ou
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		record("unavailable")
 		return nil, fmt.Errorf("paddle: %s: %w: %w", procedure, models.ErrUnavailable, err)
@@ -147,15 +271,18 @@ func (c *client) do(ctx context.Context, procedure, environment, path string, ou
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		record("ok")
 		if out != nil {
-			if err := json.Unmarshal(body, out); err != nil {
+			if err := json.Unmarshal(responseBody, out); err != nil {
 				return resp.Header, fmt.Errorf("paddle: %s: decode response: %w", procedure, err)
 			}
 		}
 		return resp.Header, nil
 	}
 
-	code := paddleErrorCode(body)
+	code := paddleErrorCode(responseBody)
 	switch {
+	case resp.StatusCode == http.StatusBadRequest:
+		record("invalid_argument")
+		return resp.Header, fmt.Errorf("paddle: %s: %s: %w", procedure, code, models.ErrInvalidArgument)
 	case resp.StatusCode == http.StatusNotFound:
 		record("not_found")
 		return resp.Header, fmt.Errorf("paddle: %s: %s: %w", procedure, code, models.ErrNotFound)
