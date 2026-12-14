@@ -7,6 +7,8 @@ venv/
 .venv/
 /models/
 .cache/
+proto/*_pb2.py
+proto/*_pb2_grpc.py
 proto/inference/*_pb2.py
 proto/inference/*_pb2_grpc.py
 
