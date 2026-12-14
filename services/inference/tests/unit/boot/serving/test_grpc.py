@@ -52,7 +52,7 @@ def _spy(monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple[str, obj
 
     monkeypatch.setattr(router.aio, "server", server)
     monkeypatch.setattr(router.health_pb2_grpc, "add_HealthServicer_to_server", register("health"))
-    monkeypatch.setattr(router.pb_grpc, "add_AIServiceServicer_to_server", register("ai"))
+    monkeypatch.setattr(router.pb_grpc, "add_InferenceServiceServicer_to_server", register("inference"))
     monkeypatch.setattr(router.reflection, "enable_server_reflection", lambda *a: calls.append(("reflection", a[0])))
     return fake
 
@@ -71,7 +71,7 @@ def test_build_server_registers_the_contract_and_binds(monkeypatch: pytest.Monke
     assert fake.max_concurrent_rpcs == 4
     assert fake.interceptors[0] is interceptor
     assert isinstance(fake.interceptors[1], ApiKeyAuthInterceptor)
-    assert calls[2][1].__class__.__name__ == "AIServiceServicer"
+    assert calls[2][1].__class__.__name__ == "InferenceServiceServicer"
     assert calls[3] == ("reflection", [router.SERVICE_NAME])
 
 
@@ -81,7 +81,7 @@ def test_reflection_stays_closed_outside_dev(monkeypatch: pytest.MonkeyPatch) ->
 
     router.build_server(_runtime("prod"))
 
-    assert [name for name, _ in calls] == ["server", "health", "ai"]
+    assert [name for name, _ in calls] == ["server", "health", "inference"]
 
 
 def test_a_port_that_cannot_bind_kills_the_boot(monkeypatch: pytest.MonkeyPatch) -> None:

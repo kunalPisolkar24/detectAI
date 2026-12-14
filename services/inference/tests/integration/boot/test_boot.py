@@ -22,8 +22,8 @@ from app.boot.serving.lifecycle import serve
 from app.config import Settings
 from app.inference.analysis import DocumentAnalysis
 from app.observability import NullObservability
-from proto import ai_service_pb2 as pb
-from proto import ai_service_pb2_grpc
+from proto.inference import inference_service_pb2 as pb
+from proto.inference import inference_service_pb2_grpc
 
 from .conftest import BlockingEngine, StubEngine, build_analysis
 
@@ -80,7 +80,7 @@ async def _serve_and_probe(analysis: DocumentAnalysis) -> None:
             response = await stub.Check(health_pb2.HealthCheckRequest(service=""))
             assert response.status == health_pb2.HealthCheckResponse.SERVING
             named = await stub.Check(
-                health_pb2.HealthCheckRequest(service="inference.v1.AIService")
+                health_pb2.HealthCheckRequest(service="inference.v1.InferenceService")
             )
             assert named.status == health_pb2.HealthCheckResponse.SERVING
 
@@ -107,7 +107,7 @@ async def _probe_the_text_limit() -> None:
     analysis = build_analysis(StubEngine(), max_text_chars=8)
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            detect = cast(Any, ai_service_pb2_grpc.AIServiceStub(channel).Detect)
+            detect = cast(Any, inference_service_pb2_grpc.InferenceServiceStub(channel).Detect)
             overlong = await _detect_code(
                 detect,
                 pb.DetectRequest(text="more than eight characters"),
@@ -126,7 +126,7 @@ def test_the_gate_rejects_unkeyed_calls_and_admits_keyed_ones(
 async def _probe_the_gate(analysis: DocumentAnalysis) -> None:
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            detect = cast(Any, ai_service_pb2_grpc.AIServiceStub(channel).Detect)
+            detect = cast(Any, inference_service_pb2_grpc.InferenceServiceStub(channel).Detect)
 
             unkeyed = await _detect_code(detect, pb.DetectRequest(text="x"))
             assert unkeyed == grpc.StatusCode.UNAUTHENTICATED
@@ -160,7 +160,7 @@ def test_the_streaming_rpc_answers_started_progress_and_the_result(
 async def _stream_a_document(analysis: DocumentAnalysis) -> None:
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            analyze = ai_service_pb2_grpc.AIServiceStub(channel).AnalyzeDocument
+            analyze = inference_service_pb2_grpc.InferenceServiceStub(channel).AnalyzeDocument
             request = pb.AnalyzeDocumentRequest(text="a handful of words to analyse")
             events = [
                 event
@@ -186,7 +186,7 @@ async def _probe_the_disconnect() -> None:
     analysis = build_analysis(engine)
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            analyze = ai_service_pb2_grpc.AIServiceStub(channel).AnalyzeDocument
+            analyze = inference_service_pb2_grpc.InferenceServiceStub(channel).AnalyzeDocument
             request = pb.AnalyzeDocumentRequest(text="a handful of words to analyse")
             call = analyze(request, metadata=(("x-api-key", _BOOT_KEY),))
             try:
@@ -203,7 +203,7 @@ async def _probe_the_disconnect() -> None:
                 await call.read()
 
             keyed = await _detect_code(
-                ai_service_pb2_grpc.AIServiceStub(channel).Detect,
+                inference_service_pb2_grpc.InferenceServiceStub(channel).Detect,
                 pb.DetectRequest(text="x"),
                 api_key=_BOOT_KEY,
             )
@@ -226,7 +226,7 @@ async def _probe_reflection(analysis: DocumentAnalysis) -> None:
             responses = await _reflection_responses(channel)
 
             services = responses[0].list_services_response.service
-            assert [service.name for service in services] == ["inference.v1.AIService"]
+            assert [service.name for service in services] == ["inference.v1.InferenceService"]
 
 
 def test_a_plane_without_reflection_keeps_the_schema_closed(
@@ -267,7 +267,7 @@ async def _probe_the_limit() -> None:
     analysis = build_analysis(engine)
     async for port, _serve, _health in _booted(analysis, max_inflight_requests=1):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            detect = cast(Any, ai_service_pb2_grpc.AIServiceStub(channel).Detect)
+            detect = cast(Any, inference_service_pb2_grpc.InferenceServiceStub(channel).Detect)
             metadata = (("x-api-key", _BOOT_KEY),)
 
             async def first_call(

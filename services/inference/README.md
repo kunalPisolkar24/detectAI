@@ -19,7 +19,7 @@ The server listens on `GRPC_PORT` (default `50051`).
 grpcurl -plaintext localhost:50051 grpc.health.v1.Health/Check
 ```
 
-`Check` returns `SERVING` for the overall service (`''`) and for `inference.v1.AIService`, and `NOT_FOUND` for any unknown service name.
+`Check` returns `SERVING` for the overall service (`''`) and for `inference.v1.InferenceService`, and `NOT_FOUND` for any unknown service name.
 
 ## Reflection
 
@@ -33,7 +33,7 @@ The prod plane registers nothing extra — the contract stays closed behind the 
 
 ## Contract
 
-`proto/ai_service.proto` defines the standing contract: `Detect` (unary) and `AnalyzeDocument` (server-streaming) under `inference.v1`. `make proto` generates the Python stubs beside it in `proto/`. The pinned semantics live in [specification/api-contract.md](specification/api-contract.md); the client-facing reference is [docs/reference/rpc-api.md](docs/reference/rpc-api.md).
+`proto/inference/inference_service.proto` defines the standing contract: `Detect` (unary) and `AnalyzeDocument` (server-streaming) under `inference.v1`. `make proto` generates the Python stubs beside it in `proto/`. The pinned semantics live in [specification/api-contract.md](specification/api-contract.md); the client-facing reference is [docs/reference/rpc-api.md](docs/reference/rpc-api.md).
 
 Every RPC except the health check demands `x-api-key` metadata matching `API_KEY`, answered `UNAUTHENTICATED` otherwise. The `MAX_TEXT_CHARS` submission bound (default 1,000,000) is enforced on both RPCs; a bad input answers `INVALID_ARGUMENT`, a saturated model answers `RESOURCE_EXHAUSTED`, and an unexpected failure answers `INTERNAL`.
 

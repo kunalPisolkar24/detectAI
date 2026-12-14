@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.handlers.ai.mapper import (
+from app.handlers.inference.mapper import (
     DEFAULT_MODEL_ID,
     normalize_model_id,
     should_send_progress,

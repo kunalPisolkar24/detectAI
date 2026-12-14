@@ -25,7 +25,7 @@ var File_users_inference_inference_service_proto protoreflect.FileDescriptor
 
 const file_users_inference_inference_service_proto_rawDesc = "" +
 	"\n" +
-	"'users/inference/inference_service.proto\x12\busers.v1\x1a\x1ainference/ai_service.proto2\xb7\x01\n" +
+	"'users/inference/inference_service.proto\x12\busers.v1\x1a\x19inference/detection.proto\x1a!inference/inference_service.proto2\xb7\x01\n" +
 	"\x10InferenceService\x12D\n" +
 	"\x06Detect\x12\x1b.inference.v1.DetectRequest\x1a\x1d.inference.v1.DetectionResult\x12]\n" +
 	"\x0fAnalyzeDocument\x12$.inference.v1.AnalyzeDocumentRequest\x1a\".inference.v1.AnalyzeDocumentEvent0\x01BRZPgithub.com/kunalPisolkar24/detectAI/services/users/proto/users/inference;usersv1b\x06proto3"

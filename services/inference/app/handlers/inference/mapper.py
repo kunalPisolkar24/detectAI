@@ -1,6 +1,7 @@
 """The wire boundary: the contract's messages from the plane's own results."""
 
-from proto import ai_service_pb2 as pb
+from proto.inference import detection_pb2
+from proto.inference import inference_service_pb2 as pb
 
 from ...inference.analysis import AnalysisFinished, AnalysisProgress, AnalysisStarted
 from ...inference.postprocessing import DocumentVerdict
@@ -21,18 +22,18 @@ def normalize_model_id(raw: str) -> str:
     return (raw or "").strip().lower() or DEFAULT_MODEL_ID
 
 
-def to_detection_result(model_id: str, verdict: DocumentVerdict) -> pb.DetectionResult:
+def to_detection_result(model_id: str, verdict: DocumentVerdict) -> detection_pb2.DetectionResult:
     """The verdict on the wire: percentages, and the confidence mirrors the winner."""
     ai_confidence = _percentage(verdict.ai_probability)
     human_confidence = _percentage(verdict.human_probability)
-    return pb.DetectionResult(
+    return detection_pb2.DetectionResult(
         model_id=model_id,
         is_ai_generated=verdict.is_ai_generated,
         confidence_score=ai_confidence if verdict.is_ai_generated else human_confidence,
         ai_confidence=ai_confidence,
         human_confidence=human_confidence,
         highlight_spans=[
-            pb.HighlightSpan(
+            detection_pb2.HighlightSpan(
                 char_start=span.char_start,
                 char_end=span.char_end,
                 ai_confidence=_percentage(span.ai_probability),

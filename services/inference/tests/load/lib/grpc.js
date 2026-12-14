@@ -4,7 +4,7 @@ import { getRuntimeConfig } from "./config.js";
 
 const config = getRuntimeConfig();
 const client = new grpc.Client();
-client.load([config.protoDir], "ai_service.proto");
+client.load([config.protoDir], "inference/inference_service.proto");
 
 let connected = false;
 
@@ -25,7 +25,7 @@ function ensureConnected() {
 
 export function invokeDetect({ text, modelId, tags = {}, metadata }) {
   return ensureConnected().invoke(
-    "inference.v1.AIService/Detect",
+    "inference.v1.InferenceService/Detect",
     { text, model_id: modelId },
     {
       metadata: metadata === undefined ? metadataFor(config.apiKey) : metadata,
@@ -49,7 +49,7 @@ function streamError(error) {
 export function invokeAnalyzeDocument({ text, modelId, tags = {}, metadata }) {
   const stream = new grpc.Stream(
     ensureConnected(),
-    "inference.v1.AIService/AnalyzeDocument",
+    "inference.v1.InferenceService/AnalyzeDocument",
     {
       metadata: metadata === undefined ? metadataFor(config.apiKey) : metadata,
       tags,

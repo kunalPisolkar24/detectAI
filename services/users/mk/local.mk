@@ -37,6 +37,7 @@ sqlc-generate:
 proto-sync:
 	cp ../chats/proto/chats/*.proto proto/chats/
 	sed -i 's|services/chats/proto/chats;chatv1|services/users/proto/chats;chatv1|' proto/chats/*.proto
-	cp ../inference/proto/ai_service.proto proto/inference/ai_service.proto
-	sed -i '/^package inference\.v1;$$/a option go_package = "github.com/kunalPisolkar24/detectAI/services/users/proto/inference;inferencev1";' proto/inference/ai_service.proto
+	mkdir -p proto/inference
+	cp ../inference/proto/inference/*.proto proto/inference/
+	sed -i 's|services/inference/proto/inference;inferencev1|services/users/proto/inference;inferencev1|' proto/inference/*.proto
 	cd proto && buf generate

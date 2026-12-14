@@ -5,7 +5,7 @@ from typing import cast
 
 import pytest
 
-from app.handlers.ai import ai_service
+from app.handlers.inference import inference_service
 from app.inference.analysis import (
     AnalysisFinished,
     AnalysisStarted,
@@ -93,7 +93,7 @@ def _text(words: int) -> str:
 
 def test_detect_returns_the_verdict() -> None:
     async def scenario() -> None:
-        verdict = await ai_service.detect(_analysis(), NullObservability(), _text(10), "spark")
+        verdict = await inference_service.detect(_analysis(), NullObservability(), _text(10), "spark")
 
         assert verdict.is_ai_generated is True
         assert verdict.ai_probability == 0.75
@@ -105,7 +105,7 @@ def test_detect_returns_the_verdict() -> None:
 def test_an_unknown_model_raises() -> None:
     async def scenario() -> None:
         with pytest.raises(UnknownModelError, match="nope is not served"):
-            await ai_service.detect(_analysis(), NullObservability(), _text(10), "nope")
+            await inference_service.detect(_analysis(), NullObservability(), _text(10), "nope")
 
     asyncio.run(scenario())
 
@@ -113,7 +113,7 @@ def test_an_unknown_model_raises() -> None:
 def test_a_broken_engine_propagates() -> None:
     async def scenario() -> None:
         with pytest.raises(RuntimeError, match="the graph is broken"):
-            await ai_service.detect(_analysis(failing=True), NullObservability(), _text(10), "spark")
+            await inference_service.detect(_analysis(failing=True), NullObservability(), _text(10), "spark")
 
     asyncio.run(scenario())
 
@@ -122,7 +122,7 @@ def test_analyze_yields_the_domain_events() -> None:
     async def scenario() -> None:
         events = [
             event
-            async for event in ai_service.analyze_document(
+            async for event in inference_service.analyze_document(
                 _analysis(), NullObservability(), _text(130), "spark"
             )
         ]
@@ -150,7 +150,7 @@ def test_a_disconnect_on_detect_is_marked_failed_and_propagates() -> None:
     analysis = cast(DocumentAnalysis, cast(object, CancellingAnalysis()))
 
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(ai_service.detect(analysis, seam, "x", "spark"))
+        asyncio.run(inference_service.detect(analysis, seam, "x", "spark"))
 
     assert seam.failures == ["CANCELLED"]
 
@@ -160,7 +160,7 @@ def test_a_disconnect_on_the_stream_is_marked_failed_and_propagates() -> None:
     analysis = cast(DocumentAnalysis, cast(object, CancellingAnalysis()))
 
     async def scenario() -> None:
-        events = ai_service.analyze_document(analysis, seam, "x", "spark")
+        events = inference_service.analyze_document(analysis, seam, "x", "spark")
         await events.__anext__()
         with pytest.raises(asyncio.CancelledError):
             await events.__anext__()

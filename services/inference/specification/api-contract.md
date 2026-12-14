@@ -1,6 +1,6 @@
 # Inference — API Contract
 
-The wire contract for `inference.v1.AIService`, implemented in `api/proto/ai_service.proto`, `app/serving/`, and pinned by `tests/unit/serving/test_contract.py`. The user-facing version is [docs/reference/rpc-api.md](../docs/reference/rpc-api.md).
+The wire contract for `inference.v1.InferenceService`, implemented in `proto/inference/inference_service.proto`, `app/handlers/inference/`, and pinned by `tests/unit/handlers/inference/test_contract.py`. The user-facing version is [docs/reference/rpc-api.md](../docs/reference/rpc-api.md).
 
 ## Scope
 
@@ -13,7 +13,7 @@ The wire contract for `inference.v1.AIService`, implemented in `api/proto/ai_ser
 ## The contract
 
 ```proto
-service AIService {
+service InferenceService {
   rpc Detect (DetectRequest) returns (DetectionResult) {}
   rpc AnalyzeDocument (AnalyzeDocumentRequest) returns (stream AnalyzeDocumentEvent) {}
 }
@@ -32,8 +32,8 @@ Both requests carry `text` and `model_id`. `DetectionResult` carries `model_id`,
 | Offsets | `char_start`/`char_end` are character offsets into the submitted text, which is never rewritten |
 | Spans | one per scored region, in order; adjacent spans are not merged |
 | Progress | at most 20 events; the last is always sent |
-| Health | `SERVING` for `''` and `inference.v1.AIService`; open without a key |
-| Reflection | dev only, open, advertising `inference.v1.AIService` |
+| Health | `SERVING` for `''` and `inference.v1.InferenceService`; open without a key |
+| Reflection | dev only, open, advertising `inference.v1.InferenceService` |
 
 ## Errors
 
@@ -70,7 +70,7 @@ sequenceDiagram
 
 ## Codegen and consumers
 
-`make proto` generates stubs into `app/serving/generated/`; they are gitignored and regenerated in the Docker build. The web BFF still carries a hand-synced `aidetection` copy, so its `aidetection.AIService` probes no longer resolve against this server — that adaptation is a web-side slice.
+`make proto` generates stubs into `proto/inference/`; they are gitignored and regenerated in the Docker build. The web BFF still carries a hand-synced `aidetection` copy, so its `aidetection.AIService` probes no longer resolve against this server — that adaptation is a web-side slice.
 
 ## Decisions
 

@@ -16,7 +16,7 @@ import (
 
 // TestInferenceClientAgainstPythonServer exercises the connect gRPC-protocol
 // client against a real grpcio server. It is opt-in: set INFERENCE_SPIKE_URL
-// (and INFERENCE_SPIKE_API_KEY) to a running Python AIService.
+// (and INFERENCE_SPIKE_API_KEY) to a running Python InferenceService.
 func TestInferenceClientAgainstPythonServer(t *testing.T) {
 	baseURL := os.Getenv("INFERENCE_SPIKE_URL")
 	if baseURL == "" {

@@ -8,14 +8,14 @@ import grpc
 import pytest
 from grpc import aio
 
-from app.handlers.ai.servicer import AIServiceServicer
+from app.handlers.inference.servicer import InferenceServiceServicer
 from app.inference.analysis import AnalysisStarted, DocumentAnalysis
 from app.inference.engine import Engine
 from app.inference.preprocessing import DocumentPreprocessor, Encoding
 from app.inference.runtime import build_runtime
 from app.observability import NullObservability
 from app.observability.contract import Observability
-from proto import ai_service_pb2 as pb
+from proto.inference import inference_service_pb2 as pb
 from tests.support.observability import RecordingObservability
 
 
@@ -102,7 +102,7 @@ def _servicer(
     models: tuple[str, ...] = ("spark",),
     engine: StubEngine | None = None,
     observability: Observability | None = None,
-) -> AIServiceServicer:
+) -> InferenceServiceServicer:
     if engine is None:
         engine = FailingEngine() if failing else StubEngine(probability=probability)
     preprocessor = DocumentPreprocessor(
@@ -122,7 +122,7 @@ def _servicer(
         for key in models
     }
     seam = observability or NullObservability()
-    return AIServiceServicer(
+    return InferenceServiceServicer(
         DocumentAnalysis(runtimes, threshold=0.5, observability=seam),
         seam,
     )
@@ -329,7 +329,7 @@ class CancellingAnalysis:
 
 def test_a_disconnect_on_detect_is_marked_failed_and_propagates() -> None:
     seam = RecordingObservability()
-    servicer = AIServiceServicer(cast(DocumentAnalysis, cast(object, CancellingAnalysis())), seam)
+    servicer = InferenceServiceServicer(cast(DocumentAnalysis, cast(object, CancellingAnalysis())), seam)
 
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(
@@ -341,7 +341,7 @@ def test_a_disconnect_on_detect_is_marked_failed_and_propagates() -> None:
 
 def test_a_disconnect_on_the_stream_is_marked_failed_and_propagates() -> None:
     seam = RecordingObservability()
-    servicer = AIServiceServicer(cast(DocumentAnalysis, cast(object, CancellingAnalysis())), seam)
+    servicer = InferenceServiceServicer(cast(DocumentAnalysis, cast(object, CancellingAnalysis())), seam)
 
     async def scenario() -> None:
         events = servicer.AnalyzeDocument(

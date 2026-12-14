@@ -98,7 +98,7 @@ def test_the_probe_services_are_kept_out_of_the_traffic(receiver: str) -> None:
         assert filter_ is not None
         assert filter_(_Details("/grpc.health.v1.Health/Check")) is False
         assert filter_(_Details("/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo")) is False
-        assert filter_(_Details("/inference.v1.AIService/Detect")) is True
+        assert filter_(_Details("/inference.v1.InferenceService/Detect")) is True
     finally:
         wired.observability.shutdown()
 

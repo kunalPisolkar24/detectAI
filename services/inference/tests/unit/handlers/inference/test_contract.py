@@ -1,11 +1,12 @@
 """The generated contract: package, RPC surface, and message shapes pinned against drift."""
 
-from proto import ai_service_pb2 as pb
-from proto import ai_service_pb2_grpc as pb_grpc
+from proto.inference import detection_pb2
+from proto.inference import inference_service_pb2 as pb
+from proto.inference import inference_service_pb2_grpc as pb_grpc
 
 
 def _service():
-    return pb.DESCRIPTOR.services_by_name["AIService"]
+    return pb.DESCRIPTOR.services_by_name["InferenceService"]
 
 
 def test_the_contract_serves_inference_v1() -> None:
@@ -35,7 +36,7 @@ def test_both_requests_carry_text_and_model_id() -> None:
 
 
 def test_the_result_is_lean_and_echoes_the_model_id() -> None:
-    assert set(pb.DetectionResult.DESCRIPTOR.fields_by_name) == {
+    assert set(detection_pb2.DetectionResult.DESCRIPTOR.fields_by_name) == {
         "model_id",
         "is_ai_generated",
         "confidence_score",
@@ -51,7 +52,7 @@ def test_the_event_stream_is_started_progress_result() -> None:
 
 
 def test_a_span_is_char_offsets_plus_ai_confidence() -> None:
-    assert set(pb.HighlightSpan.DESCRIPTOR.fields_by_name) == {
+    assert set(detection_pb2.HighlightSpan.DESCRIPTOR.fields_by_name) == {
         "char_start",
         "char_end",
         "ai_confidence",
@@ -59,4 +60,4 @@ def test_a_span_is_char_offsets_plus_ai_confidence() -> None:
 
 
 def test_the_generated_grpc_stub_resolves_its_pb2_module() -> None:
-    assert pb_grpc.AIServiceStub is not None
+    assert pb_grpc.InferenceServiceStub is not None

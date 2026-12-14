@@ -16,7 +16,7 @@
 
 | Target | Action |
 | --- | --- |
-| `proto` | generate Python gRPC stubs from `proto/ai_service.proto` into `proto/` |
+| `proto` | generate Python gRPC stubs from `proto/inference/inference_service.proto` into `proto/` |
 
 ## Tests — `mk/tests.mk`
 

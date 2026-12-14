@@ -75,7 +75,7 @@ services/inference/
 | Fact | Value |
 | --- | --- |
 | Port | `50051` (`GRPC_PORT`) |
-| Contract | `inference.v1.AIService`, `proto/ai_service.proto` |
+| Contract | `inference.v1.InferenceService`, `proto/inference/inference_service.proto` |
 | Methods | `Detect` (unary), `AnalyzeDocument` (server-streaming) |
 | Auth | `x-api-key` metadata; health and dev reflection are open |
 | Models | `spark` (default), `flare`; `ENABLED_MODELS` chooses per process |

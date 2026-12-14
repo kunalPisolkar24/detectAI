@@ -22,7 +22,7 @@ The diagrams below are deliberately small: each answers one question.
 ```mermaid
 classDiagram
     class ApiKeyAuthInterceptor
-    class AIServiceServicer
+    class InferenceServiceServicer
     class DocumentAnalysis {
         +analyze(text, model_id)
         +stream(text, model_id)
@@ -41,8 +41,8 @@ classDiagram
     }
     class ModelRuntime
 
-    ApiKeyAuthInterceptor <|.. AIServiceServicer : gates every call
-    AIServiceServicer o--> DocumentAnalysis : the one use case
+    ApiKeyAuthInterceptor <|.. InferenceServiceServicer : gates every call
+    InferenceServiceServicer o--> DocumentAnalysis : the one use case
     DocumentAnalysis o--> ModelRuntime : one per model_id
     ModelRuntime o--> Engine : the scoring port
     DocumentAnalysis ..> Observability : annotate and record
@@ -65,7 +65,7 @@ classDiagram
     }
     class handlers {
         <<package>>
-        +AIServiceServicer
+        +InferenceServiceServicer
         +detect()
         +analyze_document()
     }
@@ -162,10 +162,10 @@ sequenceDiagram
 - `app/boot/assembly/runtime.py` — the built service and its teardown order.
 - `app/boot/serving/grpc.py` — server assembly, registration, and the port bind.
 - `app/boot/serving/lifecycle.py` — stop signals, health transition, graceful drain.
-- `app/handlers/ai/` — the AIService servicer, primitive RPC handlers, wire mapper, and error mapping.
+- `app/handlers/inference/` — the InferenceService servicer, primitive RPC handlers, wire mapper, and error mapping.
 - `app/handlers/interceptors/` — the auth interceptor.
 - `app/inference/analysis.py` — the use case behind both RPCs.
-- `proto/ai_service.proto` — the contract; `make proto` generates its stubs beside it.
+- `proto/inference/inference_service.proto` — the contract; `make proto` generates its stubs beside it.
 
 ## Next
 

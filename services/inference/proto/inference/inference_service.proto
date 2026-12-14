@@ -2,9 +2,13 @@ syntax = "proto3";
 
 package inference.v1;
 
-service AIService {
-  rpc Detect (DetectRequest) returns (DetectionResult) {}
-  rpc AnalyzeDocument (AnalyzeDocumentRequest) returns (stream AnalyzeDocumentEvent) {}
+import "inference/detection.proto";
+
+option go_package = "github.com/kunalPisolkar24/detectAI/services/inference/proto/inference;inferencev1";
+
+service InferenceService {
+  rpc Detect(DetectRequest) returns (DetectionResult);
+  rpc AnalyzeDocument(AnalyzeDocumentRequest) returns (stream AnalyzeDocumentEvent);
 }
 
 message DetectRequest {
@@ -33,19 +37,4 @@ message AnalyzeDocumentEvent {
     AnalyzeDocumentProgress progress = 2;
     DetectionResult result = 3;
   }
-}
-
-message HighlightSpan {
-  int32 char_start = 1;
-  int32 char_end = 2;
-  float ai_confidence = 3;
-}
-
-message DetectionResult {
-  string model_id = 1;
-  bool is_ai_generated = 2;
-  float confidence_score = 3;
-  float ai_confidence = 4;
-  float human_confidence = 5;
-  repeated HighlightSpan highlight_spans = 6;
 }

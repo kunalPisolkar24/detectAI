@@ -70,7 +70,7 @@ func TestDownstreamInterceptorStreamingRecordsOnEOF(t *testing.T) {
 	next := connect.StreamingClientFunc(func(context.Context, connect.Spec) connect.StreamingClientConn {
 		return &fakeClientConn{receiveErr: io.EOF}
 	})
-	spec := connect.Spec{Procedure: "/inference.v1.AIService/AnalyzeDocument"}
+	spec := connect.Spec{Procedure: "/inference.v1.InferenceService/AnalyzeDocument"}
 	conn := interceptor.WrapStreamingClient(next)(context.Background(), spec)
 
 	_ = conn.Spec()

@@ -6,8 +6,9 @@ import asyncio
 
 from grpc import aio
 
-from proto import ai_service_pb2 as pb
-from proto import ai_service_pb2_grpc as pb_grpc
+from proto.inference import detection_pb2
+from proto.inference import inference_service_pb2 as pb
+from proto.inference import inference_service_pb2_grpc as pb_grpc
 
 from ...inference.analysis import (
     AnalysisFinished,
@@ -17,7 +18,7 @@ from ...inference.analysis import (
 )
 from ...inference.errors import InferenceError
 from ...observability.contract import Observability
-from . import ai_service
+from . import inference_service
 from .errors import abort
 from .mapper import (
     normalize_model_id,
@@ -29,7 +30,7 @@ from .mapper import (
 )
 
 
-class AIServiceServicer(pb_grpc.AIServiceServicer):
+class InferenceServiceServicer(pb_grpc.InferenceServiceServicer):
     def __init__(self, analysis: DocumentAnalysis, observability: Observability) -> None:
         self._analysis = analysis
         self._observability = observability
@@ -37,11 +38,11 @@ class AIServiceServicer(pb_grpc.AIServiceServicer):
     async def Detect(
         self,
         request: pb.DetectRequest,
-        context: aio.ServicerContext[pb.DetectRequest, pb.DetectionResult],
-    ) -> pb.DetectionResult:
+        context: aio.ServicerContext[pb.DetectRequest, detection_pb2.DetectionResult],
+    ) -> detection_pb2.DetectionResult:
         model_id = normalize_model_id(request.model_id)
         try:
-            verdict = await ai_service.detect(
+            verdict = await inference_service.detect(
                 self._analysis, self._observability, request.text, model_id
             )
         except asyncio.CancelledError:
@@ -58,7 +59,7 @@ class AIServiceServicer(pb_grpc.AIServiceServicer):
         model_id = normalize_model_id(request.model_id)
         last_sent = 0
         try:
-            events = ai_service.analyze_document(
+            events = inference_service.analyze_document(
                 self._analysis, self._observability, request.text, model_id
             )
             async for event in events:

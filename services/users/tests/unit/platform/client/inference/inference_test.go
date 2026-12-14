@@ -23,7 +23,7 @@ type fakeInference struct {
 	apiKey string
 }
 
-var _ inferencev1connect.AIServiceHandler = (*fakeInference)(nil)
+var _ inferencev1connect.InferenceServiceHandler = (*fakeInference)(nil)
 
 func (f *fakeInference) Detect(_ context.Context, req *connect.Request[inferencev1.DetectRequest]) (*connect.Response[inferencev1.DetectionResult], error) {
 	f.apiKey = req.Header().Get("x-api-key")
@@ -44,7 +44,7 @@ func (f *fakeInference) AnalyzeDocument(_ context.Context, req *connect.Request[
 func newFakeServer(t *testing.T, fake *fakeInference) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	path, handler := inferencev1connect.NewAIServiceHandler(fake)
+	path, handler := inferencev1connect.NewInferenceServiceHandler(fake)
 	mux.Handle(path, handler)
 	srv := httptest.NewUnstartedServer(h2c.NewHandler(mux, &http2.Server{}))
 	srv.Start()
