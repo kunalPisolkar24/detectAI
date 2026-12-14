@@ -100,6 +100,103 @@ func TestRestoreWithoutSnapshotStartsFresh(t *testing.T) {
 	}
 }
 
+func TestProjectRootHonorsXDGDataHome(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", "/xdgdata")
+	root, err := state.ProjectRoot("detectai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join("/xdgdata", "orbit", "detectai"); root != want {
+		t.Errorf("root = %q, want %q", root, want)
+	}
+}
+
+func TestNewLedgerStoreScopesDirAndMigratesLegacy(t *testing.T) {
+	xdg := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", xdg)
+	legacyFile := filepath.Join(xdg, "orbit", "state", "infra", "floci", "latest.tfstate")
+	if err := os.MkdirAll(filepath.Dir(legacyFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyFile, []byte(validState), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := state.NewLedgerStore("detectai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(xdg, "orbit", "detectai", "state"); store.Dir != want {
+		t.Errorf("store dir = %q, want %q", store.Dir, want)
+	}
+	if _, err := os.Stat(filepath.Join(store.Dir, "infra", "floci", "latest.tfstate")); err != nil {
+		t.Errorf("legacy snapshot should migrate into the project dir: %v", err)
+	}
+	if _, err := os.Stat(legacyFile); !os.IsNotExist(err) {
+		t.Errorf("legacy snapshot should be gone after migration, stat err = %v", err)
+	}
+}
+
+func TestNewLedgerStoreLeavesLegacyWhenTargetExists(t *testing.T) {
+	xdg := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", xdg)
+	legacyFile := filepath.Join(xdg, "orbit", "state", "infra", "floci", "latest.tfstate")
+	if err := os.MkdirAll(filepath.Dir(legacyFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyFile, []byte(validState), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(xdg, "orbit", "detectai", "state"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := state.NewLedgerStore("detectai"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(legacyFile); err != nil {
+		t.Errorf("legacy snapshot should be left alone when the project dir exists: %v", err)
+	}
+}
+
+func TestNewLedgerStoreRejectsInvalidProject(t *testing.T) {
+	for _, project := range []string{"", "../evil", "a/b"} {
+		if _, err := state.NewLedgerStore(project); err == nil {
+			t.Errorf("project %q should be rejected", project)
+		}
+	}
+}
+
+func TestRestoreFromRejectsOtherProjectSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	path := writeSnapshot(t, dir, "observability", "floci", validState, `{"project":"otherproj","slug":"observability","plane":"floci","serial":7}`)
+	client := &fakeS3{objectHeadErr: missingLedger()}
+	store := storeWith(client, dir)
+	store.Project = "detectai"
+	_, err := store.RestoreFrom(context.Background(), "floci", "observability", testBackend(), nil, path, true)
+	if err == nil || !strings.Contains(err.Error(), "belongs to project") {
+		t.Fatalf("err = %v, want project provenance refusal", err)
+	}
+	if client.putKey != "" {
+		t.Errorf("nothing should be written: %q", client.putKey)
+	}
+}
+
+func TestRestoreFromAcceptsLegacyMetaWithoutProject(t *testing.T) {
+	dir := t.TempDir()
+	path := writeSnapshot(t, dir, "observability", "floci", validState, `{"slug":"observability","plane":"floci","serial":7}`)
+	client := &fakeS3{objectHeadErr: missingLedger()}
+	store := storeWith(client, dir)
+	store.Project = "detectai"
+	notes, err := store.RestoreFrom(context.Background(), "floci", "observability", testBackend(), nil, path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || client.putKey != testBackend().Key {
+		t.Fatalf("notes = %v, put key = %q", notes, client.putKey)
+	}
+}
+
 func TestRemoveLocalSnapshots(t *testing.T) {
 	dir := t.TempDir()
 	writeSnapshot(t, dir, "observability", "floci", validState, `{"slug":"observability","plane":"floci","serial":7}`)
@@ -337,6 +434,25 @@ func TestPurgeMissingBucketIsAlreadyGone(t *testing.T) {
 	}
 	if client.bucketDeleted {
 		t.Error("bucket delete should not run when the bucket is already gone")
+	}
+}
+
+func TestStatusPaginationDoesNotConverge(t *testing.T) {
+	client := &fakeS3{endlessTruncated: true}
+	_, err := storeWith(client, t.TempDir()).Status(context.Background(), "floci", "observability", testBackend(), nil)
+	if err == nil || !strings.Contains(err.Error(), "did not converge") {
+		t.Fatalf("err = %v, want pagination convergence error", err)
+	}
+}
+
+func TestPurgePaginationDoesNotConverge(t *testing.T) {
+	client := &fakeS3{endlessTruncated: true}
+	_, err := storeWith(client, t.TempDir()).Purge(context.Background(), "floci", "observability", testBackend(), nil)
+	if err == nil || !strings.Contains(err.Error(), "did not converge") {
+		t.Fatalf("err = %v, want pagination convergence error", err)
+	}
+	if client.bucketDeleted {
+		t.Error("bucket delete should not run when version listing never converges")
 	}
 }
 

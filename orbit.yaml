@@ -1,4 +1,5 @@
 version: 1
+project: detectai
 
 defaults:
   region: ap-southeast-2
@@ -24,7 +25,7 @@ policies:
         - s3:GetBucketVersioning
         - s3:PutBucketVersioning
       resources:
-        - arn:aws:s3:::detectai-${slug}-tfstate-${account}
+        - arn:aws:s3:::${bucket}
     - sid: RunTerraformStateObjects
       actions:
         - s3:GetObject
@@ -33,7 +34,7 @@ policies:
         - s3:DeleteObject
         - s3:DeleteObjectVersion
       resources:
-        - arn:aws:s3:::detectai-${slug}-tfstate-${account}/*
+        - arn:aws:s3:::${bucket}/*
 
   infra_fabric:
     - sid: ManageQueueFabric
@@ -187,18 +188,18 @@ layers:
     stacks:
       - name: infra
         slug: infra
-        seeder_role: detectai-infra-seeder
+        seeder_role: ${project}-infra-seeder
         driver: terraform
         seeder_policy: [infra_fabric]
-        values: infra/envs/.env
-        terraform: infra/terraform
+        values: iac/infra/envs/.env
+        terraform: iac/infra/terraform
     components:
       - id: db
         label: Postgres
         stack: infra
         resources:
           - type: aurora_cluster
-            name: detectai-dev-users
+            name: ${project}-dev-users
             attributes:
               engine: aurora-postgresql
               engine_version: "16.4"
@@ -212,21 +213,21 @@ layers:
               deletion_protection: false
               skip_final_snapshot: true
         provides: [db_connection_urls]
-        compose: infra/docker/postgres/compose.yml
+        compose: iac/infra/docker/postgres/compose.yml
 
       - id: cache
         label: Cache
         stack: infra
         resources:
           - type: elasticache_serverless
-            name: detectai-dev-cache
+            name: ${project}-dev-cache
             attributes:
               engine: redis
               major_engine_version: "7"
               max_data_storage_gb: 5
               max_ecpu_per_second: 5000
         provides: [cache_endpoint_urls]
-        compose: infra/docker/redis/compose.yml
+        compose: iac/infra/docker/redis/compose.yml
 
       - id: queue
         label: Queue
@@ -242,19 +243,19 @@ layers:
             attributes:
               dlq: ""
         provides: [queue_urls]
-        compose: infra/docker/elasticmq/compose.yml
+        compose: iac/infra/docker/elasticmq/compose.yml
 
       - id: mongo
         label: Mongo
         stack: infra
         resources:
           - type: mongodbatlas_cluster
-            name: detectai-dev-mongo
+            name: ${project}-dev-mongo
             attributes:
               region: AP_SOUTHEAST_2
               tier: M0
         provides: [atlas_connection_uris]
-        compose: infra/docker/mongo/compose.yml
+        compose: iac/infra/docker/mongo/compose.yml
 
   - name: secrets
     planes: [floci, aws]
@@ -268,65 +269,65 @@ layers:
     stacks:
       - name: chats
         slug: chats
-        seeder_role: detectai-chats-seeder
+        seeder_role: ${project}-chats-seeder
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/chats/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: document-parser
         slug: document-parser
-        seeder_role: detectai-document-parser-seeder
+        seeder_role: ${project}-document-parser-seeder
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/document-parser/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: inference
         slug: inference
-        seeder_role: detectai-inference-seeder
+        seeder_role: ${project}-inference-seeder
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/inference/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: payment-webhook
         slug: payment-webhook
-        seeder_role: detectai-payment-webhook-seeder
+        seeder_role: ${project}-payment-webhook-seeder
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/payment-webhook/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: users
         slug: users
-        seeder_role: detectai-users-seeder
+        seeder_role: ${project}-users-seeder
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/users/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: scheduler
         slug: scheduler
-        seeder_role: detectai-scheduler-seeder
+        seeder_role: ${project}-scheduler-seeder
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/scheduler/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
 
       - name: workers
         slug: workers
-        seeder_role: detectai-workers-seeder
+        seeder_role: ${project}-workers-seeder
         driver: terraform
         seeder_policy: [service_secrets]
         values: services/workers/infra/environments/.env
-        terraform: tools/tfctl/app/kinds/secrets/stack
+        terraform: iac/config/terraform
         tags: [service]
     components:
       - id: chats-secrets
@@ -334,11 +335,11 @@ layers:
         stack: chats
         resources:
           - type: secrets_blob
-            name: detectai/chats/secrets
+            name: ${project}/chats/secrets
             attributes:
               keys: [NEW_RELIC_LICENSE_KEY, MONGO_URI, API_KEY]
           - type: ssm_parameters
-            name: /detectai/chats/
+            name: /${project}/chats/
             attributes:
               optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
@@ -366,12 +367,12 @@ layers:
         stack: document-parser
         resources:
           - type: secrets_blob
-            name: detectai/document-parser/secrets
+            name: ${project}/document-parser/secrets
             attributes:
               optional_keys: [NEW_RELIC_LICENSE_KEY]
               keys: [API_KEY, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
-            name: /detectai/document-parser/
+            name: /${project}/document-parser/
             attributes:
               optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
@@ -400,12 +401,12 @@ layers:
         stack: inference
         resources:
           - type: secrets_blob
-            name: detectai/inference/secrets
+            name: ${project}/inference/secrets
             attributes:
               optional_keys: [HF_TOKEN, NEW_RELIC_LICENSE_KEY]
               keys: [API_KEY, HF_TOKEN, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
-            name: /detectai/inference/
+            name: /${project}/inference/
             attributes:
               optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
@@ -446,11 +447,11 @@ layers:
         stack: payment-webhook
         resources:
           - type: secrets_blob
-            name: detectai/payment-webhook/secrets
+            name: ${project}/payment-webhook/secrets
             attributes:
               keys: [PADDLE_WEBHOOK_SECRET, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
-            name: /detectai/payment-webhook/
+            name: /${project}/payment-webhook/
             attributes:
               optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
@@ -474,12 +475,12 @@ layers:
         stack: users
         resources:
           - type: secrets_blob
-            name: detectai/users/secrets
+            name: ${project}/users/secrets
             attributes:
               optional_keys: [IPGEOLOCATION_API_KEY, PADDLE_API_KEY]
               keys: [API_KEY, DATABASE_URL, TOKEN_SIGNING_KEY, IPGEOLOCATION_API_KEY, CHATS_API_KEY, INFERENCE_API_KEY, PADDLE_API_KEY, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
-            name: /detectai/users/
+            name: /${project}/users/
             attributes:
               optional_keys: [RATE_LIMIT_READ_MAX, RATE_LIMIT_WRITE_MAX, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
@@ -518,11 +519,11 @@ layers:
         stack: scheduler
         resources:
           - type: secrets_blob
-            name: detectai/scheduler/secrets
+            name: ${project}/scheduler/secrets
             attributes:
               keys: [USERS_API_KEY, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
-            name: /detectai/scheduler/
+            name: /${project}/scheduler/
             attributes:
               optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
@@ -552,11 +553,11 @@ layers:
         stack: workers
         resources:
           - type: secrets_blob
-            name: detectai/workers/secrets
+            name: ${project}/workers/secrets
             attributes:
               keys: [USERS_API_KEY, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
-            name: /detectai/workers/
+            name: /${project}/workers/
             attributes:
               optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
               keys:
@@ -586,8 +587,8 @@ layers:
         stack: chats
         compose: services/chats/infra/compose/compose.yml
         consumes:
-          - {key: MONGO_URI, stack: infra, output: atlas_connection_uris, item: detectai-dev-mongo, optional: true}
-          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: detectai-dev-cache, optional: true}
+          - {key: MONGO_URI, stack: infra, output: atlas_connection_uris, item: "${project}-dev-mongo", optional: true}
+          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: "${project}-dev-cache", optional: true}
 
       - id: document-parser
         label: Document parser
@@ -611,8 +612,8 @@ layers:
         stack: users
         compose: services/users/infra/compose/compose.yml
         consumes:
-          - {key: DATABASE_URL, stack: infra, output: db_connection_urls, item: detectai-dev-users, optional: true}
-          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: detectai-dev-cache, optional: true}
+          - {key: DATABASE_URL, stack: infra, output: db_connection_urls, item: "${project}-dev-users", optional: true}
+          - {key: REDIS_ENDPOINT, stack: infra, output: cache_endpoint_urls, item: "${project}-dev-cache", optional: true}
 
       - id: scheduler
         label: Scheduler
@@ -638,10 +639,10 @@ layers:
     stacks:
       - name: observability
         slug: observability
-        seeder_role: detectai-observability-seeder
+        seeder_role: ${project}-observability-seeder
         driver: terraform
-        values: observability/envs/.env
-        terraform: observability/terraform
+        values: iac/observability/envs/.env
+        terraform: iac/observability/terraform
     components:
       - id: observability
         label: Observability

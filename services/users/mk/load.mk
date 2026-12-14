@@ -7,8 +7,8 @@ COMPOSE_K6 := docker compose -f infra/compose/compose.k6.yml
 LOAD_PROJECT := users-load
 LOAD_E2E_PROJECT := e2e-users
 
-MONGO_ENV_FILE := $(if $(wildcard ../../infra/docker/mongo/.env),../../infra/docker/mongo/.env,../../infra/docker/mongo/.env.example)
-MONGO_COMPOSE := docker compose --env-file $(MONGO_ENV_FILE) -f ../../infra/docker/mongo/compose.yml
+MONGO_ENV_FILE := $(if $(wildcard ../../iac/infra/docker/mongo/.env),../../iac/infra/docker/mongo/.env,../../iac/infra/docker/mongo/.env.example)
+MONGO_COMPOSE := docker compose --env-file $(MONGO_ENV_FILE) -f ../../iac/infra/docker/mongo/compose.yml
 
 # SCENARIO comes only from the file; missing or bare -> smoke.
 LOAD_FILE_SCENARIO := $(shell test -f $(LOAD_ENV_FILE) && sed -n 's/^SCENARIO=[[:space:]]*//p' $(LOAD_ENV_FILE) | head -n1 | tr -d ' \r')

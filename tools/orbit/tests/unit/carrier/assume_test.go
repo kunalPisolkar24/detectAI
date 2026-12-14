@@ -310,6 +310,19 @@ func TestDropSeederAlreadyGone(t *testing.T) {
 	}
 }
 
+func TestDropSeederRoleCheckErrorPropagates(t *testing.T) {
+	dir := t.TempDir()
+	iamClient := &fakeIAM{roleErr: errors.New("connection refused")}
+	assumer := testAssumer(dir, &fakeSTS{}, &fakeAssume{})
+	assumer.IAMFor = func(string) carrier.IAMAPI { return iamClient }
+
+	notes, err := assumer.DropSeeder(context.Background(), "floci", "000000000000", stacksWithRoles("chats")[0])
+	if err == nil || !strings.Contains(err.Error(), "check seeder role detectai-chats-seeder") {
+		t.Fatalf("err = %v (notes %v), want role check error", err, notes)
+	}
+	assertCalls(t, iamClient.calls, []string{"get-role"})
+}
+
 func TestDropSeederDevIsNoop(t *testing.T) {
 	iamClient := &fakeIAM{}
 	assumer := testAssumer(t.TempDir(), &fakeSTS{}, &fakeAssume{})

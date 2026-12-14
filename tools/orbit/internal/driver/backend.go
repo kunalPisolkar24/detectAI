@@ -6,6 +6,10 @@ import (
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
 )
 
+func BucketName(project, slug, account string) string {
+	return fmt.Sprintf("%s-%s-tfstate-%s", project, slug, account)
+}
+
 func BackendFor(m *manifest.Manifest, stack manifest.Stack, plane, account string) Backend {
 	region := stack.Region
 	if region == "" {
@@ -16,7 +20,7 @@ func BackendFor(m *manifest.Manifest, stack manifest.Stack, plane, account strin
 		key = fmt.Sprintf("%s/%s/terraform.tfstate", stack.Slug, plane)
 	}
 	return Backend{
-		Bucket:   fmt.Sprintf("detectai-%s-tfstate-%s", stack.Slug, account),
+		Bucket:   BucketName(m.Project, stack.Slug, account),
 		Key:      key,
 		Region:   region,
 		Endpoint: m.Planes[plane].Endpoint,

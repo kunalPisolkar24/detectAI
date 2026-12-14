@@ -1,15 +1,15 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
 
-PROD_ENV := infra/docker/prod/.env
-PROD_ENV_EXAMPLE := infra/docker/prod/.env.example
-PROD_COMPOSE_FILE := infra/docker/prod/compose.yml
-PROD_FLOCI_COMPOSE_FILE := infra/docker/prod/compose.floci.yml
-PROD_EXPORTERS_FLOCI_COMPOSE_FILE := infra/docker/prod/compose.exporters.floci.yml
-PROD_GPU_COMPOSE_FILE := infra/docker/prod/compose.gpu.yml
-LOCAL_ENV := infra/docker/local/.env
-LOCAL_ENV_EXAMPLE := infra/docker/local/.env.example
-LOCAL_COMPOSE_FILE := infra/docker/local/compose.yml
+PROD_ENV := iac/infra/docker/prod/.env
+PROD_ENV_EXAMPLE := iac/infra/docker/prod/.env.example
+PROD_COMPOSE_FILE := iac/infra/docker/prod/compose.yml
+PROD_FLOCI_COMPOSE_FILE := iac/infra/docker/prod/compose.floci.yml
+PROD_EXPORTERS_FLOCI_COMPOSE_FILE := iac/infra/docker/prod/compose.exporters.floci.yml
+PROD_GPU_COMPOSE_FILE := iac/infra/docker/prod/compose.gpu.yml
+LOCAL_ENV := iac/infra/docker/local/.env
+LOCAL_ENV_EXAMPLE := iac/infra/docker/local/.env.example
+LOCAL_COMPOSE_FILE := iac/infra/docker/local/compose.yml
 
 FLOCI_ENDPOINT ?= http://localhost:4566
 FLOCI_NETWORK ?= documents_default
@@ -97,7 +97,7 @@ help:
 	@printf "  make build STACK=local SERVICE=frontend\n"
 	@printf "  make prod-logs SERVICE=worker-analytics\n"
 	@printf "  make local-logs SERVICE=frontend\n\n"
-	@printf "Terraform (infra/terraform, ENV=floci|prod)\n"
+	@printf "Terraform (iac/infra/terraform, ENV=floci|prod)\n"
 	@printf "  make tf-fmt            Check terraform formatting\n"
 	@printf "  make tf-validate       init + validate + test (mocked)\n"
 	@printf "  make tf-test           terraform test (unit, mocked)\n"
@@ -109,7 +109,7 @@ help:
 	@printf "  make tf-destroy-local  alias: tf-destroy ENV=floci\n\n"
 	@printf "Floci (FLOCI_ENDPOINT=$(FLOCI_ENDPOINT))\n"
 	@printf "  make floci-verify      Check emulator APIs + secrets exist\n"
-	@printf "  make prod-floci-bootstrap Bootstrap: tf-apply ENV=floci + verify + DATABASE_URL hint (seed service planes with tfctl)\n"
+	@printf "  make prod-floci-bootstrap Bootstrap: tf-apply ENV=floci + verify + DATABASE_URL hint (seed service planes with Orbit)\n"
 	@printf "  make prod-up-floci     Alias: prod-up ENV=floci (attached to FLOCI_NETWORK)\n"
 	@printf "  make prod-config-floci Alias: prod-config ENV=floci\n"
 	@printf "  make floci-up          Start emulator daemon (named volume, standalone, not part of prod)\n"
@@ -120,8 +120,8 @@ help:
 	@printf "Full cleanup: make prod-down ENV=floci WITH_INFRA=1  (apps + tf-destroy; daemon/volume via floci-down/clean)\n"
 	@printf "Prod AWS: make prod-up ENV=prod WITH_INFRA=1 WITH_SEED=1 CONFIRM_PROD=1\n"
 	@printf "Setup\n"
-	@printf "  cp infra/docker/local/.env.example infra/docker/local/.env\n"
-	@printf "  cp infra/docker/prod/.env.example infra/docker/prod/.env\n"
+	@printf "  cp iac/infra/docker/local/.env.example iac/infra/docker/local/.env\n"
+	@printf "  cp iac/infra/docker/prod/.env.example iac/infra/docker/prod/.env\n"
 	@printf "  (up/build/config targets do this automatically when .env is missing)\n\n"
 
 ensure-local-env:
@@ -222,11 +222,8 @@ prod-up: validate-env ensure-prod-env guard-prod network check-database-url
 	fi
 	@if [ "$(WITH_SEED)" = "1" ]; then \
 		if [ "$(ENV)" = "prod" ] && [ "$(CONFIRM_PROD)" != "1" ]; then echo "Refusing: ENV=prod WITH_SEED=1 needs CONFIRM_PROD=1"; exit 1; fi; \
-		for declared in $$(ls services/*/secrets.toml); do \
-			svc=$$(basename $$(dirname "$$declared")); \
-			[ -f "services/$$svc/infra/.env" ] || continue; \
-			poetry -C tools/tfctl run tfctl --service "$$svc" auto-apply || exit $$?; \
-		done; \
+		orbit_plane=floci; [ "$(ENV)" = "prod" ] && orbit_plane=aws; \
+		(cd tools/orbit && go run ./cmd/orbit apply --plane $$orbit_plane --yes chats document-parser inference payment-webhook users scheduler workers) || exit $$?; \
 	fi
 	@echo "ai-service mode: $(GPU_MODE) (GPU=1 force GPU, GPU=0 force CPU) ENV=$(ENV)"
 	@if [ "$(ENV)" = "floci" ]; then \
@@ -307,7 +304,7 @@ shell-web:
 	$(PROD_COMPOSE) exec frontend /bin/sh
 
 # Terraform — generic by ENV (floci = emulator, prod = real AWS)
-TF_DIR := infra/terraform
+TF_DIR := iac/infra/terraform
 TF_VARS := envs/$(ENV).tfvars
 TF_BACKEND := $(if $(filter prod,$(ENV)),backend.prod.hcl,backend.local-s3.hcl)
 # Emulator AWS creds: dummy test/test for floci targets only (shell env wins
@@ -420,6 +417,6 @@ floci-verify:
 		if aws --endpoint-url "$$EP" --region "$$R" secretsmanager describe-secret --secret-id "$$s" >/dev/null 2>&1; then \
 			echo "  ok  $$s"; \
 		else \
-			echo "  MISSING $$s  (seed via tfctl — tools/tfctl/README.md)"; \
+			echo "  MISSING $$s  (seed via Orbit — make -C tools/orbit run)"; \
 		fi; \
 	done

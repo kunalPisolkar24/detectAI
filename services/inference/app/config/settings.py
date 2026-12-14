@@ -16,7 +16,7 @@ from pydantic import (
 
 from .provider import ConfigProvider
 
-# Mirrors the tfctl declaration's floor: boot and seeding demand the same pair or none.
+# Mirrors the Orbit declaration's floor: boot and seeding demand the same pair or none.
 NEW_RELIC_LICENSE_KEY_MIN_LENGTH = 16
 
 # The pull defaults: public repos, pinned to the reviewed artifact builds.
@@ -385,7 +385,7 @@ class Settings(BaseModel):
             raise ValueError(
                 "OTEL_EXPORTER_OTLP_ENDPOINT is set, so NEW_RELIC_LICENSE_KEY must "
                 f"be at least {NEW_RELIC_LICENSE_KEY_MIN_LENGTH} characters "
-                "(the ingest license key, the tfctl declaration's floor)"
+                "(the ingest license key, the Orbit declaration's floor)"
             )
         return self
 

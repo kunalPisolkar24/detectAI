@@ -8,6 +8,7 @@ import (
 )
 
 const hardeningBase = `version: 1
+project: detectai
 planes: {aws: {}, floci: {}}
 defaults: {region: ap-southeast-2}
 schema:

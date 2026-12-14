@@ -44,20 +44,21 @@ Every delivery carries Paddle's signature header; the verifier recomputes the HM
 
 ## Provisioning the prod secret
 
-The seed lives in `infra/environments/.env` (copied from `.env.example`) and the pipeline is driven through make targets — the `tfctl` stack seeds the Secrets Manager blob and refreshes the SSM tree from it:
+The seed lives in `infra/environments/.env` (copied from `.env.example`) and provisioning is driven by Orbit from `tools/orbit` — the `payment-webhook-secrets` component in repo-root `orbit.yaml` seeds the Secrets Manager blob and the SSM tree from it, via the shared config stack in `iac/config/terraform`:
 
 ```sh
-make secrets-check        # validate infra/environments/.env, preview the plane — no terraform, no AWS
-make secrets-plan         # terraform plan against the selected plane
-make secrets-apply        # apply (auto on the emulator plane, confirm on real AWS)
-make secrets-verify       # read the live plane and match it against infra/environments/.env (fingerprints only)
+cd tools/orbit
+go run ./cmd/orbit check --plane floci        # validate the values files, preview the plane — no terraform
+go run ./cmd/orbit plan --plane floci payment-webhook-secrets
+go run ./cmd/orbit apply --plane floci payment-webhook-secrets   # apply + verify (auto on floci; --yes on real AWS)
+go run ./cmd/orbit verify --plane floci payment-webhook-secrets  # match the live plane (fingerprints only)
 ```
 
-Every verb takes `PLANE=floci|aws` (default floci; `DRY_RUN=1` previews any verb). The payload seeded by that flow is a JSON object whose keys are the env names — `PADDLE_WEBHOOK_SECRET` and `NEW_RELIC_LICENSE_KEY` are simply entries in it. The prod plane resolves the *whole* blob at once at boot and treats secrets and SSM parameters as disjoint planes: a key seeded into both is an operator error the boot refuses to paper over. The full annotation is the [config spec](../../specification/references/config.md).
+Every verb takes `--plane floci|aws` (default floci). The payload seeded by that flow is a JSON object whose keys are the env names — `PADDLE_WEBHOOK_SECRET` and `NEW_RELIC_LICENSE_KEY` are simply entries in it. The prod plane resolves the *whole* blob at once at boot and treats secrets and SSM parameters as disjoint planes: a key seeded into both is an operator error the boot refuses to paper over. The full annotation is the [config spec](../../specification/references/config.md).
 
 ### Rotation
 
-1. Update the value in the plane it lives in (`make secrets-apply` for prod; edit the file for dev).
+1. Update the value in the plane it lives in (`go run ./cmd/orbit apply --plane floci payment-webhook-secrets` from `tools/orbit` for prod; edit the file for dev).
 2. Restart the service. Config is resolved **once** per boot, so a rotated key goes live exactly when a new instance starts — and never mid-flight.
 
 For a real rotation, Paddle's dashboard and this secret must change together: the dashboard pairs its destination with one signing secret at a time.

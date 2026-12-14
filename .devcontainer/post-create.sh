@@ -41,4 +41,4 @@ docker --version || true
 gh --version | head -n 1 || true
 make --version | head -n 1 || true
 echo "-----------------------------"
-echo "Next: make help | cp infra/docker/local/.env.example infra/docker/local/.env | make local-up"
+echo "Next: make help | cp iac/infra/docker/local/.env.example iac/infra/docker/local/.env | make local-up"

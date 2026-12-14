@@ -9,6 +9,7 @@ import (
 
 func TestUnknownPlaneRejected(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "bad-plane.yaml", `version: 1
+project: detectai
 planes:
   aws: {}
 schema:
@@ -30,6 +31,7 @@ layers: []
 
 func TestResourcesForPlane(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "planes.yaml", `version: 1
+project: detectai
 planes:
   floci: {}
   aws: {}
@@ -77,6 +79,7 @@ layers:
 
 func TestResourcesForPlaneWithoutFlags(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "no-flags.yaml", `version: 1
+project: detectai
 planes:
   floci: {}
 schema:

@@ -1,11 +1,14 @@
 package runner_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -43,6 +46,15 @@ func (f *fakeTelemetry) Shutdown(context.Context) error {
 
 var _ observability.Telemetry = (*fakeTelemetry)(nil)
 
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
 func newRunner(url string, obs observability.Telemetry) *runner.Runner {
 	params := jobs.Parameters{
 		SweepEnvironment:          "sandbox",
@@ -61,6 +73,7 @@ func TestRunnerSuccessAndTelemetry(t *testing.T) {
 		_, _ = io.WriteString(w, `{"deleted":2}`)
 	}))
 	defer server.Close()
+	logs := captureLogs(t)
 	obs := &fakeTelemetry{}
 	run := newRunner(server.URL, obs)
 	if names := run.Names(); len(names) != 4 {
@@ -72,6 +85,11 @@ func TestRunnerSuccessAndTelemetry(t *testing.T) {
 	}
 	if result.Deleted != 2 || obs.tracked != 1 || obs.recorded != 1 || obs.failures != 0 {
 		t.Fatalf("unexpected run: %+v / %+v", result, obs)
+	}
+	for _, want := range []string{`"msg":"job completed"`, `"job":"session-cleanup"`, `"status":"success"`, `"deleted":2`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("completion log missing %s: %s", want, logs.String())
+		}
 	}
 	if obs.lastJob != jobs.SessionCleanupName || obs.lastState != observability.JobSuccess {
 		t.Fatalf("unexpected telemetry labels: %s %s", obs.lastJob, obs.lastState)
@@ -96,12 +114,18 @@ func TestRunnerRecordsFailure(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 	}))
 	defer server.Close()
+	logs := captureLogs(t)
 	obs := &fakeTelemetry{}
 	if _, err := newRunner(server.URL, obs).Run(context.Background(), jobs.PaymentSweepName); err == nil {
 		t.Fatal("expected a failure")
 	}
 	if obs.failures != 1 || obs.lastState != observability.JobError {
 		t.Fatalf("unexpected telemetry: %+v", obs)
+	}
+	for _, want := range []string{`"msg":"job failed"`, `"level":"ERROR"`, `"job":"payment-sweep"`, `"status":"error"`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("failure log missing %s: %s", want, logs.String())
+		}
 	}
 }
 

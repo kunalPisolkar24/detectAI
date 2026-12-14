@@ -101,6 +101,32 @@ type Runner struct {
 	Outputs  OutputInvalidator
 	Graph    *component.Graph
 	Progress Progress
+
+	// approveMu/approveSeen dedupe one-shot approvals per run: parallel
+	// work units for one stack (e.g. infra Terraform + mongo compose on
+	// floci) share a single confirmation. Reset at the start of Run.
+	approveMu   sync.Mutex
+	approveSeen map[string]error
+
+	// cleanupMu/cleanupSeen dedupe destroy cleanup per stack per run
+	// for stacks whose work is compose-only on this plane, and
+	// composeCleanupStacks marks those stacks. Reset in Run.
+	cleanupMu            sync.Mutex
+	cleanupSeen          map[string]*cleanupCall
+	composeCleanupStacks map[string]bool
+}
+
+type cleanupOutcome struct {
+	cleanup          CleanupOutcome
+	purgedVersions   int
+	localSnapshots   int
+	stateAlreadyGone bool
+	err              error
+}
+
+type cleanupCall struct {
+	done    chan struct{}
+	outcome cleanupOutcome
 }
 
 type Result struct {
@@ -150,9 +176,29 @@ type ChannelProgress struct {
 	Ctx context.Context
 }
 
+type genContextKey struct{}
+
+// WithGen returns a context carrying a consumer's run generation.
+// Progress events emitted under it are stamped with that generation at
+// emission time, so stale events from a superseded run stay droppable.
+func WithGen(ctx context.Context, gen int) context.Context {
+	return context.WithValue(ctx, genContextKey{}, gen)
+}
+
+func genFromContext(ctx context.Context) int {
+	if ctx == nil {
+		return 0
+	}
+	gen, _ := ctx.Value(genContextKey{}).(int)
+	return gen
+}
+
 func (c ChannelProgress) Send(event Event) {
 	if c.Ch == nil {
 		return
+	}
+	if gen := genFromContext(c.Ctx); gen != 0 {
+		event.Gen = gen
 	}
 	// Output lines are high-volume and safe to drop; lifecycle events
 	// (start/done/complete) must never wedge a run on a full channel.
@@ -196,7 +242,14 @@ func (r *Runner) Run(
 	if err := r.validateWiring(components, plane); err != nil {
 		return nil, err
 	}
-	if cp, ok := r.Progress.(ChannelProgress); ok && cp.Ctx == nil {
+	r.approveMu.Lock()
+	r.approveSeen = map[string]error{}
+	r.approveMu.Unlock()
+	// Refresh unconditionally: the progress context carries this
+	// run's generation and cancellation. Keeping a previous run's
+	// (typically cancelled) context would stamp stale generations
+	// onto every event and randomly drop lifecycle events.
+	if cp, ok := r.Progress.(ChannelProgress); ok {
 		cp.Ctx = ctx
 		r.Progress = cp
 	}
@@ -220,11 +273,25 @@ func (r *Runner) Run(
 	if err != nil {
 		return nil, err
 	}
+	r.initCleanupTracking(works, plane)
 	if verb == "destroy" && (runOpts.Destroy.PurgeState || runOpts.Destroy.DropSeeder || runOpts.Destroy.ForceDelete) {
+		// A stack counts as wholly selected when its Terraform work is
+		// untargeted. Compose-substituted works on non-dev planes ride
+		// along with that work; on their own they never satisfy the guard.
+		whole := map[string]bool{}
 		for _, item := range works {
-			if len(item.targets) > 0 {
-				return nil, fmt.Errorf("--purge-state, --drop-seeder and --force-delete require destroying the whole %q stack, not selected components (%s)", item.component.Stack, strings.Join(item.targets, ", "))
+			if len(item.targets) == 0 && !useCompose(r.Manifest, item.component, plane) {
+				whole[item.component.Stack] = true
 			}
+		}
+		for _, item := range works {
+			if len(item.targets) == 0 {
+				continue
+			}
+			if plane != "dev" && useCompose(r.Manifest, item.component, plane) && whole[item.component.Stack] {
+				continue
+			}
+			return nil, fmt.Errorf("--purge-state needs the whole %q stack", item.component.Stack)
 		}
 	}
 	return r.runLevels(ctx, graph, works, plane, verb, account, runOpts)
@@ -262,7 +329,7 @@ func (r *Runner) validateWiring(components []manifest.Component, plane string) e
 		if len(item.Planes) > 0 && !slices.Contains(item.Planes, plane) {
 			continue
 		}
-		if plane == "dev" && item.Compose != "" {
+		if useCompose(r.Manifest, item, plane) {
 			needCompose = true
 		} else {
 			needDriver = true
@@ -292,17 +359,24 @@ func (r *Runner) runLevels(
 		slices.Reverse(levels)
 	}
 	results := make([]Result, 0, len(works))
+	emitDone := func(result Result, aliases []string) {
+		r.emit(Event{Type: "done", Result: result})
+		for _, alias := range aliases {
+			copy := result
+			copy.Component = alias
+			r.emit(Event{Type: "done", Result: copy})
+		}
+	}
 	appendSkipped := func(from int, reason error) {
 		for li := from; li < len(levels); li++ {
 			for _, index := range levels[li] {
 				result := Result{Component: works[index].component.ID, Status: "skipped", Err: reason}
 				results = append(results, result)
-				r.emit(Event{Type: "done", Result: result})
+				emitDone(result, works[index].aliases)
 				for _, alias := range works[index].aliases {
 					copy := result
 					copy.Component = alias
 					results = append(results, copy)
-					r.emit(Event{Type: "done", Result: copy})
 				}
 			}
 		}
@@ -310,10 +384,15 @@ func (r *Runner) runLevels(
 	for levelIndex, level := range levels {
 		if err := ctx.Err(); err != nil {
 			appendSkipped(levelIndex, err)
+			stampStackCleanup(results)
 			return results, nil
 		}
+		var ids []string
 		for _, index := range level {
-			ids := append([]string{works[index].component.ID}, works[index].aliases...)
+			ids = append(ids, works[index].component.ID)
+			ids = append(ids, works[index].aliases...)
+		}
+		if len(ids) > 0 {
 			r.emit(Event{Type: "start", Components: ids})
 		}
 		levelResults := make([]Result, len(level))
@@ -322,7 +401,11 @@ func (r *Runner) runLevels(
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				levelResults[slot] = r.runWork(ctx, works[index].component, plane, verb, account, works[index].targets, runOpts)
+				result := r.runWork(ctx, works[index].component, plane, verb, account, works[index].targets, runOpts)
+				levelResults[slot] = result
+				// Report completion as soon as this unit finishes,
+				// not when the slowest unit in the level does.
+				emitDone(result, works[index].aliases)
 			}()
 		}
 		wg.Wait()
@@ -330,12 +413,10 @@ func (r *Runner) runLevels(
 		for slot, index := range level {
 			result := levelResults[slot]
 			results = append(results, result)
-			r.emit(Event{Type: "done", Result: result})
 			for _, alias := range works[index].aliases {
 				copy := result
 				copy.Component = alias
 				results = append(results, copy)
-				r.emit(Event{Type: "done", Result: copy})
 			}
 			if result.Status == "failed" {
 				failed = true
@@ -351,12 +432,69 @@ func (r *Runner) runLevels(
 		}
 		if failed {
 			appendSkipped(levelIndex+1, fmt.Errorf("skipped because an earlier component failed"))
+			stampStackCleanup(results)
 			return results, nil
 		}
 	}
+	stampStackCleanup(results)
 	// Callers must inspect per-component Results: a failed component does
 	// not make Run itself return an error.
 	return results, nil
+}
+
+// initCleanupTracking records which stacks have no Terraform work on
+// this plane, so their compose work owns destroy cleanup instead.
+func (r *Runner) initCleanupTracking(works []work, plane string) {
+	tfStacks := map[string]bool{}
+	for _, item := range works {
+		if !useCompose(r.Manifest, item.component, plane) {
+			tfStacks[item.component.Stack] = true
+		}
+	}
+	owned := map[string]bool{}
+	for _, item := range works {
+		if useCompose(r.Manifest, item.component, plane) && !tfStacks[item.component.Stack] {
+			owned[item.component.Stack] = true
+		}
+	}
+	r.cleanupMu.Lock()
+	r.composeCleanupStacks = owned
+	r.cleanupSeen = map[string]*cleanupCall{}
+	r.cleanupMu.Unlock()
+}
+
+// stampStackCleanup propagates the one cleanup outcome a stack's
+// owning work recorded onto every sibling result of that stack, so
+// phase attribution does not depend on which component ran cleanup.
+func stampStackCleanup(results []Result) {
+	owners := map[string]int{}
+	for i := range results {
+		if results[i].Stack == "" {
+			continue
+		}
+		c := results[i].Cleanup
+		if c.ForceDelete == "" && c.Purge == "" && c.DropSeeder == "" && c.LocalSnapshots == "" {
+			continue
+		}
+		if _, ok := owners[results[i].Stack]; !ok {
+			owners[results[i].Stack] = i
+		}
+	}
+	for i := range results {
+		ownerIndex, ok := owners[results[i].Stack]
+		if !ok || ownerIndex == i {
+			continue
+		}
+		owner := results[ownerIndex]
+		results[i].Cleanup = owner.Cleanup
+		results[i].StateAlreadyGone = owner.StateAlreadyGone
+		if owner.PurgedVersions > results[i].PurgedVersions {
+			results[i].PurgedVersions = owner.PurgedVersions
+		}
+		if owner.LocalSnapshotsRemoved > results[i].LocalSnapshotsRemoved {
+			results[i].LocalSnapshotsRemoved = owner.LocalSnapshotsRemoved
+		}
+	}
 }
 
 func workLevels(graph *component.Graph, works []work, useLayers bool) [][]int {
@@ -434,6 +572,39 @@ func (r *Runner) emit(event Event) {
 	}
 }
 
+// approveOnce consumes a stack's one-shot confirmation at most once per
+// run, so parallel work units for the same stack share the grant.
+func (r *Runner) approveOnce(ctx context.Context, verb, plane string, stack manifest.Stack) error {
+	key := verb + "\x00" + plane + "\x00" + stack.Name
+	r.approveMu.Lock()
+	defer r.approveMu.Unlock()
+	if r.approveSeen == nil {
+		r.approveSeen = map[string]error{}
+	}
+	if err, ok := r.approveSeen[key]; ok {
+		return err
+	}
+	err := r.Approver.ApproveVerb(ctx, verb, plane, stack)
+	r.approveSeen[key] = err
+	return err
+}
+
+// useCompose reports whether a component runs via its Docker compose
+// twin on this plane: always on dev, otherwise when Terraform cannot
+// run any of its resources there (e.g. Atlas-backed mongo on floci).
+func useCompose(m *manifest.Manifest, item manifest.Component, plane string) bool {
+	if item.Compose == "" {
+		return false
+	}
+	if plane == "dev" {
+		return true
+	}
+	if m == nil {
+		return false
+	}
+	return len(item.Resources) > 0 && len(manifest.ResourcesForPlane(m, item.Resources, plane)) == 0
+}
+
 func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string) ([]work, error) {
 	groups := make([]work, 0, len(ordered))
 	byKey := map[string]int{}
@@ -443,7 +614,7 @@ func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string)
 			continue
 		}
 		key := item.Stack
-		if plane == "dev" && item.Compose != "" {
+		if useCompose(m, item, plane) {
 			key = item.ID
 		}
 		if index, ok := byKey[key]; ok {
@@ -455,7 +626,7 @@ func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string)
 		groups = append(groups, work{component: item, components: []manifest.Component{item}})
 	}
 	for i := range groups {
-		targets, err := targetsFor(m, groups[i].components)
+		targets, err := targetsFor(m, groups[i].components, plane)
 		if err != nil {
 			return nil, err
 		}
@@ -464,7 +635,7 @@ func groupWork(m *manifest.Manifest, ordered []manifest.Component, plane string)
 	return groups, nil
 }
 
-func targetsFor(m *manifest.Manifest, selected []manifest.Component) ([]string, error) {
+func targetsFor(m *manifest.Manifest, selected []manifest.Component, plane string) ([]string, error) {
 	modules := map[string]bool{}
 	for _, component := range selected {
 		for module := range modulesFor(m, component) {
@@ -480,18 +651,23 @@ func targetsFor(m *manifest.Manifest, selected []manifest.Component) ([]string, 
 			for _, resource := range component.Resources {
 				schema, ok := m.Schema.Resources[resource.Type]
 				if !ok || schema.TFVarShape != "values" {
-					return nil, fmt.Errorf("component %q resource type %q has no terraform module mapping; refusing to widen a targeted operation to the whole %q stack", component.ID, resource.Type, component.Stack)
+					return nil, fmt.Errorf("component %q resource type %q has no module mapping; refusing to widen to whole %q stack", component.ID, resource.Type, component.Stack)
 				}
 			}
 		}
 		return nil, nil
 	}
+	// The full set is what Terraform will run for this stack on this
+	// plane: components substituted to compose and resources the plane
+	// does not support (e.g. Atlas on floci) never join it.
 	full := map[string]bool{}
 	for _, component := range m.Components {
-		if component.Stack != selected[0].Stack {
+		if component.Stack != selected[0].Stack || useCompose(m, component, plane) {
 			continue
 		}
-		for module := range modulesFor(m, component) {
+		probe := component
+		probe.Resources = manifest.ResourcesForPlane(m, component.Resources, plane)
+		for module := range modulesFor(m, probe) {
 			full[module] = true
 		}
 	}
@@ -554,21 +730,28 @@ func (r *Runner) runWork(
 	// A destroy with no ledger has nothing to destroy: probe before
 	// creating anything (bucket, session) so the cleanup below reports
 	// already-gone instead of deleting artifacts created moments ago.
+	// A probe or status failure leaves the ledger unknown rather than
+	// absent: terraform must not run blind against an unreachable
+	// endpoint, but cleanup still runs below.
 	ledgerAbsent := false
+	ledgerUnknown := false
 	var probeBackend driver.Backend
 	var probeEnv map[string]string
-	if verb == "destroy" && !(plane == "dev" && item.Compose != "") {
-		if pb, pe, perr := r.prepareBackend(ctx, stack, plane, account); perr == nil {
-			probeBackend, probeEnv = pb, pe
-			if status, serr := r.Store.Status(ctx, plane, stack.Slug, pb, pe); serr == nil && !status.LedgerPresent {
-				ledgerAbsent = true
-			}
+	if verb == "destroy" && !useCompose(r.Manifest, item, plane) {
+		pb, pe, perr := r.prepareBackend(ctx, stack, plane, account)
+		probeBackend, probeEnv = pb, pe
+		if perr != nil {
+			ledgerUnknown = true
+		} else if status, serr := r.Store.Status(ctx, plane, stack.Slug, pb, pe); serr != nil {
+			ledgerUnknown = true
+		} else if !status.LedgerPresent {
+			ledgerAbsent = true
 		}
 	}
 
 	backend, env, loaded, err, skip := r.prepareStack(ctx, stack, plane, account)
 	if err != nil {
-		if !(verb == "destroy" && ledgerAbsent) {
+		if !(verb == "destroy" && (ledgerAbsent || ledgerUnknown)) {
 			result.Status = "failed"
 			if skip {
 				result.Status = "skipped"
@@ -587,17 +770,17 @@ func (r *Runner) runWork(
 			result.Err = fmt.Errorf("confirmation approval is not wired for %s on stack %q", verb, stack.Name)
 			return result
 		}
-		if err := r.Approver.ApproveVerb(ctx, verb, plane, stack); err != nil {
+		if err := r.approveOnce(ctx, verb, plane, stack); err != nil {
 			result.Status = "failed"
 			result.Err = err
 			return result
 		}
 	}
 
-	if plane == "dev" && item.Compose != "" {
-		return r.runComposeWork(ctx, item, verb, env, result)
+	if useCompose(r.Manifest, item, plane) {
+		return r.runComposeWork(ctx, item, verb, env, result, stack, plane, account, backend, runOpts)
 	}
-	if !ledgerAbsent {
+	if !ledgerAbsent && !ledgerUnknown {
 		if err := r.Ensurer.Ensure(ctx, plane, backend, env); err != nil {
 			result.Status = "failed"
 			result.Err = err
@@ -606,22 +789,34 @@ func (r *Runner) runWork(
 	}
 	skipRestore := false
 	if backend.Endpoint != "" && r.Verifier != nil && hasSecretsResources(r.Manifest, stack) {
-		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil && !status.LedgerPresent {
-			ledgerAbsent = true
-			if empty, perr := r.Verifier.LiveEmpty(ctx, plane, stack, backend, env); perr == nil && empty {
-				skipRestore = true
+		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil {
+			if verb == "destroy" {
+				ledgerUnknown = false
+				ledgerAbsent = !status.LedgerPresent
 			}
+			if !status.LedgerPresent {
+				ledgerAbsent = true
+				if empty, perr := r.Verifier.LiveEmpty(ctx, plane, stack, backend, env); perr == nil && empty {
+					skipRestore = true
+				}
+			}
+		} else if verb == "destroy" && !ledgerAbsent {
+			ledgerUnknown = true
 		}
 	} else if verb == "destroy" {
-		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil && !status.LedgerPresent {
-			ledgerAbsent = true
+		if status, err := r.Store.Status(ctx, plane, stack.Slug, backend, env); err == nil {
+			ledgerUnknown = false
+			ledgerAbsent = !status.LedgerPresent
+		} else if !ledgerAbsent {
+			ledgerUnknown = true
 		}
 	}
-	if verb == "destroy" && ledgerAbsent {
+	if verb == "destroy" && (ledgerAbsent || ledgerUnknown) {
 		skipRestore = true
 	}
 	var notes []string
 	if !skipRestore {
+		r.emit(Event{Type: "phase", Component: item.ID, Line: "working…"})
 		var err error
 		notes, err = r.Store.Restore(ctx, plane, stack.Slug, backend, env)
 		result.Notes = append(result.Notes, notes...)
@@ -630,6 +825,9 @@ func (r *Runner) runWork(
 			result.Err = err
 			return result
 		}
+		r.emit(Event{Type: "phase", Component: item.ID, Line: "ledger checked"})
+	} else {
+		r.emit(Event{Type: "phase", Component: item.ID, Line: "ledger checked"})
 	}
 	opts := driver.Options{Backend: backend, Env: env, Targets: targets}
 	var executed driver.Result
@@ -646,7 +844,7 @@ func (r *Runner) runWork(
 			return result
 		}
 	default:
-		if ledgerAbsent {
+		if ledgerAbsent || ledgerUnknown {
 			executed = driver.Result{}
 		} else {
 			executed, err = r.Driver.Destroy(ctx, stack, opts)
@@ -664,8 +862,11 @@ func (r *Runner) runWork(
 		if err != nil {
 			result.Status = "failed"
 			result.Err = err
-		} else if r.Outputs != nil {
-			r.Outputs.Invalidate(stack.Name)
+		} else {
+			r.emit(Event{Type: "phase", Component: item.ID, Line: "snapshot saved"})
+			if r.Outputs != nil {
+				r.Outputs.Invalidate(stack.Name)
+			}
 		}
 	}
 	if result.Status == "applied" && r.Auditor != nil && stack.IsObservability() {
@@ -698,84 +899,144 @@ func (r *Runner) runWork(
 		}
 	}
 	if verb == "destroy" && result.Status == "destroyed" {
-		// Each cleanup step is independent: record failures and keep going
-		// so one failure never silently skips the remaining requested steps.
-		var cleanupErrs []error
-		if runOpts.Destroy.ForceDelete {
-			if backend.Endpoint != "" {
-				result.Cleanup.ForceDelete = "skipped"
-				result.Notes = append(result.Notes, "note: --force-delete has no effect on the emulator (0-day recovery window)")
-			} else if r.Forcer == nil {
-				result.Cleanup.ForceDelete = fmt.Sprintf("force-delete is not wired for stack %q", stack.Name)
-				cleanupErrs = append(cleanupErrs, fmt.Errorf("force-delete is not wired for stack %q", stack.Name))
+		r.runDestroyCleanup(ctx, plane, account, stack, backend, env, runOpts, &result)
+	}
+	if verb == "destroy" && result.Status == "destroyed" {
+		switch {
+		case ledgerAbsent:
+			result.Status = "skipped"
+		case ledgerUnknown:
+			if runOpts.Destroy.PurgeState && result.Cleanup.Purge == "ok" && result.StateAlreadyGone {
+				result.Status = "skipped"
 			} else {
-				result.Cleanup.ForceDelete = "ok"
-				for _, name := range secretBlobNames(r.Manifest, stack) {
-					ran, ferr := r.Forcer.ForceDelete(ctx, plane, backend, env, name)
-					result.Notes = append(result.Notes, ran...)
-					if ferr != nil {
-						if result.Cleanup.ForceDelete == "ok" {
-							result.Cleanup.ForceDelete = ferr.Error()
-						}
-						cleanupErrs = append(cleanupErrs, fmt.Errorf("force-delete %s: %w", name, ferr))
-					}
-				}
+				result.Status = "failed"
+				result.Err = errors.Join(result.Err, fmt.Errorf("state ledger for stack %q could not be verified; terraform destroy was not run", stack.Name))
 			}
 		}
-		if runOpts.Destroy.PurgeState {
-			outcome, perr := r.Store.Purge(ctx, plane, stack.Slug, backend, env)
-			result.Notes = append(result.Notes, outcome.Notes...)
-			result.PurgedVersions = outcome.Versions
-			result.LocalSnapshotsRemoved += outcome.LocalSnapshots
-			result.StateAlreadyGone = outcome.AlreadyGone
-			if perr != nil {
-				result.Cleanup.Purge = perr.Error()
-				cleanupErrs = append(cleanupErrs, fmt.Errorf("purge state: %w", perr))
-			} else {
-				result.Cleanup.Purge = "ok"
-			}
-		}
-		// Destroy leaves no local state behind: drop every local snapshot
-		// so a later restore cannot resurrect destroyed resources. A
-		// missing ledger is then simply an empty stack, recreated on
-		// demand by the next run.
-		removed, rerr := r.Store.RemoveLocalSnapshots(plane, stack.Slug)
-		result.LocalSnapshotsRemoved += removed
-		if removed > 0 {
-			result.Notes = append(result.Notes, fmt.Sprintf("removed %d local snapshots for %s/%s", removed, stack.Slug, plane))
-		}
-		if rerr != nil {
-			result.Cleanup.LocalSnapshots = rerr.Error()
-			cleanupErrs = append(cleanupErrs, fmt.Errorf("remove local snapshots: %w", rerr))
+	}
+	return result
+}
+
+// runDestroyCleanup runs the requested destroy cleanup steps in
+// order. Each step is independent: record failures and keep going so
+// one failure never silently skips the remaining requested steps.
+func (r *Runner) runDestroyCleanup(ctx context.Context, plane, account string, stack manifest.Stack, backend driver.Backend, env map[string]string, runOpts RunOptions, result *Result) {
+	var cleanupErrs []error
+	if runOpts.Destroy.ForceDelete {
+		if backend.Endpoint != "" {
+			result.Cleanup.ForceDelete = "skipped"
+			result.Notes = append(result.Notes, "note: --force-delete has no effect on the emulator (0-day recovery window)")
+		} else if r.Forcer == nil {
+			result.Cleanup.ForceDelete = fmt.Sprintf("force-delete is not wired for stack %q", stack.Name)
+			cleanupErrs = append(cleanupErrs, fmt.Errorf("force-delete is not wired for stack %q", stack.Name))
 		} else {
-			result.Cleanup.LocalSnapshots = "ok"
-		}
-		if runOpts.Destroy.DropSeeder {
-			dropper, ok := r.Credentials.(SeederDropper)
-			if !ok {
-				result.Cleanup.DropSeeder = fmt.Sprintf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name)
-				cleanupErrs = append(cleanupErrs, fmt.Errorf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name))
-			} else {
-				notes, derr := dropper.DropSeeder(ctx, plane, account, stack)
-				result.Notes = append(result.Notes, notes...)
-				if derr != nil {
-					result.Cleanup.DropSeeder = derr.Error()
-					cleanupErrs = append(cleanupErrs, fmt.Errorf("drop seeder: %w", derr))
-				} else if seederAlreadyGone(notes) {
-					result.Cleanup.DropSeeder = "already gone"
-				} else {
-					result.Cleanup.DropSeeder = "ok"
+			result.Cleanup.ForceDelete = "ok"
+			for _, name := range secretBlobNames(r.Manifest, stack) {
+				ran, ferr := r.Forcer.ForceDelete(ctx, plane, backend, env, name)
+				result.Notes = append(result.Notes, ran...)
+				if ferr != nil {
+					if result.Cleanup.ForceDelete == "ok" {
+						result.Cleanup.ForceDelete = ferr.Error()
+					}
+					cleanupErrs = append(cleanupErrs, fmt.Errorf("force-delete %s: %w", name, ferr))
 				}
 			}
 		}
-		if len(cleanupErrs) > 0 {
-			result.Status = "failed"
-			result.Err = errors.Join(cleanupErrs...)
+	}
+	if runOpts.Destroy.PurgeState {
+		outcome, perr := r.Store.Purge(ctx, plane, stack.Slug, backend, env)
+		result.Notes = append(result.Notes, outcome.Notes...)
+		result.PurgedVersions = outcome.Versions
+		result.LocalSnapshotsRemoved += outcome.LocalSnapshots
+		result.StateAlreadyGone = outcome.AlreadyGone
+		if perr != nil {
+			result.Cleanup.Purge = perr.Error()
+			cleanupErrs = append(cleanupErrs, fmt.Errorf("purge state: %w", perr))
+		} else {
+			result.Cleanup.Purge = "ok"
 		}
 	}
-	if verb == "destroy" && ledgerAbsent && result.Status == "destroyed" {
-		result.Status = "skipped"
+	// Destroy leaves no local state behind: drop every local snapshot
+	// so a later restore cannot resurrect destroyed resources. A
+	// missing ledger is then simply an empty stack, recreated on
+	// demand by the next run.
+	removed, rerr := r.Store.RemoveLocalSnapshots(plane, stack.Slug)
+	result.LocalSnapshotsRemoved += removed
+	if removed > 0 {
+		result.Notes = append(result.Notes, fmt.Sprintf("removed %d local snapshots for %s/%s", removed, stack.Slug, plane))
 	}
+	if rerr != nil {
+		result.Cleanup.LocalSnapshots = rerr.Error()
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("remove local snapshots: %w", rerr))
+	} else {
+		result.Cleanup.LocalSnapshots = "ok"
+	}
+	if runOpts.Destroy.DropSeeder {
+		dropper, ok := r.Credentials.(SeederDropper)
+		if !ok {
+			result.Cleanup.DropSeeder = fmt.Sprintf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name)
+			cleanupErrs = append(cleanupErrs, fmt.Errorf("dropping seeder role for stack %q is not supported by the configured credentials", stack.Name))
+		} else {
+			notes, derr := dropper.DropSeeder(ctx, plane, account, stack)
+			result.Notes = append(result.Notes, notes...)
+			if derr != nil {
+				result.Cleanup.DropSeeder = derr.Error()
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("drop seeder: %w", derr))
+			} else if seederAlreadyGone(notes) {
+				result.Cleanup.DropSeeder = "already gone"
+			} else {
+				result.Cleanup.DropSeeder = "ok"
+			}
+		}
+	}
+	if len(cleanupErrs) > 0 {
+		result.Status = "failed"
+		result.Err = errors.Join(cleanupErrs...)
+	}
+}
+
+// composeDestroyCleanup runs destroy cleanup for stacks whose work on
+// this plane is compose-only (no Terraform sibling owns it), exactly
+// once per stack; parallel siblings wait and share the outcome.
+func (r *Runner) composeDestroyCleanup(ctx context.Context, plane, account string, stack manifest.Stack, backend driver.Backend, env map[string]string, runOpts RunOptions, result Result) Result {
+	r.cleanupMu.Lock()
+	if !r.composeCleanupStacks[stack.Name] {
+		r.cleanupMu.Unlock()
+		return result
+	}
+	if r.cleanupSeen == nil {
+		r.cleanupSeen = map[string]*cleanupCall{}
+	}
+	if call, ok := r.cleanupSeen[stack.Name]; ok {
+		r.cleanupMu.Unlock()
+		select {
+		case <-call.done:
+		case <-ctx.Done():
+			return result
+		}
+		result.Cleanup = call.outcome.cleanup
+		result.PurgedVersions = call.outcome.purgedVersions
+		result.LocalSnapshotsRemoved = call.outcome.localSnapshots
+		result.StateAlreadyGone = call.outcome.stateAlreadyGone
+		if call.outcome.err != nil {
+			result.Status = "failed"
+			result.Err = call.outcome.err
+		}
+		return result
+	}
+	call := &cleanupCall{done: make(chan struct{})}
+	r.cleanupSeen[stack.Name] = call
+	r.cleanupMu.Unlock()
+
+	r.runDestroyCleanup(ctx, plane, account, stack, backend, env, runOpts, &result)
+	call.outcome = cleanupOutcome{
+		cleanup:          result.Cleanup,
+		purgedVersions:   result.PurgedVersions,
+		localSnapshots:   result.LocalSnapshotsRemoved,
+		stateAlreadyGone: result.StateAlreadyGone,
+		err:              result.Err,
+	}
+	close(call.done)
 	return result
 }
 
@@ -872,6 +1133,10 @@ func (r *Runner) runComposeWork(
 	verb string,
 	env map[string]string,
 	result Result,
+	stack manifest.Stack,
+	plane, account string,
+	backend driver.Backend,
+	runOpts RunOptions,
 ) Result {
 	snapshot, err := r.Compose.Inspect(ctx, item, env)
 	if err != nil {
@@ -889,10 +1154,14 @@ func (r *Runner) runComposeWork(
 		if !decision.HasContainers {
 			result.Status = "skipped"
 			result.Detail = "nothing running"
-			return result
+			return r.composeDestroyCleanup(ctx, plane, account, stack, backend, env, runOpts, result)
 		}
 		executed, err := r.Compose.Destroy(ctx, item, env)
-		return finish(result, executed, err, verb)
+		result = finish(result, executed, err, verb)
+		if result.Status == "destroyed" {
+			result = r.composeDestroyCleanup(ctx, plane, account, stack, backend, env, runOpts, result)
+		}
+		return result
 	default:
 		if !decision.ForceRecreate && len(decision.Start) == 0 {
 			result.Status = "skipped"

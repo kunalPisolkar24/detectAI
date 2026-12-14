@@ -96,8 +96,8 @@ func TestRunShowsCompletion(t *testing.T) {
 	if len(carrier.checks) != 1 || carrier.checks[0].plane != "aws" {
 		t.Errorf("carrier checks = %+v", carrier.checks)
 	}
-	if len(carrier.prepares) != 1 || carrier.prepares[0].account != "123456789012" {
-		t.Errorf("carrier prepares = %+v", carrier.prepares)
+	if len(carrier.prepares) != 0 || len(carrier.sessionOnlyPrepares) != 1 || carrier.sessionOnlyPrepares[0].account != "123456789012" {
+		t.Errorf("destroy should session-prepare, never converge: prepares=%+v sessionOnly=%+v", carrier.prepares, carrier.sessionOnlyPrepares)
 	}
 	if view := app.View().Content; !strings.Contains(view, "destroy completed successfully") {
 		t.Errorf("run view does not show completion: %q", view)
@@ -250,16 +250,16 @@ func TestMFAPromptFlowsIntoPrepare(t *testing.T) {
 
 	app, cmd := press(t, app, key(tea.KeyEnter))
 	_ = drainCmd(t, app, cmd)
-	if len(carrier.prepares) != 1 {
-		t.Fatalf("prepares = %+v", carrier.prepares)
+	if len(carrier.sessionOnlyPrepares) != 1 {
+		t.Fatalf("session-only prepares = %+v", carrier.sessionOnlyPrepares)
 	}
-	if carrier.prepares[0].token != "123456" || carrier.prepares[0].serial != carrier.serial {
-		t.Errorf("prepare = %+v", carrier.prepares[0])
+	if carrier.sessionOnlyPrepares[0].token != "123456" || carrier.sessionOnlyPrepares[0].serial != carrier.serial {
+		t.Errorf("prepare = %+v", carrier.sessionOnlyPrepares[0])
 	}
 }
 
 func TestPrepareErrorSurfaces(t *testing.T) {
-	carrier := &fakeCarrier{prepareErr: errors.New("assume denied")}
+	carrier := &fakeCarrier{sessionOnlyErr: errors.New("assume denied")}
 	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
 	app, _ = press(t, app, key(tea.KeyEnter))
 	app, _ = press(t, app, key(tea.KeySpace))
@@ -335,6 +335,37 @@ func drainConfirm(t *testing.T, app *tui.Model, cmd tea.Cmd) (*tui.Model, tea.Cm
 	}
 	app, next := press(t, app, msg)
 	return drainConfirm(t, app, next)
+}
+
+// advanceConfirm steps a huh confirmation until it completes, returning
+// the command that completion produced without executing it, so callers
+// can observe the busy state that command sets up.
+func advanceConfirm(t *testing.T, app *tui.Model, cmd tea.Cmd) (*tui.Model, tea.Cmd) {
+	t.Helper()
+	for cmd != nil && app.Screen() == "confirm" {
+		msg := cmd()
+		if msg == nil {
+			return app, nil
+		}
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			for _, sub := range batch {
+				if sub == nil {
+					continue
+				}
+				subMsg := sub()
+				if subMsg == nil {
+					continue
+				}
+				app, cmd = press(t, app, subMsg)
+				if app.Screen() != "confirm" {
+					return app, cmd
+				}
+			}
+			continue
+		}
+		app, cmd = press(t, app, msg)
+	}
+	return app, cmd
 }
 
 func openQuitConfirm(t *testing.T, app *tui.Model) *tui.Model {
@@ -471,6 +502,7 @@ func TestCompletionShowsSkipped(t *testing.T) {
 
 func TestDependencyAutoSelection(t *testing.T) {
 	const depsCatalog = `version: 1
+project: detectai
 planes: {floci: {}, aws: {}, dev: {}}
 layers:
   - name: infra
@@ -503,6 +535,7 @@ layers:
 
 func TestSelectionScreenFiltersByPlane(t *testing.T) {
 	const planeCatalog = `version: 1
+project: detectai
 planes: {floci: {}, aws: {}, dev: {}}
 layers:
   - name: infra
@@ -696,6 +729,18 @@ func openStateScreen(t *testing.T, app *tui.Model) *tui.Model {
 	return app
 }
 
+func openStateMenu(t *testing.T, app *tui.Model) *tui.Model {
+	t.Helper()
+	app, _ = press(t, app, key('x'))
+	if app.Screen() != "state" {
+		t.Fatalf("screen after x = %q, want state", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "ACTIONS") || !strings.Contains(view, "Backup") || !strings.Contains(view, "esc close") {
+		t.Fatalf("state menu should render after x: %q", view)
+	}
+	return app
+}
+
 func TestStateScreenShowsStatusAndBackup(t *testing.T) {
 	state := &fakeState{
 		view: []engine.StackState{{
@@ -725,11 +770,22 @@ func TestStateScreenShowsStatusAndBackup(t *testing.T) {
 		t.Errorf("state view should not repeat the bucket path: %q", view)
 	}
 
-	app, cmd := press(t, app, key('b'))
-	if cmd == nil {
-		t.Fatal("pressing b should run a backup")
+	app = openStateMenu(t, app)
+	app, _ = press(t, app, key('b'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after choosing backup = %q, want confirm", app.Screen())
 	}
+	if view := app.View().Content; !strings.Contains(view, "Backup state on floci?") {
+		t.Errorf("backup confirm should describe the backup: %q", view)
+	}
+	if len(state.backupCalls) != 0 {
+		t.Fatalf("backup should not run before confirmation: %v", state.backupCalls)
+	}
+	app, cmd := press(t, app, textKey('y'))
 	app = drainCmd(t, app, cmd)
+	if app.Screen() != "state" {
+		t.Fatalf("screen after confirming backup = %q, want state", app.Screen())
+	}
 	if len(state.backupCalls) != 1 || state.backupCalls[0] != "first" {
 		t.Fatalf("backup calls = %v", state.backupCalls)
 	}
@@ -753,9 +809,10 @@ func TestStateRestoreConfirmFlow(t *testing.T) {
 	app = runCheck(t, app)
 	app = openStateScreen(t, app)
 
+	app = openStateMenu(t, app)
 	app, _ = press(t, app, key('r'))
 	if app.Screen() != "confirm" {
-		t.Fatalf("screen after r = %q, want confirm", app.Screen())
+		t.Fatalf("screen after choosing restore = %q, want confirm", app.Screen())
 	}
 	if len(state.restoreCalls) != 0 {
 		t.Fatalf("restore should not run before confirmation: %+v", state.restoreCalls)
@@ -770,6 +827,7 @@ func TestStateRestoreConfirmFlow(t *testing.T) {
 		t.Fatalf("restore should not run after cancel: %+v", state.restoreCalls)
 	}
 
+	app = openStateMenu(t, app)
 	app, _ = press(t, app, key('r'))
 	app, cmd = press(t, app, textKey('y'))
 	app = drainCmd(t, app, cmd)
@@ -800,9 +858,10 @@ func TestStateSnapshotPickerRestoresCursorSnapshot(t *testing.T) {
 	app = openStateScreen(t, app)
 
 	app, _ = press(t, app, key(tea.KeyDown))
+	app = openStateMenu(t, app)
 	app, _ = press(t, app, key('r'))
 	if app.Screen() != "confirm" {
-		t.Fatalf("screen after r = %q, want confirm", app.Screen())
+		t.Fatalf("screen after choosing restore = %q, want confirm", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "20261205-120000.tfstate") {
 		t.Errorf("confirm should name the cursor snapshot: %q", view)
@@ -850,9 +909,10 @@ func TestStateImportRecoverFlow(t *testing.T) {
 	app = runCheck(t, app)
 	app = openStateScreen(t, app)
 
+	app = openStateMenu(t, app)
 	app, _ = press(t, app, key('i'))
 	if app.Screen() != "confirm" {
-		t.Fatalf("screen after i = %q, want confirm", app.Screen())
+		t.Fatalf("screen after choosing import recover = %q, want confirm", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "Recover state by importing live New Relic resources?") {
 		t.Errorf("confirm view does not describe the recovery: %q", view)
@@ -870,6 +930,7 @@ func TestStateImportRecoverFlow(t *testing.T) {
 		t.Fatalf("recovery should not run after cancel: %v", state.recoverCalls)
 	}
 
+	app = openStateMenu(t, app)
 	app, _ = press(t, app, key('i'))
 	app, cmd = press(t, app, textKey('y'))
 	app = drainCmd(t, app, cmd)
@@ -983,9 +1044,20 @@ func TestStateRefreshFlow(t *testing.T) {
 	app = runCheck(t, app)
 	app = openStateScreen(t, app)
 
-	app, cmd := press(t, app, key('f'))
+	app = openStateMenu(t, app)
+	app, _ = press(t, app, key('f'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after choosing refresh = %q, want confirm", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "Refresh session on floci?") {
+		t.Errorf("refresh confirm should describe the refresh: %q", view)
+	}
+	if len(carrier.clears) != 0 {
+		t.Fatalf("refresh must confirm before clearing cached sessions: %+v", carrier.clears)
+	}
+	app, cmd := press(t, app, textKey('y'))
 	if cmd == nil {
-		t.Fatal("pressing f should start the refresh check")
+		t.Fatal("confirming refresh should start the refresh check")
 	}
 	app = drainCmd(t, app, cmd)
 	if app.Screen() != "mfa" {
@@ -1034,9 +1106,10 @@ func TestStateScreenMergesLatestDuplicate(t *testing.T) {
 	}
 
 	app, _ = press(t, app, key(tea.KeyDown))
+	app = openStateMenu(t, app)
 	app, _ = press(t, app, key('r'))
 	if app.Screen() != "confirm" {
-		t.Fatalf("screen after r = %q, want confirm", app.Screen())
+		t.Fatalf("screen after choosing restore = %q, want confirm", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "20261208-155155.tfstate") {
 		t.Errorf("confirm should name the older snapshot after one Down: %q", view)
@@ -1076,9 +1149,10 @@ func TestStateCursorCrossesStacks(t *testing.T) {
 
 	app, _ = press(t, app, key(tea.KeyDown))
 	app, _ = press(t, app, key(tea.KeyDown))
+	app = openStateMenu(t, app)
 	app, _ = press(t, app, key('r'))
 	if app.Screen() != "confirm" {
-		t.Fatalf("screen after r = %q, want confirm", app.Screen())
+		t.Fatalf("screen after choosing restore = %q, want confirm", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "20261205-090000.tfstate") {
 		t.Errorf("confirm should name the second stack's older snapshot after two Downs: %q", view)
@@ -1127,9 +1201,10 @@ func TestStateVerifyFlow(t *testing.T) {
 	app = runCheck(t, app)
 	app = openStateScreen(t, app)
 
+	app = openStateMenu(t, app)
 	app, cmd := press(t, app, key('v'))
 	if cmd == nil {
-		t.Fatal("pressing v should run verification")
+		t.Fatal("choosing verify should run verification without a confirmation")
 	}
 	app = drainCmd(t, app, cmd)
 	if app.Screen() != "state" {
@@ -1235,12 +1310,24 @@ func TestStateScreenBusyWhileLoadingAndBackup(t *testing.T) {
 		t.Fatalf("state view should clear the label and render the table: %q", view)
 	}
 
-	app, cmd = press(t, app, key('b'))
+	app = openStateMenu(t, app)
+	app, _ = press(t, app, key('b'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after choosing backup = %q, want confirm", app.Screen())
+	}
+	app, cmd = press(t, app, textKey('y'))
+	app, cmd = advanceConfirm(t, app, cmd)
 	if cmd == nil {
-		t.Fatal("pressing b should run a backup")
+		t.Fatal("confirming backup should run a backup")
+	}
+	if app.Screen() != "state" {
+		t.Fatalf("screen after advancing backup confirm = %q, want state", app.Screen())
 	}
 	if view := app.View().Content; !strings.Contains(view, "backing up…") || !strings.Contains(view, "╭") {
 		t.Fatalf("busy view should keep the table and show the backup label: %q", view)
+	}
+	if _, dup := press(t, app, key('x')); dup != nil {
+		t.Error("the menu trigger should be ignored while busy")
 	}
 	if _, dup := press(t, app, key('b')); dup != nil {
 		t.Error("action keys should be ignored while busy")
@@ -1289,9 +1376,20 @@ func TestStateClearSession(t *testing.T) {
 	app = runCheck(t, app)
 	app = openStateScreen(t, app)
 
-	app, cmd := press(t, app, key('c'))
+	app = openStateMenu(t, app)
+	app, _ = press(t, app, key('c'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after choosing clear session = %q, want confirm", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "Clear cached sessions on floci?") {
+		t.Errorf("clear confirm should describe the clear: %q", view)
+	}
+	if len(carrier.clears) != 0 {
+		t.Fatalf("clear should not run before confirmation: %+v", carrier.clears)
+	}
+	app, cmd := press(t, app, textKey('y'))
 	if cmd == nil {
-		t.Fatal("pressing c should clear sessions")
+		t.Fatal("confirming clear should clear sessions")
 	}
 	app = drainCmd(t, app, cmd)
 	if len(carrier.clears) != 1 || carrier.clears[0].plane != "floci" {
@@ -1299,6 +1397,253 @@ func TestStateClearSession(t *testing.T) {
 	}
 	if view := app.View().Content; !strings.Contains(view, "cleared cached session") {
 		t.Errorf("state view does not show the clear note: %q", view)
+	}
+}
+
+func TestStateMenuToggleAndNavigationKeepSnapshotCursor(t *testing.T) {
+	state := &fakeState{
+		view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true, Snapshots: []engine.SnapshotInfo{
+			{Path: "/tmp/first/floci/latest.tfstate", Serial: 7, Latest: true},
+			{Path: "/tmp/first/floci/20261205-120000.tfstate", Serial: 6},
+		}}},
+	}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	app, _ = press(t, app, key('x'))
+	if view := app.View().Content; !strings.Contains(view, "latest.tfstate") || !strings.Contains(view, "serial 7") {
+		t.Fatalf("menu restore item should name the cursor snapshot: %q", view)
+	}
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEsc))
+	if view := app.View().Content; strings.Contains(view, "ACTIONS") {
+		t.Errorf("esc should close the state menu: %q", view)
+	}
+	if app.Screen() != "state" {
+		t.Fatalf("screen after closing menu = %q, want state", app.Screen())
+	}
+
+	app, _ = press(t, app, key('x'))
+	app, cmd := press(t, app, key('q'))
+	if cmd != nil {
+		t.Error("q while the menu is open should close it, not quit")
+	}
+	if app.Screen() != "state" {
+		t.Fatalf("screen after q in menu = %q, want state", app.Screen())
+	}
+	if view := app.View().Content; strings.Contains(view, "ACTIONS") {
+		t.Errorf("q should close the state menu: %q", view)
+	}
+
+	app, _ = press(t, app, key('x'))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key('x'))
+	if view := app.View().Content; strings.Contains(view, "ACTIONS") {
+		t.Errorf("x should toggle the state menu closed: %q", view)
+	}
+
+	app = openStateMenu(t, app)
+	app, _ = press(t, app, key('r'))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after choosing restore = %q, want confirm", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "latest.tfstate") || strings.Contains(view, "20261205-120000.tfstate") {
+		t.Errorf("menu navigation must not move the snapshot cursor: %q", view)
+	}
+	app, cmd = press(t, app, textKey('n'))
+	app, _ = drainConfirm(t, app, cmd)
+	if app.Screen() != "state" {
+		t.Fatalf("screen after cancelling restore = %q, want state", app.Screen())
+	}
+	if len(state.restoreCalls) != 0 {
+		t.Fatalf("restore should not run after cancel: %+v", state.restoreCalls)
+	}
+}
+
+func TestStateBareActionLettersDoNothingOutsideMenu(t *testing.T) {
+	state := &fakeState{
+		view:         []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true, Snapshots: []engine.SnapshotInfo{{Path: "/tmp/latest.tfstate", Serial: 7, Latest: true}}}},
+		backupNotes:  []string{"note: backup"},
+		restoreNotes: []string{"note: restore"},
+		recoverNotes: []string{"note: recover"},
+		verifyRows:   []secretsverify.Row{{Kind: "secret", Key: "API_KEY", Name: "API_KEY", Status: "matched"}},
+	}
+	carrier := &fakeCarrier{serial: "arn:aws:iam::123456789012:mfa/alice", needsTokenAfterClear: true}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	for _, code := range []rune{'b', 'r', 'i', 'v', 'c', 'f'} {
+		var cmd tea.Cmd
+		app, cmd = press(t, app, key(code))
+		if cmd != nil {
+			t.Errorf("pressing %q on the state screen should not start an action", code)
+		}
+		if app.Screen() != "state" {
+			t.Fatalf("screen after %q = %q, want state", code, app.Screen())
+		}
+	}
+	if len(state.backupCalls) != 0 || len(state.restoreCalls) != 0 || len(state.recoverCalls) != 0 || len(state.verifyCalls) != 0 {
+		t.Fatalf("bare letters ran state actions: backup=%v restore=%+v recover=%v verify=%v", state.backupCalls, state.restoreCalls, state.recoverCalls, state.verifyCalls)
+	}
+	if len(carrier.clears) != 0 || len(carrier.refreshes) != 0 || len(carrier.checks) != 1 {
+		t.Fatalf("bare letters ran session actions: clears=%+v refreshes=%+v checks=%+v", carrier.clears, carrier.refreshes, carrier.checks)
+	}
+	if view := app.View().Content; !strings.Contains(view, "x actions") || strings.Contains(view, "b backup") {
+		t.Errorf("state footer should offer the menu instead of bare letters: %q", view)
+	}
+}
+
+func TestStateMenuRestoreDisabledWithoutSnapshots(t *testing.T) {
+	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: false}}}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+
+	app = openStateMenu(t, app)
+	if view := app.View().Content; !strings.Contains(view, "no snapshots") {
+		t.Fatalf("disabled restore should say why: %q", view)
+	}
+	app, cmd := press(t, app, key('r'))
+	if cmd != nil || app.Screen() != "state" {
+		t.Fatalf("choosing disabled restore should do nothing: screen=%q cmd=%v", app.Screen(), cmd)
+	}
+	if view := app.View().Content; !strings.Contains(view, "ACTIONS") {
+		t.Errorf("menu should stay open after a disabled choice: %q", view)
+	}
+
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "confirm" {
+		t.Fatalf("screen after Down+Enter past disabled restore = %q, want confirm (import recover)", app.Screen())
+	}
+	if view := app.View().Content; !strings.Contains(view, "Recover state by importing live New Relic resources?") {
+		t.Errorf("Down from Backup should skip disabled Restore to Import: %q", view)
+	}
+	app, cmd = press(t, app, textKey('n'))
+	app, _ = drainConfirm(t, app, cmd)
+	if len(state.restoreCalls) != 0 || len(state.recoverCalls) != 0 {
+		t.Fatalf("cancelled import should not run: restore=%+v recover=%v", state.restoreCalls, state.recoverCalls)
+	}
+}
+
+func TestStateMenuConfirmCancelsAreNoOps(t *testing.T) {
+	setup := func(t *testing.T) (*tui.Model, *fakeState, *fakeCarrier) {
+		t.Helper()
+		state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true}}}
+		carrier := &fakeCarrier{serial: "arn:aws:iam::123456789012:mfa/alice"}
+		app := tui.New(loadCatalog(t), &fakeRunner{}, carrier)
+		app.SetState(state)
+		app, _ = press(t, app, key(tea.KeyEnter))
+		app, _ = press(t, app, key(tea.KeySpace))
+		app = runCheck(t, app)
+		return openStateScreen(t, app), state, carrier
+	}
+	cancel := func(t *testing.T, app *tui.Model) *tui.Model {
+		t.Helper()
+		app, cmd := press(t, app, textKey('n'))
+		app, _ = drainConfirm(t, app, cmd)
+		if app.Screen() != "state" {
+			t.Fatalf("screen after cancel = %q, want state", app.Screen())
+		}
+		if view := app.View().Content; strings.Contains(view, "ACTIONS") {
+			t.Errorf("menu should stay closed after a cancelled confirm: %q", view)
+		}
+		return app
+	}
+
+	t.Run("backup via Enter", func(t *testing.T) {
+		app, state, _ := setup(t)
+		app = openStateMenu(t, app)
+		app, _ = press(t, app, key(tea.KeyEnter))
+		if app.Screen() != "confirm" {
+			t.Fatalf("screen after Enter on Backup = %q, want confirm", app.Screen())
+		}
+		app = cancel(t, app)
+		if len(state.backupCalls) != 0 {
+			t.Fatalf("cancelled backup should not run: %v", state.backupCalls)
+		}
+	})
+
+	t.Run("clear session", func(t *testing.T) {
+		app, _, carrier := setup(t)
+		app = openStateMenu(t, app)
+		app, _ = press(t, app, key('c'))
+		if app.Screen() != "confirm" {
+			t.Fatalf("screen after choosing clear = %q, want confirm", app.Screen())
+		}
+		app = cancel(t, app)
+		if len(carrier.clears) != 0 {
+			t.Fatalf("cancelled clear should not run: %+v", carrier.clears)
+		}
+	})
+
+	t.Run("refresh session", func(t *testing.T) {
+		app, _, carrier := setup(t)
+		app = openStateMenu(t, app)
+		app, _ = press(t, app, key('f'))
+		if app.Screen() != "confirm" {
+			t.Fatalf("screen after choosing refresh = %q, want confirm", app.Screen())
+		}
+		app = cancel(t, app)
+		if len(carrier.clears) != 0 || len(carrier.refreshes) != 0 || len(carrier.checks) != 1 {
+			t.Fatalf("cancelled refresh should not clear, check, or refresh: clears=%+v refreshes=%+v checks=%v", carrier.clears, carrier.refreshes, carrier.checks)
+		}
+	})
+}
+
+func TestStateMenuCenteredOverlayOnSizedTerminal(t *testing.T) {
+	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true, Snapshots: []engine.SnapshotInfo{
+		{Path: "/tmp/first/floci/latest.tfstate", Serial: 7, SavedAt: "2026-12-06T12:00:00Z", Latest: true},
+	}}}}
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app = openStateScreen(t, app)
+	app = resizeWindow(t, app, 80, 24)
+
+	app, _ = press(t, app, key('x'))
+	view := frameView(t, app, 24)
+	for _, want := range []string{"ACTIONS", "Backup", "Restore", "State on floci", "esc close"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("sized state view with menu should show %q: %q", want, view)
+		}
+	}
+	lines := strings.Split(view, "\n")
+	for i, line := range lines {
+		if !strings.Contains(line, "ACTIONS") {
+			continue
+		}
+		if i <= 2 {
+			t.Errorf("menu should float centered over the state view, found at line %d: %q", i, view)
+		}
+	}
+	for _, line := range lines {
+		if !strings.Contains(line, "Backup") {
+			continue
+		}
+		if inset := strings.Index(stripANSI(line), "Backup"); inset < 10 {
+			t.Errorf("menu should float centered over the state view, Backup inset = %d: %q", inset, view)
+		}
+	}
+
+	app, _ = press(t, app, key(tea.KeyPgDown))
+	view = frameView(t, app, 24)
+	if !strings.Contains(view, "ACTIONS") {
+		t.Errorf("pgdn should not scroll while the menu is open: %q", view)
 	}
 }
 
@@ -1345,6 +1690,7 @@ func manyComponentsCatalog(t *testing.T, n int) string {
 	t.Helper()
 	var b strings.Builder
 	b.WriteString(`version: 1
+project: detectai
 planes: {floci: {}, aws: {}, dev: {}}
 layers:
   - name: infra
@@ -1419,6 +1765,8 @@ func TestRunWindowFollowsTailUntilScrolledUp(t *testing.T) {
 	_ = app.View()
 	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
 	_ = app.View()
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "working…"})
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "ledger checked"})
 	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{
 		Component: "first", Status: "applied", Notes: numberedNotes("first-note", 12),
 	}})
@@ -1532,6 +1880,7 @@ func TestMFAFormSurvivesResize(t *testing.T) {
 }
 
 const seederCatalog = `version: 1
+project: detectai
 planes: {floci: {}, aws: {}, dev: {}}
 layers:
   - name: infra
@@ -1559,15 +1908,188 @@ func TestRunShowsSeederAndStateSections(t *testing.T) {
 
 	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
 	view := app.View().Content
-	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session ready", "STATES", "working…"} {
+	for _, want := range []string{"SEEDERS", "detectai-first-seeder", "session ready", "STATES"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("running view should show %q in the seeder/state sections: %q", want, view)
 		}
 	}
+	if states := view[strings.Index(view, "STATES"):]; strings.Contains(states, "working…") {
+		t.Errorf("state should stay pending until the engine phase event: %q", view)
+	}
 
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "working…"})
+	if view := app.View().Content; !strings.Contains(view, "working…") {
+		t.Errorf("phase event should show state working: %q", view)
+	}
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "ledger checked"})
 	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "first", Status: "planned"}})
 	if view := app.View().Content; !strings.Contains(view, "ledger checked") {
 		t.Errorf("finished stack should show its state checked: %q", view)
+	}
+}
+
+func TestRunLevelStartAndPhaseEventsDriveSpinnersAndStates(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app = resizeWindow(t, app, 100, 24)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	// One combined level start spins every component in the level.
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
+	view := stripANSI(app.View().Content)
+	if n := strings.Count(view, "running"); n != 2 {
+		t.Errorf("level start should mark both components running, found %d running rows: %q", n, view)
+	}
+
+	// A fast done alone never ticks its stack's state.
+	app, _ = press(t, app, engine.Event{Type: "done", Result: engine.Result{Component: "second", Status: "planned"}})
+	view = stripANSI(app.View().Content)
+	if n := strings.Count(view, "ledger checked"); n != 0 {
+		t.Errorf("done event should not tick state, found %d ledger-checked rows: %q", n, view)
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "second", Line: "ledger checked"})
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "snapshot saved"})
+	view = stripANSI(app.View().Content)
+	if n := strings.Count(view, "ledger checked"); n != 1 {
+		t.Errorf("phase event should tick only its own stack's state, found %d: %q", n, view)
+	}
+	if n := strings.Count(view, "snapshot saved"); n != 1 {
+		t.Errorf("snapshot phase should tick the first stack's state, found %d: %q", n, view)
+	}
+}
+
+func TestStalePhaseEventFromPreviousRunIsDroppedAfterReapply(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app = resizeWindow(t, app, 100, 24)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first", "second"}})
+
+	// Abandon the first apply and start a second one. Generations:
+	// startRun=1, cancel on Esc=2, second startRun=3.
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeyEsc})
+	if app.Screen() != "stacks" {
+		t.Fatalf("screen = %q, want stacks after Esc", app.Screen())
+	}
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run for the second apply", app.Screen())
+	}
+	if view := stripANSI(app.View().Content); strings.Contains(view, "ledger checked") {
+		t.Fatalf("second apply should start with state pending: %q", view)
+	}
+
+	// A late phase event stamped with the first run's generation (2
+	// after the cancel bump) must not tick the new run's state.
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "ledger checked", Gen: 2})
+	if view := stripANSI(app.View().Content); strings.Contains(view, "ledger checked") {
+		t.Errorf("stale phase event leaked into the second run: %q", view)
+	}
+	app, _ = press(t, app, engine.Event{Type: "phase", Component: "first", Line: "ledger checked", Gen: 3})
+	if view := stripANSI(app.View().Content); !strings.Contains(view, "ledger checked") {
+		t.Errorf("current-run phase event should tick state: %q", view)
+	}
+}
+
+func TestStaleGenerationEventRearmsWaiterForActiveRun(t *testing.T) {
+	events := make(chan engine.Event, 8)
+	app := tui.New(loadCatalog(t), &fakeRunner{}, &fakeCarrier{})
+	app.SetProgress(events)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+
+	// A stale-generation event is dropped, but its delivery spent
+	// the one outstanding waitForEventGen: the model must arm a
+	// replacement waiter or no later event (including complete)
+	// can ever arrive and the run freezes on pending.
+	app, cmd := press(t, app, engine.Event{Type: "start", Components: []string{"first"}, Gen: 99})
+	if cmd == nil {
+		t.Fatal("stale event during an active run should re-arm the event waiter")
+	}
+	if view := stripANSI(app.View().Content); !strings.Contains(view, "pending") {
+		t.Errorf("stale start event should not mark the row running: %q", view)
+	}
+
+	app, _ = press(t, app, engine.Event{Type: "start", Components: []string{"first"}})
+	if view := stripANSI(app.View().Content); !strings.Contains(view, "running") {
+		t.Errorf("current-run start event should mark the row running: %q", view)
+	}
+}
+
+func TestFlociPlanPreparesSessionOnly(t *testing.T) {
+	carrier := &fakeCarrier{}
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, carrier)
+	app = resizeWindow(t, app, 100, 24)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+	// Before the first engine event the seeder phase already shows
+	// carrier preparation in flight instead of a frozen pending.
+	if view := stripANSI(app.View().Content); !strings.Contains(view, "working…") || !strings.Contains(view, "preparing sessions") {
+		t.Errorf("run view should show preparation in flight: %q", view)
+	}
+	app = drainCmd(t, app, cmd)
+	if len(carrier.sessionOnlyPrepares) != 1 || len(carrier.prepares) != 0 {
+		t.Errorf("floci plan should prepare session-only: sessionOnly=%+v prepares=%+v", carrier.sessionOnlyPrepares, carrier.prepares)
+	}
+}
+
+func TestDestroyWithNoLedgerSkipsPrepare(t *testing.T) {
+	carrier := &fakeCarrier{}
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "destroyed"}}}
+	app := tui.New(loadCatalog(t), runner, carrier)
+	app.SetState(&fakeState{view: []engine.StackState{{Stack: "first", LedgerPresent: false}}})
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyEnter))
+	if app.Screen() != "destroy-options" {
+		t.Fatalf("screen after choosing destroy = %q, want destroy-options", app.Screen())
+	}
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+	if app.Screen() != "run" {
+		t.Fatalf("screen after submitting options = %q, want run", app.Screen())
+	}
+	if len(carrier.prepares) != 0 || len(carrier.sessionOnlyPrepares) != 0 {
+		t.Errorf("destroy with no ledger should skip carrier prepare: prepares=%+v sessionOnly=%+v", carrier.prepares, carrier.sessionOnlyPrepares)
+	}
+	if len(runner.components) == 0 {
+		t.Errorf("runner should still run the destroy: components=%v", runner.components)
 	}
 }
 
@@ -1697,6 +2219,7 @@ func TestRunSkippedResultShowsCrossCircle(t *testing.T) {
 func TestRunDestroySectionsShowPurgeAndDrop(t *testing.T) {
 	runner := &fakeRunner{results: []engine.Result{{
 		Component: "first", Status: "destroyed", PurgedVersions: 2, LocalSnapshotsRemoved: 3,
+		Cleanup: engine.CleanupOutcome{Purge: "ok", DropSeeder: "ok", LocalSnapshots: "ok"},
 		Notes: []string{
 			"purged state bucket detectai-first-tfstate-000000000000 (2 object versions)",
 			"removed 3 local snapshots for first/floci",
@@ -1881,6 +2404,63 @@ func TestRunDestroyWithNoLedgerSkipsPrepareAndShowsAlreadyGone(t *testing.T) {
 		if strings.Contains(view, dup) {
 			t.Errorf("destroy view should not claim %q when nothing existed: %q", dup, view)
 		}
+	}
+}
+
+func TestDestroyWithUnverifiableLedgerUsesSessionOnlyPrepare(t *testing.T) {
+	carrier := &fakeCarrier{}
+	runner := &fakeRunner{results: []engine.Result{{Component: "first", Status: "skipped"}}}
+	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first", Err: "emulator unreachable at http://localhost:4566"}}}
+	app := tui.New(loadCatalogContent(t, seederCatalog), runner, carrier)
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	if len(carrier.prepares) != 0 {
+		t.Errorf("destroy with unverifiable ledger must not converge a seeder: %+v", carrier.prepares)
+	}
+	if len(carrier.sessionOnlyPrepares) != 1 || len(carrier.sessionOnlyPrepares[0].stacks) != 1 || carrier.sessionOnlyPrepares[0].stacks[0] != "first" {
+		t.Errorf("destroy with unverifiable ledger should session-prepare first: %+v", carrier.sessionOnlyPrepares)
+	}
+	if len(runner.components) == 0 {
+		t.Errorf("runner should still run the destroy: components=%v", runner.components)
+	}
+}
+
+func TestDestroyPrepareFailureLeavesNoPendingRows(t *testing.T) {
+	carrier := &fakeCarrier{prepareErr: errors.New("boom prepare")}
+	state := &fakeState{view: []engine.StackState{{Stack: "first", Slug: "first", LedgerPresent: true}}}
+	app := tui.New(loadCatalogContent(t, seederCatalog), &fakeRunner{}, carrier)
+	app.SetState(state)
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, _ = press(t, app, key(tea.KeySpace))
+	app = runCheck(t, app)
+	app, _ = press(t, app, key(tea.KeyDown))
+	app, _ = press(t, app, key(tea.KeyDown))
+
+	app, _ = press(t, app, key(tea.KeyEnter))
+	app, cmd := press(t, app, key(tea.KeyEnter))
+	app = drainCmd(t, app, cmd)
+
+	if app.Screen() != "run" {
+		t.Fatalf("screen = %q, want run", app.Screen())
+	}
+	view := stripANSI(app.View().Content)
+	if strings.Contains(view, "pending") {
+		t.Errorf("finished run view should not show pending rows: %q", view)
+	}
+	if !strings.Contains(view, "failed") {
+		t.Errorf("finished view should show the failed preparation: %q", view)
 	}
 }
 

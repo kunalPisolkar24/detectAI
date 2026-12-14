@@ -9,6 +9,7 @@ import (
 )
 
 const policyCatalog = `version: 1
+project: detectai
 defaults:
   region: ap-southeast-2
   seeder_policy: [state_bucket]
@@ -103,6 +104,21 @@ func TestBuildPolicyUsesStackRegionOverride(t *testing.T) {
 	statements := policy["Statement"].([]map[string]any)
 	if got := statements[1]["Resource"].([]string)[0]; !strings.Contains(got, "ap-southeast-2") {
 		t.Errorf("resource = %q, region should come from the caller", got)
+	}
+}
+
+func TestBuildPolicyExpandsProject(t *testing.T) {
+	content := strings.Replace(policyCatalog, "project: detectai", "project: otherproj", 1)
+	content = strings.Replace(content, `"arn:aws:s3:::${bucket}/*"`, `"arn:aws:s3:::${project}/${slug}/tfstate/${account}/*"`, 1)
+	m := loadPolicyCatalog(t, content)
+	policy, err := carrier.BuildPolicy(m, m.Stacks[0], "123456789012", "ap-southeast-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statements := policy["Statement"].([]map[string]any)
+	state := statements[0]["Resource"].([]string)[0]
+	if state != "arn:aws:s3:::otherproj/svc/tfstate/123456789012/*" {
+		t.Errorf("state resource = %q, want the otherproj bucket", state)
 	}
 }
 

@@ -1,7 +1,7 @@
 package recovery
 
-// Go counterpart of observability/scripts/recover_state.py — keep the resource
-// mapping in sync with that script until it is removed.
+// Import-block generation for recovering the observability stack
+// (iac/observability/terraform) state from the live New Relic plane.
 
 import (
 	"context"

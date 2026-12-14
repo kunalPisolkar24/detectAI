@@ -2,6 +2,7 @@ package manifest
 
 type Manifest struct {
 	Version    int                          `yaml:"version"`
+	Project    string                       `yaml:"project"`
 	Defaults   Defaults                     `yaml:"defaults"`
 	Planes     map[string]PlaneConfig       `yaml:"planes"`
 	Policies   map[string][]PolicyStatement `yaml:"policies"`

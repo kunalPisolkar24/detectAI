@@ -90,7 +90,7 @@ Tracked so the contract change stays visible — the landed half and the pending
 **Landed with this build:**
 
 - **Observability assets** — the `payment-webhook` board (prod/dev twins) and the alert policy's 5xx-span and publish-failure conditions are live ([observability.md](observability.md))
-- **Secrets tooling** — the service's Secrets Manager blob (`PADDLE_WEBHOOK_SECRET`, `NEW_RELIC_LICENSE_KEY`) is in the tfctl seed flow (`make secrets-*`)
+- **Secrets tooling** — the service's Secrets Manager blob (`PADDLE_WEBHOOK_SECRET`, `NEW_RELIC_LICENSE_KEY`) is seeded by Orbit (`orbit.yaml` component `payment-webhook-secrets`)
 
 **Pending (own PRs):**
 

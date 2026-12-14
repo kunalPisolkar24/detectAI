@@ -4,6 +4,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
@@ -58,12 +59,18 @@ func (r *Runner) Run(ctx context.Context, name string) (jobs.Result, error) {
 
 	started := time.Now()
 	result, err := job.Run(ctx, r.client, r.params)
+	elapsed := time.Since(started)
 	status := observability.JobSuccess
 	if err != nil {
 		status = observability.JobError
 		r.obs.RecordFailure(name, "api_call")
+		slog.ErrorContext(ctx, "job failed", "job", name, "status", status, "duration_ms", elapsed.Milliseconds(), "error", err)
+	} else {
+		slog.InfoContext(ctx, "job completed", "job", name, "status", status, "duration_ms", elapsed.Milliseconds(),
+			"deleted", result.Deleted, "canceled", result.Canceled, "applied", result.Applied,
+			"stale", result.Stale, "ignored", result.Ignored, "retried", result.Retried, "orphaned", result.Orphaned)
 	}
-	r.obs.RecordJob(name, status, time.Since(started))
+	r.obs.RecordJob(name, status, elapsed)
 	if err != nil {
 		return jobs.Result{}, fmt.Errorf("runner: %s: %w", name, err)
 	}

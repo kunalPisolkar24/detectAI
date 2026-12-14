@@ -27,12 +27,11 @@ services/document-parser/
 │   │   └── extraction/    pipeline: strategies, deadline, cleaning, output cap
 │   ├── config/            planes (dev env-over-file, prod AWS), typed Settings
 │   └── observability/     OTel facade: traces, metrics, logs — or NullObservability
-├── infra/                 .env planes + compose files (the terraform lives in tools/tfctl)
-├── secrets.toml           the tfctl declaration — the secrets plane's shape, committed
+├── infra/                 .env planes + compose files (the terraform lives in iac/config; the declaration is this service's component in repo-root orbit.yaml)
 ├── tests/                 unit + integration + load (k6) — a hard tree boundary
 ├── specification/         design history for maintainers — history, not truth
 ├── docs/                  the deep documentation tree
-└── mk/ + Makefile         make targets: local / docker / tests / load / secrets
+└── mk/ + Makefile         make targets: local / docker / tests / load
 ```
 
 The layering is inward-facing: `api` orchestrates, `processing` runs the
@@ -86,17 +85,16 @@ fail-fast table: [references/running.md](references/running.md)
 
 ## Infra and testing — the short tours
 
-- **AWS slice:** `make env` → `make secrets-check` (always first) →
-  `make secrets-plan` → `make secrets-apply` — the state bucket and the
+- **AWS slice:** `make env`, then Orbit from `tools/orbit`: `check` (always first) →
+  `plan` → `apply` (verifies as it goes) → `verify` against the
+  `document-parser-secrets` component — the state bucket and the
   out-of-stack write carrier (seeder role) are created on demand; auto-approved
-  on the Floci emulator plane, interactive on real AWS. `make secrets-auto-apply`
-  is the one-shot (validate → plan → apply → verify). Then
-  `make secrets-verify`: reads the live plane and
+  on the Floci emulator plane, `--yes` on real AWS. `verify` reads the live plane and
   matches it against `infra/environments/.env` — fingerprints only, exit 1 on drift.
-  Teardown: `secrets-clean` keeps the bucket and ledger,
-  `secrets-destroy` wipes everything including the role. Real-AWS verbs ride
-  the MFA-gated seeder role with the 12-hour session cached in
-  `tools/tfctl/.session-cache/` — a plan → apply stretch prompts once.
+  Teardown: plain `destroy` keeps the bucket and ledger,
+  `--purge-state` wipes everything including the role with `--drop-seeder`. Real-AWS verbs ride
+  the MFA-gated seeder role with the session cached under
+  `~/.local/share/orbit/detectai/sessions/` — a plan → apply stretch prompts once.
   Verbs, carrier/MFA behavior, state gotchas:
   [references/config.md](references/config.md)
 - **Tests:** `make test` is the default gate; `make test-unit` for
@@ -119,7 +117,7 @@ wires. Metric names: `rejected_uploads_total`, `parsed_documents_total`,
 `extraction_duration_seconds`, `in_flight_requests`.
 
 Boards, alerts, and the push pipeline they rely on belong to the
-`observability` skill — not this one.
+`iac` skill — not this one.
 
 ## Guardrails
 
@@ -130,8 +128,7 @@ Boards, alerts, and the push pipeline they rely on belong to the
 - No second credential carrier (`Authorization: Bearer` twins) — every extra
   envelope multiplies the comparison surface.
 - Never run bare `terraform init` against the secrets stack — the backend is
-  composed per plane by the tfctl engine; drive everything through the make
-  targets or `tfctl` itself.
+  composed per plane by Orbit; drive everything through Orbit itself.
 - Do not cross service boundaries or share code between services (monorepo
   rule).
 - Write documentation under `docs/` in its established style; `specification/`
@@ -149,7 +146,7 @@ Boards, alerts, and the push pipeline they rely on belong to the
 | What each test suite runs | [references/testing.md](references/testing.md) |
 | Local + docker operations | [references/running.md](references/running.md) |
 | The config planes, secrets verbs, carrier/MFA | [references/config.md](references/config.md) |
-| The engine behind the secrets verbs | the `tfctl` skill |
+| The driver behind the secrets verbs | Orbit in `tools/orbit` (manifest: repo-root `orbit.yaml`) |
 | The credential's runtime story | `services/document-parser/docs/guides/secrets.md` |
 | Every make target, annotated | `services/document-parser/docs/reference/make.md` |
-| Dashboards and alerts | the `observability` skill |
+| Dashboards and alerts | the `iac` skill |

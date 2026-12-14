@@ -35,7 +35,7 @@ The [Quick Start](../getting-started/quickstart.md) walks the main line step by 
 | `make down` | compose down; the datastores keep running under their own verbs | done with the stack |
 | `make logs` | compose logs `-f` (chats) | a running stack misbehaves |
 | `make ps` | compose `ps` | is it even up? |
-| `make db-up` / `db-down` | start/stop local MongoDB (port from `infra/docker/mongo/.env`); a running instance is left untouched; `down` keeps the data volume | local runs that need Mongo |
+| `make db-up` / `db-down` | start/stop local MongoDB (port from `iac/infra/docker/mongo/.env`); a running instance is left untouched; `down` keeps the data volume | local runs that need Mongo |
 | `make cache-up` / `cache-down` | start/stop local Redis; a running instance is left untouched; the cache is ephemeral | local runs that need Redis |
 | `make clean` | down + db-down + cache-down + drop the Mongo volume | odd failures, or a clean slate |
 

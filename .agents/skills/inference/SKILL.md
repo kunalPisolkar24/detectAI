@@ -34,8 +34,7 @@ services/inference/
 │   └── observability/      OTel seam, OTLP adapters, four instruments
 ├── api/proto/              inference.v1 contract
 ├── infra/                  .env planes and compose files (cpu, gpu, ci, k6, load)
-├── secrets.toml            the tfctl declaration — secrets vs SSM, committed
-├── mk/ + Makefile          make targets: local / docker / tests / load / secrets
+├── mk/ + Makefile          make targets: local / docker / tests / load
 ├── tests/                  unit + integration + load (k6) — a hard tree boundary
 ├── specification/          design history for maintainers — history, not truth
 └── docs/                   the deep documentation tree
@@ -101,13 +100,13 @@ Probes, the first `Detect`/`AnalyzeDocument` calls, and fail-fast answers:
 
 ## Infra and testing — the short tours
 
-- **AWS slice:** `make env` → `make secrets-check` (always first) →
-  `make secrets-plan` → `make secrets-apply` → `make secrets-verify` —
-  fingerprints only, exit 1 on drift; `make secrets-auto-apply` chains
-  validate → plan → apply → verify. Real-AWS verbs ride the MFA-gated seeder
-  role with a cached session; the whole plane is driven by `tools/tfctl`, and
-  there is no hand-rolled terraform here. Verbs, carrier/MFA behavior,
-  rotation, gotchas: [references/config.md](references/config.md)
+- **AWS slice:** `make env`, then Orbit from `tools/orbit`: `check` (always first) →
+  `plan` → `apply` (verifies as it goes) → `verify` against the
+  `inference-secrets` component — fingerprints only, exit 1 on drift.
+  Real-AWS verbs ride the MFA-gated seeder
+  role with a cached session; the whole plane is driven by Orbit against
+  `iac/config/terraform`, and there is no hand-rolled terraform here. Verbs,
+  carrier/MFA behavior, rotation, gotchas: [references/config.md](references/config.md)
 - **Tests:** `make test-unit` for logic, `make test-integration` for the real
   gRPC boot and both config planes (emulator-backed cases skip when down),
   `make test-cov` for the gate. The k6 rig is `make load-env` → `load-fixtures`
@@ -127,7 +126,7 @@ health/reflection traffic out of the panels. Shutdown closes the runtime pools
 first, then drains spans → metrics → logs; gauges are maintained per request.
 
 Boards, alerts, and the push pipeline they rely on belong to the
-`observability` skill — not this one.
+`iac` skill — not this one.
 
 ## Guardrails
 
@@ -139,8 +138,7 @@ Boards, alerts, and the push pipeline they rely on belong to the
   effective. A missing device fails the boot rather than looking healthy.
 - No second credential carrier (`Authorization: Bearer` twins) — one key, one
   metadata header, health and dev reflection exempt.
-- Secrets verbs go through the make targets (tfctl) — no ad-hoc terraform
-  against the plane.
+- Secrets verbs go through Orbit — no ad-hoc terraform against the plane.
 - Do not cross service boundaries or share code between services (monorepo
   rule).
 - Write documentation under `docs/` in its established style; `specification/`
@@ -160,7 +158,7 @@ Boards, alerts, and the push pipeline they rely on belong to the
 | What each test suite runs | [references/testing.md](references/testing.md) |
 | Local + docker operations, first RPC | [references/running.md](references/running.md) |
 | The config planes, secrets verbs, carrier/MFA | [references/config.md](references/config.md) |
-| The engine behind the secrets verbs | the `tfctl` skill |
-| Dashboards and alerts | the `observability` skill |
+| The driver behind the secrets verbs | Orbit in `tools/orbit` (manifest: repo-root `orbit.yaml`) |
+| Dashboards and alerts | the `iac` skill |
 | Every make target, annotated | `services/inference/docs/reference/make.md` |
 | The credential's runtime story | `services/inference/docs/guides/secrets.md` |

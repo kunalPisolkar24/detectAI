@@ -1,10 +1,10 @@
 # Secrets
 
-Inference reads secrets from the seeded config planes, not from files in the image. `secrets.toml` is the declaration; tfctl provisions the values; the running process resolves them through AWS adapters.
+Inference reads secrets from the seeded config planes, not from files in the image. The `inference-secrets` component in repo-root `orbit.yaml` is the declaration; Orbit provisions the values; the running process resolves them through AWS adapters.
 
 ## The declaration
 
-`secrets.toml` names three secrets and a set of SSM parameters:
+The `inference-secrets` component names three secrets and a set of SSM parameters:
 
 | Piece | Keys | Notes |
 | --- | --- | --- |
@@ -22,20 +22,21 @@ Inference reads secrets from the seeded config planes, not from files in the ima
 
 A key seeded on both planes is rejected at boot; the same name must not carry two values. Dev values live in `infra/environments/.env` (gitignored); `infra/environments/.env.example` is the template.
 
-## Provisioning with tfctl
+## Provisioning with Orbit
 
-All verbs go through `poetry run tfctl` via the Makefile shims in `mk/secrets.mk`.
+All verbs go through Orbit from `tools/orbit`, against the shared config stack in `iac/config/terraform`.
 
 ```sh
-make secrets-check        # validate infra/environments/.env and preview the plane (no terraform)
-make secrets-plan         # terraform plan
-make secrets-apply        # apply; interactive confirmation on AWS
-make secrets-verify       # read the live plane and compare fingerprints
+cd tools/orbit
+go run ./cmd/orbit check --plane floci          # validate the values files and preview the plane (no terraform)
+go run ./cmd/orbit plan --plane floci inference-secrets
+go run ./cmd/orbit apply --plane floci inference-secrets   # apply + verify; --yes required on AWS
+go run ./cmd/orbit verify --plane floci inference-secrets  # compare fingerprints
 ```
 
-`make secrets-auto-apply` chains validate → plan → apply → verify and stops at the first failure. The seeder assumes a carrier role and prompts for MFA when needed; `secrets-session-clear` drops the cached session.
+`apply` verifies the seeded keys as part of the run. The seeder assumes a carrier role and prompts for MFA when needed; `go run ./cmd/orbit session clear --plane <plane> inference-secrets` drops the cached session.
 
-Never commit `.env`, `.env.*`, or credentials. The only declaration in git is `secrets.toml`.
+Never commit `.env`, `.env.*`, or credentials. The only declaration in git is the `inference-secrets` component in `orbit.yaml`.
 
 ## What boot does with them
 

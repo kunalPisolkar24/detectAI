@@ -54,7 +54,7 @@ func TestLoadAbsolutizesTerraformRoot(t *testing.T) {
 		if !filepath.IsAbs(stack.TerraformRoot) {
 			t.Errorf("stack %q terraform root = %q, want an absolute path", stack.Name, stack.TerraformRoot)
 		}
-		if want := filepath.Join(m.Dir, "secrets", "terraform"); stack.Name == "document-parser" && stack.TerraformRoot != want {
+		if want := filepath.Join(m.Dir, "iac", "config", "terraform"); stack.Name == "document-parser" && stack.TerraformRoot != want {
 			t.Errorf("document-parser terraform root = %q, want %q", stack.TerraformRoot, want)
 		}
 	}
@@ -72,6 +72,7 @@ func TestUnknownFieldRejected(t *testing.T) {
 
 func TestUnquotedVersionStringRejectedByValidation(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "unquoted.yaml", `version: 1
+project: detectai
 schema:
   resources:
     cluster:
@@ -102,8 +103,89 @@ layers:
 	}
 }
 
+func TestProjectTokenExpandsNames(t *testing.T) {
+	path := writeManifest(t, t.TempDir(), "project-names.yaml", `version: 1
+project: otherproj
+schema:
+  resources:
+    sqs_queue:
+      tf_module: queues
+      tf_var: queues
+      attributes:
+        name: {type: string, required: true}
+    blob:
+      tf_var: blob
+      tf_var_shape: values
+      attributes:
+        keys: {type: list, required: true}
+layers:
+  - name: infra
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+        seeder_role: ${project}-infra-seeder
+    components:
+      - id: cache
+        stack: infra
+        resources:
+          - type: sqs_queue
+            name: ${project}-dev-cache
+        provides: [cache_urls]
+  - name: secrets
+    stacks:
+      - name: svc
+        slug: svc
+        driver: terraform
+    components:
+      - id: blob
+        stack: svc
+        resources:
+          - type: blob
+            name: ${project}/svc/secrets
+            attributes:
+              keys: [API_KEY]
+        provides: [blob_keys]
+  - name: deployment
+    components:
+      - id: app
+        stack: svc
+        consumes:
+          - key: API_KEY
+            stack: infra
+            output: cache_urls
+            item: "${project}-dev-cache"
+`)
+	m := loadOrFatal(t, path)
+	if m.Project != "otherproj" {
+		t.Fatalf("project = %q, want otherproj", m.Project)
+	}
+	for _, stack := range m.Stacks {
+		if stack.Name == "infra" && stack.SeederRole != "otherproj-infra-seeder" {
+			t.Errorf("infra seeder role = %q, want otherproj-infra-seeder", stack.SeederRole)
+		}
+	}
+	found := map[string]bool{}
+	for _, resource := range m.ResourcesForStack("infra") {
+		found[resource.Name] = true
+	}
+	for _, resource := range m.ResourcesForStack("svc") {
+		found[resource.Name] = true
+	}
+	for _, want := range []string{"otherproj-dev-cache", "otherproj/svc/secrets"} {
+		if !found[want] {
+			t.Errorf("expanded resource %q not found in %v", want, found)
+		}
+	}
+	bindings := m.BindingsForStack("svc")
+	if len(bindings) != 1 || bindings[0].Item != "otherproj-dev-cache" {
+		t.Errorf("consumes item did not expand with its provider resource: %+v", bindings)
+	}
+}
+
 func TestLayerDefaultsFlattened(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "layer-defaults.yaml", `version: 1
+project: detectai
 planes:
   floci: {}
 layers:

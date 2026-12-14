@@ -75,6 +75,30 @@ func TestApplyAndDestroyArguments(t *testing.T) {
 	}
 }
 
+func TestBackendForUsesProjectBucketName(t *testing.T) {
+	if got := driver.BucketName("detectai", "infra", "000000000000"); got != "detectai-infra-tfstate-000000000000" {
+		t.Errorf("legacy bucket name changed: %q", got)
+	}
+	m := &manifest.Manifest{
+		Project:  "otherproj",
+		Defaults: manifest.Defaults{Region: "ap-southeast-2"},
+		Planes: map[string]manifest.PlaneConfig{
+			"aws":   {},
+			"floci": {Endpoint: "http://localhost:4566"},
+		},
+	}
+	stack := manifest.Stack{Name: "infra", Slug: "infra"}
+
+	aws := driver.BackendFor(m, stack, "aws", "123456789012")
+	if aws.Bucket != "otherproj-infra-tfstate-123456789012" || aws.Key != "infra/terraform.tfstate" || aws.Endpoint != "" {
+		t.Errorf("aws backend = %+v", aws)
+	}
+	floci := driver.BackendFor(m, stack, "floci", "000000000000")
+	if floci.Bucket != "otherproj-infra-tfstate-000000000000" || floci.Key != "infra/floci/terraform.tfstate" || floci.Endpoint != "http://localhost:4566" {
+		t.Errorf("floci backend = %+v", floci)
+	}
+}
+
 func TestEmulatorBackendFlags(t *testing.T) {
 	runner := &fakeRunner{}
 	backend := testBackend()

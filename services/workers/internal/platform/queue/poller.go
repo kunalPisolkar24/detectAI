@@ -54,14 +54,17 @@ func (p *Poller) process(ctx context.Context, msgs []Message) {
 	started := time.Now()
 	trackCtx, end := p.obs.TrackJob(ctx, p.consumer.Name())
 	failed := processor.Process(trackCtx, p.consumer, contractsOf(msgs), p.ingestTimeout)
-	end()
+	elapsed := time.Since(started)
 
 	status := observability.JobSuccess
 	if len(failed) > 0 {
 		status = observability.JobError
 		p.obs.RecordFailure(p.consumer.Name(), "message_failed")
 	}
-	p.obs.RecordJob(p.consumer.Name(), status, time.Since(started))
+	p.obs.RecordJob(p.consumer.Name(), status, elapsed)
+	slog.InfoContext(trackCtx, "batch completed", "consumer", p.consumer.Name(), "status", status,
+		"messages", len(msgs), "succeeded", len(msgs)-len(failed), "failed", len(failed), "duration_ms", elapsed.Milliseconds())
+	end()
 
 	failedSet := make(map[string]bool, len(failed))
 	for _, id := range failed {

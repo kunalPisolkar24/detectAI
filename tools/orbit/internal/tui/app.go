@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"image/color"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/progress"
@@ -44,7 +46,10 @@ func (m *Model) footerText() string {
 	case screenVerb:
 		return "↑/↓ move · pgup/pgdn scroll · enter continue · s state · esc back · q quit"
 	case screenState:
-		return "↑/↓ snapshot · pgup/pgdn scroll · b backup · r restore · i import recover · v verify · c clear session · f refresh session · esc back · q quit"
+		if m.stateMenuOpen {
+			return "↑/↓ move · enter select · b/r/i/v/c/f run · esc close"
+		}
+		return "↑/↓ snapshot · pgup/pgdn scroll · x actions · esc back · q quit"
 	case screenQuit, screenApplyConfirm, screenStateConfirm:
 		return "←/→ choose · enter confirm · esc cancel · ctrl+c quit"
 	case screenMFA:
@@ -97,6 +102,10 @@ func (m *Model) renderBar() string {
 	}
 	return m.bar.View()
 }
+
+// prepareTimeout bounds carrier session preparation before a run so a
+// wedged emulator route cannot freeze the run screen on pending.
+const prepareTimeout = 90 * time.Second
 
 type runResultMsg struct {
 	results []engine.Result
@@ -171,6 +180,8 @@ type Model struct {
 	stateVerify      map[string][]secretsverify.Row
 	stateErr         string
 	stateCursor      int
+	stateMenuOpen    bool
+	stateMenuCursor  int
 	restorePath      string
 	restoreStack     string
 	destroyOptions   engine.DestroyOptions
@@ -194,6 +205,7 @@ type Model struct {
 	ctx        context.Context
 	cancelRun  context.CancelFunc
 	runCtx     context.Context
+	runDone    chan struct{}
 	runGen     int
 	checkGen   int
 	stateGen   int
@@ -353,6 +365,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		return m.resize(message)
 	case tea.MouseWheelMsg:
+		if m.stateMenuOpen {
+			return m, nil
+		}
 		if m.height == 0 {
 			return m, nil
 		}
@@ -382,6 +397,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case engine.Event:
 		if message.Gen != 0 && message.Gen != m.runGen {
+			// Drop the stale event but keep exactly one waiter
+			// armed for the active run: the delivery spent the
+			// previous waitForEventGen, so not re-arming here
+			// would freeze the run screen on pending forever.
+			if m.running {
+				return m, m.waitForEventGen(m.runGen)
+			}
 			return m, nil
 		}
 		return m.updateProgress(message)
@@ -418,6 +440,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.updateStateConfirm(message)
+		}
+		if m.screen == screenState && m.stateMenuOpen && message.String() != "ctrl+c" {
+			return m.updateStateMenuKey(message)
 		}
 		if m.screen == screenMFA && m.form != nil && !isGlobalKey(message) {
 			return m.updateForm(message)
@@ -627,16 +652,23 @@ func (m *Model) startRun() tea.Cmd {
 	m.runGen++
 	gen := m.runGen
 	ctx, cancel := context.WithCancel(m.baseCtx())
+	ctx = engine.WithGen(ctx, gen)
 	m.cancelRun = cancel
 	m.runCtx = ctx
+	prevDone := m.runDone
+	done := make(chan struct{})
+	m.runDone = done
 	m.drainEvents()
 	m.running = true
 	m.finished = false
 	m.busy = true
-	m.busyText = ""
+	m.busyText = "preparing sessions"
+	if verbs[m.verb] == "destroy" {
+		m.busyText = "checking state"
+	}
 	m.prepareRun()
 	m.screen = screenRun
-	return tea.Batch(m.spin.Tick, m.waitForEventGen(gen), m.runCmdFor(gen, ctx))
+	return tea.Batch(m.spin.Tick, m.waitForEventGen(gen), m.runCmdFor(gen, ctx, prevDone, done))
 }
 
 func (m *Model) updateState(message stateMsg) (tea.Model, tea.Cmd) {
@@ -905,6 +937,195 @@ func (m *Model) updateDestroyOptions(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+type stateMenuItem struct {
+	id      string
+	label   string
+	hint    string
+	detail  string
+	enabled bool
+}
+
+func (m *Model) cursorSnapshot() (engine.SnapshotInfo, bool) {
+	idx := 0
+	for _, view := range m.stateView {
+		for _, snapshot := range displaySnapshots(view.Snapshots) {
+			if idx == m.stateCursor {
+				return snapshot, true
+			}
+			idx++
+		}
+	}
+	return engine.SnapshotInfo{}, false
+}
+
+func (m *Model) stateMenuItems() []stateMenuItem {
+	refs := m.snapshotRefs()
+	restoreDetail := "no snapshots"
+	if len(refs) > 0 {
+		if snapshot, ok := m.cursorSnapshot(); ok {
+			restoreDetail = filepath.Base(snapshot.Path)
+			if snapshot.Serial > 0 {
+				restoreDetail += fmt.Sprintf(" · serial %d", snapshot.Serial)
+			}
+			if snapshot.Latest {
+				restoreDetail += " · latest"
+			}
+		} else {
+			restoreDetail = filepath.Base(refs[0].path)
+		}
+	}
+	return []stateMenuItem{
+		{id: "backup", label: "Backup", hint: "b", enabled: true},
+		{id: "restore", label: "Restore", hint: "r", detail: restoreDetail, enabled: len(refs) > 0},
+		{id: "recover", label: "Import · recover", hint: "i", enabled: true},
+		{id: "verify", label: "Verify", hint: "v", enabled: true},
+		{id: "clear", label: "Clear session", hint: "c", enabled: true},
+		{id: "refresh", label: "Refresh session", hint: "f", enabled: true},
+	}
+}
+
+func (m *Model) openStateMenu() {
+	m.stateMenuOpen = true
+	m.stateMenuCursor = 0
+	for i, item := range m.stateMenuItems() {
+		if item.enabled {
+			m.stateMenuCursor = i
+			break
+		}
+	}
+}
+
+func (m *Model) closeStateMenu() {
+	m.stateMenuOpen = false
+}
+
+func (m *Model) moveStateMenu(delta int) {
+	items := m.stateMenuItems()
+	if len(items) == 0 {
+		return
+	}
+	if m.stateMenuCursor < 0 || m.stateMenuCursor >= len(items) {
+		m.stateMenuCursor = 0
+	}
+	for range len(items) {
+		m.stateMenuCursor = (m.stateMenuCursor + delta + len(items)) % len(items)
+		if items[m.stateMenuCursor].enabled {
+			return
+		}
+	}
+}
+
+func (m *Model) updateStateMenuKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := msg.Key().Code
+	items := m.stateMenuItems()
+	if m.stateMenuCursor < 0 || m.stateMenuCursor >= len(items) {
+		m.stateMenuCursor = 0
+	}
+	switch key {
+	case tea.KeyUp:
+		m.moveStateMenu(-1)
+	case tea.KeyDown:
+		m.moveStateMenu(1)
+	case tea.KeyEnter:
+		if item := items[m.stateMenuCursor]; item.enabled {
+			return m, m.dispatchStateMenuAction(item.id)
+		}
+	case tea.KeyEsc, 'x', 'q':
+		m.closeStateMenu()
+	case 'b', 'r', 'i', 'v', 'c', 'f':
+		for _, item := range items {
+			if item.hint == string(key) && item.enabled {
+				return m, m.dispatchStateMenuAction(item.id)
+			}
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) dispatchStateMenuAction(id string) tea.Cmd {
+	m.closeStateMenu()
+	switch id {
+	case "backup":
+		return m.openStateConfirm("backup", "Backup state on "+m.planeName()+"?", "Backup")
+	case "restore":
+		return m.openStateRestoreConfirm()
+	case "recover":
+		return m.openRecoverConfirm()
+	case "verify":
+		return m.withBusy("verifying", m.verifyStateCmd())
+	case "clear":
+		return m.openStateConfirm("clear", "Clear cached sessions on "+m.planeName()+"?", "Clear")
+	case "refresh":
+		return m.openStateConfirm("refresh", "Refresh session on "+m.planeName()+"?", "Refresh")
+	}
+	return nil
+}
+
+func (m *Model) renderStateMenu() string {
+	items := m.stateMenuItems()
+	compact := m.vp.Height() > 0 && m.vp.Height() < 10
+	labels := make([]string, 0, len(items))
+	for _, item := range items {
+		labels = append(labels, item.label)
+	}
+	labelW := longestRunes(labels)
+	detailBudget := m.textWidth() - labelW - 14
+	if detailBudget < 0 {
+		detailBudget = 0
+	}
+	var lines []string
+	if !compact {
+		lines = append(lines, mutedStyle.Render("ACTIONS"))
+	}
+	for i, item := range items {
+		if i == 4 && !compact {
+			lines = append(lines, mutedStyle.Render(strings.Repeat("─", max(8, labelW))))
+		}
+		detail := ""
+		if item.detail != "" && detailBudget > 0 {
+			if truncated := truncateLine(item.detail, detailBudget); truncated != "" {
+				detail = "  " + truncated
+			}
+		}
+		label := padCol(item.label, labelW)
+		hint := "[" + item.hint + "]"
+		if !item.enabled {
+			lines = append(lines, mutedStyle.Render(menuCursorText(i == m.stateMenuCursor)+label+" "+hint+detail))
+			continue
+		}
+		cursor := "  "
+		if i == m.stateMenuCursor {
+			cursor = cursorStyle.Render("> ")
+		}
+		row := cursor + label + " " + mutedStyle.Render(hint)
+		if detail != "" {
+			row += mutedStyle.Render(detail)
+		}
+		lines = append(lines, row)
+	}
+	return menuBoxStyle.Render(strings.Join(lines, "\n"))
+}
+
+func menuCursorText(selected bool) string {
+	if selected {
+		return "> "
+	}
+	return "  "
+}
+
+func overlayCentered(content, overlay string, width, height int) string {
+	if width <= 0 || height <= 0 {
+		return content
+	}
+	x := max(0, (width-lipgloss.Width(overlay))/2)
+	y := max(0, (height-lipgloss.Height(overlay))/2)
+	compositor := lipgloss.NewCompositor(
+		lipgloss.NewLayer(content),
+		lipgloss.NewLayer(overlay).X(x).Y(y).Z(1),
+	)
+	return compositor.Render()
+}
+
 func (m *Model) openStateRestoreConfirm() tea.Cmd {
 	refs := m.snapshotRefs()
 	if len(refs) == 0 {
@@ -951,11 +1172,18 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.stateRestore = false
 			m.confirmAction = ""
 			m.screen = screenState
-			if action == "recover" {
+			switch action {
+			case "recover":
 				if m.approval != nil {
 					m.approval.ConfirmFor("recover", m.planeName(), m.selectedStacks())
 				}
 				return m, m.withBusy("recovering state", m.recoverStateCmd())
+			case "backup":
+				return m, m.withBusy("backing up", m.backupStateCmd())
+			case "clear":
+				return m, m.withBusy("clearing session", m.clearStateCmd())
+			case "refresh":
+				return m, m.withBusy("refreshing session", m.startRefresh())
 			}
 			return m, m.withBusy("restoring snapshot", m.restoreStateCmd())
 		}
@@ -968,6 +1196,7 @@ func (m *Model) updateStateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) cancelStateConfirm() {
 	m.screen = screenState
+	m.stateMenuOpen = false
 	m.confirm = nil
 	m.stateRestore = false
 	m.confirmAction = ""
@@ -1099,18 +1328,8 @@ func (m *Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.stateCursor = (m.stateCursor + 1) % len(refs)
 				m.followCursor = true
 			}
-		case 'b':
-			return m, m.withBusy("backing up", m.backupStateCmd())
-		case 'r':
-			return m, m.openStateRestoreConfirm()
-		case 'i':
-			return m, m.openRecoverConfirm()
-		case 'v':
-			return m, m.withBusy("verifying", m.verifyStateCmd())
-		case 'c':
-			return m, m.withBusy("clearing session", m.clearStateCmd())
-		case 'f':
-			return m, m.withBusy("refreshing session", m.startRefresh())
+		case 'x':
+			m.openStateMenu()
 		}
 	case screenRun:
 		switch key {
@@ -1186,6 +1405,7 @@ func (m *Model) back() {
 		m.cancelStateConfirm()
 	case screenState:
 		m.stateGen++
+		m.stateMenuOpen = false
 		m.screen = screenVerb
 		m.cursor = m.verb
 	case screenDestroyOptions:
@@ -1308,6 +1528,12 @@ func (m *Model) prepareRun() {
 		if st, ok := m.stackByName(item.stack); ok {
 			phase.slug = st.Slug
 			phase.role = st.SeederRole
+			// Carrier Prepare runs before the first engine event;
+			// show the seeder working instead of a frozen pending.
+			if plane != "dev" && phase.role != "" {
+				phase.seeder = "running"
+				phase.seederDetail = "working…"
+			}
 		}
 		m.phases = append(m.phases, phase)
 	}
@@ -1329,12 +1555,22 @@ func (m *Model) waitForEventGen(gen int) tea.Cmd {
 	return func() tea.Msg {
 		select {
 		case event := <-events:
-			event.Gen = gen
 			return event
 		case <-ctx.Done():
 			return nil
 		}
 	}
+}
+
+// awaitingStart reports whether no engine start event has landed yet
+// (all rows still pending), while pre-run preparation may be in flight.
+func (m *Model) awaitingStart() bool {
+	for _, item := range m.runItems {
+		if item.status != "pending" {
+			return false
+		}
+	}
+	return len(m.runItems) > 0
 }
 
 func (m *Model) phaseForComponent(id string) *stackPhase {
@@ -1366,8 +1602,8 @@ func (m *Model) phaseStart(id string) {
 		p.seeder = "done"
 		p.seederDetail = "session ready"
 	}
-	p.state = "running"
-	p.stateDetail = "working…"
+	// State transitions arrive as engine phase events (see
+	// updateProgress), not from component start/done.
 }
 
 func (m *Model) applyPhaseDone(result engine.Result) {
@@ -1375,7 +1611,6 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 	if p == nil {
 		return
 	}
-	status := resultStatus(result)
 	verb := verbs[m.verb]
 	if verb == "destroy" {
 		if m.phaseDrop {
@@ -1389,12 +1624,9 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 			case result.Cleanup.DropSeeder != "":
 				p.seeder = "failed"
 				p.seederDetail = "drop failed: " + errorSummary(result.Cleanup.DropSeeder)
-			case status == "failed":
+			default:
 				p.seeder = "skipped"
 				p.seederDetail = "not attempted"
-			default:
-				p.seeder = "done"
-				p.seederDetail = "dropped"
 			}
 		} else {
 			p.seeder = "skipped"
@@ -1417,42 +1649,17 @@ func (m *Model) applyPhaseDone(result engine.Result) {
 			case result.Cleanup.Purge != "":
 				p.state = "failed"
 				p.stateDetail = "not purged: " + errorSummary(result.Cleanup.Purge)
-			case status == "failed":
+			default:
 				p.state = "skipped"
 				p.stateDetail = "not attempted"
-			default:
-				p.state = "done"
-				p.stateDetail = purgeDetail(result)
 			}
 		} else {
 			p.state = "skipped"
 			p.stateDetail = "kept"
 		}
-	case verb == "apply":
-		switch status {
-		case "failed":
-			p.state = "failed"
-			p.stateDetail = "not saved"
-		case "skipped":
-			p.state = "skipped"
-			p.stateDetail = "skipped"
-		default:
-			p.state = "done"
-			p.stateDetail = "snapshot saved"
-		}
-	default:
-		switch status {
-		case "failed":
-			p.state = "failed"
-			p.stateDetail = "check failed"
-		case "skipped":
-			p.state = "skipped"
-			p.stateDetail = "skipped"
-		default:
-			p.state = "done"
-			p.stateDetail = "ledger checked"
-		}
 	}
+	// Apply/plan state transitions come from engine phase events, so a
+	// fast compose unit finishing never ticks its stack's state.
 }
 
 func purgeDetail(result engine.Result) string {
@@ -1570,6 +1777,17 @@ func (m *Model) updateProgress(event engine.Event) (tea.Model, tea.Cmd) {
 	case "output":
 		m.setLine(event.Component, event.Line)
 		return m, m.waitForEventGen(event.Gen)
+	case "phase":
+		if p := m.phaseForComponent(event.Component); p != nil {
+			if event.Line == "working…" {
+				p.state = "running"
+				p.stateDetail = event.Line
+			} else {
+				p.state = "done"
+				p.stateDetail = event.Line
+			}
+		}
+		return m, m.waitForEventGen(event.Gen)
 	case "done":
 		m.setStatus(event.Result.Component, resultStatus(event.Result))
 		m.setDetail(event.Result.Component, event.Result.Detail)
@@ -1608,6 +1826,21 @@ func (m *Model) mergeResults(results []engine.Result) {
 		m.setVerification(result.Component, result.Verification)
 		m.setError(result.Component, result)
 		m.applyPhaseDone(result)
+	}
+	// A finished run must never leave rows pending: an early failure
+	// (e.g. session preparation) produces no per-component results.
+	for i := range m.runItems {
+		if m.runItems[i].status != "pending" && m.runItems[i].status != "running" {
+			continue
+		}
+		m.runItems[i].status = "failed"
+		if m.runItems[i].detail == "" {
+			if m.runErr != nil {
+				m.runItems[i].detail = errorSummary(m.runErr.Error())
+			} else {
+				m.runItems[i].detail = "run finished without a result for this component"
+			}
+		}
 	}
 	m.done = 0
 	for _, item := range m.runItems {
@@ -1689,7 +1922,7 @@ func resultStatus(result engine.Result) string {
 	return "done"
 }
 
-func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
+func (m *Model) runCmdFor(gen int, ctx context.Context, prevDone, done chan struct{}) tea.Cmd {
 	selected, plane, verb := m.selectedComponents(), m.planeName(), verbs[m.verb]
 	selected = slices.DeleteFunc(slices.Clone(selected), func(component manifest.Component) bool {
 		return len(component.Planes) > 0 && !slices.Contains(component.Planes, plane)
@@ -1716,33 +1949,79 @@ func (m *Model) runCmdFor(gen int, ctx context.Context) tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
+		defer close(done)
+		// Single-flight: never overlap two engine runs on the shared
+		// Runner; a superseding run waits for the previous one to unwind.
+		if prevDone != nil {
+			select {
+			case <-prevDone:
+			case <-ctx.Done():
+				return nil
+			}
+		}
 		if carrier == nil {
 			return fail(fmt.Errorf("carrier is not wired"))
 		}
 		if runner == nil {
 			return fail(fmt.Errorf("runner is not wired"))
 		}
+		runPrepare := func(fn func(context.Context, []manifest.Stack, string, string, string, string) error, list []manifest.Stack) error {
+			if len(list) == 0 {
+				return nil
+			}
+			prepareCtx, cancelPrepare := context.WithTimeout(ctx, prepareTimeout)
+			defer cancelPrepare()
+			return fn(prepareCtx, list, plane, account, serial, token)
+		}
 		// A destroy with no ledger needs no session: preparing would
 		// recreate seeder roles only for cleanup to drop them again.
-		prepareStacks := stacks
-		if verb == "destroy" && stateOps != nil {
-			if views, perr := stateOps.StateStatus(ctx, plane, account, stacks); perr == nil {
-				byName := make(map[string]engine.StackState, len(views))
-				for _, view := range views {
-					byName[view.Stack] = view
-				}
-				var subset []manifest.Stack
-				for _, s := range stacks {
-					view, ok := byName[s.Name]
-					if !ok || view.LedgerPresent || view.Err != "" {
-						subset = append(subset, s)
+		// A stack whose ledger cannot be verified gets a session-only
+		// prepare instead of converging a role: it assumes an existing
+		// role and creates nothing, and the engine re-probes the
+		// ledger before deciding whether terraform destroy can run.
+		if verb == "destroy" {
+			var presentStacks, unknownStacks []manifest.Stack
+			if stateOps != nil {
+				// Bound the pre-pass: on a fresh emulator the status
+				// reads can stall.
+				statusCtx, cancelStatus := context.WithTimeout(ctx, 10*time.Second)
+				views, perr := stateOps.StateStatus(statusCtx, plane, account, stacks)
+				cancelStatus()
+				if perr == nil {
+					byName := make(map[string]engine.StackState, len(views))
+					for _, view := range views {
+						byName[view.Stack] = view
 					}
+					for _, s := range stacks {
+						view, ok := byName[s.Name]
+						switch {
+						case !ok || view.Err != "":
+							unknownStacks = append(unknownStacks, s)
+						case view.LedgerPresent:
+							presentStacks = append(presentStacks, s)
+						}
+					}
+				} else {
+					unknownStacks = append(unknownStacks, stacks...)
 				}
-				prepareStacks = subset
+			} else {
+				unknownStacks = append(unknownStacks, stacks...)
 			}
-		}
-		if len(prepareStacks) > 0 {
-			if err := carrier.Prepare(ctx, prepareStacks, plane, account, serial, token); err != nil {
+			if err := runPrepare(carrier.Prepare, presentStacks); err != nil {
+				return fail(err)
+			}
+			if err := runPrepare(carrier.PrepareSessionOnly, unknownStacks); err != nil {
+				return fail(err)
+			}
+		} else if len(stacks) > 0 {
+			// A read-only plan on the emulator needs no converged
+			// seeder session (static test credentials serve it);
+			// converging one on a fresh emulator can stall the run.
+			prepare := carrier.Prepare
+			if plane == "floci" && verb == "plan" {
+				prepare = carrier.PrepareSessionOnly
+			}
+			if err := runPrepare(prepare, stacks); err != nil {
 				return fail(err)
 			}
 		}
@@ -1857,6 +2136,9 @@ func (m *Model) View() tea.View {
 			verb = strings.ToUpper(verb[:1]) + verb[1:]
 		}
 		fmt.Fprintf(&b, "%s\n\n", titleStyle.Render(fmt.Sprintf("%s on %s", verb, m.planeName())))
+		if m.busy && !m.finished && m.awaitingStart() {
+			b.WriteString(m.busyLine())
+		}
 		runLabels := make([]string, 0, len(m.runItems))
 		for _, item := range m.runItems {
 			runLabels = append(runLabels, item.label)
@@ -2034,12 +2316,28 @@ func (m *Model) View() tea.View {
 	if m.height > 0 {
 		footer = m.fit(footer)
 	}
+	menuOpen := m.screen == screenState && m.stateMenuOpen
+	var menu string
+	if menuOpen {
+		menu = m.renderStateMenu()
+	}
 	if m.height == 0 {
+		if menuOpen {
+			fmt.Fprintf(&b, "\n%s\n", menu)
+		}
 		fmt.Fprintf(&b, "\n%s", mutedStyle.Render(footer))
 		return tea.NewView(b.String())
 	}
+	overlayFits := menuOpen && lipgloss.Height(menu) <= m.vp.Height() && lipgloss.Width(menu) <= m.vp.Width()
+	if menuOpen && !overlayFits {
+		fmt.Fprintf(&b, "\n%s\n", menu)
+	}
 	m.syncViewport(b.String(), cursorLine)
-	view := tea.NewView(m.vp.View() + "\n" + mutedStyle.Render(footer))
+	content := m.vp.View()
+	if overlayFits {
+		content = overlayCentered(content, menu, m.vp.Width(), m.vp.Height())
+	}
+	view := tea.NewView(content + "\n" + mutedStyle.Render(footer))
 	view.MouseMode = tea.MouseModeCellMotion
 	return view
 }

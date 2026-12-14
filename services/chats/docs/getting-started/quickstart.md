@@ -18,7 +18,7 @@ Get the service running locally, then make your first RPC. The whole loop is `ma
 
    The [secrets guide](../guides/secrets.md) covers where credentials live properly.
 
-3. **Start the local datastores** — MongoDB and Redis, with ports from `infra/docker/*/.env`:
+3. **Start the local datastores** — MongoDB and Redis, with ports from `iac/infra/docker/*/.env`:
 
    ```sh
    make db-up cache-up

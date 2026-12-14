@@ -65,7 +65,7 @@ func arnAccountID(arn string) string {
 }
 
 // isSeederSession reports whether an assumed-role ARN's role name ends in
-// -seeder (orbit's seeder roles are named detectai-<slug>-seeder).
+// -seeder (orbit's seeder roles are named <project>-<slug>-seeder).
 func isSeederSession(arn string) bool {
 	idx := strings.Index(arn, ":assumed-role/")
 	if idx < 0 {

@@ -12,9 +12,8 @@ Monorepo. Stay inside the component you were asked to change.
 - `services/inference` — Python gRPC model serving (`src/domain`, `src/application`, `src/adapters`, `src/infrastructure`)
 - `services/document-parser` — Python FastAPI text extraction (`app/`)
 - `services/workers` — TypeScript background workers (`src/modules`, `src/shared`)
-- `infra/terraform` — AWS infrastructure as code
-- `tools/tfctl` — the stack driver (`poetry run tfctl`): the kind registry driving the secrets and observability terraform stacks
-- `tools/` — one-off CLIs (`seed-secrets`)
+- `iac/infra/terraform` — AWS infrastructure as code (shared fabrics, observability and per-service config stacks live under `iac/`)
+- `tools/orbit` — the stack driver (manifest at repo-root `orbit.yaml`): drives the `iac/` stacks — shared fabrics, per-service config planes, and observability
 
 Do not cross service boundaries or share code between services except through explicit APIs or contracts.
 

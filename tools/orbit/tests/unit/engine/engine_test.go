@@ -22,6 +22,7 @@ import (
 )
 
 const catalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -87,6 +88,7 @@ layers:
 `
 
 const devCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -154,7 +156,63 @@ layers:
           - {key: QUEUE_URL, stack: infra, output: queue_urls, item: q}
 `
 
+const flociComposeCatalog = `version: 1
+project: detectai
+planes:
+  aws: {}
+  floci: {endpoint: http://localhost:4566}
+  dev: {}
+defaults:
+  region: ap-southeast-2
+schema:
+  resources:
+    sqs_queue:
+      tf_module: queues
+      tf_var: queues
+      attributes:
+        name: {type: string, required: true}
+    elasticache_serverless:
+      tf_module: elasticache
+      tf_var: cache_clusters
+      attributes:
+        name: {type: string, required: true}
+    mongodbatlas_cluster:
+      planes: [aws]
+      tf_module: atlas
+      tf_var: atlas_clusters
+      attributes:
+        name: {type: string, required: true}
+layers:
+  - name: infra
+    stacks:
+      - name: infra
+        slug: infra
+        driver: terraform
+    components:
+      - id: queue
+        label: Queue
+        stack: infra
+        resources:
+          - {type: sqs_queue, name: q}
+        provides: [queue_urls]
+        compose: infra/docker/elasticmq/compose.yml
+      - id: cache
+        label: Cache
+        stack: infra
+        resources:
+          - {type: elasticache_serverless, name: c}
+        provides: [cache_endpoint_urls]
+      - id: mongo
+        label: Mongo
+        stack: infra
+        resources:
+          - {type: mongodbatlas_cluster, name: detectai-dev-mongo}
+        provides: [atlas_connection_uris]
+        compose: infra/docker/mongo/compose.yml
+`
+
 const parallelCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -239,6 +297,7 @@ layers:
 `
 
 const ruleCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
 defaults:
@@ -270,6 +329,7 @@ layers:
 `
 
 const sharedStackCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   dev: {}
@@ -315,6 +375,7 @@ func emptySource(_ context.Context, _ manifest.Stack, _ values.LoadContext) (val
 }
 
 const targetsCatalog = `version: 1
+project: detectai
 planes: {aws: {}}
 defaults:
   region: ap-southeast-2
@@ -1124,6 +1185,69 @@ func TestSecretsOnlySelectionHasNoTargets(t *testing.T) {
 	}
 }
 
+func TestChannelProgressStampsRunGeneration(t *testing.T) {
+	ch := make(chan engine.Event, 2)
+	stamped := engine.ChannelProgress{Ch: ch, Ctx: engine.WithGen(context.Background(), 7)}
+	stamped.Send(engine.Event{Type: "phase", Component: "cache", Line: "ledger checked"})
+	if event := <-ch; event.Gen != 7 {
+		t.Errorf("generation = %d, want 7 stamped at emission", event.Gen)
+	}
+	plain := engine.ChannelProgress{Ch: ch}
+	plain.Send(engine.Event{Type: "phase", Component: "cache", Line: "ledger checked"})
+	if event := <-ch; event.Gen != 0 {
+		t.Errorf("generation = %d, want 0 without a generation context", event.Gen)
+	}
+}
+
+func TestChannelProgressRefreshesContextAcrossRuns(t *testing.T) {
+	m := loadManifest(t, catalog)
+	ch := make(chan engine.Event, 128)
+	r := runner(m, values.SourceFunc(emptySource), &fakeDriver{})
+	r.Progress = engine.ChannelProgress{Ch: ch}
+
+	drain := func() []engine.Event {
+		var events []engine.Event
+		for {
+			select {
+			case event := <-ch:
+				events = append(events, event)
+			default:
+				return events
+			}
+		}
+	}
+
+	ctx1, cancel1 := context.WithCancel(engine.WithGen(context.Background(), 1))
+	if _, err := r.Run(ctx1, selectComponents(t, m, "queue"), "floci", "plan", "000000000000"); err != nil {
+		t.Fatal(err)
+	}
+	cancel1()
+	first := drain()
+	if len(first) == 0 {
+		t.Fatal("first run emitted no events")
+	}
+	for _, event := range first {
+		if event.Gen != 1 {
+			t.Fatalf("first run event gen = %d, want 1 (%+v)", event.Gen, event)
+		}
+	}
+
+	ctx2, cancel2 := context.WithCancel(engine.WithGen(context.Background(), 2))
+	defer cancel2()
+	if _, err := r.Run(ctx2, selectComponents(t, m, "queue"), "floci", "plan", "000000000000"); err != nil {
+		t.Fatal(err)
+	}
+	second := drain()
+	if len(second) != len(first) {
+		t.Fatalf("second run emitted %d events, want %d like the first: %+v", len(second), len(first), second)
+	}
+	for _, event := range second {
+		if event.Gen != 2 {
+			t.Fatalf("second run event gen = %d, want 2 (stale context from run 1): %+v", event.Gen, event)
+		}
+	}
+}
+
 func TestProgressEventsForGroupedComponents(t *testing.T) {
 	m := loadManifest(t, targetsCatalog)
 	progress := &recordingProgress{}
@@ -1134,20 +1258,321 @@ func TestProgressEventsForGroupedComponents(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if len(progress.events) != 3 {
-		t.Fatalf("events = %+v, want start + two done", progress.events)
-	}
-	start := progress.events[0]
-	if start.Type != "start" || !reflect.DeepEqual(start.Components, []string{"cache", "db"}) {
-		t.Errorf("start event = %+v", start)
-	}
-	for _, event := range progress.events[1:] {
-		if event.Type != "done" {
-			t.Errorf("event type = %q, want done", event.Type)
+	var starts, dones []engine.Event
+	for _, event := range progress.events {
+		switch event.Type {
+		case "start":
+			starts = append(starts, event)
+		case "done":
+			dones = append(dones, event)
 		}
 	}
-	if got := []string{progress.events[1].Result.Component, progress.events[2].Result.Component}; !reflect.DeepEqual(got, []string{"cache", "db"}) {
+	if len(starts) != 1 {
+		t.Fatalf("start events = %+v, want one combined start", starts)
+	}
+	if !reflect.DeepEqual(starts[0].Components, []string{"cache", "db"}) {
+		t.Errorf("start components = %v, want [cache db]", starts[0].Components)
+	}
+	if len(dones) != 2 {
+		t.Fatalf("done events = %+v, want two", dones)
+	}
+	if got := []string{dones[0].Result.Component, dones[1].Result.Component}; !reflect.DeepEqual(got, []string{"cache", "db"}) {
 		t.Errorf("done components = %v", got)
+	}
+}
+
+func TestProgressDoneEmittedPerUnitNotPerLevel(t *testing.T) {
+	m := loadManifest(t, parallelCatalog)
+	releaseInfra := make(chan struct{})
+	released := false
+	closeGate := func() {
+		if !released {
+			released = true
+			close(releaseInfra)
+		}
+	}
+	defer closeGate()
+
+	obsDone := make(chan struct{}, 1)
+	progress := &recordingProgress{onSend: func(event engine.Event) {
+		if event.Type == "done" && event.Result.Component == "obs" {
+			select {
+			case obsDone <- struct{}{}:
+			default:
+			}
+		}
+	}}
+	d := &fakeDriver{gates: map[string]chan struct{}{"infra": releaseInfra}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Progress = progress
+	components := selectComponents(t, m, "queue", "obs")
+
+	type runOutcome struct {
+		results []engine.Result
+		err     error
+	}
+	outcome := make(chan runOutcome, 1)
+	go func() {
+		results, err := r.Run(context.Background(), components, "floci", "plan", "000000000000")
+		outcome <- runOutcome{results: results, err: err}
+	}()
+
+	select {
+	case <-obsDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("obs done event was not emitted while infra was still running")
+	}
+	for _, event := range progress.snapshot() {
+		if event.Type == "done" && event.Result.Component == "queue" {
+			t.Error("queue done event emitted before infra finished")
+		}
+	}
+
+	closeGate()
+	var got runOutcome
+	select {
+	case got = <-outcome:
+	case <-time.After(10 * time.Second):
+		t.Fatal("run did not finish after releasing infra")
+	}
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	if len(got.results) != 2 {
+		t.Fatalf("results = %+v, want queue and obs", got.results)
+	}
+	for _, result := range got.results {
+		if result.Status != "planned" {
+			t.Errorf("%s status = %q, want planned", result.Component, result.Status)
+		}
+	}
+	if resultIndex(got.results, "queue") > resultIndex(got.results, "obs") {
+		t.Errorf("results should keep level order (queue before obs): %+v", got.results)
+	}
+	var doneOrder []string
+	for _, event := range progress.snapshot() {
+		if event.Type == "done" {
+			doneOrder = append(doneOrder, event.Result.Component)
+		}
+	}
+	if !reflect.DeepEqual(doneOrder, []string{"obs", "queue"}) {
+		t.Errorf("done order = %v, want obs emitted before queue", doneOrder)
+	}
+}
+
+func TestLevelStartIsSingleEventAndPhasesComeFromTerraformWork(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "mongo", State: plan.StateExited, Hash: "abc"}},
+	}}
+	progress := &recordingProgress{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	r.Progress = progress
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue", "mongo"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "queue") != "applied" || statusOf(results, "mongo") != "applied" {
+		t.Fatalf("results = %+v, want queue and mongo applied", results)
+	}
+	events := progress.snapshot()
+	var starts []engine.Event
+	for _, event := range events {
+		if event.Type == "start" {
+			starts = append(starts, event)
+		}
+	}
+	if len(starts) != 1 {
+		t.Fatalf("start events = %+v, want one combined level start", starts)
+	}
+	startSet := map[string]bool{}
+	for _, id := range starts[0].Components {
+		startSet[id] = true
+	}
+	if len(startSet) != 2 || !startSet["queue"] || !startSet["mongo"] {
+		t.Errorf("level start components = %v, want queue and mongo", starts[0].Components)
+	}
+	var queuePhases []string
+	queueDoneAt, snapshotAt := -1, -1
+	for i, event := range events {
+		if event.Type == "phase" && event.Component == "mongo" {
+			t.Errorf("compose work emitted a phase event: %+v", event)
+		}
+		if event.Type == "phase" && event.Component == "queue" {
+			queuePhases = append(queuePhases, event.Line)
+			if event.Line == "snapshot saved" {
+				snapshotAt = i
+			}
+		}
+		if event.Type == "done" && event.Result.Component == "queue" {
+			queueDoneAt = i
+		}
+	}
+	if want := []string{"working…", "ledger checked", "snapshot saved"}; !reflect.DeepEqual(queuePhases, want) {
+		t.Errorf("queue phases = %v, want %v", queuePhases, want)
+	}
+	if snapshotAt < 0 || queueDoneAt < 0 || snapshotAt > queueDoneAt {
+		t.Errorf("snapshot phase should precede queue done (snapshot=%d done=%d)", snapshotAt, queueDoneAt)
+	}
+}
+
+func TestNextLevelDoesNotStartBeforePreviousLevelFinishes(t *testing.T) {
+	m := loadManifest(t, parallelCatalog)
+	gate := make(chan struct{})
+	released := false
+	closeGate := func() {
+		if !released {
+			released = true
+			close(gate)
+		}
+	}
+	defer closeGate()
+
+	obsDone := make(chan struct{}, 1)
+	progress := &recordingProgress{onSend: func(event engine.Event) {
+		if event.Type == "done" && event.Result.Component == "obs" {
+			select {
+			case obsDone <- struct{}{}:
+			default:
+			}
+		}
+	}}
+	d := &fakeDriver{gates: map[string]chan struct{}{"infra": gate}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Progress = progress
+
+	type runOutcome struct {
+		results []engine.Result
+		err     error
+	}
+	outcome := make(chan runOutcome, 1)
+	go func() {
+		results, err := r.Run(context.Background(), m.Components, "floci", "plan", "000000000000")
+		outcome <- runOutcome{results: results, err: err}
+	}()
+
+	select {
+	case <-obsDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("obs done was not emitted while infra was gated")
+	}
+	for _, stack := range calledStacks(d) {
+		if stack == "svc-a" || stack == "svc-b" || stack == "svc-c" {
+			t.Errorf("secrets stack %q started before the infra level finished", stack)
+		}
+	}
+
+	closeGate()
+	var got runOutcome
+	select {
+	case got = <-outcome:
+	case <-time.After(10 * time.Second):
+		t.Fatal("run did not finish after releasing infra")
+	}
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	doneAt := map[string]int{}
+	for i, event := range progress.snapshot() {
+		if event.Type == "done" {
+			doneAt[event.Result.Component] = i
+		}
+	}
+	if doneAt["queue"] > doneAt["a-secrets"] {
+		t.Errorf("secrets ticks must land after infra ticks (queue done=%d a-secrets done=%d)", doneAt["queue"], doneAt["a-secrets"])
+	}
+}
+
+func TestFlociApplySubstitutesDockerForUnsupportedComponent(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "mongo", State: plan.StateExited, Hash: "abc"}},
+	}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue", "mongo"), "floci", "apply", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "mongo") != "applied" {
+		t.Errorf("mongo status = %q, want applied via its Docker twin (results = %+v)", statusOf(results, "mongo"), results)
+	}
+	if statusOf(results, "queue") != "applied" {
+		t.Errorf("queue status = %q, want applied via Terraform (results = %+v)", statusOf(results, "queue"), results)
+	}
+	if len(compose.calls) != 1 || compose.calls[0].verb != "apply" || compose.calls[0].component != "mongo" {
+		t.Fatalf("compose calls = %+v, want one apply for mongo only", compose.calls)
+	}
+	// Guarded apply plans then applies for the queue work; both calls
+	// carry only the queues target, never an Atlas one.
+	if got := calledStacks(d); !reflect.DeepEqual(got, []string{"infra", "infra"}) {
+		t.Fatalf("driver stacks = %v, want plan+apply for queue only", got)
+	}
+	for _, call := range d.calls {
+		if want := []string{"module.queues[0]"}; !reflect.DeepEqual(call.targets, want) {
+			t.Errorf("driver %s targets = %v, want %v (no atlas target on floci)", call.verb, call.targets, want)
+		}
+	}
+}
+
+func TestFlociPlanSubstitutesDockerWithoutRunning(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "mongo", State: plan.StateRunning, Health: "healthy", Hash: "abc"}},
+	}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "mongo"), "floci", "plan", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 0 {
+		t.Fatalf("plan should not run compose: %+v", compose.calls)
+	}
+	if len(d.calls) != 0 {
+		t.Fatalf("plan should not run the Terraform driver for mongo on floci: %+v", d.calls)
+	}
+	if len(results) != 1 || results[0].Status != "planned" {
+		t.Fatalf("results = %+v, want one planned mongo", results)
+	}
+}
+
+func TestFlociDestroySubstitutesDockerForUnsupportedComponent(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+		Actual:   []plan.ServiceState{{Service: "mongo", State: plan.StateRunning, Health: "healthy", Hash: "abc"}},
+	}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "mongo"), "floci", "destroy", "000000000000",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(compose.calls) != 1 || compose.calls[0].verb != "destroy" || compose.calls[0].component != "mongo" {
+		t.Fatalf("compose calls = %+v, want one destroy for mongo", compose.calls)
+	}
+	if len(d.calls) != 0 {
+		t.Fatalf("destroy should not run the Terraform driver for mongo on floci: %+v", d.calls)
+	}
+	if statusOf(results, "mongo") != "destroyed" {
+		t.Errorf("mongo status = %q, want destroyed (results = %+v)", statusOf(results, "mongo"), results)
 	}
 }
 
@@ -1446,7 +1871,7 @@ func TestApprovalGate(t *testing.T) {
 		t.Errorf("floci plain approve = %v", err)
 	}
 	err := approval.Approve(context.Background(), "aws", plain)
-	if err == nil || !strings.Contains(err.Error(), "requires confirmation") {
+	if err == nil || !strings.Contains(err.Error(), "needs confirmation") {
 		t.Errorf("aws approve = %v, want confirmation error", err)
 	}
 	if err := approval.Approve(context.Background(), "floci", observability); err == nil {
@@ -1663,6 +2088,7 @@ func TestBackupRestoreIgnoreBrokenValues(t *testing.T) {
 }
 
 const recoverCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}
@@ -1936,6 +2362,192 @@ func TestDestroyWithoutLedgerReportsSkipped(t *testing.T) {
 	}
 }
 
+func TestDestroyWithUnverifiableLedgerSkipsTerraformAndReportsAlreadyGone(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{
+		statusErr:    errors.New("s3 wedged"),
+		purgeOutcome: state.PurgeOutcome{AlreadyGone: true, Notes: []string{"note: state bucket detectai-infra-tfstate-000000000000 is already gone"}},
+	}
+	creds := &fakeCredentials{dropNotes: []string{"seeder role detectai-infra-seeder already gone"}}
+	d := &fakeDriver{}
+	ensurer := &fakeEnsurer{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Store = store
+	r.Credentials = creds
+	r.Ensurer = ensurer
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "queue"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "skipped" || results[0].Err != nil {
+		t.Fatalf("results = %+v, want one skipped component with no error", results)
+	}
+	if len(calledStacks(d)) != 0 {
+		t.Errorf("terraform destroy should not run against an unverifiable ledger: %v", calledStacks(d))
+	}
+	if len(ensurer.calls) != 0 {
+		t.Errorf("bucket should not be created when the ledger is unverifiable: %+v", ensurer.calls)
+	}
+	if !storeVerb(store, "purge") {
+		t.Errorf("purge should still run when the ledger is unverifiable: %+v", store.calls)
+	}
+	if len(creds.dropCalls) != 1 {
+		t.Errorf("drop should still run when the ledger is unverifiable: %v", creds.dropCalls)
+	}
+	if results[0].Cleanup.Purge != "ok" || !results[0].StateAlreadyGone {
+		t.Errorf("cleanup = %+v alreadyGone=%v, want purge ok with already gone", results[0].Cleanup, results[0].StateAlreadyGone)
+	}
+}
+
+func TestDestroyWithUnverifiableLedgerFailsWhenPurgeDeletesBucket(t *testing.T) {
+	m := loadManifest(t, catalog)
+	store := &fakeStore{
+		statusErr:    errors.New("s3 wedged"),
+		purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (0 object versions)"}},
+	}
+	creds := &fakeCredentials{dropNotes: []string{"seeder role detectai-infra-seeder already gone"}}
+	d := &fakeDriver{}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Store = store
+	r.Credentials = creds
+
+	results, err := r.Run(context.Background(), selectComponents(t, m, "queue"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("results = %+v, want one failed component", results)
+	}
+	if results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "could not be verified") {
+		t.Errorf("err = %v, want unverifiable ledger error", results[0].Err)
+	}
+	if len(calledStacks(d)) != 0 {
+		t.Errorf("terraform destroy should not run against an unverifiable ledger: %v", calledStacks(d))
+	}
+	if results[0].Cleanup.Purge != "ok" {
+		t.Errorf("cleanup purge = %q, want ok (purge ran even though terraform did not)", results[0].Cleanup.Purge)
+	}
+}
+
+func TestFlociDestroyStampsCleanupOntoComposeSibling(t *testing.T) {
+	m := loadManifest(t, flociComposeCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+	}}
+	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-infra-tfstate-000000000000 (0 object versions)"}}}
+	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-infra-seeder"}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	r.Store = store
+	r.Credentials = creds
+
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "queue", "cache", "mongo"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "mongo") != "skipped" {
+		t.Fatalf("mongo status = %q, want skipped (results = %+v)", statusOf(results, "mongo"), results)
+	}
+	result := results[resultIndex(results, "mongo")]
+	if result.Cleanup.Purge != "ok" || result.Cleanup.DropSeeder != "ok" {
+		t.Errorf("cleanup = %+v, want the Terraform sibling's outcome stamped onto mongo", result.Cleanup)
+	}
+	purges := 0
+	for _, call := range store.calls {
+		if call.verb == "purge" {
+			purges++
+		}
+	}
+	if purges != 1 {
+		t.Errorf("purge calls = %d, want exactly 1: %+v", purges, store.calls)
+	}
+	if len(creds.dropCalls) != 1 {
+		t.Errorf("drop calls = %v, want exactly 1", creds.dropCalls)
+	}
+}
+
+const composeOnlyCatalog = `version: 1
+project: detectai
+planes:
+  floci: {endpoint: http://localhost:4566}
+  aws: {}
+  dev: {}
+defaults:
+  region: ap-southeast-2
+schema:
+  resources:
+    atlas_cluster:
+      planes: [aws]
+      tf_var: atlas_clusters
+      tf_var_shape: values
+      attributes:
+        keys: {type: list, required: true}
+layers:
+  - name: infra
+    stacks:
+      - name: mongoonly
+        slug: mongoonly
+        driver: terraform
+    components:
+      - id: mongo
+        label: Mongo
+        stack: mongoonly
+        resources:
+          - type: atlas_cluster
+            name: m
+            attributes:
+              keys: [api_key]
+        compose: infra/docker/mongo/compose.yml
+`
+
+func TestComposeOnlyDestroyRunsCleanupOnce(t *testing.T) {
+	m := loadManifest(t, composeOnlyCatalog)
+	d := &fakeDriver{}
+	compose := &fakeCompose{snapshot: plan.Snapshot{
+		Services: []plan.Service{{Name: "mongo", Hash: "abc"}},
+	}}
+	store := &fakeStore{purgeOutcome: state.PurgeOutcome{Notes: []string{"purged state bucket detectai-mongoonly-tfstate-000000000000 (0 object versions)"}}}
+	creds := &fakeCredentials{dropNotes: []string{"dropped seeder role detectai-mongoonly-seeder"}}
+	r := runner(m, values.SourceFunc(emptySource), d)
+	r.Compose = compose
+	r.Store = store
+	r.Credentials = creds
+
+	results, err := r.Run(
+		context.Background(), selectComponents(t, m, "mongo"), "floci", "destroy", "000000000000",
+		engine.RunOptions{Destroy: engine.DestroyOptions{PurgeState: true, DropSeeder: true}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusOf(results, "mongo") != "skipped" {
+		t.Fatalf("mongo status = %q, want skipped (results = %+v)", statusOf(results, "mongo"), results)
+	}
+	result := results[resultIndex(results, "mongo")]
+	if result.Cleanup.Purge != "ok" || result.Cleanup.DropSeeder != "ok" {
+		t.Errorf("cleanup = %+v, want purge and drop recorded for the compose-only stack", result.Cleanup)
+	}
+	purges := 0
+	for _, call := range store.calls {
+		if call.verb == "purge" {
+			purges++
+		}
+	}
+	if purges != 1 {
+		t.Errorf("purge calls = %d, want exactly 1: %+v", purges, store.calls)
+	}
+	if len(creds.dropCalls) != 1 {
+		t.Errorf("drop calls = %v, want exactly 1", creds.dropCalls)
+	}
+}
+
 func TestAuditFailureFailsApply(t *testing.T) {
 	tfRoot := t.TempDir()
 	m := loadManifest(t, strings.ReplaceAll(recoverCatalog, "TFROOT_PLACEHOLDER", tfRoot))
@@ -1975,6 +2587,7 @@ func TestAuditFailureFailsApply(t *testing.T) {
 }
 
 const secretsCatalog = `version: 1
+project: detectai
 planes:
   aws: {}
   floci: {endpoint: http://localhost:4566}

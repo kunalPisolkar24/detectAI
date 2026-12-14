@@ -3,6 +3,7 @@ package manifest_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kunalPisolkar24/detectAI/tools/orbit/internal/manifest"
@@ -138,6 +139,63 @@ func TestRepositorySeederPolicies(t *testing.T) {
 	for _, name := range []string{"observability"} {
 		if len(stacks[name].SeederPolicy) != 0 {
 			t.Errorf("%s should not name a seeder policy", name)
+		}
+	}
+}
+
+// Orbit drives only the stacks under iac/ and must stay completely
+// isolated from tfctl (tools/tfctl), which is slated for removal: every
+// stack's terraform root resolves to its iac/ home, every values file
+// exists, and no manifest path references tfctl.
+func TestRepositoryStackPathsLiveUnderIac(t *testing.T) {
+	m, err := manifest.Load(repositoryManifest(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantRoot := map[string]string{
+		"infra":           filepath.Join("iac", "infra", "terraform"),
+		"observability":   filepath.Join("iac", "observability", "terraform"),
+		"chats":           filepath.Join("iac", "config", "terraform"),
+		"document-parser": filepath.Join("iac", "config", "terraform"),
+		"inference":       filepath.Join("iac", "config", "terraform"),
+		"payment-webhook": filepath.Join("iac", "config", "terraform"),
+		"users":           filepath.Join("iac", "config", "terraform"),
+		"scheduler":       filepath.Join("iac", "config", "terraform"),
+		"workers":         filepath.Join("iac", "config", "terraform"),
+	}
+	if len(m.Stacks) != len(wantRoot) {
+		t.Fatalf("stacks = %d, want %d", len(m.Stacks), len(wantRoot))
+	}
+	for _, stack := range m.Stacks {
+		want, known := wantRoot[stack.Name]
+		if !known {
+			t.Errorf("stack %q has no expected iac/ root", stack.Name)
+			continue
+		}
+		rel, err := filepath.Rel(m.Dir, stack.TerraformRoot)
+		if err != nil {
+			t.Errorf("%s terraform root %q: %v", stack.Name, stack.TerraformRoot, err)
+			continue
+		}
+		if rel != want {
+			t.Errorf("%s terraform root = %q, want %q", stack.Name, rel, want)
+		}
+		if strings.Contains(rel, "tfctl") {
+			t.Errorf("%s terraform root %q references tfctl", stack.Name, rel)
+		}
+		if info, err := os.Stat(stack.TerraformRoot); err != nil || !info.IsDir() {
+			t.Errorf("%s terraform root is missing: %s (%v)", stack.Name, stack.TerraformRoot, err)
+		}
+		if stack.ValuesFile == "" {
+			t.Errorf("%s declares no values file", stack.Name)
+			continue
+		}
+		if strings.Contains(stack.ValuesFile, "tfctl") {
+			t.Errorf("%s values file %q references tfctl", stack.Name, stack.ValuesFile)
+		}
+		if _, err := os.Stat(filepath.Join(m.Dir, stack.ValuesFile)); err != nil {
+			t.Errorf("%s values file is missing: %s (%v)", stack.Name, filepath.Join(m.Dir, stack.ValuesFile), err)
 		}
 	}
 }

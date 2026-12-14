@@ -37,7 +37,13 @@ func (s *LedgerStore) Purge(ctx context.Context, plane, slug string, backend dri
 	var refs []objectRef
 	var keyMarker, versionIDMarker *string
 	seenMarkers := map[string]bool{}
-	for {
+	for pages := 0; ; pages++ {
+		if pages >= maxVersionListPages {
+			return outcome, fmt.Errorf("list versions in state bucket %s: pagination did not converge after %d pages", backend.Bucket, maxVersionListPages)
+		}
+		if err := ctx.Err(); err != nil {
+			return outcome, fmt.Errorf("list versions in state bucket %s: %w", backend.Bucket, err)
+		}
 		// Scope to this stack's key prefix (slug/...): the bucket is
 		// per-slug, but anything outside the prefix is not ours to delete.
 		prefix := backend.Key

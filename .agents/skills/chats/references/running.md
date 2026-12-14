@@ -59,7 +59,7 @@ The compose stack reads `infra/environments/.env` wholesale, so the same config 
 
 ## The datastores
 
-- `make db-up` / `db-down` start/stop local MongoDB (port from `infra/docker/mongo/.env`); a running instance is left untouched, and `down` keeps the data volume.
+- `make db-up` / `db-down` start/stop local MongoDB (port from `iac/infra/docker/mongo/.env`); a running instance is left untouched, and `down` keeps the data volume.
 - `make cache-up` / `cache-down` do the same for Redis; the cache is ephemeral and its contents go with it.
 - `make clean` takes down the service stack and both datastores, dropping the Mongo volume — for odd failures with nothing obviously changed.
 - `make logs` / `make ps` for a running stack misbehaving or "is it even up?"
@@ -78,7 +78,7 @@ The compose stack reads `infra/environments/.env` wholesale, so the same config 
 | `make test` / `test-unit` / `test-integration` | the test suites — [references/testing.md](testing.md) |
 | `make coverage` / `coverage-unit` / `coverage-html` / `coverage-check` | coverage of `./internal/...`, 95% gate |
 | `make load-env` / `load-test` / `load-e2e` / `load-down` | the k6 rig — [references/testing.md](testing.md) |
-| `make secrets-*` | the tfctl-driven secrets plane — [references/config.md](config.md) |
+| Orbit (`tools/orbit`) | the secrets plane — [references/config.md](config.md) |
 
 ## Deployment shape
 

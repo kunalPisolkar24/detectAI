@@ -50,29 +50,30 @@ Useful relationships: the per-model batch size overrides the global one;
 `MAX_CONCURRENT_BATCHES` is both the engine pool width and the per-model
 admission permit; the text bound rejects rather than truncates.
 
-## Secrets and tfctl
+## Secrets and Orbit
 
-`secrets.toml` is the committed declaration: `API_KEY`, `HF_TOKEN`, and
+The `inference-secrets` component in repo-root `orbit.yaml` is the committed
+declaration: `API_KEY`, `HF_TOKEN`, and
 `NEW_RELIC_LICENSE_KEY` in Secrets Manager; the remaining knobs as SSM
 parameters. Only `infra/environments/.env.example` and `.env.load.example` enter git —
 never the filled-in `.env` files.
 
 ```sh
-make secrets-check        # validate infra/environments/.env, preview the plane (no terraform)
-make secrets-plan         # terraform plan
-make secrets-apply        # apply; interactive confirmation on AWS
-make secrets-verify       # compare the live plane against infra/environments/.env by fingerprint
-make secrets-auto-apply   # validate → plan → apply → verify, stopping at the first failure
+cd tools/orbit
+go run ./cmd/orbit check --plane floci                          # validate the values files, preview the plane (no terraform)
+go run ./cmd/orbit plan --plane floci inference-secrets         # terraform plan
+go run ./cmd/orbit apply --plane floci inference-secrets        # apply + verify; --yes required on AWS
+go run ./cmd/orbit verify --plane floci inference-secrets       # compare the live plane against infra/environments/.env by fingerprint
 ```
 
-Every verb goes through `tools/tfctl`; never run bare `terraform init` against
+Every verb goes through Orbit; never run bare `terraform init` against
 the secrets stack. Real-AWS verbs assume the MFA-gated seeder role and cache
-the session in `tools/tfctl/.session-cache/` — a plan → apply stretch prompts
-once. `secrets-session-clear` drops the cached session;
-`secrets-session-clear-all` and `secrets-session-refresh-all` work across
-services. Teardown: `secrets-clean` keeps state, `secrets-destroy` removes
-everything including the seeder role. The engine and its carrier are covered
-by the `tfctl` skill.
+the session under `~/.local/share/orbit/detectai/sessions/` — a plan → apply
+stretch prompts once. `orbit session clear --plane <plane> inference-secrets`
+drops the cached session. Teardown:
+`orbit destroy --yes inference-secrets` keeps state, adding `--purge-state`
+(and `--drop-seeder`) removes everything including the seeder role. The driver
+lives in `tools/orbit` (manifest: repo-root `orbit.yaml`).
 
 ## CPU and GPU
 
@@ -96,7 +97,7 @@ ceiling, cross-checked against what the artifact declares.
 | `app/config/provider.py` | the `ConfigProvider` port |
 | `app/config/factories/` | dev/prod provider construction and AWS client |
 | `app/config/adapters/` | dotenv, Secrets Manager, SSM reads |
-| `secrets.toml` | the tfctl declaration |
+| `orbit.yaml` (`inference-secrets`) | the Orbit declaration |
 
 For the full resolution rules see
 `services/inference/specification/references/config.md`; for the user-facing

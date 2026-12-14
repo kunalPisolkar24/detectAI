@@ -1,6 +1,7 @@
 package manifest_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -76,8 +77,72 @@ layers:
 	}
 }
 
+func projectCatalog(project, slug string) string {
+	return fmt.Sprintf(`version: 1
+project: %s
+schema:
+  resources:
+    blob:
+      tf_var: blob
+      tf_var_shape: values
+      attributes:
+        keys: {type: list, required: true}
+layers:
+  - name: secrets
+    stacks:
+      - name: svc
+        slug: %s
+        driver: terraform
+    components:
+      - id: blob
+        stack: svc
+        resources:
+          - type: blob
+            name: a
+            attributes:
+              keys: [API_KEY]
+`, project, slug)
+}
+
+func TestProjectRequiredAndValidated(t *testing.T) {
+	cases := []struct {
+		name    string
+		project string
+		slug    string
+		want    string
+	}{
+		{"missing", "", "svc", "project: is required"},
+		{"invalid", "DetectAI_Upper", "svc", "must be lowercase letters, digits and hyphens"},
+		{"bucket over limit", strings.Repeat("a", 32), "infrastack", "63-character S3 limit"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			content := projectCatalog(tc.project, tc.slug)
+			if tc.project == "" {
+				content = strings.Replace(content, "project: \n", "", 1)
+			}
+			path := writeManifest(t, t.TempDir(), "project.yaml", content)
+			_, err := manifest.Load(path)
+			if err == nil {
+				t.Fatal("expected a validation error")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %q does not contain %q", err, tc.want)
+			}
+		})
+	}
+
+	t.Run("bucket exactly at limit", func(t *testing.T) {
+		path := writeManifest(t, t.TempDir(), "project.yaml", projectCatalog(strings.Repeat("a", 31), "infrastack"))
+		if _, err := manifest.Load(path); err != nil {
+			t.Fatalf("31-char project + 10-char slug should fit the bucket limit: %v", err)
+		}
+	})
+}
+
 func TestDuplicateDeclaredKey(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "duplicate-key.yaml", `version: 1
+project: detectai
 schema:
   resources:
     blob:
@@ -115,6 +180,7 @@ layers:
 
 func TestUnreferencedPolicyRejected(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "unreferenced-policy.yaml", `version: 1
+project: detectai
 policies:
   unused:
     - sid: ReadThings
@@ -133,6 +199,7 @@ layers: []
 
 func TestPolicyNameReferenceResolves(t *testing.T) {
 	path := writeManifest(t, t.TempDir(), "policy-refs.yaml", `version: 1
+project: detectai
 defaults:
   seeder_policy: [state_bucket]
 policies:
