@@ -175,8 +175,12 @@ func TestEventLifecycle(t *testing.T) {
 	if err := repo.ReleasePaymentEvent(ctx, "evt-1"); err != nil {
 		t.Fatalf("ReleasePaymentEvent: %v", err)
 	}
-	if err := repo.SetPaymentEventStatus(ctx, "evt-1", "applied"); err != nil {
+	if err := repo.SetPaymentEventStatus(ctx, "evt-1", "ignored", "invalid subscription transition: active -> trialing"); err != nil {
 		t.Fatalf("SetPaymentEventStatus: %v", err)
+	}
+	got, err = repo.GetPaymentEvent(ctx, "evt-1")
+	if err != nil || got.LastError.String != "invalid subscription transition: active -> trialing" {
+		t.Fatalf("GetPaymentEvent after SetPaymentEventStatus = (%+v, %v), want last_error recorded", got, err)
 	}
 	if err := repo.MarkPaymentEventApplied(ctx, "evt-1", now); err != nil {
 		t.Fatalf("MarkPaymentEventApplied: %v", err)

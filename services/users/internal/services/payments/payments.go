@@ -23,8 +23,16 @@ const (
 	maxPaymentEvents  = 5
 	maxOrphanAttempts = 50
 
-	reasonUserNotResolved        = "user not resolved"
-	reasonSubscriptionNotPresent = "subscription not present yet"
+	reasonUserNotResolved               = "user not resolved"
+	reasonSubscriptionNotPresent        = "subscription not present yet"
+	reasonAttemptsExhausted             = "attempts exhausted"
+	reasonUnknownEventType              = "unknown event type"
+	reasonSubscriptionOwnerMismatch     = "subscription owner mismatch"
+	reasonTransactionOwnerMismatch      = "transaction owner mismatch"
+	reasonCustomerOwnerMismatch         = "customer owner mismatch"
+	reasonAddressCustomerMismatch       = "address customer mismatch"
+	reasonPaymentMethodCustomerMismatch = "payment method customer mismatch"
+	reasonStaleOccurrence               = "stale occurrence"
 
 	statusReceived = "received"
 	statusOrphan   = "orphan"
@@ -261,7 +269,11 @@ func (s *PaymentService) invalidate(ctx context.Context, id uuid.UUID) {
 
 func (s *PaymentService) processEvent(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent) (string, *uuid.UUID, *paymentMethodEnrichment, error) {
 	if event.Attempts >= attemptCap(event) {
-		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+		reason := reasonAttemptsExhausted
+		if event.LastError.Valid && event.LastError.String != "" {
+			reason = fmt.Sprintf("%s: %s", reasonAttemptsExhausted, event.LastError.String)
+		}
+		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored, reason); err != nil {
 			return "", nil, nil, err
 		}
 		return outcomeIgnored, event.UserID, nil, nil
@@ -301,7 +313,7 @@ func (s *PaymentService) processEvent(ctx context.Context, tx repository.Reposit
 		case strings.HasPrefix(event.EventType, "customer."):
 			outcome, err = s.applyCustomer(ctx, sp, event, parsed, userID)
 		default:
-			if err := sp.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+			if err := sp.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored, reasonUnknownEventType); err != nil {
 				return err
 			}
 			outcome = outcomeIgnored
@@ -379,19 +391,20 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 		}
 	} else {
 		if current.UserID != *userID {
-			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored, reasonSubscriptionOwnerMismatch); err != nil {
 				return "", err
 			}
 			return outcomeIgnored, nil
 		}
 		if isStaleOccurrence(event.OccurredAt, current.LastOccurredAt) {
-			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale); err != nil {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale, reasonStaleOccurrence); err != nil {
 				return "", err
 			}
 			return outcomeStale, nil
 		}
 		if !validTransition(current.Status, desired) {
-			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+			reason := fmt.Sprintf("invalid subscription transition: %s -> %s", current.Status, desired)
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored, reason); err != nil {
 				return "", err
 			}
 			return outcomeIgnored, nil
@@ -478,13 +491,13 @@ func (s *PaymentService) applyTransaction(ctx context.Context, tx repository.Rep
 	}
 	if found {
 		if isStaleOccurrence(event.OccurredAt, existing.LastOccurredAt) {
-			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale); err != nil {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale, reasonStaleOccurrence); err != nil {
 				return "", err
 			}
 			return outcomeStale, nil
 		}
 		if existing.UserID != nil && userID != nil && *existing.UserID != *userID {
-			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored, reasonTransactionOwnerMismatch); err != nil {
 				return "", err
 			}
 			return outcomeIgnored, nil
@@ -531,13 +544,13 @@ func (s *PaymentService) applyCustomer(ctx context.Context, tx repository.Reposi
 	}
 	if found {
 		if isStaleOccurrence(event.OccurredAt, existing.LastOccurredAt) {
-			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale); err != nil {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale, reasonStaleOccurrence); err != nil {
 				return "", err
 			}
 			return outcomeStale, nil
 		}
 		if existing.UserID != *userID {
-			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored, reasonCustomerOwnerMismatch); err != nil {
 				return "", err
 			}
 			return outcomeIgnored, nil
@@ -570,13 +583,13 @@ func (s *PaymentService) applyAddress(ctx context.Context, tx repository.Reposit
 		return "", err
 	}
 	if err == nil && isStaleOccurrence(event.OccurredAt, existing.LastOccurredAt) {
-		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale); err != nil {
+		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale, reasonStaleOccurrence); err != nil {
 			return "", err
 		}
 		return outcomeStale, nil
 	}
 	if err == nil && existing.CustomerID != customerID {
-		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored, reasonAddressCustomerMismatch); err != nil {
 			return "", err
 		}
 		return outcomeIgnored, nil
@@ -616,13 +629,13 @@ func (s *PaymentService) applyPaymentMethod(ctx context.Context, tx repository.R
 		return "", nil, err
 	}
 	if found && isStaleOccurrence(event.OccurredAt, existing.LastOccurredAt) {
-		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale); err != nil {
+		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale, reasonStaleOccurrence); err != nil {
 			return "", nil, err
 		}
 		return outcomeStale, nil, nil
 	}
 	if found && existing.CustomerID != customerID {
-		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored); err != nil {
+		if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored, reasonPaymentMethodCustomerMismatch); err != nil {
 			return "", nil, err
 		}
 		return outcomeIgnored, nil, nil

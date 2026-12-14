@@ -39,7 +39,7 @@ type PaymentEventRepository interface {
 	ClaimPaymentEvents(ctx context.Context, limit int, lease time.Duration) ([]paymentmodels.PaymentEvent, error)
 	MarkPaymentEventApplied(ctx context.Context, eventID string, appliedAt time.Time) error
 	MarkPaymentEventFailed(ctx context.Context, eventID, failure string, nextAttemptAt time.Time) error
-	SetPaymentEventStatus(ctx context.Context, eventID, status string) error
+	SetPaymentEventStatus(ctx context.Context, eventID, status, reason string) error
 	ReleasePaymentEvent(ctx context.Context, eventID string) error
 	CleanupPaymentEvents(ctx context.Context, olderThan time.Duration, limit int) (int, error)
 }

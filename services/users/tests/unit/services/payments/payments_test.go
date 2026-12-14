@@ -145,7 +145,7 @@ func (f *fakeRepo) MarkPaymentEventFailed(_ context.Context, eventID, failure st
 	return nil
 }
 
-func (f *fakeRepo) SetPaymentEventStatus(_ context.Context, eventID, status string) error {
+func (f *fakeRepo) SetPaymentEventStatus(_ context.Context, eventID, status, reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.setStatusErr != nil {
@@ -156,6 +156,7 @@ func (f *fakeRepo) SetPaymentEventStatus(_ context.Context, eventID, status stri
 		return models.ErrNotFound
 	}
 	event.Status = status
+	event.LastError = sql.NullString{String: reason, Valid: reason != ""}
 	f.events[eventID] = event
 	return nil
 }
@@ -743,6 +744,9 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		if err != nil || result.Ignored != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 ignored", result, err)
 		}
+		if got := repo.events[event.EventID]; got.LastError.String != "unknown event type" {
+			t.Fatalf("event last_error = %q, want %q", got.LastError.String, "unknown event type")
+		}
 	})
 
 	t.Run("malformed payload retried", func(t *testing.T) {
@@ -764,10 +768,14 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "subscription.created", `{}`)
 		event.Attempts = 5
+		event.LastError = sql.NullString{String: "malformed payload", Valid: true}
 		seedEvent(repo, event)
 		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
 		if err != nil || result.Ignored != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 ignored", result, err)
+		}
+		if got := repo.events[event.EventID]; got.LastError.String != "attempts exhausted: malformed payload" {
+			t.Fatalf("event last_error = %q, want %q", got.LastError.String, "attempts exhausted: malformed payload")
 		}
 	})
 
@@ -788,6 +796,9 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		if err != nil || result.Stale != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 stale", result, err)
 		}
+		if got := repo.events[replay.EventID]; got.LastError.String != "stale occurrence" {
+			t.Fatalf("event last_error = %q, want %q", got.LastError.String, "stale occurrence")
+		}
 	})
 
 	t.Run("invalid transition ignored", func(t *testing.T) {
@@ -805,6 +816,9 @@ func TestProcessBatchOutcomes(t *testing.T) {
 		result, err := svc.ProcessBatch(ctx, 5, time.Minute)
 		if err != nil || result.Ignored != 1 {
 			t.Fatalf("result = (%+v, %v), want 1 ignored (active->trialing invalid)", result, err)
+		}
+		if got := repo.events[downgrade.EventID]; got.LastError.String != "invalid subscription transition: active -> trialing" {
+			t.Fatalf("event last_error = %q, want %q", got.LastError.String, "invalid subscription transition: active -> trialing")
 		}
 	})
 
@@ -1453,6 +1467,9 @@ func TestProcessBatchOwnershipMismatchIgnored(t *testing.T) {
 	result, err := svc.ProcessBatch(ctx, 5, time.Minute)
 	if err != nil || result.Ignored != 1 {
 		t.Fatalf("result = (%+v, %v), want 1 ignored (owner mismatch)", result, err)
+	}
+	if gotEvent := repo.events[event.EventID]; gotEvent.LastError.String != "subscription owner mismatch" {
+		t.Fatalf("event last_error = %q, want %q", gotEvent.LastError.String, "subscription owner mismatch")
 	}
 	got := repo.subscriptions["production|sub_1"]
 	if got.UserID != owner || got.Status != "active" {

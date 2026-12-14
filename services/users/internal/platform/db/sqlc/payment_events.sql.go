@@ -281,15 +281,16 @@ func (q *Queries) ReleasePaymentEvent(ctx context.Context, eventID string) error
 }
 
 const setPaymentEventStatus = `-- name: SetPaymentEventStatus :exec
-SELECT payment_events_set_status($1, $2)
+SELECT payment_events_set_status($1, $2, $3)
 `
 
 type SetPaymentEventStatusParams struct {
 	EventID     string
 	EventStatus string
+	Reason      string
 }
 
 func (q *Queries) SetPaymentEventStatus(ctx context.Context, arg SetPaymentEventStatusParams) error {
-	_, err := q.db.Exec(ctx, setPaymentEventStatus, arg.EventID, arg.EventStatus)
+	_, err := q.db.Exec(ctx, setPaymentEventStatus, arg.EventID, arg.EventStatus, arg.Reason)
 	return err
 }

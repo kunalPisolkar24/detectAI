@@ -164,10 +164,11 @@ CREATE OR REPLACE FUNCTION payment_events_mark_failed(
     WHERE e.event_id = p_event_id;
 $$;
 
-CREATE OR REPLACE FUNCTION payment_events_set_status(p_event_id text, p_status text)
+CREATE OR REPLACE FUNCTION payment_events_set_status(p_event_id text, p_status text, p_reason text)
 RETURNS void LANGUAGE sql AS $$
     UPDATE payment_events e
     SET status = p_status,
+        last_error = NULLIF(p_reason, ''),
         claimed_at = NULL,
         updated_at = now()
     WHERE e.event_id = p_event_id;
