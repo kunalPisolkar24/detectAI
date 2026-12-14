@@ -1,18 +1,15 @@
 """The admission service: first strategy outcome wins, a full decline names the junk."""
 
 from .diagnosis import classify_unknown
-from .models import (
-    DEFAULT_DOCX_MAX_UNCOMPRESSED_BYTES,
-    DEFAULT_MAX_PDF_PAGES,
-    UnsupportedTypeError,
-    ValidationOutcome,
-)
+from .errors import UnsupportedTypeError
+from .inputs import BuildValidationServiceInput
+from .interfaces import DocumentValidationStrategy
 from .strategies import (
-    DocumentValidationStrategy,
     DocxValidationStrategy,
     PdfValidationStrategy,
     TextValidationStrategy,
 )
+from .types import ValidationOutcome
 
 
 class DocumentValidationService:
@@ -32,13 +29,11 @@ class DocumentValidationService:
         raise UnsupportedTypeError(f"unsupported document type: {classify_unknown(data)}")
 
 
-def build_default_service(
-    *, max_pdf_pages: int = DEFAULT_MAX_PDF_PAGES, docx_max_uncompressed_bytes: int = DEFAULT_DOCX_MAX_UNCOMPRESSED_BYTES
-) -> DocumentValidationService:
+def build_default_service(build: BuildValidationServiceInput) -> DocumentValidationService:
     return DocumentValidationService(
         strategies=(
-            PdfValidationStrategy(max_pages=max_pdf_pages),
-            DocxValidationStrategy(max_uncompressed_bytes=docx_max_uncompressed_bytes),
+            PdfValidationStrategy(max_pages=build.max_pdf_pages),
+            DocxValidationStrategy(max_uncompressed_bytes=build.docx_max_uncompressed_bytes),
             TextValidationStrategy(),
         )
     )

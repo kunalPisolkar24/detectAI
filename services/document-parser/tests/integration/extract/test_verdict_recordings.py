@@ -12,13 +12,14 @@ from fastapi.testclient import TestClient
 from app.api.v1.routes.extract import router as extract_router
 from app.config import Settings
 from app.middlewares import APIKeyMiddleware, RequestTelemetryMiddleware
-from app.processing import DocumentProcessingService
+from app.processing import DocumentProcessingService, ProcessingDependencies
 from app.processing.extraction import (
+    BuildExtractionServiceInput,
     DocumentExtractionService,
     build_default_extraction_service,
 )
-from app.processing.validation import build_default_service
-from app.processing.validation.models import (
+from app.processing.validation import BuildValidationServiceInput, build_default_service
+from app.processing.validation.constants import (
     DEFAULT_MAX_PDF_PAGES,
     DEFAULT_UPLOAD_LIMIT_BYTES,
 )
@@ -63,9 +64,13 @@ def _client(
         api_key=KEY, upload_limit_bytes=upload_limit_bytes
     )
     throwaway.state.document_processing_service = DocumentProcessingService(
-        build_default_service(max_pdf_pages=max_pdf_pages),
-        extraction or build_default_extraction_service(),
-        recorder,
+        ProcessingDependencies(
+            validation=build_default_service(
+                BuildValidationServiceInput(max_pdf_pages=max_pdf_pages)
+            ),
+            extraction=extraction or build_default_extraction_service(BuildExtractionServiceInput()),
+            observability=recorder,
+        )
     )
     throwaway.state.observability = recorder
     return TestClient(throwaway)
@@ -95,7 +100,8 @@ def test_an_ok_attempt_folds_onto_the_seam() -> None:
 def test_a_pinched_cap_folds_the_truncated_verdict() -> None:
     recorder = RecordingObservability()
     client = _client(
-        recorder, extraction=build_default_extraction_service(output_char_limit=4)
+        recorder,
+        extraction=build_default_extraction_service(BuildExtractionServiceInput(output_char_limit=4)),
     )
 
     response = client.post(
@@ -114,7 +120,9 @@ def test_a_spent_budget_folds_the_timeout_verdict() -> None:
     recorder = RecordingObservability()
     client = _client(
         recorder,
-        extraction=build_default_extraction_service(processing_budget_seconds=0.0),
+        extraction=build_default_extraction_service(
+            BuildExtractionServiceInput(processing_budget_seconds=0.0)
+        ),
     )
 
     response = client.post(

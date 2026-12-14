@@ -2,7 +2,6 @@
 
 import math
 import os
-from typing import Literal
 
 from pydantic import (
     BaseModel,
@@ -13,7 +12,7 @@ from pydantic import (
     model_validator,
 )
 
-from ..processing.extraction.models import (
+from ..processing.extraction.constants import (
     DEFAULT_EDGE_TOLERANCE_RATIO,
     DEFAULT_EDGE_ZONE_RATIO,
     DEFAULT_FOLIO_MONOTONIC_RATIO,
@@ -23,20 +22,25 @@ from ..processing.extraction.models import (
     DEFAULT_PROCESSING_BUDGET_SECONDS,
     DEFAULT_REPETITION_MIN_PAGES,
 )
-from ..processing.validation.models import (
+from ..processing.validation.constants import (
     DEFAULT_DOCX_MAX_UNCOMPRESSED_BYTES,
     DEFAULT_MAX_PDF_PAGES,
     DEFAULT_UPLOAD_LIMIT_BYTES,
 )
-from .provider import ConfigProvider
+from .constants import (
+    API_KEY_MIN_LENGTH,
+    DEFAULT_OTEL_SERVICE_NAME,
+    NEW_RELIC_LICENSE_KEY_MIN_LENGTH,
+)
+from .interfaces import ConfigProvider
+from .types import DeploymentEnvironment
 
-# Mirrors tools/secrets.py's gate: boot and seeding demand the same pair or none.
-NEW_RELIC_LICENSE_KEY_MIN_LENGTH = 16
 
-
-def deployment_flick() -> Literal["dev", "prod"]:
+def deployment_flick() -> DeploymentEnvironment:
     """Fail closed: only an exact prod in ENV_TYPE is prod; never read from a file or AWS."""
-    return "prod" if os.environ.get("ENV_TYPE", "").strip().lower() == "prod" else "dev"
+    if os.environ.get("ENV_TYPE", "").strip().lower() == "prod":
+        return DeploymentEnvironment.PROD
+    return DeploymentEnvironment.DEV
 
 
 def _positive_int_or_default(value: object, default: int) -> int:
@@ -73,7 +77,7 @@ class Settings(BaseModel):
 
     # Empty default + default validation: missing and bad keys share one
     # min_length failure path (requirements.md) instead of "field required".
-    api_key: str = Field(default="", min_length=16)
+    api_key: str = Field(default="", min_length=API_KEY_MIN_LENGTH)
 
     # Bounds fail closed: unreadable or non-positive -> safe default. Only
     # the credential may stop the boot; before-validators own the coercion.
@@ -95,7 +99,7 @@ class Settings(BaseModel):
     # these fields must never trip a credential-style min_length in any plane.
     otel_exporter_otlp_endpoint: str | None = None
     new_relic_license_key: str | None = None
-    otel_service_name: str = "document-parser"
+    otel_service_name: str = DEFAULT_OTEL_SERVICE_NAME
     otel_service_version: str | None = None
     otel_trace_sample_ratio: float = 1.0
 

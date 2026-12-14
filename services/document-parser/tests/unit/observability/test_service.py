@@ -9,7 +9,13 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 
 from app.observability.adapters import LogsAdapter, MetricsAdapter, TracesAdapter
+from app.observability.inputs import (
+    ObservabilityDependencies,
+    RecordExtractionInput,
+    TrackExtractionInput,
+)
 from app.observability.service import ObservabilityService
+from app.observability.types import ExtractionOutcome, RejectionReason
 from tests.unit.observability.memory import (
     MemoryLogExporter,
     MemoryMetricExporter,
@@ -50,9 +56,13 @@ class _StubAdapter:
 
 def _stub_pipeline(order: list[str], *, traces_fail: bool = False) -> ObservabilityService:
     return ObservabilityService(
-        traces=cast(TracesAdapter, cast(object, _StubAdapter("traces", order, fail=traces_fail))),
-        metrics=cast(MetricsAdapter, cast(object, _StubAdapter("metrics", order))),
-        logs=cast(LogsAdapter, cast(object, _StubAdapter("logs", order))),
+        ObservabilityDependencies(
+            traces=cast(
+                TracesAdapter, cast(object, _StubAdapter("traces", order, fail=traces_fail))
+            ),
+            metrics=cast(MetricsAdapter, cast(object, _StubAdapter("metrics", order))),
+            logs=cast(LogsAdapter, cast(object, _StubAdapter("logs", order))),
+        )
     )
 
 
@@ -70,7 +80,9 @@ def _pipeline() -> _Pipeline:
     traces.start(resource)
     metrics.start(resource)
     logs.start(resource)
-    service = ObservabilityService(traces=traces, metrics=metrics, logs=logs)
+    service = ObservabilityService(
+        ObservabilityDependencies(traces=traces, metrics=metrics, logs=logs)
+    )
     return service, (span_exporter, metric_exporter, log_exporter)
 
 
@@ -94,10 +106,16 @@ def _typed(entries: list[tuple[dict[str, object], Any]]) -> dict[tuple[Any, ...]
 def test_record_extraction_folds_the_four_outcomes(pipeline) -> None:
     service, (_, metric_exporter, _) = pipeline
 
-    service.record_extraction("application/pdf", "ok", 0.5)
-    service.record_extraction("application/pdf", "truncated", 1.0)
-    service.record_extraction("application/pdf", "timeout", 2.0)
-    service.record_extraction("application/vnd.ms-word", "unreadable", 3.0)
+    service.record_extraction(RecordExtractionInput("application/pdf", ExtractionOutcome.OK, 0.5))
+    service.record_extraction(
+        RecordExtractionInput("application/pdf", ExtractionOutcome.TRUNCATED, 1.0)
+    )
+    service.record_extraction(
+        RecordExtractionInput("application/pdf", ExtractionOutcome.TIMEOUT, 2.0)
+    )
+    service.record_extraction(
+        RecordExtractionInput("application/vnd.ms-word", ExtractionOutcome.UNREADABLE, 3.0)
+    )
     service.shutdown()
 
     points = _metric_points(metric_exporter)
@@ -126,8 +144,8 @@ def test_record_extraction_folds_the_four_outcomes(pipeline) -> None:
 def test_rejections_carry_the_reason(pipeline) -> None:
     service, (_, metric_exporter, _) = pipeline
 
-    service.record_rejection("too_large")
-    service.record_rejection("corrupt")
+    service.record_rejection(RejectionReason.TOO_LARGE)
+    service.record_rejection(RejectionReason.CORRUPT)
     service.shutdown()
 
     rejected = _typed(_metric_points(metric_exporter)["rejected_uploads_total"])
@@ -149,7 +167,7 @@ def test_the_request_bracket_feeds_the_gauge_while_open(pipeline) -> None:
 def test_the_extraction_span_carries_the_mime_and_size(pipeline) -> None:
     service, (span_exporter, _, _) = pipeline
 
-    with service.track_extraction("application/pdf", 1_048_576):
+    with service.track_extraction(TrackExtractionInput("application/pdf", 1_048_576)):
         pass
     service.shutdown()
 
@@ -165,7 +183,7 @@ def test_the_extraction_span_still_closes_on_a_raise(pipeline) -> None:
 
     with (
         pytest.raises(RuntimeError, match="the parse died"),
-        service.track_extraction("text/plain", 37),
+        service.track_extraction(TrackExtractionInput("text/plain", 37)),
     ):
         raise RuntimeError("the parse died")
     service.shutdown()

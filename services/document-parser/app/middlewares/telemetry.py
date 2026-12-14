@@ -6,7 +6,7 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from ..handlers import TransportRejection
+from ..handlers.errors import TransportRejection
 
 
 class RequestTelemetryMiddleware(BaseHTTPMiddleware):

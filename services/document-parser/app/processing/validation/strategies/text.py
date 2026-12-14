@@ -1,13 +1,13 @@
 """TXT admission: decodability is the only credential."""
 
-from ..models import TEXT_MIME, ValidationOutcome
-from .base import DocumentValidationStrategy
+from ...types import DocumentMime
+from ..types import ValidationOutcome
 
 
-class TextValidationStrategy(DocumentValidationStrategy):
+class TextValidationStrategy:
     def validate(self, data: bytes) -> ValidationOutcome | None:
         try:
             data.decode("utf-8")
         except UnicodeDecodeError:
             return None
-        return ValidationOutcome(mime=TEXT_MIME)
+        return ValidationOutcome(mime=DocumentMime.TEXT)

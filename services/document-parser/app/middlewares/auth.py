@@ -8,10 +8,9 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-logger = logging.getLogger(__name__)
+from .constants import API_KEY_HEADER, PROTECTED_PATHS, REJECT_DETAIL
 
-_REJECT_DETAIL = "invalid or missing API key"
-_PROTECTED_PATHS = frozenset({"/api/v1/extract"})
+logger = logging.getLogger(__name__)
 
 
 def credential_matches(expected: str, candidate: str | None) -> bool:
@@ -29,13 +28,13 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.url.path in _PROTECTED_PATHS:
-            candidate = request.headers.get("x-api-key")
+        if request.url.path in PROTECTED_PATHS:
+            candidate = request.headers.get(API_KEY_HEADER)
             if not credential_matches(request.app.state.settings.api_key, candidate):
                 logger.warning(
                     "authentication rejected on %s: %s key",
                     request.url.path,
                     "missing" if candidate is None else "invalid",
                 )
-                return JSONResponse(status_code=401, content={"detail": _REJECT_DETAIL})
+                return JSONResponse(status_code=401, content={"detail": REJECT_DETAIL})
         return await call_next(request)

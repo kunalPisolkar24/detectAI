@@ -1,6 +1,6 @@
-"""The concrete admission strategies and their shared contract."""
+"""The concrete admission strategies."""
 
-from .base import DocumentValidationStrategy
+from ..interfaces import DocumentValidationStrategy
 from .docx import DocxValidationStrategy
 from .pdf import PdfValidationStrategy
 from .text import TextValidationStrategy

@@ -1,29 +1,37 @@
 """The admitted pipeline: admission then extraction behind one service; a leaf package."""
 
-from .extraction import (
-    BudgetExhaustedError,
-    CleaningKnobs,
+from .extraction.errors import BudgetExhaustedError, UnreadableDocumentError
+from .extraction.inputs import BuildExtractionServiceInput
+from .extraction.service import (
     DocumentExtractionService,
-    UnreadableDocumentError,
     build_default_extraction_service,
 )
-from .service import DocumentProcessingService, ProcessedDocument
-from .validation import (
+from .extraction.types import CleaningKnobs
+from .inputs import ProcessingDependencies
+from .interfaces import DocumentProcessor
+from .service import DocumentProcessingService
+from .types import DocumentMime, ProcessedDocument
+from .validation.errors import (
     CorruptDocumentError,
-    DocumentValidationService,
     TooLargeError,
     UnsupportedTypeError,
-    build_default_service,
 )
+from .validation.inputs import BuildValidationServiceInput
+from .validation.service import DocumentValidationService, build_default_service
 
 __all__ = [
     "BudgetExhaustedError",
+    "BuildExtractionServiceInput",
+    "BuildValidationServiceInput",
     "CleaningKnobs",
     "CorruptDocumentError",
     "DocumentExtractionService",
+    "DocumentMime",
     "DocumentProcessingService",
+    "DocumentProcessor",
     "DocumentValidationService",
     "ProcessedDocument",
+    "ProcessingDependencies",
     "TooLargeError",
     "UnreadableDocumentError",
     "UnsupportedTypeError",

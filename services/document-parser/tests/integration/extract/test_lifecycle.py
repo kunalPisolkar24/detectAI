@@ -16,8 +16,11 @@ from app.config import Settings
 from app.middlewares import APIKeyMiddleware, RequestTelemetryMiddleware
 from app.observability import NullObservability
 from app.processing import (
+    BuildExtractionServiceInput,
+    BuildValidationServiceInput,
     DocumentExtractionService,
     DocumentProcessingService,
+    ProcessingDependencies,
     build_default_extraction_service,
     build_default_service,
 )
@@ -38,7 +41,11 @@ def _client_with(service: DocumentExtractionService) -> TestClient:
     throwaway.include_router(extract_router, prefix="/api/v1")
     throwaway.state.settings = Settings(api_key=KEY)
     throwaway.state.document_processing_service = DocumentProcessingService(
-        build_default_service(), service, NullObservability()
+        ProcessingDependencies(
+            validation=build_default_service(BuildValidationServiceInput()),
+            extraction=service,
+            observability=NullObservability(),
+        )
     )
     throwaway.state.observability = NullObservability()
     return TestClient(throwaway)
@@ -48,7 +55,9 @@ def test_a_spent_budget_answers_the_generic_504() -> None:
     # A zero budget expires before the first page — the widest overshoot
     # any placement gives — and the wire stays generic because the caller
     # cannot learn which page crossed the deadline.
-    client = _client_with(build_default_extraction_service(processing_budget_seconds=0.0))
+    client = _client_with(
+        build_default_extraction_service(BuildExtractionServiceInput(processing_budget_seconds=0.0))
+    )
     book = positioned_pdf_bytes([[(400.0, f"page {index} line")] for index in range(3)])
 
     response = client.post(
@@ -60,7 +69,9 @@ def test_a_spent_budget_answers_the_generic_504() -> None:
 
 
 def test_a_pinched_output_cap_truncates_and_flags_the_200() -> None:
-    client = _client_with(build_default_extraction_service(output_char_limit=4))
+    client = _client_with(
+        build_default_extraction_service(BuildExtractionServiceInput(output_char_limit=4))
+    )
 
     response = client.post(
         "/api/v1/extract", headers={"x-api-key": KEY}, files={"file": ("cap.txt", b"abcde", "text/plain")}

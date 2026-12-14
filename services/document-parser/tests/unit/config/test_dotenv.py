@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from app.config.adapters import dotenv as dotenv_module
-from app.config.adapters.dotenv import DotEnvAdapter, DotEnvError
+from app.config.adapters.dotenv import DotEnvAdapter
+from app.config.errors import DotEnvError
 
 
 def _plane(tmp_path: Path, lines: list[str]) -> Path:

@@ -11,7 +11,7 @@ A stateless text extractor: PDF, DOCX, or TXT goes in as a multipart upload, tex
 ```
 app/
 ├── main.py            the FastAPI app: mounts the versioned router, boot lifespan
-├── boot.py            lifespan: resolve config, wire the pipeline, flush on shutdown
+├── boot/              lifespan + wiring: resolve config, wire the pipeline, flush on shutdown
 ├── api/               pure routes: router.py → v1/router.py → v1/routes (probes, extract)
 ├── middlewares/       edge guard and request telemetry bracket
 ├── handlers/          controllers, transport refusals, probes

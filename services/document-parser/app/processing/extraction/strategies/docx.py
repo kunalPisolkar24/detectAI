@@ -6,22 +6,22 @@ from collections.abc import Iterator
 from typing import IO
 from xml.etree import ElementTree
 
-from ..models import BudgetExhaustedError, Deadline, RawLines, UnreadableDocumentError
-from .base import DocumentExtractionStrategy
+from ...constants import DOCX_DOCUMENT_PART
+from ..errors import BudgetExhaustedError, UnreadableDocumentError
+from ..types import Deadline, RawLines
 
-_DOCUMENT_PART = "word/document.xml"
 _FIELD_INSTRUCTION = "instruction"
 _FIELD_RESULT = "result"
 
 
-class DocxExtractionStrategy(DocumentExtractionStrategy):
+class DocxExtractionStrategy:
     """Only the body part is ever read; legacy field runs drop instructions, keep results."""
 
     def extract(self, data: bytes, deadline: Deadline) -> RawLines:
         try:
             with (
                 zipfile.ZipFile(io.BytesIO(data)) as container,
-                container.open(_DOCUMENT_PART) as body,
+                container.open(DOCX_DOCUMENT_PART) as body,
             ):
                 lines = list(self._body_lines(body, deadline))
         except (zipfile.BadZipFile, OSError, ElementTree.ParseError, KeyError) as error:

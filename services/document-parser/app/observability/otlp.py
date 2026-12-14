@@ -1,10 +1,6 @@
 """New Relic's OTLP shaping: region-prefixed endpoints, api-key auth, pure on purpose."""
 
-from __future__ import annotations
-
-_TRACES_PATH = "/v1/traces"
-_METRICS_PATH = "/v1/metrics"
-_LOGS_PATH = "/v1/logs"
+from .constants import LOGS_PATH, METRICS_PATH, TRACES_PATH
 
 
 def _url(endpoint: str, signal_path: str) -> str:
@@ -12,15 +8,15 @@ def _url(endpoint: str, signal_path: str) -> str:
 
 
 def traces_url(endpoint: str) -> str:
-    return _url(endpoint, _TRACES_PATH)
+    return _url(endpoint, TRACES_PATH)
 
 
 def metrics_url(endpoint: str) -> str:
-    return _url(endpoint, _METRICS_PATH)
+    return _url(endpoint, METRICS_PATH)
 
 
 def logs_url(endpoint: str) -> str:
-    return _url(endpoint, _LOGS_PATH)
+    return _url(endpoint, LOGS_PATH)
 
 
 def headers(license_key: str) -> dict[str, str]:

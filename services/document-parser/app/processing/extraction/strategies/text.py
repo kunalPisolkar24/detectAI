@@ -1,10 +1,10 @@
 """TXT extraction: the strict decode is the whole format."""
 
-from ..models import Deadline, RawLines, UnreadableDocumentError
-from .base import DocumentExtractionStrategy
+from ..errors import UnreadableDocumentError
+from ..types import Deadline, RawLines
 
 
-class TextExtractionStrategy(DocumentExtractionStrategy):
+class TextExtractionStrategy:
     """One strict decode, no deadline checks; a decode failure is UnreadableDocumentError."""
 
     def extract(self, data: bytes, deadline: Deadline) -> RawLines:

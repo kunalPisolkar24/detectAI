@@ -2,19 +2,21 @@
 
 from fastapi import HTTPException, status
 
-from ...processing import (
+from ...processing.extraction.errors import (
     BudgetExhaustedError,
-    CorruptDocumentError,
-    DocumentProcessingService,
-    ProcessedDocument,
-    TooLargeError,
     UnreadableDocumentError,
+)
+from ...processing.interfaces import DocumentProcessor
+from ...processing.types import ProcessedDocument
+from ...processing.validation.errors import (
+    CorruptDocumentError,
+    TooLargeError,
     UnsupportedTypeError,
 )
-from ..transport import BUDGET_DETAIL, CORRUPT_DETAIL
+from ..constants import BUDGET_DETAIL, CORRUPT_DETAIL
 
 
-def process(service: DocumentProcessingService, document: bytes) -> ProcessedDocument:
+def process(service: DocumentProcessor, document: bytes) -> ProcessedDocument:
     try:
         return service.process(document)
     except UnsupportedTypeError as verdict:

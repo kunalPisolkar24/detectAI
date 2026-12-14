@@ -2,7 +2,7 @@
 
 Each table pins both halves of the contract: the outcome for recognized
 bytes and None for the neighbours that must fall through to the next
-strategy — PDF magic, zip header, and utf-8 decodability (base.py: the
+strategy — PDF magic, zip header, and utf-8 decodability (the seam: the
 classification is deterministic, never a vote). The strategies open
 containers, so admitted rows use built documents and the bound/corrupt
 rows use crafted inputs against injected small limits.
@@ -13,18 +13,18 @@ import zipfile
 
 import pytest
 
-from app.processing.validation.models import (
+from app.processing.types import DocumentMime
+from app.processing.validation.constants import (
     DEFAULT_DOCX_MAX_UNCOMPRESSED_BYTES,
     DEFAULT_MAX_PDF_PAGES,
-    CorruptDocumentError,
-    TooLargeError,
-    ValidationOutcome,
 )
+from app.processing.validation.errors import CorruptDocumentError, TooLargeError
 from app.processing.validation.strategies import (
     DocxValidationStrategy,
     PdfValidationStrategy,
     TextValidationStrategy,
 )
+from app.processing.validation.types import ValidationOutcome
 from tests.support.documents import (
     minimal_docx_bytes,
     minimal_pdf_bytes,
@@ -126,4 +126,4 @@ def test_a_zip_without_the_document_part_is_not_a_document() -> None:
 
 
 def _outcome(expected: str | None) -> ValidationOutcome | None:
-    return None if expected is None else ValidationOutcome(mime=expected)
+    return None if expected is None else ValidationOutcome(mime=DocumentMime(expected))

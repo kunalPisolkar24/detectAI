@@ -1,4 +1,4 @@
-"""Shared config error vocabulary; colocate in its raiser, graduate here with a second."""
+"""Shared config error vocabulary."""
 
 
 class ConfigError(RuntimeError):
@@ -7,3 +7,7 @@ class ConfigError(RuntimeError):
 
 class ConfigFetchError(ConfigError):
     """A config plane could not be read; the message names the stack and fix."""
+
+
+class DotEnvError(ConfigError):
+    """The .env plane could not be read; the message names the path and the fix."""

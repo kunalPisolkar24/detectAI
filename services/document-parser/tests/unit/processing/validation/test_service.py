@@ -3,14 +3,16 @@
 build_default_service is the production composition: PDF, DOCX, then TXT —
 text last, because a decodable body would otherwise claim the
 classification ahead of the magic-prefixed types. Orchestration gets its
-own table: first outcome wins, a full decline names the junk, and the ABC
-shape stays abstract — a strategy without a validate is not instantiable.
+own table: first outcome wins, a full decline names the junk, and the
+strategy contract stays a Protocol — it cannot be instantiated directly.
 """
 
 import pytest
 
+from app.processing.types import DocumentMime
 from app.processing.validation import (
     DEFAULT_MAX_PDF_PAGES,
+    BuildValidationServiceInput,
     CorruptDocumentError,
     DocumentValidationService,
     TooLargeError,
@@ -30,7 +32,7 @@ DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 
 
 def test_default_registry_composes_the_three_types_in_contract_order() -> None:
-    strategies = build_default_service().strategies
+    strategies = build_default_service(BuildValidationServiceInput()).strategies
 
     assert [type(strategy) for strategy in strategies] == [
         PdfValidationStrategy,
@@ -49,7 +51,7 @@ def test_a_service_runs_whatever_registry_it_is_handed() -> None:
 
 def test_the_strategy_contract_cannot_be_skipped() -> None:
     # The contract is enforced at construction; routing through a plain
-    # type keeps that check runtime-only (an abstract class cannot be
+    # type keeps that check runtime-only (a Protocol cannot be
     # constructed directly).
     contract: type = DocumentValidationStrategy
     with pytest.raises(TypeError):
@@ -57,7 +59,7 @@ def test_the_strategy_contract_cannot_be_skipped() -> None:
 
 
 def test_the_default_registry_admits_every_supported_type() -> None:
-    service = build_default_service()
+    service = build_default_service(BuildValidationServiceInput())
 
     assert service.validate(minimal_pdf_bytes(1)).mime == "application/pdf"
     assert service.validate(minimal_docx_bytes()).mime == DOCX_MIME
@@ -114,7 +116,7 @@ def test_a_typed_rejection_rides_the_registry_and_halts_the_pass(rejection: Exce
     assert following.seen is None
 
 
-class RejectingStrategy(DocumentValidationStrategy):
+class RejectingStrategy:
     """Raises the typed rejection it was constructed with, every time."""
 
     def __init__(self, error: Exception) -> None:
@@ -124,7 +126,7 @@ class RejectingStrategy(DocumentValidationStrategy):
         raise self._error
 
 
-class ClaimingStrategy(DocumentValidationStrategy):
+class ClaimingStrategy:
     """Claims any body handed to it; records the last one it saw."""
 
     def __init__(self) -> None:
@@ -132,10 +134,10 @@ class ClaimingStrategy(DocumentValidationStrategy):
 
     def validate(self, data: bytes) -> ValidationOutcome | None:
         self.seen = data
-        return ValidationOutcome(mime="text/plain")
+        return ValidationOutcome(mime=DocumentMime.TEXT)
 
 
-class AcknowledgingStrategy(DocumentValidationStrategy):
+class AcknowledgingStrategy:
     """Declines everything; records the body it was consulted with."""
 
     def __init__(self) -> None:

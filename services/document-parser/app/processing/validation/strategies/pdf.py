@@ -5,18 +5,18 @@ import io
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from ..models import PDF_MIME, CorruptDocumentError, TooLargeError, ValidationOutcome
-from .base import DocumentValidationStrategy
+from ...types import DocumentMime
+from ..constants import PDF_SIGNATURE
+from ..errors import CorruptDocumentError, TooLargeError
+from ..types import ValidationOutcome
 
-_PDF_SIGNATURE = b"%PDF-"
 
-
-class PdfValidationStrategy(DocumentValidationStrategy):
+class PdfValidationStrategy:
     def __init__(self, max_pages: int) -> None:
         self._max_pages = max_pages
 
     def validate(self, data: bytes) -> ValidationOutcome | None:
-        if not data.startswith(_PDF_SIGNATURE):
+        if not data.startswith(PDF_SIGNATURE):
             return None
         try:
             page_count = len(PdfReader(io.BytesIO(data)).pages)
@@ -24,4 +24,4 @@ class PdfValidationStrategy(DocumentValidationStrategy):
             raise CorruptDocumentError("the pdf container did not open") from error
         if page_count > self._max_pages:
             raise TooLargeError(f"the pdf exceeds the {self._max_pages}-page limit")
-        return ValidationOutcome(mime=PDF_MIME)
+        return ValidationOutcome(mime=DocumentMime.PDF)

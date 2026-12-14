@@ -1,6 +1,6 @@
-"""One strategy per sniffed MIME; base.py holds the seam."""
+"""One strategy per sniffed MIME."""
 
-from .base import DocumentExtractionStrategy
+from ..interfaces import DocumentExtractionStrategy
 from .docx import DocxExtractionStrategy
 from .pdf import PdfExtractionStrategy
 from .text import TextExtractionStrategy

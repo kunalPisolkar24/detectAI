@@ -8,10 +8,8 @@ import pymupdf
 import pytest
 
 from app.processing.extraction import CleaningKnobs
-from app.processing.extraction.models import (
+from app.processing.extraction.errors import (
     BudgetExhaustedError,
-    Deadline,
-    RawLines,
     UnreadableDocumentError,
 )
 from app.processing.extraction.strategies import (
@@ -19,6 +17,7 @@ from app.processing.extraction.strategies import (
     PdfExtractionStrategy,
     TextExtractionStrategy,
 )
+from app.processing.extraction.types import Deadline, RawLines
 from tests.support.documents import (
     docx_body_bytes,
     minimal_docx_bytes,

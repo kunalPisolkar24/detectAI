@@ -3,15 +3,17 @@ deadline clocked."""
 
 import pytest
 
-from app.processing.extraction import models
-from app.processing.extraction.models import (
+from app.processing.extraction import types as models
+from app.processing.extraction.constants import (
     DEFAULT_OUTPUT_CHAR_LIMIT,
     DEFAULT_PROCESSING_BUDGET_SECONDS,
+)
+from app.processing.extraction.errors import (
     BudgetExhaustedError,
-    Deadline,
     ExtractionError,
     UnreadableDocumentError,
 )
+from app.processing.extraction.types import Deadline
 
 
 def test_the_extraction_defaults_pin_their_spec_values() -> None:

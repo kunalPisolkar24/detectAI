@@ -8,8 +8,7 @@ from opentelemetry.sdk.metrics.export import (
 )
 from opentelemetry.sdk.resources import Resource
 
-# Per-flush cap: the three drain flushes must fit the 12 s graceful window.
-_FLUSH_TIMEOUT_MILLIS = 5_000
+from .constants import FLUSH_TIMEOUT_MILLIS
 
 
 class MetricsAdapter:
@@ -33,7 +32,7 @@ class MetricsAdapter:
         reader = PeriodicExportingMetricReader(
             self._metric_exporter,
             export_interval_millis=self._export_interval_millis,
-            export_timeout_millis=_FLUSH_TIMEOUT_MILLIS,
+            export_timeout_millis=FLUSH_TIMEOUT_MILLIS,
         )
         self._provider = MeterProvider(resource=resource, metric_readers=[reader])
 
@@ -49,4 +48,4 @@ class MetricsAdapter:
             return
         provider = self._provider
         self._provider = None
-        provider.shutdown(timeout_millis=_FLUSH_TIMEOUT_MILLIS)
+        provider.shutdown(timeout_millis=FLUSH_TIMEOUT_MILLIS)

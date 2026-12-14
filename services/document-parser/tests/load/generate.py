@@ -20,16 +20,17 @@ from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
 
-from app.processing.extraction import build_default_extraction_service
+from app.processing.extraction import (
+    BuildExtractionServiceInput,
+    build_default_extraction_service,
+)
 from app.processing.extraction.cleaning import normalize
-from app.processing.extraction.models import DEFAULT_OUTPUT_CHAR_LIMIT
-from app.processing.validation import build_default_service
-from app.processing.validation.models import (
+from app.processing.extraction.constants import DEFAULT_OUTPUT_CHAR_LIMIT
+from app.processing.types import DocumentMime
+from app.processing.validation import BuildValidationServiceInput, build_default_service
+from app.processing.validation.constants import (
     DEFAULT_DOCX_MAX_UNCOMPRESSED_BYTES,
     DEFAULT_UPLOAD_LIMIT_BYTES,
-    DOCX_MIME,
-    PDF_MIME,
-    TEXT_MIME,
 )
 from tests.support.documents import (
     docx_body_bytes,
@@ -40,8 +41,8 @@ from tests.support.documents import (
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 
-# Format to the canonical sniffs, named once by the validation models.
-_MIMES = {"txt": TEXT_MIME, "docx": DOCX_MIME, "pdf": PDF_MIME}
+# Format to the canonical sniffs, named once by the DocumentMime enum.
+_MIMES = {"txt": DocumentMime.TEXT.value, "docx": DocumentMime.DOCX.value, "pdf": DocumentMime.PDF.value}
 
 # Tier byte targets (README.md). long stays 2 KiB under the wire bound so
 # the multipart framing never pushes the body past 3 MiB.
@@ -191,14 +192,14 @@ def _scanned_pdf() -> bytes:
 # name → (declared multipart type, bytes, expected wire status).
 _INVALID_CASES: dict[str, tuple[str, bytes, int]] = {
     "unknown.bin": ("application/octet-stream", _unknown_bin(), 415),
-    "imposter.pdf": (PDF_MIME, _imposter_pdf(), 415),
-    "latin1.txt": (TEXT_MIME, _latin1_txt(), 415),
-    "empty-zip.docx": (DOCX_MIME, _EMPTY_EOCD, 415),
-    "dead.pdf": (PDF_MIME, _dead_pdf(), 422),
-    "surrogate.docx": (DOCX_MIME, _surrogate_docx(), 422),
-    "truncated.docx": (DOCX_MIME, _truncated_docx(), 422),
-    "broken-xml.docx": (DOCX_MIME, _broken_xml_docx(), 422),
-    "scanned.pdf": (PDF_MIME, _scanned_pdf(), 422),
+    "imposter.pdf": (DocumentMime.PDF.value, _imposter_pdf(), 415),
+    "latin1.txt": (DocumentMime.TEXT.value, _latin1_txt(), 415),
+    "empty-zip.docx": (DocumentMime.DOCX.value, _EMPTY_EOCD, 415),
+    "dead.pdf": (DocumentMime.PDF.value, _dead_pdf(), 422),
+    "surrogate.docx": (DocumentMime.DOCX.value, _surrogate_docx(), 422),
+    "truncated.docx": (DocumentMime.DOCX.value, _truncated_docx(), 422),
+    "broken-xml.docx": (DocumentMime.DOCX.value, _broken_xml_docx(), 422),
+    "scanned.pdf": (DocumentMime.PDF.value, _scanned_pdf(), 422),
 }
 
 # --- pdf -------------------------------------------------------------------
@@ -430,11 +431,11 @@ def _self_check_extraction(data: bytes, mime: str, expected_text: str, rel: str)
     document outgrows the default output cap (http.md decision 6: the
     flag is the honesty channel, the slice is deterministic). A cleaning
     rule firing or a budget blowout fails generation with the file named."""
-    gate = build_default_service()
+    gate = build_default_service(BuildValidationServiceInput())
     outcome = gate.validate(data)
     assert outcome.mime == mime, f"{rel}: admission sniffed {outcome.mime}, expected {mime}"
     started = perf_counter()
-    result = build_default_extraction_service().extract(data, outcome.mime)
+    result = build_default_extraction_service(BuildExtractionServiceInput()).extract(data, outcome.mime)
     duration = perf_counter() - started
     if len(expected_text) > DEFAULT_OUTPUT_CHAR_LIMIT:
         assert result.truncated, f"{rel}: a cap-sized document came back untruncated"

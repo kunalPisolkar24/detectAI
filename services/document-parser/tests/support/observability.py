@@ -10,7 +10,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import NamedTuple
 
-from app.observability.contract import ExtractionOutcome, RejectionReason
+from app.observability.inputs import RecordExtractionInput, TrackExtractionInput
+from app.observability.types import ExtractionOutcome, RejectionReason
 
 
 class ExtractionCall(NamedTuple):
@@ -39,10 +40,8 @@ class RecordingObservability:
             self.open_brackets -= 1
 
     @contextmanager
-    def track_extraction(
-        self, mime_type: str, document_size_bytes: int
-    ) -> Iterator[None]:
-        self.extraction_brackets.append((mime_type, document_size_bytes))
+    def track_extraction(self, track: TrackExtractionInput) -> Iterator[None]:
+        self.extraction_brackets.append((track.mime_type, track.document_size_bytes))
         self.open_brackets += 1
         try:
             yield
@@ -52,10 +51,10 @@ class RecordingObservability:
     def record_rejection(self, reason: RejectionReason) -> None:
         self.rejections.append(reason)
 
-    def record_extraction(
-        self, mime_type: str, outcome: ExtractionOutcome, duration_seconds: float
-    ) -> None:
-        self.extractions.append(ExtractionCall(mime_type, outcome, duration_seconds))
+    def record_extraction(self, record: RecordExtractionInput) -> None:
+        self.extractions.append(
+            ExtractionCall(record.mime_type, record.outcome, record.duration_seconds)
+        )
 
     def shutdown(self) -> None:
         return None

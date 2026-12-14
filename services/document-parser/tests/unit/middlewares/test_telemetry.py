@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.handlers import CORRUPT_DETAIL, TransportRejection
 from app.middlewares import RequestTelemetryMiddleware
+from app.observability.types import RejectionReason
 
 
 class SpyObservability:
@@ -40,7 +41,7 @@ def _app(spy: SpyObservability) -> FastAPI:
 
     @app.get("/reject")
     def reject() -> None:
-        raise TransportRejection("malformed", 422, CORRUPT_DETAIL)
+        raise TransportRejection(RejectionReason.MALFORMED, 422, CORRUPT_DETAIL)
 
     @app.get("/boom")
     def boom() -> None:

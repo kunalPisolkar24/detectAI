@@ -2,43 +2,32 @@
 
 from collections.abc import Mapping
 
-from ..validation.models import DOCX_MIME, PDF_MIME, TEXT_MIME
+from ..types import DocumentMime
 from .cleaning import normalize
-from .models import (
-    DEFAULT_OUTPUT_CHAR_LIMIT,
-    DEFAULT_PROCESSING_BUDGET_SECONDS,
-    CleaningKnobs,
-    Deadline,
-    ExtractionResult,
-    UnreadableDocumentError,
-)
+from .errors import UnreadableDocumentError
+from .inputs import BuildExtractionServiceInput, ExtractionDependencies
+from .interfaces import DocumentExtractionStrategy
 from .strategies import (
-    DocumentExtractionStrategy,
     DocxExtractionStrategy,
     PdfExtractionStrategy,
     TextExtractionStrategy,
 )
+from .types import CleaningKnobs, Deadline, ExtractionResult
 
 
 class DocumentExtractionService:
     """Runs the pipeline for one admitted body, keyed on the sniffed MIME."""
 
-    def __init__(
-        self,
-        strategies: Mapping[str, DocumentExtractionStrategy],
-        *,
-        processing_budget_seconds: float,
-        output_char_limit: int,
-    ) -> None:
-        self._strategies = strategies
-        self._processing_budget_seconds = processing_budget_seconds
-        self._output_char_limit = output_char_limit
+    def __init__(self, deps: ExtractionDependencies) -> None:
+        self._strategies = deps.strategies
+        self._processing_budget_seconds = deps.processing_budget_seconds
+        self._output_char_limit = deps.output_char_limit
 
     @property
-    def strategies(self) -> Mapping[str, DocumentExtractionStrategy]:
+    def strategies(self) -> Mapping[DocumentMime, DocumentExtractionStrategy]:
         return self._strategies
 
-    def extract(self, data: bytes, mime: str) -> ExtractionResult:
+    def extract(self, data: bytes, mime: DocumentMime) -> ExtractionResult:
         """A mime with no strategy is UnreadableDocumentError: gate and registry disagreeing."""
         deadline = Deadline.from_budget(self._processing_budget_seconds)
         strategy = self._strategies.get(mime)
@@ -52,17 +41,16 @@ class DocumentExtractionService:
 
 
 def build_default_extraction_service(
-    *,
-    processing_budget_seconds: float = DEFAULT_PROCESSING_BUDGET_SECONDS,
-    output_char_limit: int = DEFAULT_OUTPUT_CHAR_LIMIT,
-    cleaning_knobs: CleaningKnobs | None = None,
+    build: BuildExtractionServiceInput,
 ) -> DocumentExtractionService:
     return DocumentExtractionService(
-        strategies={
-            PDF_MIME: PdfExtractionStrategy(cleaning_knobs or CleaningKnobs()),
-            DOCX_MIME: DocxExtractionStrategy(),
-            TEXT_MIME: TextExtractionStrategy(),
-        },
-        processing_budget_seconds=processing_budget_seconds,
-        output_char_limit=output_char_limit,
+        ExtractionDependencies(
+            strategies={
+                DocumentMime.PDF: PdfExtractionStrategy(build.cleaning_knobs or CleaningKnobs()),
+                DocumentMime.DOCX: DocxExtractionStrategy(),
+                DocumentMime.TEXT: TextExtractionStrategy(),
+            },
+            processing_budget_seconds=build.processing_budget_seconds,
+            output_char_limit=build.output_char_limit,
+        )
     )

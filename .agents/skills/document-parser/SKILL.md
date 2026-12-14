@@ -20,7 +20,8 @@ facade with six instruments, two pytest suites, and a two-scenario k6 rig.
 ```text
 services/document-parser/
 ├── app/
-│   ├── main.py            lifespan: resolve config, wire services, start observability
+│   ├── main.py            the FastAPI app: mounts the versioned router and middlewares
+│   ├── boot/              lifespan + wiring: resolve config, wire services, start observability
 │   ├── api/               the extract route: key guard, bounded read, multipart parse, verdicts → HTTP
 │   ├── processing/        the pipeline behind one service: admission + extraction
 │   │   ├── validation/    admission: magic sniff + container checks + bounds → typed verdicts

@@ -72,7 +72,7 @@ graph LR
 services/document-parser/
 ├── app/                    the service
 │   ├── main.py             FastAPI app: mounts the versioned router
-│   ├── boot.py             lifespan: config, pipeline, shutdown flush
+│   ├── boot/               lifespan + wiring: config, pipeline, shutdown flush
 │   ├── api/                pure versioned routes (v1/routes)
 │   ├── middlewares/        key guard and request telemetry
 │   ├── handlers/           controllers and their helpers

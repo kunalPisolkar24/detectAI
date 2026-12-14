@@ -1,26 +1,13 @@
-"""The config plane contract: one interface, two planes, read once each at construction."""
+"""The config plane realizations: dev (env over file) and prod (disjoint AWS planes)."""
 
 import os
-from abc import ABC, abstractmethod
-from typing import Protocol
 
 from .adapters.dotenv import DotEnvAdapter
 from .errors import ConfigError
+from .interfaces import AwsPlane
 
 
-class ConfigProvider(ABC):
-    @abstractmethod
-    def get(self, key: str, default: str | None = None) -> str | None:
-        """Absence is a normal answer (None), never an error."""
-
-
-class AwsPlane(Protocol):
-    """Fetch happens once, at the adapter's own construction; satisfied structurally."""
-
-    def fetch(self) -> dict[str, str]: ...
-
-
-class _DictConfig(ConfigProvider):
+class _DictConfig:
     def __init__(self, plane: str, values: dict[str, str]) -> None:
         self._plane = plane
         self._values = values

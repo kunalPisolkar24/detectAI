@@ -7,20 +7,24 @@ import pytest
 
 from app.processing import (
     BudgetExhaustedError,
+    BuildExtractionServiceInput,
+    BuildValidationServiceInput,
     CorruptDocumentError,
+    DocumentMime,
     DocumentProcessingService,
     ProcessedDocument,
+    ProcessingDependencies,
     TooLargeError,
     UnreadableDocumentError,
     UnsupportedTypeError,
     build_default_extraction_service,
     build_default_service,
 )
-from app.processing.extraction.models import (
+from app.processing.extraction.constants import (
     DEFAULT_OUTPUT_CHAR_LIMIT,
     DEFAULT_PROCESSING_BUDGET_SECONDS,
 )
-from app.processing.validation.models import DEFAULT_MAX_PDF_PAGES
+from app.processing.validation.constants import DEFAULT_MAX_PDF_PAGES
 from tests.support.documents import (
     minimal_pdf_bytes,
     positioned_pdf_bytes,
@@ -46,12 +50,18 @@ def _service(
 ) -> DocumentProcessingService:
     """The production composition with the recording stub standing in for the seam."""
     return DocumentProcessingService(
-        build_default_service(max_pdf_pages=max_pdf_pages),
-        build_default_extraction_service(
-            processing_budget_seconds=processing_budget_seconds,
-            output_char_limit=output_char_limit,
-        ),
-        recorder,
+        ProcessingDependencies(
+            validation=build_default_service(
+                BuildValidationServiceInput(max_pdf_pages=max_pdf_pages)
+            ),
+            extraction=build_default_extraction_service(
+                BuildExtractionServiceInput(
+                    processing_budget_seconds=processing_budget_seconds,
+                    output_char_limit=output_char_limit,
+                )
+            ),
+            observability=recorder,
+        )
     )
 
 
@@ -62,7 +72,7 @@ def test_an_admitted_body_answers_the_sniffed_mime_and_the_extract() -> None:
     outcome = service.process(_PDF)
 
     assert outcome == ProcessedDocument(
-        mime="application/pdf", text=_PDF_TEXT, truncated=False
+        mime=DocumentMime.PDF, text=_PDF_TEXT, truncated=False
     )
     (fold,) = recorder.extractions
     assert fold.mime_type == "application/pdf"
@@ -78,7 +88,7 @@ def test_the_plumbing_keeps_the_sniffed_mime_even_for_the_humble_text() -> None:
 
     outcome = service.process(b"body\n")
 
-    assert outcome == ProcessedDocument(mime="text/plain", text="body", truncated=False)
+    assert outcome == ProcessedDocument(mime=DocumentMime.TEXT, text="body", truncated=False)
     (fold,) = recorder.extractions
     assert fold.mime_type == "text/plain"
 
@@ -89,7 +99,7 @@ def test_a_pinched_output_cap_folds_the_truncated_verdict() -> None:
 
     outcome = service.process(b"abcde")
 
-    assert outcome == ProcessedDocument(mime="text/plain", text="abcd", truncated=True)
+    assert outcome == ProcessedDocument(mime=DocumentMime.TEXT, text="abcd", truncated=True)
     (fold,) = recorder.extractions
     assert (fold.mime_type, fold.outcome) == ("text/plain", "truncated")
 

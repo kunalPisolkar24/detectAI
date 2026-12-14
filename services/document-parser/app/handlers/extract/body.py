@@ -6,21 +6,26 @@ from fastapi import Request, status
 from starlette.datastructures import FormData, UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from ..transport import CORRUPT_DETAIL, TransportRejection
+from ...observability.types import RejectionReason
+from ..constants import CORRUPT_DETAIL
+from ..errors import TransportRejection
+from .types import FilePart
 
 _FILE_FIELD = "file"
 
 
 def too_large_body(bound: int) -> TransportRejection:
     return TransportRejection(
-        "too_large",
+        RejectionReason.TOO_LARGE,
         status.HTTP_413_CONTENT_TOO_LARGE,
         f"the request body exceeds the {bound}-byte upload limit",
     )
 
 
 def malformed_upload() -> TransportRejection:
-    return TransportRejection("malformed", status.HTTP_422_UNPROCESSABLE_CONTENT, CORRUPT_DETAIL)
+    return TransportRejection(
+        RejectionReason.MALFORMED, status.HTTP_422_UNPROCESSABLE_CONTENT, CORRUPT_DETAIL
+    )
 
 
 async def read_bounded(request: Request, cap: int) -> bytes:
@@ -33,7 +38,7 @@ async def read_bounded(request: Request, cap: int) -> bytes:
     return bytes(buffer)
 
 
-async def file_part_bytes(request: Request, body: bytes, bound: int) -> tuple[bytes, str]:
+async def file_part_bytes(request: Request, body: bytes, bound: int) -> FilePart:
     """Single `file` field, parsed once from the capped body; malformed and missing share one failure."""
     if request.headers.get("content-type") is None:
         # Starlette raises a bare KeyError on a missing Content-Type, not MultiPartException.
@@ -53,7 +58,7 @@ async def file_part_bytes(request: Request, body: bytes, bound: int) -> tuple[by
         raise malformed_upload()
     raw = await upload.read()
     await close_parts(form)
-    return raw, upload.filename or ""
+    return FilePart(data=raw, filename=upload.filename or "")
 
 
 async def close_parts(form: FormData) -> None:

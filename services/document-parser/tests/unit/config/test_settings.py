@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.config import ConfigProvider, Settings, deployment_flick
+from app.config import Settings, deployment_flick
 from app.config.adapters import dotenv as dotenv_module
 from app.config.adapters.dotenv import DotEnvAdapter
 from app.config.provider import DevConfig
@@ -23,14 +23,14 @@ from app.processing.extraction import (
     DEFAULT_PROCESSING_BUDGET_SECONDS,
     DEFAULT_REPETITION_MIN_PAGES,
 )
-from app.processing.validation.models import (
+from app.processing.validation.constants import (
     DEFAULT_DOCX_MAX_UNCOMPRESSED_BYTES,
     DEFAULT_MAX_PDF_PAGES,
     DEFAULT_UPLOAD_LIMIT_BYTES,
 )
 
 
-class StubProvider(ConfigProvider):
+class StubProvider:
     """Stands in for a plane in the composed chain: a plain dict lookup."""
 
     def __init__(self, values: dict[str, str]) -> None:

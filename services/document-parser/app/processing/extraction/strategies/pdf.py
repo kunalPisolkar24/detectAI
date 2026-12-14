@@ -7,14 +7,8 @@ from typing import Any, cast
 
 import pymupdf
 
-from ..models import (
-    BudgetExhaustedError,
-    CleaningKnobs,
-    Deadline,
-    RawLines,
-    UnreadableDocumentError,
-)
-from .base import DocumentExtractionStrategy
+from ..errors import BudgetExhaustedError, UnreadableDocumentError
+from ..types import CleaningKnobs, Deadline, RawLines
 
 _TEXT_BLOCK = 0
 _FOLIO_MIN_CANDIDATES = 3  # fewer folios give rule (b) no aggregate evidence
@@ -48,7 +42,7 @@ class _FolioCandidate:
     value: int
 
 
-class PdfExtractionStrategy(DocumentExtractionStrategy):
+class PdfExtractionStrategy:
     def __init__(self, knobs: CleaningKnobs) -> None:
         self._knobs = knobs
 

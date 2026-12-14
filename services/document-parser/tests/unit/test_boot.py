@@ -7,14 +7,19 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 
-from app import boot
-from app.config import Settings
-from app.config.provider import ConfigProvider
+from app.boot import lifecycle as boot
+from app.boot import wiring
+from app.config import DeploymentEnvironment, Settings
 from app.observability import NullObservability
-from app.processing import CleaningKnobs, DocumentProcessingService
+from app.processing import (
+    BuildExtractionServiceInput,
+    BuildValidationServiceInput,
+    CleaningKnobs,
+    DocumentProcessingService,
+)
 
 
-class StubProvider(ConfigProvider):
+class StubProvider:
     def __init__(self, values: dict[str, str]) -> None:
         self._values = values
 
@@ -56,14 +61,14 @@ def settings() -> _SettingsFactory:
 
 def test_settings_come_from_the_config_plane(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        boot,
+        wiring,
         "ConfigFactory",
         SimpleNamespace(
             create=lambda flick: StubProvider({"API_KEY": "a" * 20, "MAX_PDF_PAGES": "7"})
         ),
     )
 
-    resolved = boot.resolve_settings("dev")
+    resolved = wiring.resolve_settings(DeploymentEnvironment.DEV)
 
     assert resolved.api_key == "a" * 20
     assert resolved.max_pdf_pages == 7
@@ -76,28 +81,28 @@ def test_processing_is_built_from_the_settings_knobs(
     validation = object()
     extraction = object()
 
-    def capture_validation(**kwargs: Any) -> object:
-        captured["validation"] = kwargs
+    def capture_validation(build: Any) -> object:
+        captured["validation"] = build
         return validation
 
-    def capture_extraction(**kwargs: Any) -> object:
-        captured["extraction"] = kwargs
+    def capture_extraction(build: Any) -> object:
+        captured["extraction"] = build
         return extraction
 
-    monkeypatch.setattr(boot, "build_default_service", capture_validation)
-    monkeypatch.setattr(boot, "build_default_extraction_service", capture_extraction)
+    monkeypatch.setattr(wiring, "build_default_service", capture_validation)
+    monkeypatch.setattr(wiring, "build_default_extraction_service", capture_extraction)
 
-    service = boot.build_processing(settings(), NullObservability())
+    service = wiring.build_processing(settings(), NullObservability())
 
     assert isinstance(service, DocumentProcessingService)
-    assert captured["validation"] == {
-        "max_pdf_pages": 7,
-        "docx_max_uncompressed_bytes": 999,
-    }
-    assert captured["extraction"] == {
-        "processing_budget_seconds": 3.0,
-        "output_char_limit": 100,
-        "cleaning_knobs": CleaningKnobs(
+    assert captured["validation"] == BuildValidationServiceInput(
+        max_pdf_pages=7,
+        docx_max_uncompressed_bytes=999,
+    )
+    assert captured["extraction"] == BuildExtractionServiceInput(
+        processing_budget_seconds=3.0,
+        output_char_limit=100,
+        cleaning_knobs=CleaningKnobs(
             header_repetition_ratio=0.7,
             repetition_min_pages=3,
             header_edge_zone_ratio=0.1,
@@ -105,7 +110,7 @@ def test_processing_is_built_from_the_settings_knobs(
             edge_tolerance_ratio=0.01,
             folio_monotonic_ratio=0.6,
         ),
-    }
+    )
 
 
 def test_lifespan_wires_state_and_flushes_on_exit(

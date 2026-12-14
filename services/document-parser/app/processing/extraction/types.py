@@ -1,19 +1,16 @@
-"""The extraction vocabulary and the single-sourced defaults."""
+"""The extraction vocabulary types."""
 
 from dataclasses import dataclass
 from time import perf_counter
 
-# The consume-first knobs (extraction.md).
-DEFAULT_PROCESSING_BUDGET_SECONDS = 10.0
-DEFAULT_OUTPUT_CHAR_LIMIT = 1_000_000
-
-# Six cleaning thresholds, single-sourced; settings range checks are fail-boot.
-DEFAULT_HEADER_REPETITION_RATIO = 0.8
-DEFAULT_REPETITION_MIN_PAGES = 4
-DEFAULT_HEADER_EDGE_ZONE_RATIO = 0.20
-DEFAULT_EDGE_ZONE_RATIO = 0.10
-DEFAULT_EDGE_TOLERANCE_RATIO = 0.02
-DEFAULT_FOLIO_MONOTONIC_RATIO = 0.70
+from .constants import (
+    DEFAULT_EDGE_TOLERANCE_RATIO,
+    DEFAULT_EDGE_ZONE_RATIO,
+    DEFAULT_FOLIO_MONOTONIC_RATIO,
+    DEFAULT_HEADER_EDGE_ZONE_RATIO,
+    DEFAULT_HEADER_REPETITION_RATIO,
+    DEFAULT_REPETITION_MIN_PAGES,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,15 +52,3 @@ class CleaningKnobs:
     edge_zone_ratio: float = DEFAULT_EDGE_ZONE_RATIO
     edge_tolerance_ratio: float = DEFAULT_EDGE_TOLERANCE_RATIO
     folio_monotonic_ratio: float = DEFAULT_FOLIO_MONOTONIC_RATIO
-
-
-class ExtractionError(Exception):
-    """The typed failure vocabulary; the route maps it onto HTTP."""
-
-
-class BudgetExhaustedError(ExtractionError):
-    """504 stays generic: the wire cannot say which page."""
-
-
-class UnreadableDocumentError(ExtractionError):
-    """Content failing after admission; the 422 stays generic — nothing to brand."""

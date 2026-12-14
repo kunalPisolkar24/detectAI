@@ -1,19 +1,16 @@
 """The secrets blob plane: one fetch at construction, a JSON object of env-named keys."""
 
 import json
-from typing import Any
 
 from ..errors import ConfigFetchError
-
-SECRET_NAME = "detectai/document-parser/secrets"
-
-_FETCH_FIX = "apply the plane it reads (make secrets-apply) and check the runtime role"
+from .constants import PLANE_FETCH_FIX, SECRET_NAME
+from .interfaces import SecretsManagerClient
 
 
 class SecretsManagerAdapter:
     """One fetch at construction (injected client); secrets only, never the parameter tree."""
 
-    def __init__(self, client: Any, *, secret_name: str = SECRET_NAME) -> None:
+    def __init__(self, client: SecretsManagerClient, *, secret_name: str = SECRET_NAME) -> None:
         self._client = client
         self._secret_name = secret_name
         self._values = self._fetch()
@@ -32,12 +29,12 @@ class SecretsManagerAdapter:
             response = self._client.get_secret_value(SecretId=self._secret_name)
         except (BotoCoreError, ClientError) as error:
             raise ConfigFetchError(
-                f'could not fetch secret "{self._secret_name}": {error}; {_FETCH_FIX}'
+                f'could not fetch secret "{self._secret_name}": {error}; {PLANE_FETCH_FIX}'
             ) from error
         raw = response.get("SecretString")
         if raw is None:
             raise ConfigFetchError(
-                f'secret "{self._secret_name}" has no SecretString value (binary or empty); {_FETCH_FIX}'
+                f'secret "{self._secret_name}" has no SecretString value (binary or empty); {PLANE_FETCH_FIX}'
             )
         try:
             blob = json.loads(raw)
