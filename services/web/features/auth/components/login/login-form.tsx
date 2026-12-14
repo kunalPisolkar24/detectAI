@@ -24,15 +24,12 @@ import { TurnstileField } from "@/features/auth/components/turnstile-field"
 import { AUTH_COPY } from "@/features/auth/constants"
 import { useCredentialsAuth } from "@/features/auth/hooks/use-credentials-auth"
 import { useTurnstile } from "@/features/auth/hooks/use-turnstile"
-import { LoginSchema, type LoginValues } from "@/features/auth/schemas/auth"
+import { LoginSchema } from "@/features/auth/schemas/auth"
+import type { LoginValues } from "@/features/auth/schemas/types"
 
-interface LoginFormProps {
-  callbackUrl?: string
-  initialError?: string | null
-  showSocial?: boolean
-}
+import type { LoginFormProps } from "./interfaces"
 
-export function LoginForm({ callbackUrl, initialError, showSocial = true }: LoginFormProps) {
+export function LoginForm({ callbackUrl, initialError }: LoginFormProps) {
   const [rememberMe, setRememberMe] = useState(false)
   const turnstile = useTurnstile()
   const auth = useCredentialsAuth("login")
@@ -60,7 +57,6 @@ export function LoginForm({ callbackUrl, initialError, showSocial = true }: Logi
       backHref={AUTH_COPY.login.backHref}
       backLabel={AUTH_COPY.login.backLabel}
       callbackUrl={callbackUrl}
-      showSocial={showSocial}
     >
       {initialError ? <ErrorPill>{initialError}</ErrorPill> : null}
       <Form {...form}>

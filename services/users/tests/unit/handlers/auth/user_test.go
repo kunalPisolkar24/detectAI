@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"database/sql"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"net/http"
 	"net/http/httptest"
@@ -18,8 +19,8 @@ import (
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	usagemodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/usage"
 	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
+	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
 const testAPIKey = "users-inbound-key-16"
@@ -67,23 +68,23 @@ func (f fakeSubscriptions) ListPaymentSubscriptionsForUser(context.Context, uuid
 	return f.subs, f.err
 }
 
-func newClient(t *testing.T, usage *usageservice.Service) usersv1connect.UserServiceClient {
+func newClient(t *testing.T, usage *usageservice.Service) userconnect.UserServiceClient {
 	t.Helper()
-	handler := authhandlers.NewUser(nil, usage)
+	handler := authhandlers.NewUser(nil, usage, nil)
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 	)
-	path, h := usersv1connect.NewUserServiceHandler(handler, interceptors)
+	path, h := userconnect.NewUserServiceHandler(handler, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return usersv1connect.NewUserServiceClient(srv.Client(), srv.URL)
+	return userconnect.NewUserServiceClient(srv.Client(), srv.URL)
 }
 
-func getUsageRequest(sessionID uuid.UUID) *connect.Request[usersv1.GetUsageRequest] {
-	req := connect.NewRequest(&usersv1.GetUsageRequest{})
+func getUsageRequest(sessionID uuid.UUID) *connect.Request[userv1.GetUsageRequest] {
+	req := connect.NewRequest(&userv1.GetUsageRequest{})
 	req.Header().Set("x-api-key", testAPIKey)
 	if sessionID != uuid.Nil {
 		req.Header().Set("X-Session-Id", sessionID.String())
@@ -95,7 +96,7 @@ func TestGetUsage(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("free user snapshot", func(t *testing.T) {
-		usage := usageservice.NewService(fakeCounter{daily: 30, total: 130}, fakeSubscriptions{}, 100, observability.NullTelemetry{})
+		usage := usageservice.NewService(fakeCounter{daily: 30, total: 130}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
 		client := newClient(t, usage)
 		resp, err := client.GetUsage(ctx, getUsageRequest(testSessionID))
 		if err != nil {
@@ -108,8 +109,12 @@ func TestGetUsage(t *testing.T) {
 	})
 
 	t.Run("premium user snapshot", func(t *testing.T) {
-		subs := fakeSubscriptions{subs: []paymentmodels.PaymentSubscription{{Status: "active"}}}
-		usage := usageservice.NewService(fakeCounter{daily: 250, total: 900}, subs, 100, observability.NullTelemetry{})
+		subs := fakeSubscriptions{subs: []paymentmodels.PaymentSubscription{{
+			Environment:      "production",
+			Status:           "active",
+			CurrentPeriodEnd: sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true},
+		}}}
+		usage := usageservice.NewService(fakeCounter{daily: 250, total: 900}, subs, 100, observability.NullTelemetry{}, "production")
 		client := newClient(t, usage)
 		resp, err := client.GetUsage(ctx, getUsageRequest(testSessionID))
 		if err != nil {
@@ -122,7 +127,7 @@ func TestGetUsage(t *testing.T) {
 	})
 
 	t.Run("missing session refused", func(t *testing.T) {
-		usage := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{})
+		usage := usageservice.NewService(fakeCounter{}, fakeSubscriptions{}, 100, observability.NullTelemetry{}, "production")
 		client := newClient(t, usage)
 		if _, err := client.GetUsage(ctx, getUsageRequest(uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Fatalf("GetUsage error = %v, want unauthenticated", err)

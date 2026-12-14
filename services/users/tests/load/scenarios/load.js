@@ -15,7 +15,6 @@ import {
   logoutAll,
   logoutUser,
   processBatch,
-  refreshToken,
   registerUser,
   revokeSession,
   saveUserMessage,
@@ -87,7 +86,7 @@ function authWorkflow(config, common, email, registerSessionId) {
   if (!login.passed) {
     return;
   }
-  refreshToken({ ...common, sessionId: login.sessionId });
+  getMe({ ...common, sessionId: login.sessionId });
   // Terminal: LogoutAll revokes every session of the arrival account.
   logoutAll({ ...common, sessionId: registerSessionId });
 }

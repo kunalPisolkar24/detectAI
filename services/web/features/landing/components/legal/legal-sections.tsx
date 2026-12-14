@@ -1,9 +1,5 @@
-import type { LegalSection } from "../../constants";
+import type { LegalSectionsProps } from "./interfaces";
 import { LegalSection as LegalSectionCard } from "./legal-section";
-
-interface LegalSectionsProps {
-  sections: readonly LegalSection[];
-}
 
 export function LegalSections({ sections }: LegalSectionsProps) {
   return (

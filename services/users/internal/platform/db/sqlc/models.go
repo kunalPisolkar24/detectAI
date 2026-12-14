@@ -27,6 +27,8 @@ type PaymentAddress struct {
 	AddressID      string
 	CustomerID     string
 	CountryCode    string
+	FirstLine      pgtype.Text
+	SecondLine     pgtype.Text
 	Region         pgtype.Text
 	City           pgtype.Text
 	PostalCode     pgtype.Text
@@ -72,22 +74,45 @@ type PaymentEvent struct {
 	UpdatedAt      pgtype.Timestamptz
 }
 
+type PaymentMethod struct {
+	Environment     string
+	PaymentMethodID string
+	CustomerID      string
+	AddressID       pgtype.Text
+	Type            string
+	Brand           pgtype.Text
+	Last4           pgtype.Text
+	ExpiryMonth     pgtype.Int4
+	ExpiryYear      pgtype.Int4
+	PaypalEmail     pgtype.Text
+	Origin          pgtype.Text
+	Status          string
+	SavedAt         pgtype.Timestamptz
+	LastEventID     string
+	LastOccurredAt  pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type PaymentSubscription struct {
 	Environment          string
 	SubscriptionID       string
 	UserID               uuid.UUID
 	CustomerID           pgtype.Text
 	AddressID            pgtype.Text
-	TransactionID        pgtype.Text
 	Status               string
 	PriceID              pgtype.Text
+	CurrencyCode         pgtype.Text
 	ScheduledAction      pgtype.Text
 	ScheduledEffectiveAt pgtype.Timestamptz
+	ScheduledResumeAt    pgtype.Timestamptz
 	CancelRequestedAt    pgtype.Timestamptz
 	CurrentPeriodStart   pgtype.Timestamptz
 	CurrentPeriodEnd     pgtype.Timestamptz
 	NextBilledAt         pgtype.Timestamptz
 	CanceledAt           pgtype.Timestamptz
+	PausedAt             pgtype.Timestamptz
+	StartedAt            pgtype.Timestamptz
 	LastEventID          string
 	LastOccurredAt       pgtype.Timestamptz
 	CreatedAt            pgtype.Timestamptz
@@ -109,9 +134,6 @@ type PaymentTransaction struct {
 	DiscountMinor  int64
 	TaxMinor       int64
 	TotalMinor     int64
-	BalanceMinor   pgtype.Int8
-	FeeMinor       pgtype.Int8
-	EarningsMinor  pgtype.Int8
 	BilledAt       pgtype.Timestamptz
 	LastEventID    string
 	LastOccurredAt pgtype.Timestamptz
@@ -122,7 +144,6 @@ type PaymentTransaction struct {
 type Session struct {
 	ID             uuid.UUID
 	UserID         uuid.UUID
-	TokenHash      []byte
 	ExpiresAt      pgtype.Timestamptz
 	RevokedAt      pgtype.Timestamptz
 	IpAddress      *netip.Addr
@@ -155,7 +176,6 @@ type User struct {
 	LastName        pgtype.Text
 	Image           pgtype.Text
 	EmailVerifiedAt pgtype.Timestamptz
-	TokenVersion    int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 }

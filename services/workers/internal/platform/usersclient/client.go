@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -49,6 +50,27 @@ func procedureOf(path string) string {
 	return path
 }
 
+// ErrInvalidArgument marks a users rejection of the request itself: the
+// same request will be rejected on every retry.
+var ErrInvalidArgument = errors.New("users: invalid argument")
+
+// Error is a non-2xx users response carrying its Connect code.
+type Error struct {
+	Path       string
+	Status     string
+	StatusCode int
+	Code       string
+	Detail     string
+}
+
+func (e *Error) Error() string {
+	return fmt.Sprintf("users: %s returned %s [%s]: %s", e.Path, e.Status, e.Code, e.Detail)
+}
+
+func (e *Error) Is(target error) bool {
+	return target == ErrInvalidArgument && e.Code == "invalid_argument"
+}
+
 func errorCodeOf(raw []byte) string {
 	var payload struct {
 		Code string `json:"code"`
@@ -59,9 +81,9 @@ func errorCodeOf(raw []byte) string {
 	return "error"
 }
 
-const ingestEventPath = "/users.v1.PaymentService/IngestEvent"
+const ingestEventPath = "/users.v1.PaymentWorkerService/IngestEvent"
 
-// IngestRequest is the users PaymentService.IngestEvent wire shape;
+// IngestRequest is the users PaymentWorkerService.IngestEvent wire shape;
 // OccurredAt is an RFC3339 timestamp and Payload marshals as base64.
 type IngestRequest struct {
 	EventID        string `json:"eventId"`
@@ -138,7 +160,13 @@ func (c *Client) Post(ctx context.Context, path string, body any) ([]byte, error
 		if len(detail) > maxErrorBodyBytes {
 			detail = detail[:maxErrorBodyBytes]
 		}
-		return nil, fmt.Errorf("users: %s returned %s: %s", path, response.Status, bytes.TrimSpace(detail))
+		return nil, &Error{
+			Path:       path,
+			Status:     response.Status,
+			StatusCode: response.StatusCode,
+			Code:       code,
+			Detail:     string(bytes.TrimSpace(detail)),
+		}
 	}
 	return raw, nil
 }

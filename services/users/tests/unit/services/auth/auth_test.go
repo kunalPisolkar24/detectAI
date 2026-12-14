@@ -2,7 +2,6 @@ package auth_test
 
 import (
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"errors"
 	"net/netip"
@@ -16,8 +15,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
@@ -26,7 +23,6 @@ import (
 type fakeStore struct {
 	mu                sync.Mutex
 	createSessionErr  error
-	rotateErr         error
 	setVerifiedErr    error
 	getUserErr        error
 	getSessionErr     error
@@ -38,6 +34,8 @@ type fakeStore struct {
 	credErr           error
 	createIdentErr    error
 	oauthConflictOnce bool
+	updateProfileErr  error
+	lastCurrentID     uuid.UUID
 }
 
 func newFakeStore() *fakeStore {
@@ -87,20 +85,31 @@ func (f *fakeStore) GetCredentialsByEmail(_ context.Context, email string) (auth
 		return authmodels.Credentials{}, models.ErrNotFound
 	}
 	user := f.users[id]
-	return authmodels.Credentials{UserID: user.ID, PasswordHash: user.PasswordHash.String, TokenVersion: user.TokenVersion}, nil
+	return authmodels.Credentials{UserID: user.ID, PasswordHash: user.PasswordHash.String}, nil
 }
 
 func (f *fakeStore) UpdateUserProfile(_ context.Context, id uuid.UUID, name, firstName, lastName, image string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.updateProfileErr != nil {
+		return f.updateProfileErr
+	}
 	user, ok := f.users[id]
 	if !ok {
 		return models.ErrNotFound
 	}
-	user.Name = sql.NullString{String: name, Valid: name != ""}
-	user.FirstName = sql.NullString{String: firstName, Valid: firstName != ""}
-	user.LastName = sql.NullString{String: lastName, Valid: lastName != ""}
-	user.Image = sql.NullString{String: image, Valid: image != ""}
+	if name != "" {
+		user.Name = sql.NullString{String: name, Valid: true}
+	}
+	if firstName != "" {
+		user.FirstName = sql.NullString{String: firstName, Valid: true}
+	}
+	if lastName != "" {
+		user.LastName = sql.NullString{String: lastName, Valid: true}
+	}
+	if image != "" {
+		user.Image = sql.NullString{String: image, Valid: true}
+	}
 	f.users[id] = user
 	return nil
 }
@@ -117,18 +126,6 @@ func (f *fakeStore) SetEmailVerified(_ context.Context, id uuid.UUID, at time.Ti
 	}
 	user.EmailVerifiedAt = sql.NullTime{Time: at, Valid: true}
 	f.users[id] = user
-	return nil
-}
-
-func (f *fakeStore) DeleteUser(_ context.Context, id uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	user, ok := f.users[id]
-	if !ok {
-		return models.ErrNotFound
-	}
-	delete(f.users, id)
-	delete(f.byEmail, user.Email)
 	return nil
 }
 
@@ -193,31 +190,10 @@ func (f *fakeStore) GetSessionByID(_ context.Context, id uuid.UUID) (authmodels.
 	if !ok {
 		return authmodels.SessionLookup{}, models.ErrNotFound
 	}
-	user := f.users[session.UserID]
-	return authmodels.SessionLookup{Session: session, TokenVersion: user.TokenVersion}, nil
+	return authmodels.SessionLookup{Session: session}, nil
 }
 
-func (f *fakeStore) RotateSession(_ context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.rotateErr != nil {
-		return f.rotateErr
-	}
-	session, ok := f.sessions[id]
-	if !ok {
-		return models.ErrInvalidToken
-	}
-	user := f.users[session.UserID]
-	if user.TokenVersion != expectedVersion || session.RevokedAt.Valid || !session.ExpiresAt.After(time.Now()) {
-		return models.ErrInvalidToken
-	}
-	session.TokenHash = newHash
-	session.ExpiresAt = newExpiresAt
-	f.sessions[id] = session
-	return nil
-}
-
-func (f *fakeStore) TouchSession(_ context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
+func (f *fakeStore) TouchSession(_ context.Context, id uuid.UUID, seenAt, expiresAt time.Time, _ time.Duration) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	session, ok := f.sessions[id]
@@ -225,13 +201,15 @@ func (f *fakeStore) TouchSession(_ context.Context, id uuid.UUID, seenAt time.Ti
 		return false, nil
 	}
 	session.LastSeenAt = seenAt
+	session.ExpiresAt = expiresAt
 	f.sessions[id] = session
 	return true, nil
 }
 
-func (f *fakeStore) ListSessionsForUser(_ context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
+func (f *fakeStore) ListSessionsForUser(_ context.Context, userID, currentID uuid.UUID) ([]authmodels.SessionSummary, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.lastCurrentID = currentID
 	var out []authmodels.SessionSummary
 	for _, session := range f.sessions {
 		if session.UserID == userID {
@@ -288,6 +266,11 @@ func (f *fakeStore) CreateAuthIdentity(_ context.Context, identity authmodels.Id
 	if _, exists := f.identities[key]; exists {
 		return models.ErrConflict
 	}
+	for _, existing := range f.identities {
+		if existing.UserID == identity.UserID && existing.Provider == identity.Provider {
+			return models.ErrConflict
+		}
+	}
 	f.identities[key] = identity
 	return nil
 }
@@ -314,31 +297,6 @@ func (f *fakeStore) ListAuthIdentitiesForUser(_ context.Context, userID uuid.UUI
 	return out, nil
 }
 
-func (f *fakeStore) UpdateAuthIdentityEmail(_ context.Context, id uuid.UUID, email string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for key, identity := range f.identities {
-		if identity.ID == id {
-			identity.ProviderEmail = sql.NullString{String: email, Valid: true}
-			f.identities[key] = identity
-			return nil
-		}
-	}
-	return models.ErrNotFound
-}
-
-func (f *fakeStore) DeleteAuthIdentity(_ context.Context, id uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for key, identity := range f.identities {
-		if identity.ID == id {
-			delete(f.identities, key)
-			return nil
-		}
-	}
-	return models.ErrNotFound
-}
-
 type fakeInvalidator struct{ calls int }
 
 func (f *fakeInvalidator) Invalidate(context.Context, uuid.UUID) error { f.calls++; return nil }
@@ -354,20 +312,7 @@ func (f fakeVerifier) Verify(context.Context, authmodels.Provider, string) (auth
 
 func newServices(t *testing.T, store *fakeStore) (*authsvc.AuthService, *authsvc.UserService) {
 	t.Helper()
-	_, key, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatalf("GenerateKey: %v", err)
-	}
-	issuer, err := token.NewAccessIssuer(key, 15*time.Minute)
-	if err != nil {
-		t.Fatalf("NewAccessIssuer: %v", err)
-	}
-	refresh, err := token.NewRefreshTokens(time.Hour)
-	if err != nil {
-		t.Fatalf("NewRefreshTokens: %v", err)
-	}
-	policy := lock.NewPolicy(time.Minute)
-	authService := authsvc.NewAuthService(store, store, password.New(), issuer, refresh, 15*time.Minute, lock.Null{}, policy, geo.Null{})
+	authService := authsvc.NewAuthService(store, store, password.New(), time.Hour, geo.Null{})
 	userService := authsvc.NewUserService(store, store, &fakeInvalidator{})
 	return authService, userService
 }
@@ -463,7 +408,7 @@ func TestLoginFailures(t *testing.T) {
 	}
 }
 
-func TestRefreshRotatesAndRejectsRevoked(t *testing.T) {
+func TestRegisterSessionValidityAndLogoutRevocation(t *testing.T) {
 	store := newFakeStore()
 	authService, userService := newServices(t, store)
 	ctx := context.Background()
@@ -472,27 +417,27 @@ func TestRefreshRotatesAndRejectsRevoked(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	oldHash := append([]byte(nil), store.sessions[registered.SessionID].TokenHash...)
 
-	access, err := authService.Refresh(ctx, registered.SessionID)
-	if err != nil {
-		t.Fatalf("Refresh: %v", err)
+	stored := store.sessions[registered.SessionID]
+	if stored.RevokedAt.Valid {
+		t.Fatal("fresh session is revoked")
 	}
-	if access.Value == "" || access.ExpiresIn != 15*time.Minute {
-		t.Fatalf("access = %+v", access)
+	if !stored.ExpiresAt.After(time.Now()) {
+		t.Fatalf("fresh session expiry = %v, want future (session TTL not applied)", stored.ExpiresAt)
 	}
-	if string(store.sessions[registered.SessionID].TokenHash) == string(oldHash) {
-		t.Fatal("Refresh did not rotate the session hash")
+	lookup, err := store.GetSessionByID(ctx, registered.SessionID)
+	if err != nil || lookup.Session.UserID != registered.User.ID {
+		t.Fatalf("GetSessionByID = (%+v, %v)", lookup, err)
+	}
+	if _, err := store.GetSessionByID(ctx, uuid.New()); err == nil {
+		t.Fatal("GetSessionByID for unknown session succeeded, want error")
 	}
 
 	if err := userService.Logout(ctx, registered.User.ID, registered.SessionID); err != nil {
 		t.Fatalf("Logout: %v", err)
 	}
-	if _, err := authService.Refresh(ctx, registered.SessionID); !errors.Is(err, models.ErrInvalidToken) {
-		t.Fatalf("Refresh revoked error = %v, want ErrInvalidToken", err)
-	}
-	if _, err := authService.Refresh(ctx, uuid.New()); err == nil {
-		t.Fatal("Refresh unknown session succeeded, want error")
+	if stored := store.sessions[registered.SessionID]; !stored.RevokedAt.Valid {
+		t.Fatal("session not revoked after Logout")
 	}
 }
 
@@ -512,9 +457,12 @@ func TestUserServiceFlows(t *testing.T) {
 		t.Fatalf("GetMe = (%+v, %v)", me, err)
 	}
 
-	sessions, err := userService.ListSessions(ctx, userID)
+	sessions, err := userService.ListSessions(ctx, userID, registered.SessionID)
 	if err != nil || len(sessions) != 1 {
 		t.Fatalf("ListSessions = (%+v, %v), want 1", sessions, err)
+	}
+	if store.lastCurrentID != registered.SessionID {
+		t.Fatalf("ListSessions currentID = %v, want %v", store.lastCurrentID, registered.SessionID)
 	}
 
 	if _, err := userService.Cleanup(ctx, 0); !errors.Is(err, services.ErrInvalidInput) {
@@ -530,8 +478,8 @@ func TestUserServiceFlows(t *testing.T) {
 	if err := userService.LogoutAll(ctx, userID); err != nil {
 		t.Fatalf("LogoutAll: %v", err)
 	}
-	if _, err := authService.Refresh(ctx, registered.SessionID); !errors.Is(err, models.ErrInvalidToken) {
-		t.Fatalf("Refresh after LogoutAll error = %v, want ErrInvalidToken", err)
+	if stored := store.sessions[registered.SessionID]; !stored.RevokedAt.Valid {
+		t.Fatal("session not revoked after LogoutAll")
 	}
 }
 
@@ -545,11 +493,7 @@ func TestOAuthSignInFlows(t *testing.T) {
 
 	newOAuth := func(t *testing.T, store *fakeStore, verifier fakeVerifier) *authsvc.OAuthService {
 		t.Helper()
-		refresh, err := token.NewRefreshTokens(time.Hour)
-		if err != nil {
-			t.Fatalf("NewRefreshTokens: %v", err)
-		}
-		return authsvc.NewOAuthService(store, store, store, verifier, refresh, geo.Null{})
+		return authsvc.NewOAuthService(store, store, store, verifier, time.Hour, geo.Null{})
 	}
 
 	t.Run("registers a new user", func(t *testing.T) {
@@ -660,13 +604,224 @@ func TestOAuthSignInFlows(t *testing.T) {
 	})
 }
 
-type failingLocker struct{ err error }
+func TestUserServiceUpdateProfile(t *testing.T) {
+	ctx := context.Background()
+	setup := func(t *testing.T) (*fakeStore, *authsvc.UserService, uuid.UUID) {
+		t.Helper()
+		store := newFakeStore()
+		authService, userService := newServices(t, store)
+		registered, err := authService.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo())
+		if err != nil {
+			t.Fatalf("Register: %v", err)
+		}
+		user := store.users[registered.User.ID]
+		user.Image = sql.NullString{String: "img-url", Valid: true}
+		store.users[user.ID] = user
+		return store, userService, user.ID
+	}
 
-func (l failingLocker) Acquire(context.Context, string, time.Duration) (string, error) {
-	return "", l.err
+	t.Run("derives display name and preserves image", func(t *testing.T) {
+		_, userService, userID := setup(t)
+		updated, err := userService.UpdateProfile(ctx, userID, " Ada ", "Lovelace")
+		if err != nil {
+			t.Fatalf("UpdateProfile: %v", err)
+		}
+		if updated.Name.String != "Ada Lovelace" || updated.FirstName.String != "Ada" || updated.LastName.String != "Lovelace" {
+			t.Fatalf("updated user = %+v", updated)
+		}
+		if updated.Image.String != "img-url" {
+			t.Fatalf("updated image = %q, want preserved img-url", updated.Image.String)
+		}
+	})
+
+	t.Run("rejects invalid names", func(t *testing.T) {
+		cases := [][2]string{
+			{"", "Lovelace"},
+			{"   ", "Lovelace"},
+			{"Ada", ""},
+			{"Ada", "   "},
+			{strings.Repeat("a", 51), "Lovelace"},
+			{"Ada", strings.Repeat("a", 51)},
+		}
+		for _, tc := range cases {
+			store, userService, userID := setup(t)
+			if _, err := userService.UpdateProfile(ctx, userID, tc[0], tc[1]); !errors.Is(err, services.ErrInvalidInput) {
+				t.Fatalf("UpdateProfile(%q, %q) error = %v, want ErrInvalidInput", tc[0], tc[1], err)
+			}
+			if store.users[userID].FirstName.Valid {
+				t.Fatalf("UpdateProfile(%q, %q) mutated stored user: %+v", tc[0], tc[1], store.users[userID])
+			}
+		}
+	})
+
+	t.Run("accepts fifty character names", func(t *testing.T) {
+		_, userService, userID := setup(t)
+		first := strings.Repeat("a", 50)
+		updated, err := userService.UpdateProfile(ctx, userID, first, "Lovelace")
+		if err != nil {
+			t.Fatalf("UpdateProfile: %v", err)
+		}
+		if updated.FirstName.String != first {
+			t.Fatalf("updated first name = %q, want fifty a characters", updated.FirstName.String)
+		}
+	})
+
+	t.Run("propagates repository error", func(t *testing.T) {
+		store, userService, userID := setup(t)
+		boom := errors.New("db down")
+		store.updateProfileErr = boom
+		if _, err := userService.UpdateProfile(ctx, userID, "Ada", "Lovelace"); !errors.Is(err, boom) {
+			t.Fatalf("UpdateProfile error = %v, want boom", err)
+		}
+	})
 }
 
-func (l failingLocker) Release(context.Context, string, string) error { return nil }
+func TestOAuthLinkFlows(t *testing.T) {
+	ctx := context.Background()
+	profile := authmodels.OAuthProfile{
+		Provider: authmodels.ProviderGoogle, ProviderAccountID: "google-1",
+		Email: "Mixed@Example.com", EmailVerified: true,
+		FirstName: "Mixed", LastName: "Case", Name: "Mixed Case",
+	}
+	newOAuth := func(t *testing.T, store *fakeStore, verifier fakeVerifier) *authsvc.OAuthService {
+		t.Helper()
+		return authsvc.NewOAuthService(store, store, store, verifier, time.Hour, geo.Null{})
+	}
+	registerUser := func(t *testing.T, store *fakeStore, email string) uuid.UUID {
+		t.Helper()
+		authService, _ := newServices(t, store)
+		registered, err := authService.Register(ctx, email, "correct-horse-1", "", "", clientInfo())
+		if err != nil {
+			t.Fatalf("Register: %v", err)
+		}
+		return registered.User.ID
+	}
+
+	t.Run("links matching account without creating a session", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		store.identities["credential|mixed@example.com"] = authmodels.Identity{
+			ID: uuid.New(), UserID: userID, Provider: authmodels.ProviderCredential,
+			ProviderAccountID: "mixed@example.com",
+			ProviderEmail:     sql.NullString{String: "mixed@example.com", Valid: true},
+		}
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+
+		listed, err := svc.ListLinkedAccounts(ctx, userID)
+		if err != nil || len(listed) != 0 {
+			t.Fatalf("ListLinkedAccounts before link = (%+v, %v), want credential filtered out", listed, err)
+		}
+
+		sessionsBefore := len(store.sessions)
+		linked, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token")
+		if err != nil {
+			t.Fatalf("Link: %v", err)
+		}
+		if len(linked) != 1 || linked[0].ProviderAccountID != "google-1" || linked[0].ProviderEmail.String != "mixed@example.com" {
+			t.Fatalf("linked accounts = %+v", linked)
+		}
+		if len(store.sessions) != sessionsBefore {
+			t.Fatalf("Link created a session: %d -> %d sessions", sessionsBefore, len(store.sessions))
+		}
+		if !store.users[userID].EmailVerifiedAt.Valid {
+			t.Fatal("linked user email was not marked verified")
+		}
+	})
+
+	t.Run("relinking same account is idempotent", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); err != nil {
+			t.Fatalf("first Link: %v", err)
+		}
+		linked, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token")
+		if err != nil {
+			t.Fatalf("second Link: %v", err)
+		}
+		if len(linked) != 1 {
+			t.Fatalf("linked accounts after relink = %+v, want exactly 1", linked)
+		}
+	})
+
+	t.Run("rejects account linked to another user", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		store.identities["google|google-1"] = authmodels.Identity{
+			ID: uuid.New(), UserID: uuid.New(), Provider: authmodels.ProviderGoogle,
+			ProviderAccountID: "google-1",
+			ProviderEmail:     sql.NullString{String: "mixed@example.com", Valid: true},
+		}
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthProviderLinked) {
+			t.Fatalf("Link error = %v, want ErrOAuthProviderLinked", err)
+		}
+		listed, err := svc.ListLinkedAccounts(ctx, userID)
+		if err != nil || len(listed) != 0 {
+			t.Fatalf("ListLinkedAccounts = (%+v, %v), want none linked", listed, err)
+		}
+	})
+
+	t.Run("rejects second account for same provider", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); err != nil {
+			t.Fatalf("first Link: %v", err)
+		}
+		second := profile
+		second.ProviderAccountID = "google-2"
+		svc = newOAuth(t, store, fakeVerifier{profile: second})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthProviderLinked) {
+			t.Fatalf("second Link error = %v, want ErrOAuthProviderLinked", err)
+		}
+		linked, err := svc.ListLinkedAccounts(ctx, userID)
+		if err != nil || len(linked) != 1 || linked[0].ProviderAccountID != "google-1" {
+			t.Fatalf("linked accounts = (%+v, %v), want original google-1 only", linked, err)
+		}
+	})
+
+	t.Run("rejects mismatched email", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+		mismatched := profile
+		mismatched.ProviderAccountID = "google-9"
+		mismatched.Email = "other@example.com"
+		svc := newOAuth(t, store, fakeVerifier{profile: mismatched})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthEmailMismatch) {
+			t.Fatalf("Link error = %v, want ErrOAuthEmailMismatch", err)
+		}
+		listed, err := svc.ListLinkedAccounts(ctx, userID)
+		if err != nil || len(listed) != 0 {
+			t.Fatalf("ListLinkedAccounts = (%+v, %v), want none linked", listed, err)
+		}
+	})
+
+	t.Run("verifier failure and validation", func(t *testing.T) {
+		store := newFakeStore()
+		userID := registerUser(t, store, "mixed@example.com")
+
+		failing := newOAuth(t, store, fakeVerifier{err: errors.New("google down")})
+		if _, err := failing.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthVerification) {
+			t.Fatalf("verifier failure error = %v, want ErrOAuthVerification", err)
+		}
+
+		svc := newOAuth(t, store, fakeVerifier{profile: profile})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderCredential, "token"); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("credential provider error = %v, want ErrInvalidInput", err)
+		}
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "  "); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("blank credential error = %v, want ErrInvalidInput", err)
+		}
+
+		unverified := profile
+		unverified.EmailVerified = false
+		svc = newOAuth(t, store, fakeVerifier{profile: unverified})
+		if _, err := svc.Link(ctx, userID, authmodels.ProviderGoogle, "token"); !errors.Is(err, services.ErrOAuthEmailUnverified) {
+			t.Fatalf("unverified error = %v, want ErrOAuthEmailUnverified", err)
+		}
+	})
+}
 
 type errLocator struct{}
 
@@ -699,67 +854,9 @@ func TestServiceErrorBranches(t *testing.T) {
 		}
 	})
 
-	t.Run("refresh falls back when locker unavailable", func(t *testing.T) {
-		store := newFakeStore()
-		authService, _ := newServices(t, store)
-		registered, err := authService.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo())
-		if err != nil {
-			t.Fatalf("Register: %v", err)
-		}
-
-		_, key, err := ed25519.GenerateKey(nil)
-		if err != nil {
-			t.Fatalf("GenerateKey: %v", err)
-		}
-		issuer, err := token.NewAccessIssuer(key, 15*time.Minute)
-		if err != nil {
-			t.Fatalf("NewAccessIssuer: %v", err)
-		}
-		refresh, err := token.NewRefreshTokens(time.Hour)
-		if err != nil {
-			t.Fatalf("NewRefreshTokens: %v", err)
-		}
-		fallbackService := authsvc.NewAuthService(store, store, password.New(), issuer, refresh, 15*time.Minute, failingLocker{err: errors.New("lock down")}, lock.NewPolicy(time.Minute), geo.Null{})
-
-		access, err := fallbackService.Refresh(ctx, registered.SessionID)
-		if err != nil || access.Value == "" {
-			t.Fatalf("Refresh with failing locker = (%+v, %v), want success via unlocked fallback", access, err)
-		}
-	})
-
-	t.Run("refresh expired session rejected", func(t *testing.T) {
-		store := newFakeStore()
-		authService, _ := newServices(t, store)
-		registered, err := authService.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo())
-		if err != nil {
-			t.Fatalf("Register: %v", err)
-		}
-		store.mu.Lock()
-		session := store.sessions[registered.SessionID]
-		session.ExpiresAt = time.Now().Add(-time.Hour)
-		store.sessions[registered.SessionID] = session
-		store.mu.Unlock()
-
-		if _, err := authService.Refresh(ctx, registered.SessionID); !errors.Is(err, models.ErrInvalidToken) {
-			t.Fatalf("Refresh expired error = %v, want ErrInvalidToken", err)
-		}
-	})
-
 	t.Run("geo locator failure does not block register", func(t *testing.T) {
 		store := newFakeStore()
-		_, key, err := ed25519.GenerateKey(nil)
-		if err != nil {
-			t.Fatalf("GenerateKey: %v", err)
-		}
-		issuer, err := token.NewAccessIssuer(key, 15*time.Minute)
-		if err != nil {
-			t.Fatalf("NewAccessIssuer: %v", err)
-		}
-		refresh, err := token.NewRefreshTokens(time.Hour)
-		if err != nil {
-			t.Fatalf("NewRefreshTokens: %v", err)
-		}
-		authService := authsvc.NewAuthService(store, store, password.New(), issuer, refresh, 15*time.Minute, lock.Null{}, lock.NewPolicy(time.Minute), errLocator{})
+		authService := authsvc.NewAuthService(store, store, password.New(), time.Hour, errLocator{})
 
 		session, err := authService.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo())
 		if err != nil {
@@ -777,50 +874,15 @@ func (f failingHasher) Hash(string) (string, error) { return "", f.err }
 
 func (f failingHasher) Verify(string, string) (bool, error) { return false, f.err }
 
-type failingIssuer struct{ err error }
-
-func (f failingIssuer) Issue(uuid.UUID, int) (string, time.Time, error) {
-	return "", time.Time{}, f.err
-}
-
 func TestAuthServiceErrorBranches(t *testing.T) {
 	ctx := context.Background()
 	boom := errors.New("boom")
 
 	t.Run("register hasher error", func(t *testing.T) {
 		store := newFakeStore()
-		_, key, err := ed25519.GenerateKey(nil)
-		if err != nil {
-			t.Fatalf("GenerateKey: %v", err)
-		}
-		issuer, err := token.NewAccessIssuer(key, time.Minute)
-		if err != nil {
-			t.Fatalf("NewAccessIssuer: %v", err)
-		}
-		refresh, err := token.NewRefreshTokens(time.Hour)
-		if err != nil {
-			t.Fatalf("NewRefreshTokens: %v", err)
-		}
-		svc := authsvc.NewAuthService(store, store, failingHasher{err: boom}, issuer, refresh, time.Minute, lock.Null{}, lock.NewPolicy(time.Minute), geo.Null{})
+		svc := authsvc.NewAuthService(store, store, failingHasher{err: boom}, time.Minute, geo.Null{})
 		if _, err := svc.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo()); !errors.Is(err, boom) {
 			t.Fatalf("Register error = %v, want boom", err)
-		}
-	})
-
-	t.Run("refresh issuer error", func(t *testing.T) {
-		store := newFakeStore()
-		authService, _ := newServices(t, store)
-		registered, err := authService.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo())
-		if err != nil {
-			t.Fatalf("Register: %v", err)
-		}
-		refresh, err := token.NewRefreshTokens(time.Hour)
-		if err != nil {
-			t.Fatalf("NewRefreshTokens: %v", err)
-		}
-		svc := authsvc.NewAuthService(store, store, password.New(), failingIssuer{err: boom}, refresh, time.Minute, lock.Null{}, lock.NewPolicy(time.Minute), geo.Null{})
-		if _, err := svc.Refresh(ctx, registered.SessionID); !errors.Is(err, boom) {
-			t.Fatalf("Refresh error = %v, want boom", err)
 		}
 	})
 
@@ -853,19 +915,6 @@ func TestAuthServiceRemainingErrorBranches(t *testing.T) {
 		}
 	})
 
-	t.Run("refresh rotate failure", func(t *testing.T) {
-		store := newFakeStore()
-		authService, _ := newServices(t, store)
-		registered, err := authService.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo())
-		if err != nil {
-			t.Fatalf("Register: %v", err)
-		}
-		store.rotateErr = boom
-		if _, err := authService.Refresh(ctx, registered.SessionID); !errors.Is(err, boom) {
-			t.Fatalf("Refresh error = %v, want boom", err)
-		}
-	})
-
 	t.Run("oauth link verify failure", func(t *testing.T) {
 		store := newFakeStore()
 		authService, _ := newServices(t, store)
@@ -873,15 +922,11 @@ func TestAuthServiceRemainingErrorBranches(t *testing.T) {
 			t.Fatalf("Register: %v", err)
 		}
 		store.setVerifiedErr = boom
-		refresh, err := token.NewRefreshTokens(time.Hour)
-		if err != nil {
-			t.Fatalf("NewRefreshTokens: %v", err)
-		}
 		verifier := fakeVerifier{profile: authmodels.OAuthProfile{
 			Provider: authmodels.ProviderGoogle, ProviderAccountID: "g-1",
 			Email: "grace@example.com", EmailVerified: true,
 		}}
-		svc := authsvc.NewOAuthService(store, store, store, verifier, refresh, geo.Null{})
+		svc := authsvc.NewOAuthService(store, store, store, verifier, time.Hour, geo.Null{})
 		if _, err := svc.SignIn(ctx, authmodels.ProviderGoogle, "tok", clientInfo()); !errors.Is(err, boom) {
 			t.Fatalf("SignIn error = %v, want boom", err)
 		}
@@ -893,15 +938,11 @@ func TestAuthServiceRemainingErrorBranches(t *testing.T) {
 		if _, err := authService.Register(ctx, "grace@example.com", "correct-horse-1", "", "", clientInfo()); err != nil {
 			t.Fatalf("Register: %v", err)
 		}
-		refresh, err := token.NewRefreshTokens(time.Hour)
-		if err != nil {
-			t.Fatalf("NewRefreshTokens: %v", err)
-		}
 		profile := authmodels.OAuthProfile{
 			Provider: authmodels.ProviderGoogle, ProviderAccountID: "g-1",
 			Email: "grace@example.com", EmailVerified: true,
 		}
-		svc := authsvc.NewOAuthService(store, store, store, fakeVerifier{profile: profile}, refresh, geo.Null{})
+		svc := authsvc.NewOAuthService(store, store, store, fakeVerifier{profile: profile}, time.Hour, geo.Null{})
 		if _, err := svc.SignIn(ctx, authmodels.ProviderGoogle, "tok", clientInfo()); err != nil {
 			t.Fatalf("link SignIn: %v", err)
 		}
@@ -930,49 +971,20 @@ func TestAuthServiceMoreErrorBranches(t *testing.T) {
 		if _, err := authService.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo()); err != nil {
 			t.Fatalf("Register: %v", err)
 		}
-		_, key, err := ed25519.GenerateKey(nil)
-		if err != nil {
-			t.Fatalf("GenerateKey: %v", err)
-		}
-		issuer, err := token.NewAccessIssuer(key, time.Minute)
-		if err != nil {
-			t.Fatalf("NewAccessIssuer: %v", err)
-		}
-		refresh, err := token.NewRefreshTokens(time.Hour)
-		if err != nil {
-			t.Fatalf("NewRefreshTokens: %v", err)
-		}
-		svc := authsvc.NewAuthService(store, store, verifyFailHasher{err: boom}, issuer, refresh, time.Minute, lock.Null{}, lock.NewPolicy(time.Minute), geo.Null{})
+		svc := authsvc.NewAuthService(store, store, verifyFailHasher{err: boom}, time.Minute, geo.Null{})
 		if _, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", clientInfo()); !errors.Is(err, boom) {
 			t.Fatalf("Login verify error = %v, want boom", err)
-		}
-	})
-
-	t.Run("refresh session lookup generic error", func(t *testing.T) {
-		store := newFakeStore()
-		authService, _ := newServices(t, store)
-		registered, err := authService.Register(ctx, "ada@example.com", "correct-horse-1", "", "", clientInfo())
-		if err != nil {
-			t.Fatalf("Register: %v", err)
-		}
-		store.getSessionErr = boom
-		if _, err := authService.Refresh(ctx, registered.SessionID); !errors.Is(err, boom) {
-			t.Fatalf("Refresh error = %v, want boom", err)
 		}
 	})
 
 	t.Run("oauth register generic error", func(t *testing.T) {
 		store := newFakeStore()
 		store.registerErr = boom
-		refresh, err := token.NewRefreshTokens(time.Hour)
-		if err != nil {
-			t.Fatalf("NewRefreshTokens: %v", err)
-		}
 		verifier := fakeVerifier{profile: authmodels.OAuthProfile{
 			Provider: authmodels.ProviderGoogle, ProviderAccountID: "g-9",
 			Email: "new@example.com", EmailVerified: true,
 		}}
-		svc := authsvc.NewOAuthService(store, store, store, verifier, refresh, nil)
+		svc := authsvc.NewOAuthService(store, store, store, verifier, time.Hour, nil)
 		if _, err := svc.SignIn(ctx, authmodels.ProviderGoogle, "tok", clientInfo()); !errors.Is(err, boom) {
 			t.Fatalf("SignIn register error = %v, want boom", err)
 		}

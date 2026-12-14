@@ -3,28 +3,52 @@ package client
 import (
 	"context"
 	"fmt"
-	"time"
 
 	driver "github.com/redis/go-redis/v9"
 )
 
-const dialTimeout = 5 * time.Second
-
 type Client struct {
-	client *driver.Client
+	client driver.UniversalClient
 }
 
-func Connect(ctx context.Context, endpoint string) (*Client, error) {
+// New parses the endpoint and constructs the client without dialing.
+// Connectivity is established lazily by go-redis on first use and
+// re-established per operation, so a constructed client recovers on its
+// own when Redis returns.
+//
+// The scheme selects the protocol: rediss:// endpoints are ElastiCache
+// Serverless, which is cluster-mode behind a single endpoint and rejects
+// standalone clients with MOVED, so they get a cluster client seeded with
+// that endpoint; redis:// endpoints are standalone servers (Docker) and
+// keep the single-node client.
+func New(endpoint string) (*Client, error) {
 	opts, err := clientOptions(endpoint)
 	if err != nil {
 		return nil, err
 	}
-	client := driver.NewClient(opts)
-	if err := client.Ping(ctx).Err(); err != nil {
-		_ = client.Close()
+	if opts.TLSConfig != nil {
+		return &Client{client: driver.NewClusterClient(&driver.ClusterOptions{
+			Addrs:                 []string{opts.Addr},
+			Username:              opts.Username,
+			Password:              opts.Password,
+			TLSConfig:             opts.TLSConfig,
+			DialTimeout:           opts.DialTimeout,
+			ContextTimeoutEnabled: opts.ContextTimeoutEnabled,
+		})}, nil
+	}
+	return &Client{client: driver.NewClient(opts)}, nil
+}
+
+func Connect(ctx context.Context, endpoint string) (*Client, error) {
+	client, err := New(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if err := client.Ping(ctx); err != nil {
+		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("redis: ping: %w", err)
 	}
-	return &Client{client: client}, nil
+	return client, nil
 }
 
 // clientOptions builds the driver's options for an endpoint. The context
@@ -41,7 +65,7 @@ func clientOptions(endpoint string) (*driver.Options, error) {
 	return opts, nil
 }
 
-func (c *Client) Raw() *driver.Client {
+func (c *Client) Raw() driver.UniversalClient {
 	return c.client
 }
 

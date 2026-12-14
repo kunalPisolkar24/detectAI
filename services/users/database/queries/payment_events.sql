@@ -65,7 +65,7 @@ SELECT payment_events_mark_applied(sqlc.arg(event_id), sqlc.arg(applied_at));
 SELECT payment_events_mark_failed(sqlc.arg(event_id), sqlc.arg(failure), sqlc.arg(next_attempt_at));
 
 -- name: SetPaymentEventStatus :exec
-SELECT payment_events_set_status(sqlc.arg(event_id), sqlc.arg(event_status));
+SELECT payment_events_set_status(sqlc.arg(event_id), sqlc.arg(event_status), sqlc.arg(reason));
 
 -- name: ReleasePaymentEvent :exec
 SELECT payment_events_release(sqlc.arg(event_id));

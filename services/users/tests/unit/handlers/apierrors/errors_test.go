@@ -9,7 +9,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
@@ -23,8 +22,8 @@ func TestConnectErrorMapping(t *testing.T) {
 		{"oauth verification", services.ErrOAuthVerification, connect.CodeUnauthenticated, "verification_failed"},
 		{"invalid credentials", services.ErrInvalidCredentials, connect.CodeUnauthenticated, ""},
 		{"invalid token", models.ErrInvalidToken, connect.CodeUnauthenticated, ""},
-		{"token invalid", token.ErrInvalidToken, connect.CodeUnauthenticated, ""},
 		{"email unverified", services.ErrOAuthEmailUnverified, connect.CodeFailedPrecondition, "email_unverified"},
+		{"email mismatch", services.ErrOAuthEmailMismatch, connect.CodeFailedPrecondition, "email_mismatch"},
 		{"provider linked", services.ErrOAuthProviderLinked, connect.CodeAlreadyExists, "provider_linked"},
 		{"email taken", models.ErrEmailTaken, connect.CodeAlreadyExists, ""},
 		{"conflict", models.ErrConflict, connect.CodeAlreadyExists, ""},

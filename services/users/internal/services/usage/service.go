@@ -16,11 +16,6 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
-const (
-	statusActive   = "active"
-	statusTrialing = "trialing"
-)
-
 type Counter interface {
 	ConsumeUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (usagemodels.UsageDecision, error)
 	GetUsage(ctx context.Context, userID uuid.UUID, day time.Time, limit int) (usagemodels.Usage, error)
@@ -44,15 +39,17 @@ type Service struct {
 	dailyLimit    int
 	logger        *slog.Logger
 	telemetry     observability.Telemetry
+	environment   string
 }
 
-func NewService(counter Counter, subscriptions Subscriptions, dailyLimit int, telemetry observability.Telemetry) *Service {
+func NewService(counter Counter, subscriptions Subscriptions, dailyLimit int, telemetry observability.Telemetry, environment string) *Service {
 	return &Service{
 		counter:       counter,
 		subscriptions: subscriptions,
 		dailyLimit:    dailyLimit,
 		logger:        slog.Default(),
 		telemetry:     telemetry,
+		environment:   environment,
 	}
 }
 
@@ -123,8 +120,8 @@ func (s *Service) Usage(ctx context.Context, userID uuid.UUID) (View, error) {
 }
 
 // effectiveLimit resolves the caller's daily limit: 0 (with premium=true)
-// when an active or trialing subscription makes the caller premium,
-// otherwise the configured limit.
+// when an entitled subscription makes the caller premium, otherwise the
+// configured limit.
 func (s *Service) effectiveLimit(ctx context.Context, userID uuid.UUID) (limit int, premium bool, err error) {
 	if s.subscriptions == nil {
 		return s.dailyLimit, false, nil
@@ -133,8 +130,9 @@ func (s *Service) effectiveLimit(ctx context.Context, userID uuid.UUID) (limit i
 	if err != nil {
 		return 0, false, err
 	}
+	now := time.Now().UTC()
 	for _, subscription := range subscriptions {
-		if subscription.Status == statusActive || subscription.Status == statusTrialing {
+		if subscription.Entitled(s.environment, now) {
 			return 0, true, nil
 		}
 	}

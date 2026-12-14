@@ -6,7 +6,7 @@ modules:
 lint:
   use:
     - STANDARD
-  # Both exceptions are deliberate: the flat proto/ directory (no chats/v1
+  # Both exceptions are deliberate: the proto/chats directory (no chats/v1
   # nesting) and the contract's shared-resource responses (Chat, Message) —
   # see specification/contract.md.
   except:

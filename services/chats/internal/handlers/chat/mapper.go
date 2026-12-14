@@ -7,11 +7,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
 )
 
-func chatToProto(chat chatmodels.Chat) *chatv1.Chat {
-	return &chatv1.Chat{
+func chatToProto(chat chatmodels.Chat) *Chat {
+	return &Chat{
 		Id:        chat.ID,
 		Title:     chat.Title,
 		CreatedAt: timestamppb.New(chat.CreatedAt),
@@ -19,20 +18,32 @@ func chatToProto(chat chatmodels.Chat) *chatv1.Chat {
 	}
 }
 
-func summaryToProto(summary chatmodels.ChatSummary) *chatv1.ChatSummary {
-	return &chatv1.ChatSummary{
+func summaryToProto(summary chatmodels.ChatSummary) *ChatSummary {
+	return &ChatSummary{
 		Id:        summary.ID,
 		Title:     summary.Title,
 		UpdatedAt: timestamppb.New(summary.UpdatedAt),
 	}
 }
 
-func messageToProto(message chatmodels.Message) (*chatv1.Message, error) {
+func messagesToProto(messages []chatmodels.Message) ([]*Message, error) {
+	converted := make([]*Message, 0, len(messages))
+	for _, message := range messages {
+		protoMessage, err := messageToProto(message)
+		if err != nil {
+			return nil, err
+		}
+		converted = append(converted, protoMessage)
+	}
+	return converted, nil
+}
+
+func messageToProto(message chatmodels.Message) (*Message, error) {
 	analysis, err := analysisToProto(message.Analysis)
 	if err != nil {
 		return nil, err
 	}
-	return &chatv1.Message{
+	return &Message{
 		Id:        message.ID,
 		ChatId:    message.ChatID,
 		Role:      roleToProto(message.Role),
@@ -42,7 +53,7 @@ func messageToProto(message chatmodels.Message) (*chatv1.Message, error) {
 	}, nil
 }
 
-func analysisToProto(analysis *chatmodels.Analysis) (*chatv1.Analysis, error) {
+func analysisToProto(analysis *chatmodels.Analysis) (*Analysis, error) {
 	if analysis == nil {
 		return nil, nil
 	}
@@ -50,7 +61,7 @@ func analysisToProto(analysis *chatmodels.Analysis) (*chatv1.Analysis, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &chatv1.Analysis{
+	return &Analysis{
 		State:           stateToProto(analysis.State),
 		Model:           modelToProto(analysis.Model),
 		SourceMessageId: analysis.SourceMessageID,
@@ -59,17 +70,17 @@ func analysisToProto(analysis *chatmodels.Analysis) (*chatv1.Analysis, error) {
 	}, nil
 }
 
-func resultToProto(result *chatmodels.AnalysisResult) (*chatv1.AnalysisResult, error) {
+func resultToProto(result *chatmodels.AnalysisResult) (*AnalysisResult, error) {
 	if result == nil {
 		return nil, nil
 	}
-	proto := &chatv1.AnalysisResult{
+	proto := &AnalysisResult{
 		Label:      labelToProto(result.Label),
 		Confidence: result.Confidence,
-		Scores:     &chatv1.Scores{Ai: result.Scores.AI, Human: result.Scores.Human},
+		Scores:     &Scores{Ai: result.Scores.AI, Human: result.Scores.Human},
 	}
 	for _, highlight := range result.Highlights {
-		proto.Highlights = append(proto.Highlights, &chatv1.Highlight{
+		proto.Highlights = append(proto.Highlights, &Highlight{
 			CharStart:    highlight.CharStart,
 			CharEnd:      highlight.CharEnd,
 			AiConfidence: highlight.AIConfidence,
@@ -86,20 +97,20 @@ func resultToProto(result *chatmodels.AnalysisResult) (*chatv1.AnalysisResult, e
 	return proto, nil
 }
 
-func analysisFromProto(state chatv1.AnalysisState, model chatv1.Model, sourceMessageID, analysisError string, result *chatv1.AnalysisResult) (*chatmodels.Analysis, error) {
+func analysisFromProto(req *SaveAnalysisMessageRequest) (*chatmodels.Analysis, error) {
 	analysis := &chatmodels.Analysis{
-		State:           stateFromProto(state),
-		Model:           modelFromProto(model),
-		SourceMessageID: sourceMessageID,
-		Error:           analysisError,
+		State:           stateFromProto(req.State),
+		Model:           modelFromProto(req.Model),
+		SourceMessageID: req.SourceMessageId,
+		Error:           req.Error,
 	}
-	if result != nil {
-		analysis.Result = resultFromProto(result)
+	if req.Analysis != nil {
+		analysis.Result = resultFromProto(req.Analysis)
 	}
 	return analysis, nil
 }
 
-func resultFromProto(result *chatv1.AnalysisResult) *chatmodels.AnalysisResult {
+func resultFromProto(result *AnalysisResult) *chatmodels.AnalysisResult {
 	converted := &chatmodels.AnalysisResult{
 		Label:      labelFromProto(result.Label),
 		Confidence: result.Confidence,
@@ -121,86 +132,86 @@ func resultFromProto(result *chatv1.AnalysisResult) *chatmodels.AnalysisResult {
 	return converted
 }
 
-func roleToProto(role chatmodels.Role) chatv1.Role {
+func roleToProto(role chatmodels.Role) Role {
 	switch role {
 	case chatmodels.RoleUser:
-		return chatv1.Role_ROLE_USER
+		return Role_ROLE_USER
 	case chatmodels.RoleAssistant:
-		return chatv1.Role_ROLE_ASSISTANT
+		return Role_ROLE_ASSISTANT
 	default:
-		return chatv1.Role_ROLE_UNSPECIFIED
+		return Role_ROLE_UNSPECIFIED
 	}
 }
 
-func stateToProto(state chatmodels.AnalysisState) chatv1.AnalysisState {
+func stateToProto(state chatmodels.AnalysisState) AnalysisState {
 	switch state {
 	case chatmodels.StateRunning:
-		return chatv1.AnalysisState_ANALYSIS_STATE_RUNNING
+		return AnalysisState_ANALYSIS_STATE_RUNNING
 	case chatmodels.StateCompleted:
-		return chatv1.AnalysisState_ANALYSIS_STATE_COMPLETED
+		return AnalysisState_ANALYSIS_STATE_COMPLETED
 	case chatmodels.StateFailed:
-		return chatv1.AnalysisState_ANALYSIS_STATE_FAILED
+		return AnalysisState_ANALYSIS_STATE_FAILED
 	case chatmodels.StateCancelled:
-		return chatv1.AnalysisState_ANALYSIS_STATE_CANCELLED
+		return AnalysisState_ANALYSIS_STATE_CANCELLED
 	default:
-		return chatv1.AnalysisState_ANALYSIS_STATE_UNSPECIFIED
+		return AnalysisState_ANALYSIS_STATE_UNSPECIFIED
 	}
 }
 
-func modelToProto(model chatmodels.Model) chatv1.Model {
+func modelToProto(model chatmodels.Model) Model {
 	switch model {
 	case chatmodels.ModelSpark:
-		return chatv1.Model_MODEL_SPARK
+		return Model_MODEL_SPARK
 	case chatmodels.ModelFlare:
-		return chatv1.Model_MODEL_FLARE
+		return Model_MODEL_FLARE
 	default:
-		return chatv1.Model_MODEL_UNSPECIFIED
+		return Model_MODEL_UNSPECIFIED
 	}
 }
 
-func labelToProto(label chatmodels.Label) chatv1.Label {
+func labelToProto(label chatmodels.Label) Label {
 	switch label {
 	case chatmodels.LabelAI:
-		return chatv1.Label_LABEL_AI
+		return Label_LABEL_AI
 	case chatmodels.LabelHuman:
-		return chatv1.Label_LABEL_HUMAN
+		return Label_LABEL_HUMAN
 	default:
-		return chatv1.Label_LABEL_UNSPECIFIED
+		return Label_LABEL_UNSPECIFIED
 	}
 }
 
 // An unspecified state stays empty and the domain validator rejects it.
-func stateFromProto(state chatv1.AnalysisState) chatmodels.AnalysisState {
+func stateFromProto(state AnalysisState) chatmodels.AnalysisState {
 	switch state {
-	case chatv1.AnalysisState_ANALYSIS_STATE_RUNNING:
+	case AnalysisState_ANALYSIS_STATE_RUNNING:
 		return chatmodels.StateRunning
-	case chatv1.AnalysisState_ANALYSIS_STATE_COMPLETED:
+	case AnalysisState_ANALYSIS_STATE_COMPLETED:
 		return chatmodels.StateCompleted
-	case chatv1.AnalysisState_ANALYSIS_STATE_FAILED:
+	case AnalysisState_ANALYSIS_STATE_FAILED:
 		return chatmodels.StateFailed
-	case chatv1.AnalysisState_ANALYSIS_STATE_CANCELLED:
+	case AnalysisState_ANALYSIS_STATE_CANCELLED:
 		return chatmodels.StateCancelled
 	default:
 		return ""
 	}
 }
 
-func modelFromProto(model chatv1.Model) chatmodels.Model {
+func modelFromProto(model Model) chatmodels.Model {
 	switch model {
-	case chatv1.Model_MODEL_SPARK:
+	case Model_MODEL_SPARK:
 		return chatmodels.ModelSpark
-	case chatv1.Model_MODEL_FLARE:
+	case Model_MODEL_FLARE:
 		return chatmodels.ModelFlare
 	default:
 		return ""
 	}
 }
 
-func labelFromProto(label chatv1.Label) chatmodels.Label {
+func labelFromProto(label Label) chatmodels.Label {
 	switch label {
-	case chatv1.Label_LABEL_AI:
+	case Label_LABEL_AI:
 		return chatmodels.LabelAI
-	case chatv1.Label_LABEL_HUMAN:
+	case Label_LABEL_HUMAN:
 		return chatmodels.LabelHuman
 	default:
 		return ""

@@ -3,6 +3,8 @@ package chat
 import (
 	"log/slog"
 
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/coalescer"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
@@ -11,26 +13,18 @@ import (
 
 type ChatService struct {
 	repo      chatrepo.Repository
-	cache     services.Cache
-	locker    services.Locker
-	flights   services.Coalescer
+	cache     entries.Cache
+	locker    lock.Locker
+	flights   coalescer.Coalescer
 	policy    lock.Policy
 	logger    *slog.Logger
 	telemetry observability.Telemetry
 }
 
-func NewChatService(
-	repo chatrepo.Repository,
-	entries services.Cache,
-	locker services.Locker,
-	flights services.Coalescer,
-	policy lock.Policy,
-	logger *slog.Logger,
-	telemetry observability.Telemetry,
-) *ChatService {
+func NewChatService(deps Dependencies) *ChatService {
 	return &ChatService{
-		repo: repo, cache: entries, locker: locker, flights: flights,
-		policy: policy, logger: logger, telemetry: telemetry,
+		repo: deps.Repo, cache: deps.Cache, locker: deps.Locker, flights: deps.Flights,
+		policy: deps.Policy, logger: deps.Logger, telemetry: deps.Telemetry,
 	}
 }
 

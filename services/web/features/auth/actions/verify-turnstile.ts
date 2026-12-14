@@ -1,17 +1,13 @@
 "use server"
 
+import { SITEVERIFY_URL, TIMEOUT_MS } from "@/features/auth/actions/constants"
+import type { SiteverifyResponse, VerifyTurnstileResult } from "@/features/auth/actions/interfaces"
 import { TurnstileVerifyRequestSchema } from "@/features/auth/schemas/turnstile"
 import { env } from "@/lib/config/env"
 
-const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
-const TIMEOUT_MS = 5000
-
-interface SiteverifyResponse {
-  success: boolean
-  "error-codes"?: string[]
-}
-
-export async function verifyTurnstileAction(token: string): Promise<{ verified: boolean }> {
+export async function verifyTurnstileAction(
+  token: string,
+): Promise<VerifyTurnstileResult> {
   const parsed = TurnstileVerifyRequestSchema.safeParse({ token })
 
   if (!parsed.success) {

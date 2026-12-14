@@ -8,12 +8,12 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/oauth"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/setup"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/chats"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/inference"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
@@ -24,12 +24,11 @@ type dependencies struct {
 	dbClient        *db.Client
 	repo            *repository.Postgres
 	plane           setup.Plane
-	access          token.AccessIssuer
-	refresh         *token.RefreshTokens
 	verifier        *oauth.Verifier
 	locator         geo.Locator
 	chatsClient     chats.Client
 	inferenceClient inference.Client
+	paddleClient    paddle.Client
 	telemetry       observability.Telemetry
 }
 
@@ -39,16 +38,11 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 		return nil, err
 	}
 
-	plane := connectCache(ctx, cfg, lifecycle)
+	plane, err := connectCache(cfg, lifecycle)
+	if err != nil {
+		return nil, err
+	}
 
-	access, err := newAccessIssuer(cfg)
-	if err != nil {
-		return nil, err
-	}
-	refresh, err := newRefreshTokens(cfg)
-	if err != nil {
-		return nil, err
-	}
 	verifier, err := newOAuthVerifier(cfg)
 	if err != nil {
 		return nil, err
@@ -66,16 +60,20 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 		return nil, err
 	}
 
+	paddleClient, err := newPaddleClient(cfg, telemetry)
+	if err != nil {
+		return nil, err
+	}
+
 	return &dependencies{
 		dbClient:        dbClient,
 		repo:            newRepository(dbClient),
 		plane:           plane,
-		access:          access,
-		refresh:         refresh,
 		verifier:        verifier,
 		locator:         locator,
 		chatsClient:     chatsClient,
 		inferenceClient: inferenceClient,
+		paddleClient:    paddleClient,
 		telemetry:       telemetry,
 	}, nil
 }
@@ -98,6 +96,17 @@ func newInferenceClient(cfg config.Config, telemetry observability.Telemetry) (i
 	client, err := inference.New(cfg.InferenceURL, cfg.InferenceAPIKey, cfg.InferenceTimeout, telemetry)
 	if err != nil {
 		return nil, fmt.Errorf("boot: inference client: %w", err)
+	}
+	return client, nil
+}
+
+func newPaddleClient(cfg config.Config, telemetry observability.Telemetry) (paddle.Client, error) {
+	if cfg.PaddleAPIKey == "" {
+		return paddle.Null{}, nil
+	}
+	client, err := paddle.New(cfg.PaddleAPIKey, cfg.PaddleTimeout, telemetry)
+	if err != nil {
+		return nil, fmt.Errorf("boot: paddle client: %w", err)
 	}
 	return client, nil
 }
@@ -126,26 +135,19 @@ func connectDatabase(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 	return dbClient, nil
 }
 
-func connectCache(ctx context.Context, cfg config.Config, lifecycle *lifecycle) setup.Plane {
-	plane, disconnect := setup.New(ctx, cfg.RedisEndpoint)
+// connectCache gives Redis its own boot budget, independent of the shared
+// boot context the database retry consumes. The budget bounds only the
+// diagnostic ping in setup; Redis being down never fails boot.
+func connectCache(cfg config.Config, lifecycle *lifecycle) (setup.Plane, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), redisBootBudget)
+	defer cancel()
+
+	plane, disconnect, err := setup.New(ctx, cfg.RedisEndpoint)
+	if err != nil {
+		return setup.Plane{}, fmt.Errorf("boot: connect redis: %w", err)
+	}
 	lifecycle.add("redis", disconnect)
-	return plane
-}
-
-func newAccessIssuer(cfg config.Config) (token.AccessIssuer, error) {
-	access, err := token.NewAccessIssuer(cfg.TokenPrivateKey, cfg.AccessTokenTTL)
-	if err != nil {
-		return nil, fmt.Errorf("boot: access token issuer: %w", err)
-	}
-	return access, nil
-}
-
-func newRefreshTokens(cfg config.Config) (*token.RefreshTokens, error) {
-	refresh, err := token.NewRefreshTokens(cfg.RefreshTokenTTL)
-	if err != nil {
-		return nil, fmt.Errorf("boot: refresh tokens: %w", err)
-	}
-	return refresh, nil
+	return plane, nil
 }
 
 func newOAuthVerifier(cfg config.Config) (*oauth.Verifier, error) {

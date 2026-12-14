@@ -1,0 +1,44 @@
+"use client"
+
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useSession } from "next-auth/react"
+
+import { AuthedFetchError, fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
+import type { MeResponse } from "@/features/settings/hooks/types"
+import type { ProfileFormValues } from "@/features/settings/schemas/types"
+import type { UserProfile } from "@/features/settings/types"
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient()
+  const { update } = useSession()
+
+  const mutation = useMutation({
+    retry: false,
+    mutationFn: async (values: ProfileFormValues): Promise<UserProfile> => {
+      const data = await fetchAuthedJson<MeResponse>("/api/me", queryClient, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+      })
+      return data.user
+    },
+    onSuccess: async (user) => {
+      queryClient.setQueryData<UserProfile>(["me"], user)
+      await update({ name: user.name })
+    },
+  })
+
+  const errorMessage =
+    mutation.error instanceof AuthedFetchError && mutation.error.code === "invalid_argument"
+      ? "Please check your first and last name and try again."
+      : mutation.error
+        ? "Unable to save your profile. Please try again."
+        : null
+
+  return {
+    updateProfile: mutation.mutate,
+    isPending: mutation.isPending,
+    errorMessage,
+    reset: mutation.reset,
+  }
+}

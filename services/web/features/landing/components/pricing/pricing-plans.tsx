@@ -5,7 +5,8 @@ import { useState } from "react";
 import { Container } from "@/components/layout/container";
 import { FadeIn } from "@/components/motion/fade-in";
 
-import { PRICING_PLANS, PRICING_TEXT, type BillingCycle } from "../../constants";
+import { PRICING_PLANS, PRICING_TEXT } from "../../constants";
+import type { BillingCycle } from "../../types";
 import { BillingToggle } from "./billing-toggle";
 import { PricingCard } from "./pricing-card";
 

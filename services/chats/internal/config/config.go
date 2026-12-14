@@ -27,25 +27,6 @@ type Config struct {
 	RateLimitWriteMax  int
 }
 
-const (
-	defaultPort        = 8090
-	defaultDrain       = 10 * time.Second
-	minCredentialChars = 16
-	defaultOTelName    = "chats"
-	defaultOTelVersion = "dev"
-	defaultSampleRatio = 1.0
-
-	defaultMongoDatabase = "chat_db"
-
-	defaultLockTTL        = 10 * time.Second
-	mongoSelectionTimeout = 5 * time.Second
-	lockTTLSlack          = time.Second
-
-	defaultRateLimitReadMax   = 600
-	defaultRateLimitCreateMax = 10
-	defaultRateLimitWriteMax  = 60
-)
-
 // Resolve reads one plane source: numeric bounds fail closed, PORT and the
 // OTel gate fail the boot, and a set OTel endpoint demands the license key.
 func Resolve(source Source) (Config, error) {

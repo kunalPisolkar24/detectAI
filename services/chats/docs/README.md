@@ -81,7 +81,7 @@ services/chats/
 │   ├── platform/            db · cache · observability
 │   ├── config/              typed Config, dev/prod planes, fail-fast
 │   └── models/              shared errors at root, chat shapes/enums/limits/cursor
-├── proto/                   chat_service.proto + generated Go stubs
+├── proto/                   chats/*.proto + generated Go stubs
 ├── infra/
 │   ├── environments/        .env planes (templates committed, values gitignored)
 │   └── compose/             service, CI, k6 and load rig stacks

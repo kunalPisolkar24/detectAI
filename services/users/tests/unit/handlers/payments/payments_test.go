@@ -2,21 +2,30 @@ package payments_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	paymenthandlers "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
+	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
+	paymentsv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/payments"
+	paymentsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/payments/usersv1connect"
 )
 
 type fakeEvents struct {
@@ -75,23 +84,23 @@ type fakeInvalidator struct{}
 
 func (fakeInvalidator) Invalidate(context.Context, uuid.UUID) error { return nil }
 
-func newHandler(events *fakeEvents) *paymenthandlers.Payment {
-	return newHandlerWith(events, fakeSubscriptions{})
+func newWorkerHandler(events *fakeEvents) *paymenthandlers.Worker {
+	return newWorkerHandlerWith(events, fakeSubscriptions{})
 }
 
-func newHandlerWith(events *fakeEvents, subs fakeSubscriptions) *paymenthandlers.Payment {
+func newWorkerHandlerWith(events *fakeEvents, subs fakeSubscriptions) *paymenthandlers.Worker {
 	tx := fakeTx{repos: repository.Repositories{Events: events, Subscriptions: subs}}
-	return paymenthandlers.NewPayment(paymentsvc.NewPaymentService(tx, events, subs, fakeInvalidator{}, observability.NullTelemetry{}))
+	return paymenthandlers.NewWorker(paymentsvc.NewPaymentService(tx, events, subs, nil, nil, nil, nil, fakeInvalidator{}, nil, observability.NullTelemetry{}, "production"))
 }
 
 func TestIngestEventMapping(t *testing.T) {
 	events := &fakeEvents{}
-	handler := newHandler(events)
+	handler := newWorkerHandler(events)
 	ctx := context.Background()
 	userID := uuid.New()
 	occurred := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 
-	req := connect.NewRequest(&usersv1.IngestEventRequest{
+	req := connect.NewRequest(&paymentsv1.IngestEventRequest{
 		EventId: "evt-1", Environment: "production", EventType: "subscription.created",
 		OccurredAt: timestamppb.New(occurred), UserId: userID.String(),
 		CustomerId: "ctm_1", SubscriptionId: "sub_1", TransactionId: "txn_1",
@@ -114,10 +123,10 @@ func TestIngestEventMapping(t *testing.T) {
 }
 
 func TestIngestEventValidation(t *testing.T) {
-	handler := newHandler(&fakeEvents{})
+	handler := newWorkerHandler(&fakeEvents{})
 	ctx := context.Background()
 
-	cases := []*usersv1.IngestEventRequest{
+	cases := []*paymentsv1.IngestEventRequest{
 		{EventType: "ping", Environment: "production", OccurredAt: timestamppb.Now(), Payload: []byte(`{}`)},
 		{EventId: "e1", Environment: "production", OccurredAt: timestamppb.Now(), Payload: []byte(`{}`)},
 		{EventId: "e1", EventType: "ping", Environment: "moon", OccurredAt: timestamppb.Now(), Payload: []byte(`{}`)},
@@ -136,49 +145,49 @@ func TestIngestEventValidation(t *testing.T) {
 
 func TestBatchSweepCleanupHandlers(t *testing.T) {
 	events := &fakeEvents{}
-	handler := newHandler(events)
+	handler := newWorkerHandler(events)
 	ctx := context.Background()
 
-	batchResp, err := handler.ProcessBatch(ctx, connect.NewRequest(&usersv1.ProcessBatchRequest{BatchLimit: 5, Lease: durationpb.New(time.Minute)}))
+	batchResp, err := handler.ProcessBatch(ctx, connect.NewRequest(&paymentsv1.ProcessBatchRequest{BatchLimit: 5, Lease: durationpb.New(time.Minute)}))
 	if err != nil || batchResp.Msg.GetApplied() != 0 {
 		t.Fatalf("ProcessBatch = (%+v, %v)", batchResp.Msg, err)
 	}
-	if _, err := handler.ProcessBatch(ctx, connect.NewRequest(&usersv1.ProcessBatchRequest{BatchLimit: 5})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := handler.ProcessBatch(ctx, connect.NewRequest(&paymentsv1.ProcessBatchRequest{BatchLimit: 5})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("ProcessBatch without lease error = %v, want invalid_argument", err)
 	}
 
-	badEnv := connect.NewRequest(&usersv1.PaymentSweepRequest{Environment: "moon", BatchLimit: 5, SweepTime: timestamppb.Now()})
+	badEnv := connect.NewRequest(&paymentsv1.PaymentSweepRequest{Environment: "moon", BatchLimit: 5, SweepTime: timestamppb.Now()})
 	if _, err := handler.Sweep(ctx, badEnv); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("Sweep bad env error = %v, want invalid_argument", err)
 	}
-	noTime := connect.NewRequest(&usersv1.PaymentSweepRequest{Environment: "production", BatchLimit: 5})
+	noTime := connect.NewRequest(&paymentsv1.PaymentSweepRequest{Environment: "production", BatchLimit: 5})
 	if _, err := handler.Sweep(ctx, noTime); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("Sweep without time error = %v, want invalid_argument", err)
 	}
-	sweepResp, err := handler.Sweep(ctx, connect.NewRequest(&usersv1.PaymentSweepRequest{Environment: "production", BatchLimit: 5, SweepTime: timestamppb.Now()}))
+	sweepResp, err := handler.Sweep(ctx, connect.NewRequest(&paymentsv1.PaymentSweepRequest{Environment: "production", BatchLimit: 5, SweepTime: timestamppb.Now()}))
 	if err != nil || sweepResp.Msg.GetCanceled() != 0 {
 		t.Fatalf("Sweep = (%+v, %v)", sweepResp.Msg, err)
 	}
 
-	cleanupResp, err := handler.Cleanup(ctx, connect.NewRequest(&usersv1.PaymentCleanupRequest{BatchLimit: 5, OlderThan: durationpb.New(time.Hour)}))
+	cleanupResp, err := handler.Cleanup(ctx, connect.NewRequest(&paymentsv1.PaymentCleanupRequest{BatchLimit: 5, OlderThan: durationpb.New(time.Hour)}))
 	if err != nil || cleanupResp.Msg.GetDeleted() != 3 {
 		t.Fatalf("Cleanup = (%+v, %v), want 3 deleted", cleanupResp.Msg, err)
 	}
 }
 
 func TestNilPaymentsServiceUnimplemented(t *testing.T) {
-	handler := paymenthandlers.NewPayment(nil)
+	handler := paymenthandlers.NewWorker(nil)
 	ctx := context.Background()
-	if _, err := handler.IngestEvent(ctx, connect.NewRequest(&usersv1.IngestEventRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.IngestEvent(ctx, connect.NewRequest(&paymentsv1.IngestEventRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("IngestEvent error = %v, want unimplemented", err)
 	}
-	if _, err := handler.ProcessBatch(ctx, connect.NewRequest(&usersv1.ProcessBatchRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.ProcessBatch(ctx, connect.NewRequest(&paymentsv1.ProcessBatchRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("ProcessBatch error = %v, want unimplemented", err)
 	}
-	if _, err := handler.Sweep(ctx, connect.NewRequest(&usersv1.PaymentSweepRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.Sweep(ctx, connect.NewRequest(&paymentsv1.PaymentSweepRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Sweep error = %v, want unimplemented", err)
 	}
-	if _, err := handler.Cleanup(ctx, connect.NewRequest(&usersv1.PaymentCleanupRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := handler.Cleanup(ctx, connect.NewRequest(&paymentsv1.PaymentCleanupRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Cleanup error = %v, want unimplemented", err)
 	}
 }
@@ -188,8 +197,8 @@ func TestHandlerServiceErrorBranches(t *testing.T) {
 	boom := errors.New("store down")
 
 	events := &fakeEvents{createErr: boom}
-	handler := newHandler(events)
-	ingestReq := connect.NewRequest(&usersv1.IngestEventRequest{
+	handler := newWorkerHandler(events)
+	ingestReq := connect.NewRequest(&paymentsv1.IngestEventRequest{
 		EventId: "e1", Environment: "production", EventType: "ping",
 		OccurredAt: timestamppb.Now(), Payload: []byte(`{}`),
 	})
@@ -198,22 +207,217 @@ func TestHandlerServiceErrorBranches(t *testing.T) {
 	}
 
 	claimEvents := &fakeEvents{claimErr: boom}
-	handler = newHandler(claimEvents)
-	batchReq := connect.NewRequest(&usersv1.ProcessBatchRequest{BatchLimit: 5, Lease: durationpb.New(time.Minute)})
+	handler = newWorkerHandler(claimEvents)
+	batchReq := connect.NewRequest(&paymentsv1.ProcessBatchRequest{BatchLimit: 5, Lease: durationpb.New(time.Minute)})
 	if _, err := handler.ProcessBatch(ctx, batchReq); connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatalf("ProcessBatch error = %v, want internal", err)
 	}
 
-	sweepHandler := newHandlerWith(&fakeEvents{}, fakeSubscriptions{listErr: boom})
-	sweepReq := connect.NewRequest(&usersv1.PaymentSweepRequest{Environment: "production", BatchLimit: 5, SweepTime: timestamppb.Now()})
+	sweepHandler := newWorkerHandlerWith(&fakeEvents{}, fakeSubscriptions{listErr: boom})
+	sweepReq := connect.NewRequest(&paymentsv1.PaymentSweepRequest{Environment: "production", BatchLimit: 5, SweepTime: timestamppb.Now()})
 	if _, err := sweepHandler.Sweep(ctx, sweepReq); connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatalf("Sweep error = %v, want internal", err)
 	}
 
 	cleanupEvents := &fakeEvents{cleanupErr: boom}
-	handler = newHandler(cleanupEvents)
-	cleanupReq := connect.NewRequest(&usersv1.PaymentCleanupRequest{BatchLimit: 5, OlderThan: durationpb.New(time.Hour)})
+	handler = newWorkerHandler(cleanupEvents)
+	cleanupReq := connect.NewRequest(&paymentsv1.PaymentCleanupRequest{BatchLimit: 5, OlderThan: durationpb.New(time.Hour)})
 	if _, err := handler.Cleanup(ctx, cleanupReq); connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatalf("Cleanup error = %v, want internal", err)
+	}
+}
+
+const mutationAPIKey = "users-inbound-key-16"
+
+var (
+	mutationUserID    = uuid.MustParse("11111111-1111-1111-1111-111111111111")
+	mutationSessionID = uuid.MustParse("22222222-2222-2222-2222-222222222222")
+)
+
+type mutationSessions struct{}
+
+func (mutationSessions) GetSessionByID(_ context.Context, id uuid.UUID) (authmodels.SessionLookup, error) {
+	if id != mutationSessionID {
+		return authmodels.SessionLookup{}, models.ErrNotFound
+	}
+	return authmodels.SessionLookup{Session: authmodels.Session{UserID: mutationUserID, ExpiresAt: time.Now().Add(time.Hour)}}, nil
+}
+
+type fakeSubscriptionLister struct {
+	subs []paymentmodels.PaymentSubscription
+}
+
+func (f fakeSubscriptionLister) ListPaymentSubscriptionsForUser(context.Context, uuid.UUID) ([]paymentmodels.PaymentSubscription, error) {
+	return f.subs, nil
+}
+
+type fakeMutationPaddle struct {
+	subscription    paddle.Subscription
+	calls           []string
+	cancelEffective string
+	pauseEffective  string
+	resumeEffective string
+}
+
+func (f *fakeMutationPaddle) GetInvoiceURL(context.Context, string, string) (paddle.InvoiceURL, error) {
+	return paddle.InvoiceURL{}, nil
+}
+
+func (f *fakeMutationPaddle) GetPaymentMethod(context.Context, string, string, string) (*paddle.PaymentMethod, error) {
+	return nil, nil
+}
+
+func (f *fakeMutationPaddle) CancelSubscription(_ context.Context, _, _, effectiveFrom string) (paddle.Subscription, error) {
+	f.calls = append(f.calls, "cancel")
+	f.cancelEffective = effectiveFrom
+	return f.subscription, nil
+}
+
+func (f *fakeMutationPaddle) PauseSubscription(_ context.Context, _, _, effectiveFrom string, _ time.Time, _ string) (paddle.Subscription, error) {
+	f.calls = append(f.calls, "pause")
+	f.pauseEffective = effectiveFrom
+	return f.subscription, nil
+}
+
+func (f *fakeMutationPaddle) ResumeSubscription(_ context.Context, _, _, effectiveFrom, _ string) (paddle.Subscription, error) {
+	f.calls = append(f.calls, "resume")
+	f.resumeEffective = effectiveFrom
+	return f.subscription, nil
+}
+
+func (f *fakeMutationPaddle) RemoveScheduledChange(context.Context, string, string) (paddle.Subscription, error) {
+	f.calls = append(f.calls, "remove")
+	return f.subscription, nil
+}
+
+func mutationSub(status, scheduledAction string, now time.Time) paymentmodels.PaymentSubscription {
+	sub := paymentmodels.PaymentSubscription{
+		Environment:        "production",
+		SubscriptionID:     "sub_1",
+		UserID:             mutationUserID,
+		Status:             status,
+		CurrentPeriodStart: sql.NullTime{Time: now.Add(-15 * 24 * time.Hour), Valid: true},
+		CurrentPeriodEnd:   sql.NullTime{Time: now.Add(15 * 24 * time.Hour), Valid: true},
+		NextBilledAt:       sql.NullTime{Time: now.Add(15 * 24 * time.Hour), Valid: true},
+		LastOccurredAt:     now,
+	}
+	if scheduledAction != "" {
+		sub.ScheduledAction = sql.NullString{String: scheduledAction, Valid: true}
+		sub.ScheduledEffectiveAt = sql.NullTime{Time: now.Add(15 * 24 * time.Hour), Valid: true}
+	}
+	return sub
+}
+
+func newMutationClient(t *testing.T, subs []paymentmodels.PaymentSubscription, paddleFake *fakeMutationPaddle) paymentsconnect.PaymentServiceClient {
+	t.Helper()
+	svc := paymentsvc.NewPaymentService(fakeTx{}, nil, fakeSubscriptionLister{subs: subs}, nil, nil, nil, paddleFake, fakeInvalidator{}, nil, observability.NullTelemetry{}, "production")
+	handler := paymenthandlers.NewPayment(svc)
+	interceptors := connect.WithInterceptors(
+		auth.NewAPIKeyInterceptor(mutationAPIKey, observability.NullTelemetry{}),
+		auth.NewUserAuthInterceptor(mutationSessions{}, observability.NullTelemetry{}),
+	)
+	path, h := paymentsconnect.NewPaymentServiceHandler(handler, interceptors)
+	mux := http.NewServeMux()
+	mux.Handle(path, h)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return paymentsconnect.NewPaymentServiceClient(srv.Client(), srv.URL)
+}
+
+func mutationRequest[T any](msg *T, sessionID uuid.UUID) *connect.Request[T] {
+	req := connect.NewRequest(msg)
+	req.Header().Set("x-api-key", mutationAPIKey)
+	if sessionID != uuid.Nil {
+		req.Header().Set("X-Session-Id", sessionID.String())
+	}
+	return req
+}
+
+func TestPaymentMutationHandlers(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	effectiveAt := now.Add(15 * 24 * time.Hour)
+
+	fake := &fakeMutationPaddle{subscription: paddle.Subscription{
+		Status:          "active",
+		ScheduledChange: &paddle.ScheduledChange{Action: "cancel", EffectiveAt: effectiveAt},
+	}}
+	client := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "", now)}, fake)
+
+	resp, err := client.CancelSubscription(ctx, mutationRequest(&paymentsv1.CancelSubscriptionRequest{}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("CancelSubscription: %v", err)
+	}
+	if fake.cancelEffective != paddle.EffectiveNextBillingPeriod {
+		t.Fatalf("cancel effective = %q, want default %q", fake.cancelEffective, paddle.EffectiveNextBillingPeriod)
+	}
+	subscription := resp.Msg.GetSubscription()
+	if subscription.GetScheduledAction() != "cancel" || !subscription.GetScheduledEffectiveAt().AsTime().Equal(effectiveAt) {
+		t.Fatalf("subscription = %+v, want scheduled cancel at %v", subscription, effectiveAt)
+	}
+
+	if _, err := client.CancelSubscription(ctx, mutationRequest(&paymentsv1.CancelSubscriptionRequest{
+		EffectiveFrom: paymentsv1.SubscriptionEffectiveFrom(99),
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("invalid enum error = %v, want invalid_argument", err)
+	}
+
+	if _, err := client.CancelSubscription(ctx, mutationRequest(&paymentsv1.CancelSubscriptionRequest{}, uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("missing session error = %v, want unauthenticated", err)
+	}
+
+	resumeAt := now.Add(45 * 24 * time.Hour)
+	fake.calls = nil
+	pauseResp, err := client.PauseSubscription(ctx, mutationRequest(&paymentsv1.PauseSubscriptionRequest{
+		ResumeAt: timestamppb.New(resumeAt),
+	}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("PauseSubscription: %v", err)
+	}
+	if fake.pauseEffective != paddle.EffectiveNextBillingPeriod {
+		t.Fatalf("pause effective = %q, want default %q", fake.pauseEffective, paddle.EffectiveNextBillingPeriod)
+	}
+	if pauseResp.Msg.GetSubscription() == nil {
+		t.Fatal("PauseSubscription returned no subscription")
+	}
+
+	if _, err := client.ResumeSubscription(ctx, mutationRequest(&paymentsv1.ResumeSubscriptionRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("empty resume error = %v, want invalid_argument", err)
+	}
+	fake.subscription = paddle.Subscription{Status: "active"}
+	if _, err := client.ResumeSubscription(ctx, mutationRequest(&paymentsv1.ResumeSubscriptionRequest{
+		EffectiveFrom: &paymentsv1.ResumeSubscriptionRequest_Immediately{Immediately: &emptypb.Empty{}},
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("resume on active unscheduled sub error = %v, want failed_precondition", err)
+	}
+	if fake.resumeEffective != "" {
+		t.Fatalf("resume effective = %q, want no paddle call for locked subscription", fake.resumeEffective)
+	}
+}
+
+func TestPaymentMutationLockedAndRemoveHandlers(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	lockedFake := &fakeMutationPaddle{}
+	lockedClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "cancel", now)}, lockedFake)
+	if _, err := lockedClient.CancelSubscription(ctx, mutationRequest(&paymentsv1.CancelSubscriptionRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("locked cancel error = %v, want failed_precondition", err)
+	}
+	if len(lockedFake.calls) != 0 {
+		t.Fatalf("paddle calls = %v, want none for locked subscription", lockedFake.calls)
+	}
+
+	removeFake := &fakeMutationPaddle{subscription: paddle.Subscription{Status: "active"}}
+	removeClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "pause", now)}, removeFake)
+	resp, err := removeClient.RemoveScheduledChange(ctx, mutationRequest(&paymentsv1.RemoveScheduledChangeRequest{}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("RemoveScheduledChange: %v", err)
+	}
+	if resp.Msg.GetSubscription().GetScheduledAction() != "" {
+		t.Fatalf("scheduled action = %q, want cleared", resp.Msg.GetSubscription().GetScheduledAction())
+	}
+	if len(removeFake.calls) != 1 || removeFake.calls[0] != "remove" {
+		t.Fatalf("paddle calls = %v, want [remove]", removeFake.calls)
 	}
 }

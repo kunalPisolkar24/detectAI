@@ -12,11 +12,13 @@ import (
 	chathandler "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
+	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
+	"github.com/kunalPisolkar24/detectAI/services/chats/tests/support"
 )
 
 func TestEveryRPCRejectsAMissingOwner(t *testing.T) {
-	handler := chathandler.New(stubService{})
+	handler := chathandler.New(testsupport.StubService{})
 	ctx := context.Background()
 
 	calls := map[string]func() error{
@@ -63,29 +65,29 @@ func TestEveryRPCRejectsAMissingOwner(t *testing.T) {
 }
 
 func TestEveryRPCSurfacesAServiceFailure(t *testing.T) {
-	handler := chathandler.New(stubService{
-		createChat: func(context.Context, string, string) (chatmodels.Chat, error) {
+	handler := chathandler.New(testsupport.StubService{
+		CreateChatFunc: func(context.Context, string, string) (chatmodels.Chat, error) {
 			return chatmodels.Chat{}, models.ErrUnavailable
 		},
-		chat: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+		GetChatFunc: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			return chatmodels.Chat{}, nil, "", models.ErrUnavailable
 		},
-		chats: func(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
+		ListChatsFunc: func(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
 			return nil, models.ErrUnavailable
 		},
-		renameChat: func(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
+		RenameChatFunc: func(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
 			return chatmodels.ChatSummary{}, models.ErrUnavailable
 		},
-		deleteChat: func(context.Context, string, string) error {
+		DeleteChatFunc: func(context.Context, string, string) error {
 			return models.ErrUnavailable
 		},
-		saveUserMessage: func(context.Context, string, string, string, string, time.Time) (chatmodels.Message, error) {
+		SaveUserMessageFunc: func(context.Context, services.SaveUserMessageInput) (chatmodels.Message, error) {
 			return chatmodels.Message{}, models.ErrUnavailable
 		},
-		saveAnalysisMessage: func(context.Context, string, string, string, time.Time, *chatmodels.Analysis) (chatmodels.Message, error) {
+		SaveAnalysisMessageFunc: func(context.Context, services.SaveAnalysisMessageInput) (chatmodels.Message, error) {
 			return chatmodels.Message{}, models.ErrUnavailable
 		},
-		chatHistory: func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
+		GetChatHistoryFunc: func(context.Context, services.GetChatHistoryInput) ([]chatmodels.Message, string, error) {
 			return nil, "", models.ErrUnavailable
 		},
 	})
@@ -136,11 +138,11 @@ func TestEveryRPCSurfacesAServiceFailure(t *testing.T) {
 
 func TestMapperFallsBackForUnknownEnums(t *testing.T) {
 	var captured *chatmodels.Analysis
-	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
-			captured = analysis
+	service := testsupport.StubService{
+		SaveAnalysisMessageFunc: func(_ context.Context, in services.SaveAnalysisMessageInput) (chatmodels.Message, error) {
+			captured = in.Analysis
 			return chatmodels.Message{
-				ID: messageID, ChatID: chatID, Role: chatmodels.Role("unknown"), CreatedAt: time.Time{},
+				ID: in.MessageID, ChatID: in.ChatID, Role: chatmodels.Role("unknown"), CreatedAt: time.Time{},
 				Analysis: &chatmodels.Analysis{
 					State: chatmodels.AnalysisState("unknown"), Model: chatmodels.Model("unknown"),
 					Result: &chatmodels.AnalysisResult{Label: chatmodels.Label("unknown")},
@@ -179,10 +181,10 @@ func TestMapperRoundTripsRawAndHighlights(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
+	service := testsupport.StubService{
+		SaveAnalysisMessageFunc: func(_ context.Context, in services.SaveAnalysisMessageInput) (chatmodels.Message, error) {
 			return chatmodels.Message{
-				ID: messageID, ChatID: chatID, Role: chatmodels.RoleAssistant,
+				ID: in.MessageID, ChatID: in.ChatID, Role: chatmodels.RoleAssistant,
 				Analysis: &chatmodels.Analysis{
 					State: chatmodels.StateCompleted, Model: chatmodels.ModelFlare,
 					Result: &chatmodels.AnalysisResult{
@@ -220,10 +222,10 @@ func TestMapperRoundTripsRawAndHighlights(t *testing.T) {
 }
 
 func TestMapperRejectsAnUnserialisableRawPayload(t *testing.T) {
-	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, chatID, messageID string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
+	service := testsupport.StubService{
+		SaveAnalysisMessageFunc: func(_ context.Context, in services.SaveAnalysisMessageInput) (chatmodels.Message, error) {
 			return chatmodels.Message{
-				ID: messageID, ChatID: chatID,
+				ID: in.MessageID, ChatID: in.ChatID,
 				Analysis: &chatmodels.Analysis{
 					State:  chatmodels.StateCompleted,
 					Result: &chatmodels.AnalysisResult{Raw: map[string]any{"bad": make(chan int)}},
@@ -244,14 +246,14 @@ func TestMapperFaultsFromEveryMessageRPC(t *testing.T) {
 		State:  chatmodels.StateCompleted,
 		Result: &chatmodels.AnalysisResult{Raw: map[string]any{"bad": make(chan int)}},
 	}}
-	handler := chathandler.New(stubService{
-		chat: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+	handler := chathandler.New(testsupport.StubService{
+		GetChatFunc: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			return chatmodels.Chat{}, []chatmodels.Message{bad}, "", nil
 		},
-		saveUserMessage: func(context.Context, string, string, string, string, time.Time) (chatmodels.Message, error) {
+		SaveUserMessageFunc: func(context.Context, services.SaveUserMessageInput) (chatmodels.Message, error) {
 			return bad, nil
 		},
-		chatHistory: func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
+		GetChatHistoryFunc: func(context.Context, services.GetChatHistoryInput) ([]chatmodels.Message, string, error) {
 			return []chatmodels.Message{bad}, "", nil
 		},
 	})
@@ -289,10 +291,10 @@ func TestMapperCoversEveryAnalysisState(t *testing.T) {
 	} {
 		t.Run(state.wire.String(), func(t *testing.T) {
 			var captured chatmodels.AnalysisState
-			service := stubService{
-				saveAnalysisMessage: func(_ context.Context, _, _, _ string, _ time.Time, analysis *chatmodels.Analysis) (chatmodels.Message, error) {
-					captured = analysis.State
-					return chatmodels.Message{Analysis: &chatmodels.Analysis{State: analysis.State}}, nil
+			service := testsupport.StubService{
+				SaveAnalysisMessageFunc: func(_ context.Context, in services.SaveAnalysisMessageInput) (chatmodels.Message, error) {
+					captured = in.Analysis.State
+					return chatmodels.Message{Analysis: &chatmodels.Analysis{State: in.Analysis.State}}, nil
 				},
 			}
 			handler := chathandler.New(service)
@@ -315,9 +317,9 @@ func TestMapperCoversEveryAnalysisState(t *testing.T) {
 func TestSaveAnalysisMessageMapsAnExplicitTimestamp(t *testing.T) {
 	createdAt := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 	var captured time.Time
-	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, _, _ string, at time.Time, _ *chatmodels.Analysis) (chatmodels.Message, error) {
-			captured = at
+	service := testsupport.StubService{
+		SaveAnalysisMessageFunc: func(_ context.Context, in services.SaveAnalysisMessageInput) (chatmodels.Message, error) {
+			captured = in.CreatedAt
 			return chatmodels.Message{}, nil
 		},
 	}
@@ -335,9 +337,9 @@ func TestSaveAnalysisMessageMapsAnExplicitTimestamp(t *testing.T) {
 
 func TestSaveAnalysisMessageUsesZeroTimeForAnAbsentTimestamp(t *testing.T) {
 	var createdAt time.Time
-	service := stubService{
-		saveAnalysisMessage: func(_ context.Context, _, _, _ string, at time.Time, _ *chatmodels.Analysis) (chatmodels.Message, error) {
-			createdAt = at
+	service := testsupport.StubService{
+		SaveAnalysisMessageFunc: func(_ context.Context, in services.SaveAnalysisMessageInput) (chatmodels.Message, error) {
+			createdAt = in.CreatedAt
 			return chatmodels.Message{}, nil
 		},
 	}

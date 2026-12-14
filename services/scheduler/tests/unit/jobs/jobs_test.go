@@ -71,7 +71,7 @@ func TestJobsPostExpectedRequests(t *testing.T) {
 		{
 			name:     jobs.PaymentSweepName,
 			job:      jobs.PaymentSweep{},
-			path:     "/users.v1.PaymentService/Sweep",
+			path:     "/users.v1.PaymentWorkerService/Sweep",
 			response: `{"canceled":5}`,
 			verify: func(t *testing.T, body map[string]any) {
 				if body["environment"] != "sandbox" || body["batchLimit"] != float64(2000) || len(body) != 3 {
@@ -94,7 +94,7 @@ func TestJobsPostExpectedRequests(t *testing.T) {
 		{
 			name:     jobs.PaymentEventsCleanupName,
 			job:      jobs.PaymentEventsCleanup{},
-			path:     "/users.v1.PaymentService/Cleanup",
+			path:     "/users.v1.PaymentWorkerService/Cleanup",
 			response: `{"deleted":11}`,
 			verify: func(t *testing.T, body map[string]any) {
 				if body["olderThan"] != "604800s" || body["batchLimit"] != float64(3000) || len(body) != 2 {
@@ -110,7 +110,7 @@ func TestJobsPostExpectedRequests(t *testing.T) {
 		{
 			name:     jobs.PaymentBatchName,
 			job:      jobs.PaymentBatch{},
-			path:     "/users.v1.PaymentService/ProcessBatch",
+			path:     "/users.v1.PaymentWorkerService/ProcessBatch",
 			response: `{"applied":1,"stale":2,"ignored":3,"retried":4,"orphaned":5}`,
 			verify: func(t *testing.T, body map[string]any) {
 				if body["batchLimit"] != float64(100) || body["lease"] != "120s" || len(body) != 2 {

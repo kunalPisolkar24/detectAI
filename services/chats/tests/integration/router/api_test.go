@@ -27,8 +27,8 @@ import (
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/router"
 	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
-	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto"
-	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
+	chatv1 "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
+	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
 
@@ -610,9 +610,9 @@ func boot(t *testing.T, mongoURI, redisEndpoint string, createLimit, writeLimit 
 	}
 	t.Cleanup(func() { _ = cacheClient.Disconnect(context.Background()) })
 
-	service := chatservice.NewChatService(repo, entries.New(store.NewRedis(cacheClient)), lock.NewRedis(cacheClient), coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.Default(), observability.NullTelemetry{})
+	service := chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries.New(store.NewRedis(cacheClient)), Locker: lock.NewRedis(cacheClient), Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: slog.Default(), Telemetry: observability.NullTelemetry{}})
 	limits := ratelimit.Limits{Read: cfg.RateLimitReadMax, Create: cfg.RateLimitCreateMax, Write: cfg.RateLimitWriteMax}
-	srv := httptest.NewServer(router.New(dbClient, service, cfg.APIKey, limiter.NewRedis(cacheClient), limits, slog.Default(), observability.NullTelemetry{}))
+	srv := httptest.NewServer(router.New(router.Dependencies{Database: dbClient, Service: service, APIKey: cfg.APIKey, RateLimiter: limiter.NewRedis(cacheClient), Limits: limits, Logger: slog.Default(), Telemetry: observability.NullTelemetry{}}))
 	t.Cleanup(srv.Close)
 
 	return &stack{

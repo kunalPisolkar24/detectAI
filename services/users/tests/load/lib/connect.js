@@ -6,6 +6,7 @@ import { healthCheck, postRaw, procedureUrl, readinessCheck, request } from "./t
 const AUTH = "users.v1.AuthService";
 const USER = "users.v1.UserService";
 const PAYMENT = "users.v1.PaymentService";
+const PAYMENT_WORKER = "users.v1.PaymentWorkerService";
 const CHAT = "users.v1.ChatService";
 const INFERENCE = "users.v1.InferenceService";
 
@@ -196,29 +197,6 @@ export function loginUser({ baseUrl, apiKey, email, password, timeout, timeoutMs
   });
   result.sessionId = result.passed ? jsonString(result.res, "sessionId") : null;
   result.userId = result.passed ? objectField(result.res, "user").id || null : null;
-  return result;
-}
-
-export function refreshToken({ baseUrl, apiKey, sessionId, timeout, timeoutMs, metrics, scenario }) {
-  const result = call({
-    baseUrl,
-    service: AUTH,
-    method: "Refresh",
-    body: {},
-    apiKey,
-    sessionId,
-    timeout,
-    timeoutMs,
-    metrics,
-    scenario,
-    op: "refresh",
-    checks: {
-      "status is 200": (r) => r.status === 200,
-      "carries an access token": (r) => jsonString(r, "accessToken") !== "",
-      "carries a positive expiry": (r) => (countField(r, "expiresIn") || 0) > 0,
-    },
-  });
-  result.accessToken = result.passed ? jsonString(result.res, "accessToken") : null;
   return result;
 }
 
@@ -427,13 +405,13 @@ export function userCleanup({ baseUrl, apiKey, batchLimit, timeout, timeoutMs, m
   return result;
 }
 
-// --- PaymentService --------------------------------------------------------
+// --- PaymentWorkerService --------------------------------------------------
 
 export function ingestEvent({ baseUrl, apiKey, event, timeout, timeoutMs, metrics, scenario }) {
   const payloadText = typeof event.payload === "string" ? event.payload : JSON.stringify(event.payload);
   const result = call({
     baseUrl,
-    service: PAYMENT,
+    service: PAYMENT_WORKER,
     method: "IngestEvent",
     body: {
       event_id: event.eventId,
@@ -460,10 +438,38 @@ export function ingestEvent({ baseUrl, apiKey, event, timeout, timeoutMs, metric
   return result;
 }
 
+// Ingest-side validation rejection: the event never reaches the store, so
+// the row scores on the expectation metric like other expected refusals.
+export function expectIngestRejection({ baseUrl, apiKey, event, timeout, metrics, scenario }) {
+  const payloadText = typeof event.payload === "string" ? event.payload : JSON.stringify(event.payload);
+  return expectRejection({
+    baseUrl,
+    service: PAYMENT_WORKER,
+    method: "IngestEvent",
+    body: {
+      event_id: event.eventId,
+      environment: event.environment,
+      event_type: event.eventType,
+      occurred_at: event.occurredAtIso,
+      user_id: event.userId || "",
+      customer_id: event.customerId || "",
+      subscription_id: event.subscriptionId || "",
+      payload: b64encode(payloadText),
+    },
+    apiKey,
+    timeout,
+    metrics,
+    scenario,
+    op: "ingest",
+    expectedStatus: 400,
+    expectedCode: "invalid_argument",
+  });
+}
+
 export function processBatch({ baseUrl, apiKey, batchLimit, lease, timeout, timeoutMs, metrics, scenario }) {
   const result = call({
     baseUrl,
-    service: PAYMENT,
+    service: PAYMENT_WORKER,
     method: "ProcessBatch",
     body: { batch_limit: batchLimit, lease },
     apiKey,
@@ -497,7 +503,7 @@ export function processBatch({ baseUrl, apiKey, batchLimit, lease, timeout, time
 export function sweepPayments({ baseUrl, apiKey, environment, batchLimit, sweepTimeIso, timeout, timeoutMs, metrics, scenario }) {
   const result = call({
     baseUrl,
-    service: PAYMENT,
+    service: PAYMENT_WORKER,
     method: "Sweep",
     body: { environment, batch_limit: batchLimit, sweep_time: sweepTimeIso },
     apiKey,
@@ -518,7 +524,7 @@ export function sweepPayments({ baseUrl, apiKey, environment, batchLimit, sweepT
 export function paymentCleanup({ baseUrl, apiKey, olderThan, batchLimit, timeout, timeoutMs, metrics, scenario }) {
   const result = call({
     baseUrl,
-    service: PAYMENT,
+    service: PAYMENT_WORKER,
     method: "Cleanup",
     body: { older_than: olderThan, batch_limit: batchLimit },
     apiKey,
@@ -744,4 +750,4 @@ export function messageIds(res) {
 }
 
 // Service name constants for expectRejection rows.
-export const SERVICES = { AUTH, USER, PAYMENT, CHAT, INFERENCE };
+export const SERVICES = { AUTH, USER, PAYMENT, PAYMENT_WORKER, CHAT, INFERENCE };

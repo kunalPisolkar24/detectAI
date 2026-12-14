@@ -48,6 +48,9 @@ func TestResolveDefaults(t *testing.T) {
 	if cfg.PaymentBatchSpec != "" {
 		t.Fatal("unset specs must not be scheduled")
 	}
+	if cfg.PaddleEnvironment != "sandbox" {
+		t.Fatalf("unset PADDLE_ENVIRONMENT = %q, want sandbox default", cfg.PaddleEnvironment)
+	}
 }
 
 func TestResolveRejectsBadMandatoryValues(t *testing.T) {
@@ -67,8 +70,9 @@ func TestResolveRejectsBadMandatoryValues(t *testing.T) {
 			s["PAYMENT_BATCH_LEASE"] = "1m"
 			return s
 		}(),
-		"otlp without license": validWith("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318"),
-		"bad sample ratio":     validWith("OTEL_TRACE_SAMPLE_RATIO", "NaN"),
+		"otlp without license":   validWith("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318"),
+		"bad sample ratio":       validWith("OTEL_TRACE_SAMPLE_RATIO", "NaN"),
+		"bad paddle environment": validWith("PADDLE_ENVIRONMENT", "staging"),
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -110,6 +114,7 @@ func TestResolveCustomValues(t *testing.T) {
 	input["OTEL_SERVICE_NAME"] = "custom"
 	input["OTEL_SERVICE_VERSION"] = "v2"
 	input["OTEL_TRACE_SAMPLE_RATIO"] = "0.25"
+	input["PADDLE_ENVIRONMENT"] = "production"
 
 	cfg, err := config.Resolve(input)
 	if err != nil {
@@ -134,6 +139,9 @@ func TestResolveCustomValues(t *testing.T) {
 	if cfg.OTelEndpoint != "http://localhost:4318" || cfg.NewRelicKey != "license-key-16-chars" ||
 		cfg.OTelName != "custom" || cfg.OTelVersion != "v2" || cfg.OTelSampleRatio != 0.25 {
 		t.Fatalf("unexpected telemetry values: %+v", cfg)
+	}
+	if cfg.PaddleEnvironment != "production" {
+		t.Fatalf("PADDLE_ENVIRONMENT = %q, want production", cfg.PaddleEnvironment)
 	}
 }
 
@@ -166,12 +174,13 @@ func TestResolveOptionalBranches(t *testing.T) {
 	}
 }
 
-func TestEnvironmentFor(t *testing.T) {
-	if got := config.EnvironmentFor("dev"); got != "sandbox" {
-		t.Fatalf("dev: got %q", got)
+func TestResolvePaddleEnvironmentBlankKeepsDefault(t *testing.T) {
+	cfg, err := config.Resolve(validWith("PADDLE_ENVIRONMENT", "  "))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := config.EnvironmentFor("prod"); got != "production" {
-		t.Fatalf("prod: got %q", got)
+	if cfg.PaddleEnvironment != "sandbox" {
+		t.Fatalf("blank PADDLE_ENVIRONMENT = %q, want sandbox default", cfg.PaddleEnvironment)
 	}
 }
 

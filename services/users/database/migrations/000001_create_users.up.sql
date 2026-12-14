@@ -6,7 +6,6 @@ CREATE TABLE IF NOT EXISTS users (
     last_name          text,
     image              text,
     email_verified_at  timestamptz,
-    token_version      integer NOT NULL DEFAULT 0,
     created_at         timestamptz NOT NULL DEFAULT now(),
     updated_at         timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT users_email_key UNIQUE (email)
@@ -33,12 +32,11 @@ RETURNS TABLE (
     last_name text,
     image text,
     email_verified_at timestamptz,
-    token_version integer,
     created_at timestamptz,
     updated_at timestamptz
 ) LANGUAGE sql AS $$
     SELECT u.id, u.email, u.name, u.first_name, u.last_name, u.image,
-           u.email_verified_at, u.token_version, u.created_at, u.updated_at
+           u.email_verified_at, u.created_at, u.updated_at
     FROM users u
     WHERE u.id = p_id;
 $$;
@@ -52,12 +50,11 @@ RETURNS TABLE (
     last_name text,
     image text,
     email_verified_at timestamptz,
-    token_version integer,
     created_at timestamptz,
     updated_at timestamptz
 ) LANGUAGE sql AS $$
     SELECT u.id, u.email, u.name, u.first_name, u.last_name, u.image,
-           u.email_verified_at, u.token_version, u.created_at, u.updated_at
+           u.email_verified_at, u.created_at, u.updated_at
     FROM users u
     WHERE u.email = lower(p_email);
 $$;
@@ -70,10 +67,10 @@ CREATE OR REPLACE FUNCTION users_update_profile(
     p_image text
 ) RETURNS void LANGUAGE sql AS $$
     UPDATE users u
-    SET name = coalesce(p_name, u.name),
-        first_name = coalesce(p_first_name, u.first_name),
-        last_name = coalesce(p_last_name, u.last_name),
-        image = coalesce(p_image, u.image),
+    SET name = coalesce(NULLIF(p_name, ''), u.name),
+        first_name = coalesce(NULLIF(p_first_name, ''), u.first_name),
+        last_name = coalesce(NULLIF(p_last_name, ''), u.last_name),
+        image = coalesce(NULLIF(p_image, ''), u.image),
         updated_at = now()
     WHERE u.id = p_id;
 $$;
@@ -83,9 +80,4 @@ RETURNS void LANGUAGE sql AS $$
     UPDATE users u
     SET email_verified_at = p_verified_at, updated_at = now()
     WHERE u.id = p_id;
-$$;
-
-CREATE OR REPLACE FUNCTION users_delete(p_id uuid)
-RETURNS void LANGUAGE sql AS $$
-    DELETE FROM users u WHERE u.id = p_id;
 $$;

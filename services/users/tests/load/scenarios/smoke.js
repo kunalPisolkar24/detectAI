@@ -8,6 +8,7 @@ import {
   createChat,
   deleteChat,
   detect,
+  expectIngestRejection,
   expectMalformedJson,
   expectRejection,
   getChat,
@@ -25,7 +26,6 @@ import {
   oauthBudgetProbe,
   paymentCleanup,
   processBatch,
-  refreshToken,
   registerUser,
   renameChat,
   revokeSession,
@@ -265,12 +265,9 @@ export default function (data) {
     }
   }
 
-  // Refresh rotates the refresh-token hash but not the user token_version,
-  // and the access JWT is deterministic per second — a second immediate
-  // Refresh legitimately returns the identical access token. The edge is
-  // that the session keeps working, not that the strings differ.
-  must(refreshToken({ ...common, sessionId: sessionA2 }), "Smoke Refresh A first");
-  must(refreshToken({ ...common, sessionId: sessionA2 }), "Smoke Refresh A second");
+  // The live session keeps authenticating across repeated calls.
+  must(getMe({ ...common, sessionId: sessionA2 }), "Smoke GetMe A repeat first");
+  must(getMe({ ...common, sessionId: sessionA2 }), "Smoke GetMe A repeat second");
 
   must(revokeSession({ ...common, sessionId: sessionA2, targetSessionId: sessionA1 }), "Smoke RevokeSession A1");
   const revokedMe = expectRejection({
@@ -388,25 +385,23 @@ export default function (data) {
   processFixed(sessionP, 2, "Smoke ping drain");
   expectPremium(sessionP, false, "Smoke premium after ping");
 
-  // A valid-JSON but shapeless payload: ingest stores it (the column is
-  // jsonb, so syntactically invalid JSON never reaches the processor), the
-  // processor retries it for missing ids, and premium stays off.
-  must(
-    ingestEvent({
-      ...common,
-      event: {
-        eventId: `evt_${suffix}_malformed`,
-        environment: config.paymentEnvironment,
-        eventType: "subscription.created",
-        occurredAtIso: isoTime(now - 8 * 60 * 1000),
-        userId: userP,
-        subscriptionId: `sub_${suffix}_malformed`,
-        payload: {},
-      },
-    }),
-    "Smoke ingest shapeless",
-  );
-  processFixed(sessionP, 2, "Smoke shapeless drain");
+  // A valid-JSON but shapeless payload (no status) is rejected at ingest
+  // before it reaches the store, and premium stays off.
+  const shapeless = expectIngestRejection({
+    ...expectCommon,
+    event: {
+      eventId: `evt_${suffix}_malformed`,
+      environment: config.paymentEnvironment,
+      eventType: "subscription.created",
+      occurredAtIso: isoTime(now - 8 * 60 * 1000),
+      userId: userP,
+      subscriptionId: `sub_${suffix}_malformed`,
+      payload: {},
+    },
+  });
+  if (!shapeless.passed) {
+    fail(`Smoke ingest shapeless = status=${shapeless.status} code=${shapeless.code}, want 400 invalid_argument`);
+  }
   expectPremium(sessionP, false, "Smoke premium after shapeless");
 
   must(
@@ -707,13 +702,13 @@ export default function (data) {
     { label: "session-cleanup-over-max", service: SERVICES.USER, method: "Cleanup", body: { batch_limit: 10001 }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "usercleanup" },
     { label: "oauth-no-proof", service: SERVICES.AUTH, method: "OAuthSignIn", body: {}, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "oauth" },
     { label: "oauth-provider-no-token", service: SERVICES.AUTH, method: "OAuthSignIn", body: { provider: "OAUTH_PROVIDER_GOOGLE" }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "oauth" },
-    { label: "ingest-bad-environment", service: SERVICES.PAYMENT, method: "IngestEvent", body: { event_id: `evt_${suffix}_badenv`, environment: "staging", event_type: "ping", occurred_at: isoTime(Date.now()), payload: "e30=" }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "ingest" },
-    { label: "ingest-missing-payload", service: SERVICES.PAYMENT, method: "IngestEvent", body: { event_id: `evt_${suffix}_nopayload`, environment: "sandbox", event_type: "ping", occurred_at: isoTime(Date.now()) }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "ingest" },
-    { label: "process-batch-zero-limit", service: SERVICES.PAYMENT, method: "ProcessBatch", body: { batch_limit: 0, lease: "60s" }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "process" },
-    { label: "process-batch-zero-lease", service: SERVICES.PAYMENT, method: "ProcessBatch", body: { batch_limit: 1, lease: "0s" }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "process" },
-    { label: "sweep-missing-time", service: SERVICES.PAYMENT, method: "Sweep", body: { environment: "sandbox", batch_limit: 1 }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "sweep" },
-    { label: "sweep-zero-limit", service: SERVICES.PAYMENT, method: "Sweep", body: { environment: "sandbox", batch_limit: 0, sweep_time: isoTime(Date.now()) }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "sweep" },
-    { label: "payment-cleanup-zero-older-than", service: SERVICES.PAYMENT, method: "Cleanup", body: { older_than: "0s", batch_limit: 1 }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "paymentcleanup" },
+    { label: "ingest-bad-environment", service: SERVICES.PAYMENT_WORKER, method: "IngestEvent", body: { event_id: `evt_${suffix}_badenv`, environment: "staging", event_type: "ping", occurred_at: isoTime(Date.now()), payload: "e30=" }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "ingest" },
+    { label: "ingest-missing-payload", service: SERVICES.PAYMENT_WORKER, method: "IngestEvent", body: { event_id: `evt_${suffix}_nopayload`, environment: "sandbox", event_type: "ping", occurred_at: isoTime(Date.now()) }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "ingest" },
+    { label: "process-batch-zero-limit", service: SERVICES.PAYMENT_WORKER, method: "ProcessBatch", body: { batch_limit: 0, lease: "60s" }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "process" },
+    { label: "process-batch-zero-lease", service: SERVICES.PAYMENT_WORKER, method: "ProcessBatch", body: { batch_limit: 1, lease: "0s" }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "process" },
+    { label: "sweep-missing-time", service: SERVICES.PAYMENT_WORKER, method: "Sweep", body: { environment: "sandbox", batch_limit: 1 }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "sweep" },
+    { label: "sweep-zero-limit", service: SERVICES.PAYMENT_WORKER, method: "Sweep", body: { environment: "sandbox", batch_limit: 0, sweep_time: isoTime(Date.now()) }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "sweep" },
+    { label: "payment-cleanup-zero-older-than", service: SERVICES.PAYMENT_WORKER, method: "Cleanup", body: { older_than: "0s", batch_limit: 1 }, apiKey: config.apiKey, expectedStatus: 400, expectedCode: "invalid_argument", op: "paymentcleanup" },
   ];
   for (const row of matrix) {
     const result = expectRejection({ ...expectCommon, ...row });

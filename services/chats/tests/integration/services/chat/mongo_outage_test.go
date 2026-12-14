@@ -16,6 +16,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/tests/integration/support"
 )
@@ -50,7 +51,7 @@ func TestMongoOutageKeepsCachedReadsAndFailsWrites(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cacheClient.Disconnect(context.Background()) })
 
-	svc := chatservice.NewChatService(repo, entries.New(store.NewRedis(cacheClient)), lock.NewRedis(cacheClient), coalescer.NewFlightGroup(), lock.NewPolicy(10*time.Second), slog.New(slog.DiscardHandler), observability.NullTelemetry{})
+	svc := chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries.New(store.NewRedis(cacheClient)), Locker: lock.NewRedis(cacheClient), Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: slog.New(slog.DiscardHandler), Telemetry: observability.NullTelemetry{}})
 	ownerID := owner()
 	chat, err := svc.CreateChat(ctx, ownerID, "a question")
 	if err != nil {
@@ -79,7 +80,7 @@ func TestMongoOutageKeepsCachedReadsAndFailsWrites(t *testing.T) {
 		t.Errorf("ListChats = (%+v, %v), want the cached list", chats, err)
 	}
 
-	_, err = svc.SaveUserMessage(ctx, ownerID, chat.ID, "message-2", "another question", time.Now().UTC())
+	_, err = svc.SaveUserMessage(ctx, services.SaveUserMessageInput{OwnerID: ownerID, ChatID: chat.ID, MessageID: "message-2", Content: "another question", CreatedAt: time.Now().UTC()})
 	if !errors.Is(err, models.ErrUnavailable) {
 		t.Errorf("SaveUserMessage error = %v, want models.ErrUnavailable", err)
 	}

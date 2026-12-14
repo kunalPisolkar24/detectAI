@@ -9,8 +9,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-const dialTimeout = 5 * time.Second
-
 type Client struct {
 	client   *driver.Client
 	database *driver.Database

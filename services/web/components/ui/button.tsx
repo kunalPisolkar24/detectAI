@@ -20,7 +20,7 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-red-400/10 dark:text-red-400 dark:hover:bg-red-400/20 dark:focus-visible:border-red-400/40 dark:focus-visible:ring-red-400/40",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
@@ -31,7 +31,7 @@ const buttonVariants = cva(
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         account:
           "h-auto min-h-10 justify-start gap-3 rounded-lg px-2 py-1.5",
-        "cta-sm": "h-9 gap-1.5 px-2.5 text-2xl",
+        "cta-sm": "h-9 gap-1.5 px-5 text-2xl",
         cta: "h-11 gap-1.5 px-2.5 text-2xl",
         model: "h-11 gap-1.5 px-2.5 text-2xl font-display",
         hero: "h-12 gap-2 px-8 text-3xl hover:scale-105 active:scale-95",

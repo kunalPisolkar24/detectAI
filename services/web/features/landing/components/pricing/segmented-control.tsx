@@ -1,17 +1,6 @@
 import { cn } from "cn";
 
-interface SegmentedControlOption<T extends string> {
-  value: T;
-  label: string;
-  badge?: string;
-}
-
-interface SegmentedControlProps<T extends string> {
-  value: T;
-  options: readonly SegmentedControlOption<T>[];
-  onChange: (value: T) => void;
-  className?: string;
-}
+import type { SegmentedControlProps } from "./interfaces";
 
 export function SegmentedControl<T extends string>({
   value,

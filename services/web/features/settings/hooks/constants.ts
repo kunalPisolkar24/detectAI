@@ -1,0 +1,6 @@
+export const LOGOUT_ENDPOINTS = {
+  logout: "/api/session/logout",
+  logoutAll: "/api/session/logout-all",
+} as const
+
+export const LOGOUT_ERROR = "Unable to sign out. Please try again."

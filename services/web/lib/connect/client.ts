@@ -1,31 +1,11 @@
-type ConnectErrorPayload = {
-  code?: string
-  message?: string
-}
-
-export class ConnectError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly status: number,
-    readonly oauthError?: string,
-  ) {
-    super(message)
-    this.name = "ConnectError"
-  }
-}
-
-export type ConnectClient = {
-  call<T>(procedure: string, body: object, headers?: Record<string, string>): Promise<T>
-}
+import { ConnectError } from "./errors"
+import type { CreateConnectClientOptions } from "./interfaces"
+import type { ConnectClient, ConnectErrorPayload } from "./types"
 
 export function createConnectClient({
   baseUrl,
   headers = {},
-}: {
-  baseUrl: string
-  headers?: Record<string, string>
-}): ConnectClient {
+}: CreateConnectClientOptions): ConnectClient {
   const root = baseUrl.replace(/\/$/, "")
 
   return {

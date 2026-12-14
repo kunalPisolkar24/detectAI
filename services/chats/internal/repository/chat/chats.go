@@ -16,10 +16,9 @@ import (
 )
 
 func (r *Mongo) CreateChat(ctx context.Context, ownerID, title string) (chatmodels.Chat, error) {
-	start := time.Now()
-	chat, err := r.createChat(ctx, ownerID, title)
-	r.record(observability.DatastoreOperationCreateChat, err, start)
-	return chat, err
+	return r.recorded(observability.DatastoreOperationCreateChat, func() (chatmodels.Chat, error) {
+		return r.createChat(ctx, ownerID, title)
+	})
 }
 
 func (r *Mongo) createChat(ctx context.Context, ownerID, title string) (chatmodels.Chat, error) {
@@ -38,10 +37,9 @@ func (r *Mongo) createChat(ctx context.Context, ownerID, title string) (chatmode
 }
 
 func (r *Mongo) Chat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
-	start := time.Now()
-	chat, err := r.chat(ctx, ownerID, chatID)
-	r.record(observability.DatastoreOperationChat, err, start)
-	return chat, err
+	return r.recorded(observability.DatastoreOperationChat, func() (chatmodels.Chat, error) {
+		return r.chat(ctx, ownerID, chatID)
+	})
 }
 
 func (r *Mongo) chat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
@@ -57,10 +55,9 @@ func (r *Mongo) chat(ctx context.Context, ownerID, chatID string) (chatmodels.Ch
 }
 
 func (r *Mongo) Chats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
-	start := time.Now()
-	chats, err := r.listChats(ctx, ownerID, limit)
-	r.record(observability.DatastoreOperationChats, err, start)
-	return chats, err
+	return r.recorded(observability.DatastoreOperationChats, func() ([]chatmodels.ChatSummary, error) {
+		return r.listChats(ctx, ownerID, limit)
+	})
 }
 
 func (r *Mongo) listChats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
@@ -82,10 +79,9 @@ func (r *Mongo) listChats(ctx context.Context, ownerID string, limit int) ([]cha
 }
 
 func (r *Mongo) RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {
-	start := time.Now()
-	summary, err := r.renameChat(ctx, ownerID, chatID, title)
-	r.record(observability.DatastoreOperationRenameChat, err, start)
-	return summary, err
+	return r.recorded(observability.DatastoreOperationRenameChat, func() (chatmodels.ChatSummary, error) {
+		return r.renameChat(ctx, ownerID, chatID, title)
+	})
 }
 
 func (r *Mongo) renameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {
@@ -106,9 +102,9 @@ func (r *Mongo) renameChat(ctx context.Context, ownerID, chatID, title string) (
 
 // DeleteChat runs without a transaction.
 func (r *Mongo) DeleteChat(ctx context.Context, ownerID, chatID string) error {
-	start := time.Now()
-	err := r.deleteChat(ctx, ownerID, chatID)
-	r.record(observability.DatastoreOperationDeleteChat, err, start)
+	_, err := r.recorded(observability.DatastoreOperationDeleteChat, func() (struct{}, error) {
+		return struct{}{}, r.deleteChat(ctx, ownerID, chatID)
+	})
 	return err
 }
 

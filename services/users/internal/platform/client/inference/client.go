@@ -15,7 +15,7 @@ import (
 const apiKeyHeader = "x-api-key"
 
 type client struct {
-	rpc     inferencev1connect.AIServiceClient
+	rpc     inferencev1connect.InferenceServiceClient
 	apiKey  string
 	timeout time.Duration
 }
@@ -32,7 +32,7 @@ func New(baseURL, apiKey string, timeout time.Duration, telemetry observability.
 		))
 	}
 	return &client{
-		rpc:     inferencev1connect.NewAIServiceClient(httpClient, baseURL, opts...),
+		rpc:     inferencev1connect.NewInferenceServiceClient(httpClient, baseURL, opts...),
 		apiKey:  apiKey,
 		timeout: timeout,
 	}, nil

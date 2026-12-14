@@ -1,10 +1,7 @@
 import { CircleCheck } from "lucide-react";
 import { cn } from "cn";
 
-interface FeatureListProps {
-  features: readonly string[];
-  className?: string;
-}
+import type { FeatureListProps } from "./interfaces";
 
 export function FeatureList({ features, className }: FeatureListProps) {
   return (

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"fmt"
 	"net/netip"
 	"time"
 
@@ -25,7 +24,6 @@ func (r *AuthStore) RegisterUser(ctx context.Context, user authmodels.User, sess
 		Name:           pgutil.Text(user.Name),
 		Image:          pgutil.Text(user.Image),
 		SessionID:      session.ID,
-		TokenHash:      session.TokenHash,
 		ExpiresAt:      pgutil.Timestamp(session.ExpiresAt),
 		IpAddress:      inetValue(session.IPAddress),
 		UserAgent:      session.UserAgent,
@@ -52,7 +50,6 @@ func (r *AuthStore) RegisterOAuthUser(ctx context.Context, user authmodels.User,
 		Provider:          string(provider),
 		ProviderAccountID: providerAccountID,
 		SessionID:         session.ID,
-		TokenHash:         session.TokenHash,
 		ExpiresAt:         pgutil.Timestamp(session.ExpiresAt),
 		IpAddress:         inetValue(session.IPAddress),
 		UserAgent:         session.UserAgent,
@@ -70,7 +67,6 @@ func (r *AuthStore) CreateSession(ctx context.Context, session authmodels.Sessio
 	err := r.queries.CreateSession(ctx, sqlc.CreateSessionParams{
 		ID:             session.ID,
 		UserID:         session.UserID,
-		TokenHash:      session.TokenHash,
 		ExpiresAt:      pgutil.Timestamp(session.ExpiresAt),
 		IpAddress:      inetValue(session.IPAddress),
 		UserAgent:      session.UserAgent,
@@ -93,7 +89,6 @@ func (r *AuthStore) GetSessionByID(ctx context.Context, id uuid.UUID) (authmodel
 		Session: authmodels.Session{
 			ID:             row.ID,
 			UserID:         row.UserID,
-			TokenHash:      row.TokenHash,
 			ExpiresAt:      row.ExpiresAt.Time,
 			RevokedAt:      pgutil.NullTime(row.RevokedAt),
 			IPAddress:      address(row.IpAddress),
@@ -108,30 +103,15 @@ func (r *AuthStore) GetSessionByID(ctx context.Context, id uuid.UUID) (authmodel
 			CreatedAt:      row.CreatedAt.Time,
 			UpdatedAt:      row.UpdatedAt.Time,
 		},
-		TokenVersion: int(row.TokenVersion),
 	}, nil
 }
 
-func (r *AuthStore) RotateSession(ctx context.Context, id uuid.UUID, newHash []byte, expectedVersion int, newExpiresAt time.Time) error {
-	rotated, err := r.queries.RotateSession(ctx, sqlc.RotateSessionParams{
-		ID:              id,
-		NewHash:         newHash,
-		ExpectedVersion: int32(expectedVersion),
-		NewExpiresAt:    pgutil.Timestamp(newExpiresAt),
-	})
-	if err != nil {
-		return pgutil.Wrap("rotate session", err, models.ErrInvalidToken, nil)
-	}
-	if !rotated {
-		return fmt.Errorf("repository: rotate session: %w", models.ErrInvalidToken)
-	}
-	return nil
-}
-
-func (r *AuthStore) TouchSession(ctx context.Context, id uuid.UUID, seenAt time.Time) (bool, error) {
+func (r *AuthStore) TouchSession(ctx context.Context, id uuid.UUID, seenAt, expiresAt time.Time, maxAge time.Duration) (bool, error) {
 	touched, err := r.queries.TouchSession(ctx, sqlc.TouchSessionParams{
-		ID:     id,
-		SeenAt: pgutil.Timestamp(seenAt),
+		ID:        id,
+		SeenAt:    pgutil.Timestamp(seenAt),
+		ExpiresAt: pgutil.Timestamp(expiresAt),
+		MaxAge:    pgutil.Interval(maxAge),
 	})
 	if err != nil {
 		return false, pgutil.Wrap("touch session", err, nil, nil)
@@ -139,8 +119,8 @@ func (r *AuthStore) TouchSession(ctx context.Context, id uuid.UUID, seenAt time.
 	return touched, nil
 }
 
-func (r *AuthStore) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
-	rows, err := r.queries.ListSessionsForUser(ctx, userID)
+func (r *AuthStore) ListSessionsForUser(ctx context.Context, userID, currentID uuid.UUID) ([]authmodels.SessionSummary, error) {
+	rows, err := r.queries.ListSessionsForUser(ctx, sqlc.ListSessionsForUserParams{UserID: userID, CurrentID: currentID})
 	if err != nil {
 		return nil, pgutil.Wrap("list sessions for user", err, nil, nil)
 	}

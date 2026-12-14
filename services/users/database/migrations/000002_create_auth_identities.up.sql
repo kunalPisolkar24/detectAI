@@ -8,10 +8,9 @@ CREATE TABLE IF NOT EXISTS auth_identities (
     created_at          timestamptz NOT NULL DEFAULT now(),
     updated_at          timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT auth_identities_provider_identity_key UNIQUE (provider, provider_account_id),
-    CONSTRAINT auth_identities_user_provider_key UNIQUE (user_id, provider)
+    CONSTRAINT auth_identities_user_provider_key UNIQUE (user_id, provider),
+    CONSTRAINT auth_identities_credential_hash_key CHECK (provider <> 'credential' OR password_hash IS NOT NULL)
 );
-
-CREATE INDEX IF NOT EXISTS auth_identities_user_id_idx ON auth_identities (user_id);
 
 CREATE OR REPLACE FUNCTION auth_identities_create(
     p_id uuid,
@@ -27,13 +26,11 @@ $$;
 
 CREATE OR REPLACE FUNCTION users_get_credentials_by_email(p_email text)
 RETURNS TABLE (
-    id uuid,
-    password_hash text,
-    token_version integer
+    user_id uuid,
+    password_hash text
 ) LANGUAGE sql AS $$
-    SELECT a.user_id, coalesce(a.password_hash, ''), u.token_version
+    SELECT a.user_id, coalesce(a.password_hash, '')
     FROM auth_identities a
-    JOIN users u ON u.id = a.user_id
     WHERE a.provider = 'credential' AND a.provider_account_id = lower(p_email);
 $$;
 
@@ -67,16 +64,4 @@ RETURNS TABLE (
            a.created_at, a.updated_at
     FROM auth_identities a
     WHERE a.user_id = p_user_id;
-$$;
-
-CREATE OR REPLACE FUNCTION auth_identities_update_email(p_id uuid, p_provider_email text)
-RETURNS void LANGUAGE sql AS $$
-    UPDATE auth_identities a
-    SET provider_email = lower(p_provider_email), updated_at = now()
-    WHERE a.id = p_id;
-$$;
-
-CREATE OR REPLACE FUNCTION auth_identities_delete(p_id uuid)
-RETURNS void LANGUAGE sql AS $$
-    DELETE FROM auth_identities a WHERE a.id = p_id;
 $$;

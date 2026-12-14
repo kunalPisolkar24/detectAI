@@ -11,7 +11,6 @@ import (
 type Session struct {
 	ID             uuid.UUID
 	UserID         uuid.UUID
-	TokenHash      []byte
 	ExpiresAt      time.Time
 	RevokedAt      sql.NullTime
 	IPAddress      netip.Addr
@@ -37,8 +36,7 @@ type ClientInfo struct {
 }
 
 type SessionLookup struct {
-	Session      Session
-	TokenVersion int
+	Session Session
 }
 
 type SessionSummary struct {

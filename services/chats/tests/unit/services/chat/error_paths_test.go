@@ -8,6 +8,8 @@ import (
 	"time"
 
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/services"
 )
 
 var errRepository = errors.New("repository is down")
@@ -43,7 +45,7 @@ func TestRepositoryFaultsPropagateThroughEveryMethod(t *testing.T) {
 			r.chat = func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 				return chatmodels.Chat{ID: chatID, UserID: ownerID}, nil
 			}
-			r.chatHistory = func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
+			r.chatHistory = func(context.Context, chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
 				return nil, "", errRepository
 			}
 			_, _, _, err := newService(r, newFakeCache()).GetChat(ctx, "owner-1", "chat-1")
@@ -64,40 +66,40 @@ func TestRepositoryFaultsPropagateThroughEveryMethod(t *testing.T) {
 			r.saveUserMessage = func(context.Context, string, chatmodels.Message) (chatmodels.Message, error) {
 				return chatmodels.Message{}, errRepository
 			}
-			_, err := newService(r, newFakeCache()).SaveUserMessage(ctx, "owner-1", "chat-1", "m1", "hello", time.Now())
+			_, err := newService(r, newFakeCache()).SaveUserMessage(ctx, services.SaveUserMessageInput{OwnerID: "owner-1", ChatID: "chat-1", MessageID: "m1", Content: "hello", CreatedAt: time.Now()})
 			return err
 		},
 		"SaveAnalysisMessage": func(r *fakeRepository) error {
 			r.saveAnalysisMessage = func(context.Context, string, chatmodels.Message) (chatmodels.Message, error) {
 				return chatmodels.Message{}, errRepository
 			}
-			_, err := newService(r, newFakeCache()).SaveAnalysisMessage(ctx, "owner-1", "chat-1", "m1", time.Now(), &chatmodels.Analysis{
+			_, err := newService(r, newFakeCache()).SaveAnalysisMessage(ctx, services.SaveAnalysisMessageInput{OwnerID: "owner-1", ChatID: "chat-1", MessageID: "m1", CreatedAt: time.Now(), Analysis: &chatmodels.Analysis{
 				State: chatmodels.StateRunning, Model: chatmodels.ModelSpark, SourceMessageID: "source-1",
-			})
+			}})
 			return err
 		},
 		"GetChatHistory / cursor page": func(r *fakeRepository) error {
-			r.chatHistory = func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
+			r.chatHistory = func(context.Context, chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
 				return nil, "", errRepository
 			}
-			_, _, err := newService(r, newFakeCache()).GetChatHistory(ctx, "owner-1", "chat-1", "cursor", 5)
+			_, _, err := newService(r, newFakeCache()).GetChatHistory(ctx, services.GetChatHistoryInput{OwnerID: "owner-1", ChatID: "chat-1", Cursor: "cursor", Limit: 5})
 			return err
 		},
 		"GetChatHistory / meta": func(r *fakeRepository) error {
 			r.chat = func(context.Context, string, string) (chatmodels.Chat, error) {
 				return chatmodels.Chat{}, errRepository
 			}
-			_, _, err := newService(r, newFakeCache()).GetChatHistory(ctx, "owner-1", "chat-1", "", 5)
+			_, _, err := newService(r, newFakeCache()).GetChatHistory(ctx, services.GetChatHistoryInput{OwnerID: "owner-1", ChatID: "chat-1", Cursor: "", Limit: 5})
 			return err
 		},
 		"GetChatHistory / head page": func(r *fakeRepository) error {
 			r.chat = func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 				return chatmodels.Chat{ID: chatID, UserID: ownerID}, nil
 			}
-			r.chatHistory = func(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
+			r.chatHistory = func(context.Context, chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
 				return nil, "", errRepository
 			}
-			_, _, err := newService(r, newFakeCache()).GetChatHistory(ctx, "owner-1", "chat-1", "", 5)
+			_, _, err := newService(r, newFakeCache()).GetChatHistory(ctx, services.GetChatHistoryInput{OwnerID: "owner-1", ChatID: "chat-1", Cursor: "", Limit: 5})
 			return err
 		},
 	} {
@@ -123,7 +125,7 @@ func TestEmptyChatIDsAreRejectedBeforeTheRepository(t *testing.T) {
 	if err := service.DeleteChat(ctx, "owner-1", ""); err == nil {
 		t.Error("DeleteChat with an empty id must fail")
 	}
-	if _, _, err := service.GetChatHistory(ctx, "owner-1", "", "", 5); err == nil {
+	if _, _, err := service.GetChatHistory(ctx, services.GetChatHistoryInput{OwnerID: "owner-1", ChatID: "", Cursor: "", Limit: 5}); err == nil {
 		t.Error("GetChatHistory with an empty id must fail")
 	}
 	if len(repo.calls) != 0 {
@@ -195,9 +197,9 @@ func TestAnAnalysisMessageWithoutAChatIDIsRejected(t *testing.T) {
 	repo := &fakeRepository{}
 	service := newService(repo, newFakeCache())
 
-	_, err := service.SaveAnalysisMessage(context.Background(), "owner-1", "", "m1", time.Now(), &chatmodels.Analysis{
+	_, err := service.SaveAnalysisMessage(context.Background(), services.SaveAnalysisMessageInput{OwnerID: "owner-1", ChatID: "", MessageID: "m1", CreatedAt: time.Now(), Analysis: &chatmodels.Analysis{
 		State: chatmodels.StateRunning, Model: chatmodels.ModelSpark, SourceMessageID: "source-1",
-	})
+	}})
 	if err == nil {
 		t.Fatal("SaveAnalysisMessage with an empty chat id must fail validation")
 	}
@@ -219,7 +221,7 @@ func TestTrimPageRejectsAnUnencodableTimestamp(t *testing.T) {
 	}}
 	service := newService(repo, entries)
 
-	_, _, err := service.GetChatHistory(context.Background(), "owner-1", "chat-1", "", 1)
+	_, _, err := service.GetChatHistory(context.Background(), services.GetChatHistoryInput{OwnerID: "owner-1", ChatID: "chat-1", Cursor: "", Limit: 1})
 	if err == nil {
 		t.Fatal("GetChatHistory = nil error, want the unencodable cursor failure")
 	}

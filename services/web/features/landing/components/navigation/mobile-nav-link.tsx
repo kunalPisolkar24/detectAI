@@ -1,17 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
 import { cn } from "cn";
 
 import { IconTile } from "@/components/ui/icon-tile";
 
-interface MobileNavLinkProps {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-  onNavigate?: () => void;
-}
+import type { MobileNavLinkProps } from "./interfaces";
 
 export function MobileNavLink({
   href,

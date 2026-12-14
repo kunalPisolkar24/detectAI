@@ -10,13 +10,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm/types"
 )
 
-const SSMPrefix = "/detectai/chats/"
-
-// ParametersClient is the transport interface; the SDK ships no service-wide equivalent.
-type ParametersClient interface {
-	GetParametersByPath(ctx context.Context, params *ssm.GetParametersByPathInput, optFns ...func(*ssm.Options)) (*ssm.GetParametersByPathOutput, error)
-}
-
 type ParameterStoreAdapter struct {
 	client ParametersClient
 }

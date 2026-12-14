@@ -1,6 +1,6 @@
 # RPC API
 
-The contract is `proto/ai_service.proto`: package `inference.v1`, service `AIService`, two methods. This page is the client-facing view; the pinned semantics are in [specification/api-contract.md](../../specification/api-contract.md).
+The contract is `proto/inference/inference_service.proto`: package `inference.v1`, service `InferenceService`, two methods. This page is the client-facing view; the pinned semantics are in [specification/api-contract.md](../../specification/api-contract.md).
 
 ## Methods
 
@@ -40,7 +40,7 @@ All confidences are percentages rounded to one decimal. `confidence_score` mirro
 | `grpc.health.v1.Health/Check`, `/Watch` | no |
 | reflection (dev only) | no |
 
-A missing or wrong key answers `UNAUTHENTICATED`. `Check` reports `SERVING` for `''` and `inference.v1.AIService`; unknown service names report `NOT_FOUND`.
+A missing or wrong key answers `UNAUTHENTICATED`. `Check` reports `SERVING` for `''` and `inference.v1.InferenceService`; unknown service names report `NOT_FOUND`.
 
 ## Errors
 
@@ -60,7 +60,7 @@ A missing or wrong key answers `UNAUTHENTICATED`. `Check` reports `SERVING` for 
 ```sh
 grpcurl -plaintext -H "x-api-key: $API_KEY" \
   -d '{"text":"Some text","model_id":"spark"}' \
-  localhost:50051 inference.v1.AIService/Detect
+  localhost:50051 inference.v1.InferenceService/Detect
 ```
 
 ## Next

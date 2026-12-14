@@ -16,7 +16,10 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
-	usersv1connect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	authconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/auth/usersv1connect"
+	chatsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/chats/usersv1connect"
+	inferenceconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/inference/usersv1connect"
+	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
 type scope string
@@ -28,26 +31,28 @@ const (
 
 // A procedure that is not listed is not limited.
 var scopeByProcedure = map[string]scope{
-	usersv1connect.UserServiceGetMeProcedure:                scopeRead,
-	usersv1connect.AuthServiceRegisterProcedure:             scopeWrite,
-	usersv1connect.AuthServiceLoginProcedure:                scopeWrite,
-	usersv1connect.AuthServiceRefreshProcedure:              scopeWrite,
-	usersv1connect.AuthServiceOAuthSignInProcedure:          scopeWrite,
-	usersv1connect.UserServiceLogoutProcedure:               scopeWrite,
-	usersv1connect.UserServiceLogoutAllProcedure:            scopeWrite,
-	usersv1connect.UserServiceListSessionsProcedure:         scopeRead,
-	usersv1connect.UserServiceRevokeSessionProcedure:        scopeWrite,
-	usersv1connect.UserServiceGetUsageProcedure:             scopeRead,
-	usersv1connect.ChatServiceCreateChatProcedure:           scopeWrite,
-	usersv1connect.ChatServiceGetChatProcedure:              scopeRead,
-	usersv1connect.ChatServiceListChatsProcedure:            scopeRead,
-	usersv1connect.ChatServiceRenameChatProcedure:           scopeWrite,
-	usersv1connect.ChatServiceDeleteChatProcedure:           scopeWrite,
-	usersv1connect.ChatServiceSaveUserMessageProcedure:      scopeWrite,
-	usersv1connect.ChatServiceSaveAnalysisMessageProcedure:  scopeWrite,
-	usersv1connect.ChatServiceGetChatHistoryProcedure:       scopeRead,
-	usersv1connect.InferenceServiceDetectProcedure:          scopeWrite,
-	usersv1connect.InferenceServiceAnalyzeDocumentProcedure: scopeWrite,
+	userconnect.UserServiceGetMeProcedure:                     scopeRead,
+	authconnect.AuthServiceRegisterProcedure:                  scopeWrite,
+	authconnect.AuthServiceLoginProcedure:                     scopeWrite,
+	authconnect.AuthServiceOAuthSignInProcedure:               scopeWrite,
+	userconnect.UserServiceLogoutProcedure:                    scopeWrite,
+	userconnect.UserServiceLogoutAllProcedure:                 scopeWrite,
+	userconnect.UserServiceListSessionsProcedure:              scopeRead,
+	userconnect.UserServiceRevokeSessionProcedure:             scopeWrite,
+	userconnect.UserServiceGetUsageProcedure:                  scopeRead,
+	userconnect.UserServiceUpdateProfileProcedure:             scopeWrite,
+	userconnect.UserServiceListLinkedAccountsProcedure:        scopeRead,
+	userconnect.UserServiceLinkOAuthAccountProcedure:          scopeWrite,
+	chatsconnect.ChatServiceCreateChatProcedure:               scopeWrite,
+	chatsconnect.ChatServiceGetChatProcedure:                  scopeRead,
+	chatsconnect.ChatServiceListChatsProcedure:                scopeRead,
+	chatsconnect.ChatServiceRenameChatProcedure:               scopeWrite,
+	chatsconnect.ChatServiceDeleteChatProcedure:               scopeWrite,
+	chatsconnect.ChatServiceSaveUserMessageProcedure:          scopeWrite,
+	chatsconnect.ChatServiceSaveAnalysisMessageProcedure:      scopeWrite,
+	chatsconnect.ChatServiceGetChatHistoryProcedure:           scopeRead,
+	inferenceconnect.InferenceServiceDetectProcedure:          scopeWrite,
+	inferenceconnect.InferenceServiceAnalyzeDocumentProcedure: scopeWrite,
 }
 
 type Limits struct {

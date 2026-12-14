@@ -1,47 +1,16 @@
 package repository_test
 
 import (
-	"context"
 	"testing"
-	"time"
 
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
+	"github.com/kunalPisolkar24/detectAI/services/chats/tests/support"
 )
 
-type recordingTelemetry struct {
-	operations []string
-	results    []observability.DatastoreResult
-}
-
-var _ observability.Telemetry = (*recordingTelemetry)(nil)
-
-func (r *recordingTelemetry) TrackRPC(ctx context.Context, _ string) (context.Context, func(observability.RPCStatus)) {
-	return ctx, func(observability.RPCStatus) {}
-}
-
-func (r *recordingTelemetry) RecordRPC(string, observability.RPCStatus, time.Duration) {}
-
-func (r *recordingTelemetry) RecordCacheOp(string, observability.CacheResult, time.Duration) {}
-
-func (r *recordingTelemetry) RecordDatastoreOp(operation string, result observability.DatastoreResult, _ time.Duration) {
-	r.operations = append(r.operations, operation)
-	r.results = append(r.results, result)
-}
-
-func (r *recordingTelemetry) RecordRateLimitRefusal(string)    {}
-func (r *recordingTelemetry) RecordValidationRejection(string) {}
-
-func (r *recordingTelemetry) Shutdown(context.Context) error { return nil }
-
-type datastoreOp struct {
-	operation string
-	result    observability.DatastoreResult
-}
-
 func TestTheRepositoryRecordsEveryOperationAndItsOutcome(t *testing.T) {
-	recorder := &recordingTelemetry{}
+	recorder := &testsupport.RecordingTelemetry{}
 	repo, err := chatrepo.New(testContext(t), connectContainer(t).Database(), recorder)
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -59,24 +28,25 @@ func TestTheRepositoryRecordsEveryOperationAndItsOutcome(t *testing.T) {
 		t.Fatal("Chat answered without an error, want the missing chat refused")
 	}
 
-	want := []datastoreOp{
-		{observability.DatastoreOperationCreateChat, observability.DatastoreOK},
-		{observability.DatastoreOperationChat, observability.DatastoreOK},
-		{observability.DatastoreOperationChat, observability.DatastoreNotFound},
+	want := []testsupport.DatastoreOperation{
+		{Operation: observability.DatastoreOperationCreateChat, Result: observability.DatastoreOK},
+		{Operation: observability.DatastoreOperationChat, Result: observability.DatastoreOK},
+		{Operation: observability.DatastoreOperationChat, Result: observability.DatastoreNotFound},
 	}
-	if len(recorder.operations) != len(want) {
-		t.Fatalf("datastore operations = %v, want %v", recorder.operations, want)
+	got := recorder.DatastoreOperations()
+	if len(got) != len(want) {
+		t.Fatalf("datastore operations = %v, want %v", got, want)
 	}
 	for index, expected := range want {
-		if recorder.operations[index] != expected.operation || recorder.results[index] != expected.result {
+		if got[index].Operation != expected.Operation || got[index].Result != expected.Result {
 			t.Errorf("datastore operation %d = %s/%s, want %s/%s", index,
-				recorder.operations[index], recorder.results[index], expected.operation, expected.result)
+				got[index].Operation, got[index].Result, expected.Operation, expected.Result)
 		}
 	}
 }
 
 func TestTheRepositoryRecordsAConflictOutcome(t *testing.T) {
-	recorder := &recordingTelemetry{}
+	recorder := &testsupport.RecordingTelemetry{}
 	repo, err := chatrepo.New(testContext(t), connectContainer(t).Database(), recorder)
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -124,8 +94,9 @@ func TestTheRepositoryRecordsAConflictOutcome(t *testing.T) {
 		t.Fatal("the terminal write answered without an error, want the conflict refused")
 	}
 
-	last := datastoreOp{recorder.operations[len(recorder.operations)-1], recorder.results[len(recorder.results)-1]}
-	want := datastoreOp{observability.DatastoreOperationSaveAnalysisMessage, observability.DatastoreConflict}
+	operations := recorder.DatastoreOperations()
+	last := operations[len(operations)-1]
+	want := testsupport.DatastoreOperation{Operation: observability.DatastoreOperationSaveAnalysisMessage, Result: observability.DatastoreConflict}
 	if last != want {
 		t.Errorf("the last operation = %+v, want %+v", last, want)
 	}

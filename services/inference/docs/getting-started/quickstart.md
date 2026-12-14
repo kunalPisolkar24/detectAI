@@ -20,7 +20,7 @@ The server binds `GRPC_PORT`, default `50051`. Logs say which plane resolved, wh
 grpcurl -plaintext localhost:50051 grpc.health.v1.Health/Check
 ```
 
-Both `''` and `inference.v1.AIService` report `SERVING`. Health is open — no key needed.
+Both `''` and `inference.v1.InferenceService` report `SERVING`. Health is open — no key needed.
 
 ## 3. Load the key
 
@@ -36,7 +36,7 @@ set -a; . infra/environments/.env; set +a
 grpcurl -plaintext \
   -H "x-api-key: $API_KEY" \
   -d '{"text":"The report was drafted by a language model.","model_id":"spark"}' \
-  localhost:50051 inference.v1.AIService/Detect
+  localhost:50051 inference.v1.InferenceService/Detect
 ```
 
 The answer carries both confidences as 0–100 percentages, the AI flag, and one highlight span per scored region. Leaving `model_id` empty selects `spark`.
@@ -47,7 +47,7 @@ The answer carries both confidences as 0–100 percentages, the AI flag, and one
 grpcurl -plaintext \
   -H "x-api-key: $API_KEY" \
   -d '{"text":"A longer document goes here.","model_id":"spark"}' \
-  localhost:50051 inference.v1.AIService/AnalyzeDocument
+  localhost:50051 inference.v1.InferenceService/AnalyzeDocument
 ```
 
 You get a `started` event (character and chunk counts), up to 20 coalesced `progress` events, and one `result` event with the same verdict shape as `Detect`.

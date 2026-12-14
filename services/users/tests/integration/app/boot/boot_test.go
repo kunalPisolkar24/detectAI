@@ -31,7 +31,6 @@ func TestRunReportsServerFailure(t *testing.T) {
 	t.Setenv("REDIS_ENDPOINT", rd.Endpoint)
 	t.Setenv("API_KEY", "boot-test-api-key-1234")
 	t.Setenv("GOOGLE_CLIENT_ID", "boot-test-google-client-id")
-	t.Setenv("TOKEN_SIGNING_KEY", "bG9jYWwtZGV2LW9ubHktc2lnbmluZy1zZWVkLTMyYng")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 
 	err = boot.Run()
@@ -57,7 +56,6 @@ func TestRunWithDownstreamAndGeoConfigured(t *testing.T) {
 	t.Setenv("REDIS_ENDPOINT", rd.Endpoint)
 	t.Setenv("API_KEY", "boot-test-api-key-1234")
 	t.Setenv("GOOGLE_CLIENT_ID", "boot-test-google-client-id")
-	t.Setenv("TOKEN_SIGNING_KEY", "bG9jYWwtZGV2LW9ubHktc2lnbmluZy1zZWVkLTMyYng")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	t.Setenv("GEO_TRACKING_ENABLED", "true")
 	t.Setenv("IPGEOLOCATION_API_KEY", "geo-test-key-0123456789")
@@ -88,7 +86,6 @@ func TestRunReportsDatabaseFailure(t *testing.T) {
 	t.Setenv("REDIS_ENDPOINT", rd.Endpoint)
 	t.Setenv("API_KEY", "boot-test-api-key-1234")
 	t.Setenv("GOOGLE_CLIENT_ID", "boot-test-google-client-id")
-	t.Setenv("TOKEN_SIGNING_KEY", "bG9jYWwtZGV2LW9ubHktc2lnbmluZy1zZWVkLTMyYng")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 
 	err = boot.Run()
@@ -114,7 +111,6 @@ func TestRunWithTelemetryEndpointDown(t *testing.T) {
 	t.Setenv("REDIS_ENDPOINT", rd.Endpoint)
 	t.Setenv("API_KEY", "boot-test-api-key-1234")
 	t.Setenv("GOOGLE_CLIENT_ID", "boot-test-google-client-id")
-	t.Setenv("TOKEN_SIGNING_KEY", "bG9jYWwtZGV2LW9ubHktc2lnbmluZy1zZWVkLTMyYng")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
 	t.Setenv("NEW_RELIC_LICENSE_KEY", "boot-test-license-key-16")
 

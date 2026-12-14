@@ -36,7 +36,7 @@ func newCore(ctx context.Context, cfg config.Config, flick string, lifecycle *Li
 		return nil, fmt.Errorf("boot: observability: %w", err)
 	}
 	client := usersclient.New(cfg.UsersBaseURL, cfg.UsersAPIKey, obs)
-	paymentsConsumer := payments.NewPayments(client, config.EnvironmentFor(flick))
+	paymentsConsumer := payments.NewPayments(client, cfg.PaddleEnvironment)
 	registry := consumers.NewRegistry(map[string]contracts.Consumer{
 		cfg.PaymentsQueueARN: paymentsConsumer,
 	})

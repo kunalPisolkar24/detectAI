@@ -32,8 +32,8 @@ from app.boot.serving.grpc import build_server
 from app.boot.serving.lifecycle import serve
 from app.config import Settings
 from app.observability import build_observability_service
-from proto import ai_service_pb2 as pb
-from proto import ai_service_pb2_grpc
+from proto.inference import inference_service_pb2 as pb
+from proto.inference import inference_service_pb2_grpc
 
 from .conftest import BlockingEngine, StubEngine, build_analysis
 
@@ -152,7 +152,7 @@ async def _probe(port: int) -> None:
     async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
         health = cast(Any, health_pb2_grpc.HealthStub(channel))
         await health.Check(health_pb2.HealthCheckRequest(service=""))
-        detect = ai_service_pb2_grpc.AIServiceStub(channel).Detect
+        detect = inference_service_pb2_grpc.InferenceServiceStub(channel).Detect
         await detect(
             pb.DetectRequest(text="a handful of words to analyse"),
             metadata=(("x-api-key", _BOOT_KEY),),
@@ -177,7 +177,7 @@ def test_the_wired_build_traces_the_rpc_and_leaves_the_probes_out(
         wiring.observability.shutdown()
 
     spans = _spans()
-    assert [span.name for span in spans] == ["/inference.v1.AIService/Detect"]
+    assert [span.name for span in spans] == ["/inference.v1.InferenceService/Detect"]
     attributes = _attributes(spans[0])
     assert attributes["model.id"] == "spark"
     assert attributes["model.revision"]
@@ -193,7 +193,7 @@ def test_a_rejected_call_is_traced_as_a_failure(receiver: str) -> None:
     async def scenario() -> None:
         async for port in _serve(wiring, analysis):
             async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-                detect = ai_service_pb2_grpc.AIServiceStub(channel).Detect
+                detect = inference_service_pb2_grpc.InferenceServiceStub(channel).Detect
                 with pytest.raises(aio.AioRpcError):
                     await detect(pb.DetectRequest(text="x"))
 
@@ -203,7 +203,7 @@ def test_a_rejected_call_is_traced_as_a_failure(receiver: str) -> None:
         wiring.observability.shutdown()
 
     spans = _spans()
-    assert [span.name for span in spans] == ["/inference.v1.AIService/Detect"]
+    assert [span.name for span in spans] == ["/inference.v1.InferenceService/Detect"]
     assert _status_code(spans[0]) == grpc.StatusCode.UNAUTHENTICATED.value[0]
     # New Relic reads the span status as the error flag.
     assert spans[0].status.code == 2
@@ -246,7 +246,7 @@ def test_a_disconnected_stream_is_traced_as_cancelled(receiver: str) -> None:
     async def scenario() -> None:
         async for port in _serve(wiring, analysis):
             async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-                call = ai_service_pb2_grpc.AIServiceStub(channel).AnalyzeDocument(
+                call = inference_service_pb2_grpc.InferenceServiceStub(channel).AnalyzeDocument(
                     pb.AnalyzeDocumentRequest(text="a handful of words to analyse"),
                     metadata=(("x-api-key", _BOOT_KEY),),
                 )
@@ -267,6 +267,6 @@ def test_a_disconnected_stream_is_traced_as_cancelled(receiver: str) -> None:
         wiring.observability.shutdown()
 
     spans = _spans()
-    assert [span.name for span in spans] == ["/inference.v1.AIService/AnalyzeDocument"]
+    assert [span.name for span in spans] == ["/inference.v1.InferenceService/AnalyzeDocument"]
     assert spans[0].status.code == 2
     assert spans[0].status.message == "CANCELLED"

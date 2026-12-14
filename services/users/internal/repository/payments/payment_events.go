@@ -84,10 +84,11 @@ func (r *PaymentStore) MarkPaymentEventFailed(ctx context.Context, eventID, fail
 	}), nil, nil)
 }
 
-func (r *PaymentStore) SetPaymentEventStatus(ctx context.Context, eventID, status string) error {
+func (r *PaymentStore) SetPaymentEventStatus(ctx context.Context, eventID, status, reason string) error {
 	return pgutil.Wrap("set payment event status", r.queries.SetPaymentEventStatus(ctx, sqlc.SetPaymentEventStatusParams{
 		EventID:     eventID,
 		EventStatus: status,
+		Reason:      reason,
 	}), nil, nil)
 }
 

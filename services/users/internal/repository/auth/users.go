@@ -21,7 +21,7 @@ func (r *AuthStore) GetUserByID(ctx context.Context, id uuid.UUID) (authmodels.U
 	}
 	return userFrom(
 		row.ID, row.Email, row.Name, row.FirstName, row.LastName, row.Image,
-		row.EmailVerifiedAt, row.TokenVersion, row.CreatedAt, row.UpdatedAt,
+		row.EmailVerifiedAt, row.CreatedAt, row.UpdatedAt,
 	), nil
 }
 
@@ -32,7 +32,7 @@ func (r *AuthStore) GetUserByEmail(ctx context.Context, email string) (authmodel
 	}
 	return userFrom(
 		row.ID, row.Email, row.Name, row.FirstName, row.LastName, row.Image,
-		row.EmailVerifiedAt, row.TokenVersion, row.CreatedAt, row.UpdatedAt,
+		row.EmailVerifiedAt, row.CreatedAt, row.UpdatedAt,
 	), nil
 }
 
@@ -42,9 +42,8 @@ func (r *AuthStore) GetCredentialsByEmail(ctx context.Context, email string) (au
 		return authmodels.Credentials{}, pgutil.Wrap("get credentials by email", err, models.ErrNotFound, nil)
 	}
 	return authmodels.Credentials{
-		UserID:       row.ID,
+		UserID:       row.UserID,
 		PasswordHash: row.PasswordHash,
-		TokenVersion: int(row.TokenVersion),
 	}, nil
 }
 
@@ -67,15 +66,10 @@ func (r *AuthStore) SetEmailVerified(ctx context.Context, id uuid.UUID, verified
 	return pgutil.Wrap("set email verified", err, nil, nil)
 }
 
-func (r *AuthStore) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	return pgutil.Wrap("delete user", r.queries.DeleteUser(ctx, id), nil, nil)
-}
-
 func userFrom(
 	id uuid.UUID,
 	email, name, firstName, lastName, image string,
 	verifiedAt pgtype.Timestamptz,
-	tokenVersion int32,
 	createdAt, updatedAt pgtype.Timestamptz,
 ) authmodels.User {
 	return authmodels.User{
@@ -87,7 +81,6 @@ func userFrom(
 		Image:           pgutil.NullString(image),
 		EmailVerifiedAt: pgutil.NullTime(verifiedAt),
 		PasswordHash:    sql.NullString{},
-		TokenVersion:    int(tokenVersion),
 		CreatedAt:       createdAt.Time,
 		UpdatedAt:       updatedAt.Time,
 	}

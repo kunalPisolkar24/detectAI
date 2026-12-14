@@ -13,6 +13,12 @@ import (
 // rules (existence, staleness, transitions) stay in ProcessBatch. The
 // returned reason is a fixed category for logs; empty means acceptable.
 func validateIngestPayload(event paymentmodels.PaymentEvent) string {
+	if event.OccurredAt.IsZero() {
+		return "missing_occurred_at"
+	}
+	if event.OccurredAt.After(time.Now().Add(5 * time.Minute)) {
+		return "future_occurred_at"
+	}
 	parsed, err := parsePaddleEvent(event.Payload)
 	if err != nil {
 		return "malformed_payload"
@@ -54,6 +60,26 @@ func validateIngestPayload(event paymentmodels.PaymentEvent) string {
 	case strings.HasPrefix(event.EventType, "customer."):
 		if firstNonEmpty(parsed.CustomerID, event.CustomerID.String) == "" {
 			return "missing_customer_id"
+		}
+	case strings.HasPrefix(event.EventType, "address."):
+		if parsed.AddressID == "" {
+			return "missing_address_id"
+		}
+		if firstNonEmpty(parsed.CustomerID, event.CustomerID.String) == "" {
+			return "missing_customer_id"
+		}
+		if parsed.CountryCode == "" {
+			return "missing_country_code"
+		}
+	case strings.HasPrefix(event.EventType, "payment_method."):
+		if parsed.PaymentMethodID == "" {
+			return "missing_payment_method_id"
+		}
+		if firstNonEmpty(parsed.CustomerID, event.CustomerID.String) == "" {
+			return "missing_customer_id"
+		}
+		if event.EventType != "payment_method.deleted" && parsed.PaymentMethodType == "" {
+			return "missing_payment_method_type"
 		}
 	}
 	return ""

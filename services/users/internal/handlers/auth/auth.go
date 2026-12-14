@@ -5,15 +5,15 @@ import (
 	"context"
 	"errors"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/apierrors"
-	authintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	client "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/client"
 
 	"connectrpc.com/connect"
 
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	authsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/auth"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	authv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/auth"
+	authconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/auth/usersv1connect"
+	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
 )
 
 type Auth struct {
@@ -21,13 +21,13 @@ type Auth struct {
 	oauth *authsvc.OAuthService
 }
 
-var _ usersv1connect.AuthServiceHandler = (*Auth)(nil)
+var _ authconnect.AuthServiceHandler = (*Auth)(nil)
 
 func NewAuth(auth *authsvc.AuthService, oauth *authsvc.OAuthService) *Auth {
 	return &Auth{auth: auth, oauth: oauth}
 }
 
-func (a *Auth) Register(ctx context.Context, req *connect.Request[usersv1.RegisterRequest]) (*connect.Response[usersv1.AuthSession], error) {
+func (a *Auth) Register(ctx context.Context, req *connect.Request[authv1.RegisterRequest]) (*connect.Response[authv1.AuthSession], error) {
 	if a.auth == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -39,7 +39,7 @@ func (a *Auth) Register(ctx context.Context, req *connect.Request[usersv1.Regist
 	return connect.NewResponse(authSessionProto(session)), nil
 }
 
-func (a *Auth) Login(ctx context.Context, req *connect.Request[usersv1.LoginRequest]) (*connect.Response[usersv1.AuthSession], error) {
+func (a *Auth) Login(ctx context.Context, req *connect.Request[authv1.LoginRequest]) (*connect.Response[authv1.AuthSession], error) {
 	if a.auth == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -50,22 +50,7 @@ func (a *Auth) Login(ctx context.Context, req *connect.Request[usersv1.LoginRequ
 	return connect.NewResponse(authSessionProto(session)), nil
 }
 
-func (a *Auth) Refresh(ctx context.Context, req *connect.Request[usersv1.RefreshRequest]) (*connect.Response[usersv1.AccessToken], error) {
-	if a.auth == nil {
-		return nil, apierrors.Unimplemented()
-	}
-	id, err := authintercept.SessionID(req.Header())
-	if err != nil {
-		return nil, err
-	}
-	token, err := a.auth.Refresh(ctx, id)
-	if err != nil {
-		return nil, apierrors.ConnectError(err)
-	}
-	return connect.NewResponse(accessTokenProto(token)), nil
-}
-
-func (a *Auth) OAuthSignIn(ctx context.Context, req *connect.Request[usersv1.OAuthSignInRequest]) (*connect.Response[usersv1.AuthSession], error) {
+func (a *Auth) OAuthSignIn(ctx context.Context, req *connect.Request[userv1.OAuthSignInRequest]) (*connect.Response[authv1.AuthSession], error) {
 	if a.oauth == nil {
 		return nil, apierrors.Unimplemented()
 	}
@@ -81,20 +66,23 @@ func (a *Auth) OAuthSignIn(ctx context.Context, req *connect.Request[usersv1.OAu
 	return connect.NewResponse(authSessionProto(session)), nil
 }
 
-func oauthInput(req *usersv1.OAuthSignInRequest) (authmodels.Provider, string, error) {
-	invalid := connect.NewError(connect.CodeInvalidArgument, errors.New("invalid argument"))
+func oauthInput(req *userv1.OAuthSignInRequest) (authmodels.Provider, string, error) {
 	if req == nil {
-		return "", "", invalid
+		return "", "", connect.NewError(connect.CodeInvalidArgument, errors.New("invalid argument"))
 	}
-	switch req.GetProvider() {
-	case usersv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE:
-		if token := req.GetIdToken(); token != "" {
-			return authmodels.ProviderGoogle, token, nil
+	return oauthCredential(req.GetProvider(), req.GetIdToken(), req.GetAccessToken())
+}
+
+func oauthCredential(provider userv1.OAuthProvider, idToken, accessToken string) (authmodels.Provider, string, error) {
+	switch provider {
+	case userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE:
+		if idToken != "" {
+			return authmodels.ProviderGoogle, idToken, nil
 		}
-	case usersv1.OAuthProvider_OAUTH_PROVIDER_GITHUB:
-		if token := req.GetAccessToken(); token != "" {
-			return authmodels.ProviderGitHub, token, nil
+	case userv1.OAuthProvider_OAUTH_PROVIDER_GITHUB:
+		if accessToken != "" {
+			return authmodels.ProviderGitHub, accessToken, nil
 		}
 	}
-	return "", "", invalid
+	return "", "", connect.NewError(connect.CodeInvalidArgument, errors.New("invalid argument"))
 }

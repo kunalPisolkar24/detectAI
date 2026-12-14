@@ -13,9 +13,6 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
     discount_minor   bigint NOT NULL,
     tax_minor        bigint NOT NULL,
     total_minor      bigint NOT NULL,
-    balance_minor    bigint,
-    fee_minor        bigint,
-    earnings_minor   bigint,
     billed_at        timestamptz,
     last_event_id    text NOT NULL,
     last_occurred_at timestamptz NOT NULL,
@@ -25,13 +22,7 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
 );
 
 CREATE INDEX IF NOT EXISTS payment_transactions_user_idx
-    ON payment_transactions (user_id, created_at DESC);
-
-CREATE INDEX IF NOT EXISTS payment_transactions_subscription_idx
-    ON payment_transactions (environment, subscription_id);
-
-CREATE INDEX IF NOT EXISTS payment_transactions_customer_idx
-    ON payment_transactions (environment, customer_id);
+    ON payment_transactions (user_id, billed_at DESC NULLS LAST, transaction_id DESC);
 
 CREATE OR REPLACE FUNCTION payment_transactions_upsert(
     p_environment text,
@@ -48,9 +39,6 @@ CREATE OR REPLACE FUNCTION payment_transactions_upsert(
     p_discount_minor bigint,
     p_tax_minor bigint,
     p_total_minor bigint,
-    p_balance_minor bigint,
-    p_fee_minor bigint,
-    p_earnings_minor bigint,
     p_billed_at timestamptz,
     p_last_event_id text,
     p_last_occurred_at timestamptz
@@ -58,17 +46,16 @@ CREATE OR REPLACE FUNCTION payment_transactions_upsert(
     INSERT INTO payment_transactions (
         environment, transaction_id, user_id, subscription_id, customer_id, address_id,
         status, origin, invoice_number, currency_code, subtotal_minor, discount_minor,
-        tax_minor, total_minor, balance_minor, fee_minor, earnings_minor, billed_at,
-        last_event_id, last_occurred_at
+        tax_minor, total_minor, billed_at, last_event_id, last_occurred_at
     )
     VALUES (
         p_environment, p_transaction_id, p_user_id, p_subscription_id, p_customer_id,
         p_address_id, p_status, p_origin, p_invoice_number, p_currency_code,
-        p_subtotal_minor, p_discount_minor, p_tax_minor, p_total_minor, p_balance_minor,
-        p_fee_minor, p_earnings_minor, p_billed_at, p_last_event_id, p_last_occurred_at
+        p_subtotal_minor, p_discount_minor, p_tax_minor, p_total_minor, p_billed_at,
+        p_last_event_id, p_last_occurred_at
     )
     ON CONFLICT (environment, transaction_id) DO UPDATE
-    SET user_id = excluded.user_id,
+    SET user_id = coalesce(payment_transactions.user_id, excluded.user_id),
         subscription_id = excluded.subscription_id,
         customer_id = excluded.customer_id,
         address_id = excluded.address_id,
@@ -80,13 +67,12 @@ CREATE OR REPLACE FUNCTION payment_transactions_upsert(
         discount_minor = excluded.discount_minor,
         tax_minor = excluded.tax_minor,
         total_minor = excluded.total_minor,
-        balance_minor = excluded.balance_minor,
-        fee_minor = excluded.fee_minor,
-        earnings_minor = excluded.earnings_minor,
         billed_at = excluded.billed_at,
         last_event_id = excluded.last_event_id,
         last_occurred_at = excluded.last_occurred_at,
-        updated_at = now();
+        updated_at = now()
+    WHERE excluded.last_occurred_at > payment_transactions.last_occurred_at
+       OR excluded.last_event_id = payment_transactions.last_event_id;
 $$;
 
 CREATE OR REPLACE FUNCTION payment_transactions_get(p_environment text, p_transaction_id text)
@@ -105,9 +91,6 @@ RETURNS TABLE (
     discount_minor bigint,
     tax_minor bigint,
     total_minor bigint,
-    balance_minor bigint,
-    fee_minor bigint,
-    earnings_minor bigint,
     billed_at timestamptz,
     last_event_id text,
     last_occurred_at timestamptz,
@@ -116,14 +99,22 @@ RETURNS TABLE (
 ) LANGUAGE sql AS $$
     SELECT t.environment, t.transaction_id, t.user_id, t.subscription_id, t.customer_id,
            t.address_id, t.status, t.origin, t.invoice_number, t.currency_code,
-           t.subtotal_minor, t.discount_minor, t.tax_minor, t.total_minor, t.balance_minor,
-           t.fee_minor, t.earnings_minor, t.billed_at, t.last_event_id, t.last_occurred_at,
-           t.created_at, t.updated_at
+           t.subtotal_minor, t.discount_minor, t.tax_minor, t.total_minor, t.billed_at,
+           t.last_event_id, t.last_occurred_at, t.created_at, t.updated_at
     FROM payment_transactions t
     WHERE t.environment = p_environment AND t.transaction_id = p_transaction_id;
 $$;
 
-CREATE OR REPLACE FUNCTION payment_transactions_for_user(p_user_id uuid, p_limit integer)
+CREATE OR REPLACE FUNCTION payment_transactions_list(
+    p_user_id uuid,
+    p_environment text,
+    p_statuses text[],
+    p_billed_from timestamptz,
+    p_billed_to timestamptz,
+    p_invoice_contains text,
+    p_offset integer,
+    p_limit integer
+)
 RETURNS TABLE (
     environment text,
     transaction_id text,
@@ -139,9 +130,6 @@ RETURNS TABLE (
     discount_minor bigint,
     tax_minor bigint,
     total_minor bigint,
-    balance_minor bigint,
-    fee_minor bigint,
-    earnings_minor bigint,
     billed_at timestamptz,
     last_event_id text,
     last_occurred_at timestamptz,
@@ -150,11 +138,36 @@ RETURNS TABLE (
 ) LANGUAGE sql AS $$
     SELECT t.environment, t.transaction_id, t.user_id, t.subscription_id, t.customer_id,
            t.address_id, t.status, t.origin, t.invoice_number, t.currency_code,
-           t.subtotal_minor, t.discount_minor, t.tax_minor, t.total_minor, t.balance_minor,
-           t.fee_minor, t.earnings_minor, t.billed_at, t.last_event_id, t.last_occurred_at,
-           t.created_at, t.updated_at
+           t.subtotal_minor, t.discount_minor, t.tax_minor, t.total_minor, t.billed_at,
+           t.last_event_id, t.last_occurred_at, t.created_at, t.updated_at
     FROM payment_transactions t
     WHERE t.user_id = p_user_id
-    ORDER BY t.created_at DESC
-    LIMIT LEAST(GREATEST(p_limit, 1), 10000);
+      AND (p_environment IS NULL OR p_environment = '' OR t.environment = p_environment)
+      AND (p_statuses IS NULL OR cardinality(p_statuses) = 0 OR t.status = ANY (p_statuses))
+      AND (p_billed_from IS NULL OR t.billed_at >= p_billed_from)
+      AND (p_billed_to IS NULL OR t.billed_at < p_billed_to)
+      AND (p_invoice_contains IS NULL OR p_invoice_contains = ''
+           OR t.invoice_number ILIKE '%' || p_invoice_contains || '%')
+    ORDER BY t.billed_at DESC NULLS LAST, t.transaction_id DESC
+    LIMIT LEAST(GREATEST(COALESCE(p_limit, 20), 1), 100)
+    OFFSET GREATEST(COALESCE(p_offset, 0), 0);
+$$;
+
+CREATE OR REPLACE FUNCTION payment_transactions_count(
+    p_user_id uuid,
+    p_environment text,
+    p_statuses text[],
+    p_billed_from timestamptz,
+    p_billed_to timestamptz,
+    p_invoice_contains text
+) RETURNS bigint LANGUAGE sql AS $$
+    SELECT count(*)::bigint
+    FROM payment_transactions t
+    WHERE t.user_id = p_user_id
+      AND (p_environment IS NULL OR p_environment = '' OR t.environment = p_environment)
+      AND (p_statuses IS NULL OR cardinality(p_statuses) = 0 OR t.status = ANY (p_statuses))
+      AND (p_billed_from IS NULL OR t.billed_at >= p_billed_from)
+      AND (p_billed_to IS NULL OR t.billed_at < p_billed_to)
+      AND (p_invoice_contains IS NULL OR p_invoice_contains = ''
+           OR t.invoice_number ILIKE '%' || p_invoice_contains || '%');
 $$;

@@ -9,12 +9,15 @@ the time-triggered caller, `workers` is the queue-triggered one.
 
 | Queue | Consumer | Downstream call | Purpose |
 |---|---|---|---|
-| `payment_events.fifo` | `payments` | `PaymentService.IngestEvent` on users | store verified Paddle webhooks for batch processing |
+| `payment_events.fifo` | `payments` | `PaymentWorkerService.IngestEvent` on users | store verified Paddle webhooks for batch processing |
 
 Every call carries `x-api-key` and the Connect JSON protocol header. The
 `workers` secret `USERS_API_KEY` must have the same value as the users
-service `API_KEY`. Payment events are ingested with the environment derived
-from this service's plane (`dev` → `sandbox`, `prod` → `production`).
+service `API_KEY`. Payment events are ingested with the `PADDLE_ENVIRONMENT`
+configured for this deployment (`sandbox` or `production`); it must match the
+users service environment. Structurally invalid events — unmappable here, or
+rejected by users as `invalid_argument` — are dropped deliberately instead of
+redelivered; all other failures stay queued for retry.
 
 ## Planes
 

@@ -9,15 +9,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 )
 
-const SecretsName = "detectai/chats/secrets"
-
-const fetchFix = "apply the plane it reads (make secrets-apply) and check the runtime role"
-
-// SecretsClient is the transport interface; the SDK ships no service-wide equivalent.
-type SecretsClient interface {
-	GetSecretValue(ctx context.Context, params *secretsmanager.GetSecretValueInput, optFns ...func(*secretsmanager.Options)) (*secretsmanager.GetSecretValueOutput, error)
-}
-
 type SecretsManagerAdapter struct {
 	client SecretsClient
 	name   string

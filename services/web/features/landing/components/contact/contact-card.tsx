@@ -3,13 +3,9 @@ import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { IconTile } from "@/components/ui/icon-tile";
 
-import { CONTACT_EMAIL, type ContactChannel } from "../../constants";
+import { CONTACT_EMAIL } from "../../constants";
 import { contactMailto } from "../../utils/contact-mailto";
-
-interface ContactCardProps {
-  channel: ContactChannel;
-  index?: number;
-}
+import type { ContactCardProps } from "./interfaces";
 
 export function ContactCard({ channel, index = 0 }: ContactCardProps) {
   const href = contactMailto(channel.subject);

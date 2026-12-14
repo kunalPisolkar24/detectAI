@@ -7,11 +7,12 @@ import (
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
+	authv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/auth"
+	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
 )
 
-func userProto(user authmodels.User) *usersv1.User {
-	return &usersv1.User{
+func userProto(user authmodels.User) *userv1.User {
+	return &userv1.User{
 		Id:            user.ID.String(),
 		Email:         user.Email,
 		Name:          user.Name.String,
@@ -23,8 +24,8 @@ func userProto(user authmodels.User) *usersv1.User {
 	}
 }
 
-func usageProto(view usageservice.View) *usersv1.Usage {
-	return &usersv1.Usage{
+func usageProto(view usageservice.View) *userv1.Usage {
+	return &userv1.Usage{
 		DailyCount: int32(view.DailyCount),
 		TotalCount: view.TotalCount,
 		Remaining:  int32(view.Remaining),
@@ -33,12 +34,12 @@ func usageProto(view usageservice.View) *usersv1.Usage {
 	}
 }
 
-func sessionProto(session authmodels.SessionSummary, currentID uuid.UUID) *usersv1.Session {
+func sessionProto(session authmodels.SessionSummary, currentID uuid.UUID) *userv1.Session {
 	ip := ""
 	if session.IPAddress.IsValid() {
 		ip = session.IPAddress.String()
 	}
-	return &usersv1.Session{
+	return &userv1.Session{
 		Id:             session.ID.String(),
 		CreatedAt:      timestamppb.New(session.CreatedAt),
 		LastSeenAt:     timestamppb.New(session.LastSeenAt),
@@ -54,16 +55,36 @@ func sessionProto(session authmodels.SessionSummary, currentID uuid.UUID) *users
 	}
 }
 
-func authSessionProto(session services.AuthSession) *usersv1.AuthSession {
-	return &usersv1.AuthSession{
-		SessionId: session.SessionID.String(),
-		User:      userProto(session.User),
+func providerProto(provider authmodels.Provider) userv1.OAuthProvider {
+	switch provider {
+	case authmodels.ProviderGoogle:
+		return userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE
+	case authmodels.ProviderGitHub:
+		return userv1.OAuthProvider_OAUTH_PROVIDER_GITHUB
+	default:
+		return userv1.OAuthProvider_OAUTH_PROVIDER_UNSPECIFIED
 	}
 }
 
-func accessTokenProto(token services.AccessToken) *usersv1.AccessToken {
-	return &usersv1.AccessToken{
-		AccessToken: token.Value,
-		ExpiresIn:   int64(token.ExpiresIn.Seconds()),
+func linkedAccountProto(identity authmodels.Identity) *userv1.LinkedAccount {
+	return &userv1.LinkedAccount{
+		Provider:      providerProto(identity.Provider),
+		ProviderEmail: identity.ProviderEmail.String,
+		ConnectedAt:   timestamppb.New(identity.CreatedAt),
+	}
+}
+
+func linkedAccountsProto(identities []authmodels.Identity) []*userv1.LinkedAccount {
+	items := make([]*userv1.LinkedAccount, 0, len(identities))
+	for _, identity := range identities {
+		items = append(items, linkedAccountProto(identity))
+	}
+	return items
+}
+
+func authSessionProto(session services.AuthSession) *authv1.AuthSession {
+	return &authv1.AuthSession{
+		SessionId: session.SessionID.String(),
+		User:      userProto(session.User),
 	}
 }

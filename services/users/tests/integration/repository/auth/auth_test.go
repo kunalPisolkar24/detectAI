@@ -42,7 +42,6 @@ func testSession(userID uuid.UUID, expiresAt time.Time) authmodels.Session {
 	return authmodels.Session{
 		ID:         uuid.New(),
 		UserID:     userID,
-		TokenHash:  []byte("token-hash-" + uuid.NewString()),
 		ExpiresAt:  expiresAt,
 		CreatedAt:  time.Now(),
 		DeviceType: "desktop",
@@ -97,16 +96,6 @@ func TestRegisterOAuthUserAndIdentities(t *testing.T) {
 	if err != nil || len(identities) != 1 {
 		t.Fatalf("ListAuthIdentitiesForUser = (%+v, %v)", identities, err)
 	}
-	if err := repo.UpdateAuthIdentityEmail(ctx, identity.ID, "new@example.com"); err != nil {
-		t.Fatalf("UpdateAuthIdentityEmail: %v", err)
-	}
-	updated, err := repo.GetAuthIdentity(ctx, authmodels.ProviderGoogle, "google-123")
-	if err != nil || updated.ProviderEmail.String != "new@example.com" {
-		t.Fatalf("updated identity = (%+v, %v)", updated, err)
-	}
-	if err := repo.DeleteAuthIdentity(ctx, identity.ID); err != nil {
-		t.Fatalf("DeleteAuthIdentity: %v", err)
-	}
 }
 
 func TestSessionLifecycle(t *testing.T) {
@@ -124,26 +113,42 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 
 	now := time.Now()
-	touched, err := repo.TouchSession(ctx, session.ID, now)
+	touched, err := repo.TouchSession(ctx, session.ID, now, now.Add(7*24*time.Hour), 14*24*time.Hour)
 	if err != nil || !touched {
 		t.Fatalf("TouchSession = (%v, %v), want true", touched, err)
 	}
-
-	if err := repo.RotateSession(ctx, session.ID, []byte("rotated-hash"), lookup.TokenVersion, now.Add(2*time.Hour)); err != nil {
-		t.Fatalf("RotateSession: %v", err)
+	slid, err := repo.GetSessionByID(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("GetSessionByID after slide: %v", err)
 	}
-	rotated, err := repo.GetSessionByID(ctx, session.ID)
-	if err != nil || string(rotated.Session.TokenHash) != "rotated-hash" {
-		t.Fatalf("rotated session = (%s, %v)", rotated.Session.TokenHash, err)
+	if delta := slid.Session.ExpiresAt.Sub(slid.Session.CreatedAt); delta < 7*24*time.Hour-time.Minute || delta > 7*24*time.Hour+time.Minute {
+		t.Fatalf("slid expiry-created = %v, want ~7d", delta)
+	}
+
+	// A touch asking for +30d with a 1h max age clamps to created_at + 1h.
+	now = time.Now()
+	touched, err = repo.TouchSession(ctx, session.ID, now, now.Add(30*24*time.Hour), time.Hour)
+	if err != nil || !touched {
+		t.Fatalf("TouchSession clamp = (%v, %v), want true", touched, err)
+	}
+	clamped, err := repo.GetSessionByID(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("GetSessionByID after clamp: %v", err)
+	}
+	if delta := clamped.Session.ExpiresAt.Sub(clamped.Session.CreatedAt); delta < time.Hour-time.Minute || delta > time.Hour+time.Minute {
+		t.Fatalf("clamped expiry-created = %v, want ~1h", delta)
 	}
 
 	second := testSession(user.ID, time.Now().Add(time.Hour))
 	if err := repo.CreateSession(ctx, second); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
-	sessions, err := repo.ListSessionsForUser(ctx, user.ID)
+	sessions, err := repo.ListSessionsForUser(ctx, user.ID, second.ID)
 	if err != nil || len(sessions) != 2 {
 		t.Fatalf("ListSessionsForUser = (%d sessions, %v), want 2", len(sessions), err)
+	}
+	if sessions[0].ID != second.ID {
+		t.Fatalf("ListSessionsForUser first = %v, want current session %v first despite older activity", sessions[0].ID, second.ID)
 	}
 
 	if err := repo.RevokeSession(ctx, second.ID, user.ID); err != nil {
@@ -188,16 +193,17 @@ func TestProfileVerificationAndCleanup(t *testing.T) {
 		t.Fatalf("updated user = (%+v, %v)", updated, err)
 	}
 
+	if err := repo.UpdateUserProfile(ctx, user.ID, "Patricia", "", "", ""); err != nil {
+		t.Fatalf("UpdateUserProfile name only: %v", err)
+	}
+	renamed, err := repo.GetUserByID(ctx, user.ID)
+	if err != nil || renamed.Name.String != "Patricia" || renamed.FirstName.String != "New" || renamed.LastName.String != "Name" || renamed.Image.String != "img" {
+		t.Fatalf("renamed user = (%+v, %v), want only name changed", renamed, err)
+	}
+
 	deleted, err := repo.CleanupExpiredSessions(ctx, 10)
 	if err != nil || deleted != 1 {
 		t.Fatalf("CleanupExpiredSessions = (%d, %v), want 1", deleted, err)
-	}
-
-	if err := repo.DeleteUser(ctx, user.ID); err != nil {
-		t.Fatalf("DeleteUser: %v", err)
-	}
-	if _, err := repo.GetUserByID(ctx, user.ID); !errors.Is(err, models.ErrNotFound) {
-		t.Fatalf("deleted user error = %v, want ErrNotFound", err)
 	}
 }
 

@@ -1,17 +1,8 @@
-import type { IconSvgElement } from "@hugeicons/react";
-import type { LucideIcon } from "lucide-react";
-
 import { FadeIn } from "@/components/motion/fade-in";
 import { GradientPill } from "@/components/ui/gradient-pill";
 import { GradientText } from "@/components/ui/gradient-text";
 
-interface LegalHeroProps {
-  badge: string;
-  title: string;
-  description: string;
-  icon?: LucideIcon;
-  hugeIcon?: IconSvgElement;
-}
+import type { LegalHeroProps } from "./interfaces";
 
 export function LegalHero({
   badge,

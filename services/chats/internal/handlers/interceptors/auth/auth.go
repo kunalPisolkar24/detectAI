@@ -3,15 +3,9 @@ package auth
 import (
 	"context"
 	"crypto/subtle"
-	"errors"
 	"strings"
 
 	"connectrpc.com/connect"
-)
-
-const (
-	apiKeyHeader = "x-api-key"
-	userIDHeader = "x-user-id"
 )
 
 type ownerKey struct{}
@@ -19,7 +13,7 @@ type ownerKey struct{}
 func OwnerFrom(ctx context.Context) (string, error) {
 	ownerID, ok := ctx.Value(ownerKey{}).(string)
 	if !ok || ownerID == "" {
-		return "", connect.NewError(connect.CodeUnauthenticated, errors.New("missing user id"))
+		return "", connect.NewError(connect.CodeUnauthenticated, errMissingUserID)
 	}
 	return ownerID, nil
 }
@@ -28,11 +22,11 @@ func NewAuthInterceptor(apiKey string) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			if !credentialMatches(apiKey, req.Header().Get(apiKeyHeader)) {
-				return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid or missing API key"))
+				return nil, connect.NewError(connect.CodeUnauthenticated, errInvalidAPIKey)
 			}
 			ownerID := strings.TrimSpace(req.Header().Get(userIDHeader))
 			if ownerID == "" {
-				return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing user id"))
+				return nil, connect.NewError(connect.CodeUnauthenticated, errMissingUserID)
 			}
 			return next(context.WithValue(ctx, ownerKey{}, ownerID), req)
 		}

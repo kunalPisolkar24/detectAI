@@ -11,6 +11,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/coalescer"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
@@ -26,7 +27,7 @@ type fakeRepository struct {
 	deleteChat          func(ctx context.Context, ownerID, chatID string) error
 	saveUserMessage     func(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error)
 	saveAnalysisMessage func(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error)
-	chatHistory         func(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error)
+	chatHistory         func(ctx context.Context, in chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error)
 
 	calls []string
 }
@@ -87,12 +88,12 @@ func (f *fakeRepository) SaveAnalysisMessage(ctx context.Context, ownerID string
 	return f.saveAnalysisMessage(ctx, ownerID, msg)
 }
 
-func (f *fakeRepository) ChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error) {
+func (f *fakeRepository) ChatHistory(ctx context.Context, in chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
 	f.calls = append(f.calls, "ChatHistory")
 	if f.chatHistory == nil {
 		return nil, "", nil
 	}
-	return f.chatHistory(ctx, ownerID, chatID, cursor, limit)
+	return f.chatHistory(ctx, in)
 }
 
 func countOf(calls []string, name string) int {
@@ -225,8 +226,8 @@ func (f *fakeCache) ClearMissing(_ context.Context, ownerID, chatID string) erro
 	return nil
 }
 
-func newService(repo chatrepo.Repository, cachePlane services.Cache) *chatservice.ChatService {
-	return chatservice.NewChatService(repo, cachePlane, lock.Null{}, coalescer.NewFlightGroup(), testPolicy(), slog.New(slog.DiscardHandler), observability.NullTelemetry{})
+func newService(repo chatrepo.Repository, cachePlane entries.Cache) *chatservice.ChatService {
+	return chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: cachePlane, Locker: lock.Null{}, Flights: coalescer.NewFlightGroup(), Policy: testPolicy(), Logger: slog.New(slog.DiscardHandler), Telemetry: observability.NullTelemetry{}})
 }
 
 func testPolicy() lock.Policy {
@@ -275,7 +276,7 @@ func TestCreateChatRejectsAnEmptyMessage(t *testing.T) {
 	service := newService(repo, newFakeCache())
 
 	_, err := service.CreateChat(context.Background(), "owner-1", "   ")
-	var validation *services.ValidationError
+	var validation *chatmodels.ValidationError
 	if !errors.As(err, &validation) {
 		t.Fatalf("err = %v, want a validation error", err)
 	}
@@ -289,8 +290,8 @@ func TestGetChatServesTheSecondCallFromTheCache(t *testing.T) {
 		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 			return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "a title"}, nil
 		},
-		chatHistory: func(_ context.Context, _ string, chatID, _ string, _ int) ([]chatmodels.Message, string, error) {
-			return []chatmodels.Message{{ID: "m1", ChatID: chatID, Role: chatmodels.RoleUser, Content: "hello"}}, "cursor-1", nil
+		chatHistory: func(_ context.Context, in chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
+			return []chatmodels.Message{{ID: "m1", ChatID: in.ChatID, Role: chatmodels.RoleUser, Content: "hello"}}, "cursor-1", nil
 		},
 	}
 	service := newService(repo, newFakeCache())
@@ -392,7 +393,7 @@ func TestRenameChatRejectsAnEmptyTitle(t *testing.T) {
 	service := newService(repo, newFakeCache())
 
 	_, err := service.RenameChat(context.Background(), "owner-1", "chat-1", "  ")
-	var validation *services.ValidationError
+	var validation *chatmodels.ValidationError
 	if !errors.As(err, &validation) {
 		t.Fatalf("err = %v, want a validation error", err)
 	}
@@ -427,14 +428,14 @@ func TestSaveUserMessageValidatesAndInvalidates(t *testing.T) {
 	entries := newFakeCache()
 	service := newService(repo, entries)
 
-	if _, err := service.SaveUserMessage(context.Background(), "owner-1", "chat-1", "m1", "", time.Time{}); err == nil {
+	if _, err := service.SaveUserMessage(context.Background(), services.SaveUserMessageInput{OwnerID: "owner-1", ChatID: "chat-1", MessageID: "m1", Content: "", CreatedAt: time.Time{}}); err == nil {
 		t.Fatal("SaveUserMessage = nil error, want a validation failure")
 	}
 	if len(repo.calls) != 0 {
 		t.Errorf("repository calls = %v, want none", repo.calls)
 	}
 
-	if _, err := service.SaveUserMessage(context.Background(), "owner-1", "chat-1", "m1", "hello", time.Time{}); err != nil {
+	if _, err := service.SaveUserMessage(context.Background(), services.SaveUserMessageInput{OwnerID: "owner-1", ChatID: "chat-1", MessageID: "m1", Content: "hello", CreatedAt: time.Time{}}); err != nil {
 		t.Fatalf("SaveUserMessage: %v", err)
 	}
 	if !slices.Contains(entries.invalidated, "chat:chat-1") {
@@ -446,12 +447,12 @@ func TestSaveAnalysisMessageRejectsACompletionWithoutAResult(t *testing.T) {
 	repo := &fakeRepository{}
 	service := newService(repo, newFakeCache())
 
-	_, err := service.SaveAnalysisMessage(context.Background(), "owner-1", "chat-1", "a1", time.Time{}, &chatmodels.Analysis{
+	_, err := service.SaveAnalysisMessage(context.Background(), services.SaveAnalysisMessageInput{OwnerID: "owner-1", ChatID: "chat-1", MessageID: "a1", CreatedAt: time.Time{}, Analysis: &chatmodels.Analysis{
 		State:           chatmodels.StateCompleted,
 		Model:           chatmodels.ModelSpark,
 		SourceMessageID: "m1",
-	})
-	var validation *services.ValidationError
+	}})
+	var validation *chatmodels.ValidationError
 	if !errors.As(err, &validation) {
 		t.Fatalf("err = %v, want a validation error", err)
 	}
@@ -465,11 +466,11 @@ func TestSaveAnalysisMessageInvalidatesTheChat(t *testing.T) {
 	entries := newFakeCache()
 	service := newService(repo, entries)
 
-	if _, err := service.SaveAnalysisMessage(context.Background(), "owner-1", "chat-1", "a1", time.Time{}, &chatmodels.Analysis{
+	if _, err := service.SaveAnalysisMessage(context.Background(), services.SaveAnalysisMessageInput{OwnerID: "owner-1", ChatID: "chat-1", MessageID: "a1", CreatedAt: time.Time{}, Analysis: &chatmodels.Analysis{
 		State:           chatmodels.StateRunning,
 		Model:           chatmodels.ModelSpark,
 		SourceMessageID: "m1",
-	}); err != nil {
+	}}); err != nil {
 		t.Fatalf("SaveAnalysisMessage: %v", err)
 	}
 	if !slices.Contains(entries.invalidated, "chat:chat-1") {
@@ -482,16 +483,16 @@ func TestGetChatHistoryCachesTheFirstPageAndBypassesTheCacheForCursorPages(t *te
 		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 			return chatmodels.Chat{ID: chatID, UserID: ownerID}, nil
 		},
-		chatHistory: func(_ context.Context, _ string, chatID, cursor string, _ int) ([]chatmodels.Message, string, error) {
-			if cursor != "" {
-				return []chatmodels.Message{{ID: "m3", ChatID: chatID}}, "cursor-2", nil
+		chatHistory: func(_ context.Context, in chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
+			if in.Cursor != "" {
+				return []chatmodels.Message{{ID: "m3", ChatID: in.ChatID}}, "cursor-2", nil
 			}
-			return []chatmodels.Message{{ID: "m1", ChatID: chatID}}, "cursor-1", nil
+			return []chatmodels.Message{{ID: "m1", ChatID: in.ChatID}}, "cursor-1", nil
 		},
 	}
 	service := newService(repo, newFakeCache())
 
-	messages, cursor, err := service.GetChatHistory(context.Background(), "owner-1", "chat-1", "", 10)
+	messages, cursor, err := service.GetChatHistory(context.Background(), services.GetChatHistoryInput{OwnerID: "owner-1", ChatID: "chat-1", Cursor: "", Limit: 10})
 	if err != nil {
 		t.Fatalf("GetChatHistory: %v", err)
 	}
@@ -502,14 +503,14 @@ func TestGetChatHistoryCachesTheFirstPageAndBypassesTheCacheForCursorPages(t *te
 		t.Errorf("cursor = %q, want %q", cursor, "cursor-1")
 	}
 
-	if _, _, err := service.GetChatHistory(context.Background(), "owner-1", "chat-1", "", 10); err != nil {
+	if _, _, err := service.GetChatHistory(context.Background(), services.GetChatHistoryInput{OwnerID: "owner-1", ChatID: "chat-1", Cursor: "", Limit: 10}); err != nil {
 		t.Fatalf("GetChatHistory: %v", err)
 	}
 	if calls := countOf(repo.calls, "ChatHistory"); calls != 1 {
 		t.Errorf("history reads = %d, want 1; the second first page came from the cache", calls)
 	}
 
-	if _, cursor, err := service.GetChatHistory(context.Background(), "owner-1", "chat-1", "cursor-1", 10); err != nil {
+	if _, cursor, err := service.GetChatHistory(context.Background(), services.GetChatHistoryInput{OwnerID: "owner-1", ChatID: "chat-1", Cursor: "cursor-1", Limit: 10}); err != nil {
 		t.Fatalf("GetChatHistory: %v", err)
 	} else if cursor != "cursor-2" {
 		t.Errorf("cursor = %q, want %q", cursor, "cursor-2")
@@ -524,17 +525,17 @@ func TestGetChatHistoryTrimsTheCachedPageAndDerivesItsCursor(t *testing.T) {
 		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 			return chatmodels.Chat{ID: chatID, UserID: ownerID}, nil
 		},
-		chatHistory: func(_ context.Context, _ string, chatID, _ string, _ int) ([]chatmodels.Message, string, error) {
+		chatHistory: func(_ context.Context, in chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
 			return []chatmodels.Message{
-				{ID: "m3", ChatID: chatID, CreatedAt: time.Date(2026, 1, 2, 3, 0, 3, 0, time.UTC)},
-				{ID: "m2", ChatID: chatID, CreatedAt: time.Date(2026, 1, 2, 3, 0, 2, 0, time.UTC)},
-				{ID: "m1", ChatID: chatID, CreatedAt: time.Date(2026, 1, 2, 3, 0, 1, 0, time.UTC)},
+				{ID: "m3", ChatID: in.ChatID, CreatedAt: time.Date(2026, 1, 2, 3, 0, 3, 0, time.UTC)},
+				{ID: "m2", ChatID: in.ChatID, CreatedAt: time.Date(2026, 1, 2, 3, 0, 2, 0, time.UTC)},
+				{ID: "m1", ChatID: in.ChatID, CreatedAt: time.Date(2026, 1, 2, 3, 0, 1, 0, time.UTC)},
 			}, "cursor-at-m1", nil
 		},
 	}
 	service := newService(repo, newFakeCache())
 
-	messages, cursor, err := service.GetChatHistory(context.Background(), "owner-1", "chat-1", "", 2)
+	messages, cursor, err := service.GetChatHistory(context.Background(), services.GetChatHistoryInput{OwnerID: "owner-1", ChatID: "chat-1", Cursor: "", Limit: 2})
 	if err != nil {
 		t.Fatalf("GetChatHistory: %v", err)
 	}
@@ -557,8 +558,8 @@ func TestACacheReadFaultDegradesToTheRepository(t *testing.T) {
 		chat: func(_ context.Context, ownerID, chatID string) (chatmodels.Chat, error) {
 			return chatmodels.Chat{ID: chatID, UserID: ownerID, Title: "a title"}, nil
 		},
-		chatHistory: func(_ context.Context, _ string, chatID, _ string, _ int) ([]chatmodels.Message, string, error) {
-			return []chatmodels.Message{{ID: "m1", ChatID: chatID}}, "", nil
+		chatHistory: func(_ context.Context, in chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
+			return []chatmodels.Message{{ID: "m1", ChatID: in.ChatID}}, "", nil
 		},
 	}
 	entries := newFakeCache()

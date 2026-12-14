@@ -1,6 +1,6 @@
 DROP FUNCTION IF EXISTS payment_events_cleanup(interval, integer);
 DROP FUNCTION IF EXISTS payment_events_release(text);
-DROP FUNCTION IF EXISTS payment_events_set_status(text, text);
+DROP FUNCTION IF EXISTS payment_events_set_status(text, text, text);
 DROP FUNCTION IF EXISTS payment_events_mark_failed(text, text, timestamptz);
 DROP FUNCTION IF EXISTS payment_events_mark_applied(text, timestamptz);
 DROP FUNCTION IF EXISTS payment_events_claim(integer, interval);

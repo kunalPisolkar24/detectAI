@@ -16,6 +16,7 @@ type Config struct {
 	DrainTimeout              time.Duration
 	UsersBaseURL              string
 	UsersAPIKey               string
+	PaddleEnvironment         string
 	JobTimeout                time.Duration
 	PaymentBatchTimeout       time.Duration
 	SessionCleanupBatchLimit  int
@@ -90,6 +91,16 @@ func Resolve(source Source) (Config, error) {
 		return Config{}, err
 	}
 	cfg.UsersAPIKey = apiKey
+	cfg.PaddleEnvironment = "sandbox"
+	if raw, ok := source.Get("PADDLE_ENVIRONMENT"); ok {
+		environment := strings.TrimSpace(raw)
+		if environment != "" {
+			if environment != "sandbox" && environment != "production" {
+				return Config{}, fmt.Errorf("config: PADDLE_ENVIRONMENT must be sandbox or production; got %q", raw)
+			}
+			cfg.PaddleEnvironment = environment
+		}
+	}
 	if err := resolveDuration(source, "JOB_TIMEOUT", &cfg.JobTimeout); err != nil {
 		return Config{}, err
 	}
@@ -126,14 +137,6 @@ func Resolve(source Source) (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
-}
-
-// EnvironmentFor maps the deployment flick to the users sweep environment.
-func EnvironmentFor(flick string) string {
-	if flick == "prod" {
-		return "production"
-	}
-	return "sandbox"
 }
 
 func resolveObservability(source Source, cfg *Config) error {

@@ -34,7 +34,7 @@ func newCore(ctx context.Context, cfg config.Config, flick string, lifecycle *Li
 	}
 	client := usersclient.New(cfg.UsersBaseURL, cfg.UsersAPIKey, obs)
 	params := jobs.Parameters{
-		SweepEnvironment:          config.EnvironmentFor(flick),
+		SweepEnvironment:          cfg.PaddleEnvironment,
 		SessionCleanupBatchLimit:  cfg.SessionCleanupBatchLimit,
 		PaymentSweepBatchLimit:    cfg.PaymentSweepBatchLimit,
 		PaymentEventsCleanupLimit: cfg.PaymentEventsCleanupLimit,

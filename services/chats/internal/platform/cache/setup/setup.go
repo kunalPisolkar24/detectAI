@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/client"
@@ -17,21 +18,22 @@ type Plane struct {
 	Locker  lock.Locker
 }
 
-// New establishes the cache plane, or degrades to no-op entries and a limiter
-// that always allows when redis is unreachable so the source serves every call.
-func New(ctx context.Context, endpoint string) (Plane, func(context.Context) error) {
-	conn, err := client.Connect(ctx, endpoint)
+// New builds the Redis-backed plane. A malformed endpoint is a permanent
+// misconfiguration and fails; connectivity does not. The ping is diagnostic
+// only: when Redis is unreachable the service runs on Mongo alone and the
+// same client reconnects by itself once Redis returns, while every cache
+// fault is absorbed at the service layer so no RPC fails on Redis.
+func New(ctx context.Context, endpoint string) (Plane, func(context.Context) error, error) {
+	conn, err := client.New(endpoint)
 	if err != nil {
-		slog.Warn("redis unavailable; running without cache", "error", err)
-		return Plane{
-			Entries: entries.Null{},
-			Limiter: limiter.Null{},
-			Locker:  lock.Null{},
-		}, func(context.Context) error { return nil }
+		return Plane{}, nil, fmt.Errorf("redis: setup: %w", err)
+	}
+	if err := conn.Ping(ctx); err != nil {
+		slog.Warn("redis unavailable at boot; continuing on mongo only, will reconnect", "error", err)
 	}
 	return Plane{
 		Entries: entries.New(store.NewRedis(conn)),
 		Limiter: limiter.NewRedis(conn),
 		Locker:  lock.NewRedis(conn),
-	}, conn.Disconnect
+	}, conn.Disconnect, nil
 }

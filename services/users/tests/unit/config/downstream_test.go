@@ -17,11 +17,10 @@ func (m mapSource) Get(key string) (string, bool) {
 
 func baseSource() mapSource {
 	return mapSource{
-		"DATABASE_URL":      "postgresql://users:local-dev-password-16-chars@localhost:5432/users_db?sslmode=disable",
-		"REDIS_ENDPOINT":    "redis://localhost:6379",
-		"API_KEY":           "local-dev-api-key-16-chars",
-		"GOOGLE_CLIENT_ID":  "local-dev-google-client-id",
-		"TOKEN_SIGNING_KEY": "bG9jYWwtZGV2LW9ubHktc2lnbmluZy1zZWVkLTMyYng",
+		"DATABASE_URL":     "postgresql://users:local-dev-password-16-chars@localhost:5432/users_db?sslmode=disable",
+		"REDIS_ENDPOINT":   "redis://localhost:6379",
+		"API_KEY":          "local-dev-api-key-16-chars",
+		"GOOGLE_CLIENT_ID": "local-dev-google-client-id",
 	}
 }
 

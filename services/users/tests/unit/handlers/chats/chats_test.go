@@ -19,7 +19,7 @@ import (
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	chatsservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/chats"
 	chatv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/chats"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	chatsconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/chats/usersv1connect"
 )
 
 const testAPIKey = "users-inbound-key-16"
@@ -96,24 +96,24 @@ func (f *fakeChatsClient) GetChatHistory(_ context.Context, _ string, req *chatv
 	return &chatv1.GetChatHistoryResponse{Messages: []*chatv1.Message{{Id: "msg-1", ChatId: req.GetChatId()}}, NextCursor: "cursor-2"}, nil
 }
 
-func newClient(t *testing.T) usersv1connect.ChatServiceClient {
+func newClient(t *testing.T) chatsconnect.ChatServiceClient {
 	t.Helper()
 	return newClientWith(t, &fakeChatsClient{})
 }
 
-func newClientWith(t *testing.T, fake *fakeChatsClient) usersv1connect.ChatServiceClient {
+func newClientWith(t *testing.T, fake *fakeChatsClient) chatsconnect.ChatServiceClient {
 	t.Helper()
 	handler := chathandlers.NewChat(chatsservice.NewService(fake))
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
 	)
-	path, h := usersv1connect.NewChatServiceHandler(handler, interceptors)
+	path, h := chatsconnect.NewChatServiceHandler(handler, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, h)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return usersv1connect.NewChatServiceClient(srv.Client(), srv.URL)
+	return chatsconnect.NewChatServiceClient(srv.Client(), srv.URL)
 }
 
 func createRequest(apiKey string, sessionID uuid.UUID) *connect.Request[chatv1.CreateChatRequest] {

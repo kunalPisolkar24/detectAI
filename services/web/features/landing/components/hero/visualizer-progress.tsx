@@ -2,9 +2,7 @@
 
 import { m } from "framer-motion";
 
-interface VisualizerProgressProps {
-  active?: boolean;
-}
+import type { VisualizerProgressProps } from "./interfaces";
 
 export function VisualizerProgress({ active = true }: VisualizerProgressProps) {
   return (

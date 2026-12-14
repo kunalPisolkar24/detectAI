@@ -3,14 +3,10 @@ package adapters
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
-
-// flushTimeout caps every single flush inside the server's drain window.
-const flushTimeout = 5 * time.Second
 
 type TracesAdapter struct {
 	exporter    sdktrace.SpanExporter

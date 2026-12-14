@@ -5,8 +5,6 @@ package support
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
@@ -35,13 +33,13 @@ import (
 	paymenthandlers "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/oauth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/setup"
 	chatsclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/chats"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	inferenceclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/inference"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/db/sqlc"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
@@ -52,6 +50,7 @@ import (
 	chatsservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/chats"
 	inferenceservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/inference"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
+	paymentscache "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments/cache"
 	usageservice "github.com/kunalPisolkar24/detectAI/services/users/internal/services/usage"
 )
 
@@ -196,7 +195,11 @@ func Redis(t testing.TB) *RedisFixture {
 			redisErr = err
 			return
 		}
-		plane, _ := setup.New(ctx, endpoint)
+		plane, _, err := setup.New(ctx, endpoint)
+		if err != nil {
+			redisErr = err
+			return
+		}
 		redisShared = &RedisFixture{
 			Container: container,
 			Endpoint:  endpoint,
@@ -285,29 +288,18 @@ func NewStack(t testing.TB) *Stack {
 	cachedUsers := authcache.NewCachedUsers(repo, rd.Plane.Store, rd.Plane.Locker, policy, 3*time.Second, flights, telemetry)
 	cachedSessions := authcache.NewCachedSessions(repo, rd.Plane.Store, rd.Plane.Locker, policy, 3*time.Second, flights, telemetry)
 
-	seed := make([]byte, ed25519.SeedSize)
-	if _, err := rand.Read(seed); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	access, err := token.NewAccessIssuer(ed25519.NewKeyFromSeed(seed), 15*time.Minute)
-	if err != nil {
-		t.Fatalf("access issuer: %v", err)
-	}
-	refresh, err := token.NewRefreshTokens(720 * time.Hour)
-	if err != nil {
-		t.Fatalf("refresh tokens: %v", err)
-	}
 	verifier, err := oauth.New("integration-google-client-id")
 	if err != nil {
 		t.Fatalf("oauth verifier: %v", err)
 	}
 
 	locator := geo.Null{}
-	authService := auth.NewAuthService(cachedUsers, cachedSessions, password.New(), access, refresh, 15*time.Minute, rd.Plane.Locker, policy, locator)
+	authService := auth.NewAuthService(cachedUsers, cachedSessions, password.New(), 7*24*time.Hour, locator)
 	userService := auth.NewUserService(cachedUsers, cachedSessions, cachedUsers)
-	oauthService := auth.NewOAuthService(cachedUsers, repo, cachedSessions, verifier, refresh, locator)
-	paymentService := payments.NewPaymentService(repo, repo, repo, cachedUsers, telemetry)
-	usageService := usageservice.NewService(repo, repo, 100, telemetry)
+	oauthService := auth.NewOAuthService(cachedUsers, repo, cachedSessions, verifier, 7*24*time.Hour, locator)
+	cachedSubscriptions := paymentscache.NewCachedSubscriptions(repo, rd.Plane.Store, rd.Plane.Locker, policy, 3*time.Second, flights, telemetry)
+	paymentService := payments.NewPaymentService(repo, repo, cachedSubscriptions, repo, repo, repo, paddle.Null{}, cachedUsers, cachedSubscriptions, telemetry, "production")
+	usageService := usageservice.NewService(repo, cachedSubscriptions, 100, telemetry, "production")
 	chatsService := chatsservice.NewService(chatsclient.Null{})
 	inferenceService := inferenceservice.NewService(inferenceclient.Null{}, usageService)
 
@@ -316,8 +308,9 @@ func NewStack(t testing.TB) *Stack {
 	engine := router.New(
 		pg.Client,
 		authhandlers.NewAuth(authService, oauthService),
-		authhandlers.NewUser(userService, usageService),
+		authhandlers.NewUser(userService, usageService, oauthService),
 		paymenthandlers.NewPayment(paymentService),
+		paymenthandlers.NewWorker(paymentService),
 		chathandlers.NewChat(chatsService),
 		inferencehandlers.NewInference(inferenceService),
 		TestAPIKey,
@@ -325,7 +318,7 @@ func NewStack(t testing.TB) *Stack {
 		rateLimiter,
 		clientinfo.NewClientInfoInterceptor(),
 		clientinfo.NewClientInfoStreamingInterceptor(),
-		activity.NewSessionActivityInterceptor(repo, rd.Plane.Store, discard),
+		activity.NewSessionActivityInterceptor(repo, rd.Plane.Store, discard, 7*24*time.Hour, 14*24*time.Hour),
 		telemetry,
 	)
 

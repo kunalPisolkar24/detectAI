@@ -36,7 +36,7 @@ func newRepoWithUser(t *testing.T) (*repository.Postgres, uuid.UUID) {
 		UpdatedAt:    time.Now(),
 	}
 	session := authmodels.Session{
-		ID: uuid.New(), UserID: user.ID, TokenHash: []byte("h"),
+		ID: uuid.New(), UserID: user.ID,
 		ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),
 		DeviceType: "desktop",
 	}
@@ -63,9 +63,23 @@ func TestCustomersAddressesSubscriptionsTransactions(t *testing.T) {
 	if err != nil || gotCustomer.UserID != userID {
 		t.Fatalf("GetPaymentCustomer = (%+v, %v)", gotCustomer, err)
 	}
-	customers, err := repo.ListPaymentCustomersForUser(ctx, userID)
-	if err != nil || len(customers) != 1 {
-		t.Fatalf("ListPaymentCustomersForUser = (%+v, %v)", customers, err)
+	method := paymentmodels.PaymentMethod{
+		Environment: "production", PaymentMethodID: "paymtd-1", CustomerID: "cus-1",
+		Type: "card", Brand: sql.NullString{String: "visa", Valid: true},
+		Last4:       sql.NullString{String: "4242", Valid: true},
+		ExpiryMonth: 12, ExpiryYear: 2030, Status: "active",
+		SavedAt: sql.NullTime{Time: now, Valid: true}, LastOccurredAt: now,
+	}
+	if err := repo.UpsertPaymentMethod(ctx, method); err != nil {
+		t.Fatalf("UpsertPaymentMethod: %v", err)
+	}
+	gotMethod, err := repo.GetPaymentMethod(ctx, "production", "paymtd-1")
+	if err != nil || gotMethod.Brand.String != "visa" {
+		t.Fatalf("GetPaymentMethod = (%+v, %v)", gotMethod, err)
+	}
+	methods, err := repo.ListPaymentMethodsForUser(ctx, userID, "production")
+	if err != nil || len(methods) != 1 {
+		t.Fatalf("ListPaymentMethodsForUser = (%+v, %v)", methods, err)
 	}
 
 	address := paymentmodels.PaymentAddress{
@@ -121,9 +135,9 @@ func TestCustomersAddressesSubscriptionsTransactions(t *testing.T) {
 	if err != nil || gotTxn.TotalMinor != 1180 {
 		t.Fatalf("GetPaymentTransaction = (%+v, %v)", gotTxn, err)
 	}
-	txns, err := repo.ListPaymentTransactionsForUser(ctx, userID, 10)
-	if err != nil || len(txns) != 1 {
-		t.Fatalf("ListPaymentTransactionsForUser = (%+v, %v)", txns, err)
+	txns, total, err := repo.ListPaymentTransactionsForUser(ctx, userID, paymentmodels.TransactionFilter{Limit: 10})
+	if err != nil || len(txns) != 1 || total != 1 {
+		t.Fatalf("ListPaymentTransactionsForUser = (%+v, %d, %v)", txns, total, err)
 	}
 }
 
@@ -161,8 +175,12 @@ func TestEventLifecycle(t *testing.T) {
 	if err := repo.ReleasePaymentEvent(ctx, "evt-1"); err != nil {
 		t.Fatalf("ReleasePaymentEvent: %v", err)
 	}
-	if err := repo.SetPaymentEventStatus(ctx, "evt-1", "applied"); err != nil {
+	if err := repo.SetPaymentEventStatus(ctx, "evt-1", "ignored", "invalid subscription transition: active -> trialing"); err != nil {
 		t.Fatalf("SetPaymentEventStatus: %v", err)
+	}
+	got, err = repo.GetPaymentEvent(ctx, "evt-1")
+	if err != nil || got.LastError.String != "invalid subscription transition: active -> trialing" {
+		t.Fatalf("GetPaymentEvent after SetPaymentEventStatus = (%+v, %v), want last_error recorded", got, err)
 	}
 	if err := repo.MarkPaymentEventApplied(ctx, "evt-1", now); err != nil {
 		t.Fatalf("MarkPaymentEventApplied: %v", err)
@@ -214,5 +232,104 @@ func TestCleanupRetentionKeepsYoungIgnoredRows(t *testing.T) {
 	}
 	if _, err := repo.GetPaymentEvent(ctx, "evt-ignored-15"); !errors.Is(err, models.ErrNotFound) {
 		t.Fatalf("15d ignored error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUpsertStaleGuardOwnerImmutabilityAndSweepCancel(t *testing.T) {
+	repo, userID := newRepoWithUser(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	other := authmodels.User{
+		ID:           uuid.New(),
+		Email:        "other@example.com",
+		PasswordHash: sql.NullString{String: "hash", Valid: true},
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	otherSession := authmodels.Session{
+		ID: uuid.New(), UserID: other.ID,
+		ExpiresAt: now.Add(time.Hour), CreatedAt: now, DeviceType: "desktop",
+	}
+	if err := repo.RegisterUser(ctx, other, otherSession, uuid.New()); err != nil {
+		t.Fatalf("RegisterUser other: %v", err)
+	}
+
+	sub := paymentmodels.PaymentSubscription{
+		Environment: "production", SubscriptionID: "sub-guard", UserID: userID,
+		Status:           "active",
+		PriceID:          sql.NullString{String: "price-1", Valid: true},
+		CurrentPeriodEnd: sql.NullTime{Time: now.Add(24 * time.Hour), Valid: true},
+		LastEventID:      "evt-new",
+		LastOccurredAt:   now,
+	}
+	if err := repo.UpsertPaymentSubscription(ctx, sub); err != nil {
+		t.Fatalf("UpsertPaymentSubscription: %v", err)
+	}
+
+	stale := sub
+	stale.Status = "canceled"
+	stale.LastEventID = "evt-old"
+	stale.LastOccurredAt = now.Add(-time.Hour)
+	if err := repo.UpsertPaymentSubscription(ctx, stale); err != nil {
+		t.Fatalf("UpsertPaymentSubscription stale: %v", err)
+	}
+	got, err := repo.GetPaymentSubscription(ctx, "production", "sub-guard")
+	if err != nil || got.Status != "active" {
+		t.Fatalf("stale upsert overwrote newer row: %+v, %v", got, err)
+	}
+
+	sameEvent := sub
+	sameEvent.PriceID = sql.NullString{String: "price-2", Valid: true}
+	if err := repo.UpsertPaymentSubscription(ctx, sameEvent); err != nil {
+		t.Fatalf("UpsertPaymentSubscription same-event: %v", err)
+	}
+	got, err = repo.GetPaymentSubscription(ctx, "production", "sub-guard")
+	if err != nil || got.PriceID.String != "price-2" {
+		t.Fatalf("same-event upsert blocked (enrichment path): %+v, %v", got, err)
+	}
+
+	reassign := sub
+	reassign.UserID = other.ID
+	reassign.LastEventID = "evt-reassign"
+	reassign.LastOccurredAt = now.Add(time.Hour)
+	if err := repo.UpsertPaymentSubscription(ctx, reassign); err != nil {
+		t.Fatalf("UpsertPaymentSubscription reassign: %v", err)
+	}
+	got, err = repo.GetPaymentSubscription(ctx, "production", "sub-guard")
+	if err != nil || got.UserID != userID {
+		t.Fatalf("owner reassigned by upsert: %+v, %v", got, err)
+	}
+
+	due := paymentmodels.PaymentSubscription{
+		Environment: "production", SubscriptionID: "sub-due", UserID: userID,
+		Status:           "active",
+		CurrentPeriodEnd: sql.NullTime{Time: now.Add(-time.Hour), Valid: true},
+		LastEventID:      "evt-due",
+		LastOccurredAt:   now.Add(-2 * time.Hour),
+	}
+	if err := repo.UpsertPaymentSubscription(ctx, due); err != nil {
+		t.Fatalf("UpsertPaymentSubscription due: %v", err)
+	}
+	canceled, err := repo.SweepCancelPaymentSubscription(ctx, "production", "sub-due", now)
+	if err != nil || !canceled {
+		t.Fatalf("SweepCancelPaymentSubscription = (%v, %v), want true", canceled, err)
+	}
+
+	renewed := due
+	renewed.Status = "active"
+	renewed.CurrentPeriodEnd = sql.NullTime{Time: now.Add(24 * time.Hour), Valid: true}
+	renewed.LastEventID = "evt-renew"
+	renewed.LastOccurredAt = now.Add(time.Hour)
+	if err := repo.UpsertPaymentSubscription(ctx, renewed); err != nil {
+		t.Fatalf("UpsertPaymentSubscription renewed: %v", err)
+	}
+	canceled, err = repo.SweepCancelPaymentSubscription(ctx, "production", "sub-due", now.Add(2*time.Hour))
+	if err != nil || canceled {
+		t.Fatalf("SweepCancelPaymentSubscription after renewal = (%v, %v), want false", canceled, err)
+	}
+	got, err = repo.GetPaymentSubscription(ctx, "production", "sub-due")
+	if err != nil || got.Status != "active" {
+		t.Fatalf("renewed subscription canceled by sweep: %+v, %v", got, err)
 	}
 }

@@ -31,6 +31,7 @@ type Repositories struct {
 	Addresses     PaymentAddressRepository
 	Subscriptions PaymentSubscriptionRepository
 	Transactions  PaymentTransactionRepository
+	Methods       PaymentMethodRepository
 	Usage         UsageCounterRepository
 	scoped        *Postgres
 }
@@ -54,6 +55,7 @@ var (
 	_ PaymentAddressRepository      = (*payments.PaymentStore)(nil)
 	_ PaymentSubscriptionRepository = (*payments.PaymentStore)(nil)
 	_ PaymentTransactionRepository  = (*payments.PaymentStore)(nil)
+	_ PaymentMethodRepository       = (*payments.PaymentStore)(nil)
 	_ PaymentEventRepository        = (*payments.PaymentStore)(nil)
 	_ UsageCounterRepository        = (*usage.UsageStore)(nil)
 	_ Transactor                    = (*Postgres)(nil)
@@ -91,6 +93,7 @@ func newRepositories(scoped *Postgres) Repositories {
 		Addresses:     scoped,
 		Subscriptions: scoped,
 		Transactions:  scoped,
+		Methods:       scoped,
 		Usage:         scoped,
 		scoped:        scoped,
 	}

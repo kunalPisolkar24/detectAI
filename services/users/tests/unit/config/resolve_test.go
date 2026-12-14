@@ -19,9 +19,8 @@ func TestResolveFailures(t *testing.T) {
 		{"bad redis endpoint", func(m mapSource) { m["REDIS_ENDPOINT"] = "http://localhost:6379" }, "must be a redis://"},
 		{"short api key", func(m mapSource) { m["API_KEY"] = "short" }, "API_KEY must be at least"},
 		{"missing google client", func(m mapSource) { delete(m, "GOOGLE_CLIENT_ID") }, "GOOGLE_CLIENT_ID is required"},
-		{"bad signing key encoding", func(m mapSource) { m["TOKEN_SIGNING_KEY"] = "!!not-base64!!" }, "TOKEN_SIGNING_KEY"},
-		{"short signing seed", func(m mapSource) { m["TOKEN_SIGNING_KEY"] = "aGVsbG8" }, "TOKEN_SIGNING_KEY"},
-		{"bad ttl", func(m mapSource) { m["ACCESS_TOKEN_TTL"] = "soon" }, "ACCESS_TOKEN_TTL"},
+		{"bad session ttl", func(m mapSource) { m["SESSION_TTL"] = "soon" }, "SESSION_TTL"},
+		{"session max lifetime below ttl", func(m mapSource) { m["SESSION_TTL"] = "400h" }, "SESSION_MAX_LIFETIME"},
 		{"lock ttl too close to query timeout", func(m mapSource) { m["LOCK_TTL"] = "3500ms" }, "LOCK_TTL must exceed QUERY_TIMEOUT"},
 		{"zero rate limit", func(m mapSource) { m["RATE_LIMIT_READ_MAX"] = "0" }, "RATE_LIMIT_READ_MAX"},
 		{"non-numeric rate limit", func(m mapSource) { m["RATE_LIMIT_WRITE_MAX"] = "many" }, "RATE_LIMIT_WRITE_MAX"},
@@ -79,7 +78,7 @@ func TestResolveMoreBranches(t *testing.T) {
 		{"port zero", func(m mapSource) { m["PORT"] = "0" }, "PORT must be an integer"},
 		{"port too large", func(m mapSource) { m["PORT"] = "99999" }, "PORT must be an integer"},
 		{"blank google client", func(m mapSource) { m["GOOGLE_CLIENT_ID"] = "   " }, "GOOGLE_CLIENT_ID is required"},
-		{"bad refresh ttl", func(m mapSource) { m["REFRESH_TOKEN_TTL"] = "later" }, "REFRESH_TOKEN_TTL"},
+		{"bad session max lifetime", func(m mapSource) { m["SESSION_MAX_LIFETIME"] = "later" }, "SESSION_MAX_LIFETIME"},
 		{"bad query timeout", func(m mapSource) { m["QUERY_TIMEOUT"] = "soon" }, "QUERY_TIMEOUT"},
 	}
 	for _, tc := range cases {
@@ -95,15 +94,16 @@ func TestResolveMoreBranches(t *testing.T) {
 	source := baseSource()
 	source["DATABASE_URL"] = "  postgresql://users:local-dev-password-16-chars@localhost:5432/users_db?sslmode=disable  "
 	source["REDIS_ENDPOINT"] = "rediss://cache.example.com:6379"
-	source["ACCESS_TOKEN_TTL"] = "30m"
+	source["SESSION_TTL"] = "30m"
+	source["SESSION_MAX_LIFETIME"] = "48h"
 	source["QUERY_TIMEOUT"] = "2s"
 	source["LOCK_TTL"] = "10s"
 	cfg, err := config.Resolve(source)
 	if err != nil {
 		t.Fatalf("Resolve valid variants: %v", err)
 	}
-	if cfg.AccessTokenTTL != 30*60*1000000000 || cfg.QueryTimeout != 2*1000000000 {
-		t.Fatalf("ttls = %v/%v, want 30m/2s", cfg.AccessTokenTTL, cfg.QueryTimeout)
+	if cfg.SessionTTL != 30*60*1000000000 || cfg.SessionMaxLifetime != 48*60*60*1000000000 || cfg.QueryTimeout != 2*1000000000 {
+		t.Fatalf("ttls = %v/%v/%v, want 30m/48h/2s", cfg.SessionTTL, cfg.SessionMaxLifetime, cfg.QueryTimeout)
 	}
 }
 
@@ -111,7 +111,6 @@ func TestResolveTrimAndBoundaries(t *testing.T) {
 	source := baseSource()
 	source["API_KEY"] = "  local-dev-api-key-16-chars  "
 	source["PORT"] = "65535"
-	source["TOKEN_SIGNING_KEY"] = "  bG9jYWwtZGV2LW9ubHktc2lnbmluZy1zZWVkLTMyYng  "
 	cfg, err := config.Resolve(source)
 	if err != nil {
 		t.Fatalf("Resolve trimmed/boundary: %v", err)

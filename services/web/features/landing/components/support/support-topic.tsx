@@ -4,13 +4,9 @@ import { FadeIn } from "@/components/motion/fade-in";
 import { GlassPanel } from "@/components/ui/glass-panel";
 import { IconTile } from "@/components/ui/icon-tile";
 
-import { SUPPORT_TEXT, type SupportTopic } from "../../constants";
+import { SUPPORT_TEXT } from "../../constants";
 import { contactMailto } from "../../utils/contact-mailto";
-
-interface SupportTopicCardProps {
-  topic: SupportTopic;
-  index?: number;
-}
+import type { SupportTopicCardProps } from "./interfaces";
 
 export function SupportTopicCard({ topic, index = 0 }: SupportTopicCardProps) {
   return (

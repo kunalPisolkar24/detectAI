@@ -1,10 +1,7 @@
-import { PRICING_TEXT, type BillingCycle } from "../../constants";
+import { PRICING_TEXT } from "../../constants";
+import type { BillingCycle } from "../../types";
+import type { BillingToggleProps } from "./interfaces";
 import { SegmentedControl } from "./segmented-control";
-
-interface BillingToggleProps {
-  value: BillingCycle;
-  onChange: (value: BillingCycle) => void;
-}
 
 export function BillingToggle({ value, onChange }: BillingToggleProps) {
   return (

@@ -2,12 +2,7 @@ import { FadeIn } from "@/components/motion/fade-in";
 import { BulletList } from "@/components/ui/bullet-list";
 import { GlassPanel } from "@/components/ui/glass-panel";
 
-import type { LegalSection as LegalSectionData } from "../../constants";
-
-interface LegalSectionProps {
-  section: LegalSectionData;
-  index: number;
-}
+import type { LegalSectionProps } from "./interfaces";
 
 export function LegalSection({ section, index }: LegalSectionProps) {
   return (

@@ -1,35 +1,25 @@
 import { env } from "@/lib/config/env"
-import { ConnectError, createConnectClient } from "@/lib/connect/client"
+import { createConnectClient } from "@/lib/connect/client"
+import { ConnectError } from "@/lib/connect/errors"
 
-export type UsersServiceUser = {
-  id: string
-  email: string
-  name?: string
-  firstName?: string
-  lastName?: string
-  image?: string
-  emailVerified?: boolean
-  createdAt?: string
-}
-
-export type AuthSession = {
-  sessionId: string
-  user: UsersServiceUser
-}
-
-export class UsersServiceError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly oauthError?: string,
-  ) {
-    super(message)
-    this.name = "UsersServiceError"
-  }
-}
-
-const AUTH_PROCEDURES = "/users.v1.AuthService"
-const USER_PROCEDURES = "/users.v1.UserService"
+import { AUTH_PROCEDURES, USER_PROCEDURES } from "./constants"
+import type { LoginInput, RegisterInput, UpdateProfileInput } from "./interfaces"
+import { UsersServiceError } from "./errors"
+import type {
+  AuthSession,
+  ClientInfo,
+  LinkedAccount,
+  ListLinkedAccountsResponse,
+  OAuthSignInInput,
+  SessionSummary,
+  Usage,
+  UsageResponse,
+  UsersServiceUser,
+} from "./types"
+import { clientHeaders } from "./utils/client-headers"
+import { oauthBody } from "./utils/oauth-body"
+import { toCount } from "./utils/to-count"
+import { toLinkedAccounts } from "./utils/to-linked-accounts"
 
 const client = createConnectClient({
   baseUrl: env.users.url,
@@ -51,43 +41,111 @@ async function call<T>(
   }
 }
 
-export function register(input: {
-  email: string
-  password: string
-  firstName: string
-  lastName: string
-}): Promise<AuthSession> {
-  return call<AuthSession>(`${AUTH_PROCEDURES}/Register`, {
-    email: input.email,
-    password: input.password,
-    firstName: input.firstName,
-    lastName: input.lastName,
-  })
+export function register(
+  input: RegisterInput,
+  clientInfo?: ClientInfo,
+): Promise<AuthSession> {
+  return call<AuthSession>(
+    `${AUTH_PROCEDURES}/Register`,
+    {
+      email: input.email,
+      password: input.password,
+      firstName: input.firstName,
+      lastName: input.lastName,
+    },
+    clientHeaders(clientInfo),
+  )
 }
 
-export function login(input: { email: string; password: string }): Promise<AuthSession> {
-  return call<AuthSession>(`${AUTH_PROCEDURES}/Login`, {
-    email: input.email,
-    password: input.password,
-  })
+export function login(
+  input: LoginInput,
+  clientInfo?: ClientInfo,
+): Promise<AuthSession> {
+  return call<AuthSession>(
+    `${AUTH_PROCEDURES}/Login`,
+    {
+      email: input.email,
+      password: input.password,
+    },
+    clientHeaders(clientInfo),
+  )
 }
 
-export type OAuthSignInInput =
-  | { provider: "google"; idToken: string }
-  | { provider: "github"; accessToken: string }
+export function oauthSignIn(input: OAuthSignInInput, clientInfo?: ClientInfo): Promise<AuthSession> {
+  return call<AuthSession>(`${AUTH_PROCEDURES}/OAuthSignIn`, oauthBody(input), clientHeaders(clientInfo))
+}
 
-export function oauthSignIn(input: OAuthSignInInput): Promise<AuthSession> {
-  const body =
-    input.provider === "google"
-      ? { provider: "OAUTH_PROVIDER_GOOGLE", idToken: input.idToken }
-      : { provider: "OAUTH_PROVIDER_GITHUB", accessToken: input.accessToken }
-  return call<AuthSession>(`${AUTH_PROCEDURES}/OAuthSignIn`, body)
+export async function linkOAuthAccount(
+  sessionId: string,
+  input: OAuthSignInInput,
+): Promise<LinkedAccount[]> {
+  const response = await call<ListLinkedAccountsResponse>(
+    `${USER_PROCEDURES}/LinkOAuthAccount`,
+    oauthBody(input),
+    { "X-Session-Id": sessionId },
+  )
+  return toLinkedAccounts(response)
+}
+
+export async function listLinkedAccounts(sessionId: string): Promise<LinkedAccount[]> {
+  const response = await call<ListLinkedAccountsResponse>(
+    `${USER_PROCEDURES}/ListLinkedAccounts`,
+    {},
+    { "X-Session-Id": sessionId },
+  )
+  return toLinkedAccounts(response)
 }
 
 export function getMe(sessionId: string): Promise<UsersServiceUser> {
   return call<UsersServiceUser>(`${USER_PROCEDURES}/GetMe`, {}, {
     "X-Session-Id": sessionId,
   })
+}
+
+export async function getUsage(sessionId: string): Promise<Usage> {
+  const usage = await call<UsageResponse>(`${USER_PROCEDURES}/GetUsage`, {}, {
+    "X-Session-Id": sessionId,
+  })
+
+  return {
+    dailyCount: toCount(usage.dailyCount),
+    totalCount: toCount(usage.totalCount),
+    remaining: toCount(usage.remaining),
+    dailyLimit: toCount(usage.dailyLimit),
+    premium: usage.premium ?? false,
+  }
+}
+
+export function listSessions(
+  sessionId: string,
+): Promise<{ sessions: SessionSummary[] }> {
+  return call<{ sessions: SessionSummary[] }>(
+    `${USER_PROCEDURES}/ListSessions`,
+    {},
+    { "X-Session-Id": sessionId },
+  )
+}
+
+export function updateProfile(
+  sessionId: string,
+  input: UpdateProfileInput,
+): Promise<UsersServiceUser> {
+  return call<UsersServiceUser>(
+    `${USER_PROCEDURES}/UpdateProfile`,
+    { firstName: input.firstName, lastName: input.lastName },
+    { "X-Session-Id": sessionId },
+  )
+}
+
+export function revokeSession(
+  sessionId: string,
+  targetSessionId: string,
+): Promise<void> {
+  return call<object>(
+    `${USER_PROCEDURES}/RevokeSession`,
+    { sessionId: targetSessionId },
+    { "X-Session-Id": sessionId },
+  ).then(() => undefined)
 }
 
 export async function logout(sessionId: string): Promise<void> {

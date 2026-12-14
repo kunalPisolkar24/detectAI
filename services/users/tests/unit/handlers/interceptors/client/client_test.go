@@ -9,7 +9,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/client"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
+	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
 )
 
 func headerWith(pairs ...string) http.Header {
@@ -44,7 +44,7 @@ func TestIPFromBranches(t *testing.T) {
 }
 
 func TestClientIPViaRequest(t *testing.T) {
-	req := connect.NewRequest(&usersv1.GetMeRequest{})
+	req := connect.NewRequest(&userv1.GetMeRequest{})
 	req.Header().Set("X-Client-IP", "7.7.7.7")
 	if got := client.ClientIP(req); got != "7.7.7.7" {
 		t.Fatalf("ClientIP = %q, want 7.7.7.7", got)
@@ -118,7 +118,7 @@ func TestStreamingClientInfoPassThroughs(t *testing.T) {
 	}
 
 	unaryNext := connect.UnaryFunc(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) { return nil, nil })
-	if _, err := interceptor.WrapUnary(unaryNext)(context.Background(), connect.NewRequest(&usersv1.GetMeRequest{})); err != nil {
+	if _, err := interceptor.WrapUnary(unaryNext)(context.Background(), connect.NewRequest(&userv1.GetMeRequest{})); err != nil {
 		t.Fatalf("client-info WrapUnary delegate: %v", err)
 	}
 }

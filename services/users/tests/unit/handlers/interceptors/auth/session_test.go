@@ -17,11 +17,17 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
-	usersv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users"
-	"github.com/kunalPisolkar24/detectAI/services/users/proto/users/usersv1connect"
+	userv1 "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user"
+	userconnect "github.com/kunalPisolkar24/detectAI/services/users/proto/users/user/usersv1connect"
 )
 
 var testUserID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
+
+func authedRequest[T any](req *connect.Request[T]) *connect.Request[T] {
+	req.Header().Set("x-api-key", "test-api-key-0123456789")
+	req.Header().Set("X-Session-Id", uuid.NewString())
+	return req
+}
 
 type modeSessions struct {
 	mode string
@@ -55,31 +61,43 @@ func (r *recordingTelemetry) RecordAuthRefusal(reason string) {
 
 type stubUserHandler struct{}
 
-func (stubUserHandler) GetMe(context.Context, *connect.Request[usersv1.GetMeRequest]) (*connect.Response[usersv1.User], error) {
-	return connect.NewResponse(&usersv1.User{Id: testUserID.String()}), nil
+func (stubUserHandler) GetMe(context.Context, *connect.Request[userv1.GetMeRequest]) (*connect.Response[userv1.User], error) {
+	return connect.NewResponse(&userv1.User{Id: testUserID.String()}), nil
 }
 
-func (stubUserHandler) GetUsage(context.Context, *connect.Request[usersv1.GetUsageRequest]) (*connect.Response[usersv1.Usage], error) {
+func (stubUserHandler) GetUsage(context.Context, *connect.Request[userv1.GetUsageRequest]) (*connect.Response[userv1.Usage], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
 }
 
-func (stubUserHandler) Logout(context.Context, *connect.Request[usersv1.LogoutRequest]) (*connect.Response[emptypb.Empty], error) {
+func (stubUserHandler) Logout(context.Context, *connect.Request[userv1.LogoutRequest]) (*connect.Response[emptypb.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
 }
 
-func (stubUserHandler) LogoutAll(context.Context, *connect.Request[usersv1.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error) {
+func (stubUserHandler) LogoutAll(context.Context, *connect.Request[userv1.LogoutAllRequest]) (*connect.Response[emptypb.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
 }
 
-func (stubUserHandler) ListSessions(context.Context, *connect.Request[usersv1.ListSessionsRequest]) (*connect.Response[usersv1.ListSessionsResponse], error) {
+func (stubUserHandler) ListSessions(context.Context, *connect.Request[userv1.ListSessionsRequest]) (*connect.Response[userv1.ListSessionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
 }
 
-func (stubUserHandler) RevokeSession(context.Context, *connect.Request[usersv1.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
+func (stubUserHandler) RevokeSession(context.Context, *connect.Request[userv1.RevokeSessionRequest]) (*connect.Response[emptypb.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
 }
 
-func (stubUserHandler) Cleanup(context.Context, *connect.Request[usersv1.CleanupRequest]) (*connect.Response[usersv1.CleanupResponse], error) {
+func (stubUserHandler) Cleanup(context.Context, *connect.Request[userv1.CleanupRequest]) (*connect.Response[userv1.CleanupResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+}
+
+func (stubUserHandler) UpdateProfile(context.Context, *connect.Request[userv1.UpdateProfileRequest]) (*connect.Response[userv1.User], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+}
+
+func (stubUserHandler) ListLinkedAccounts(context.Context, *connect.Request[userv1.ListLinkedAccountsRequest]) (*connect.Response[userv1.ListLinkedAccountsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
+}
+
+func (stubUserHandler) LinkOAuthAccount(context.Context, *connect.Request[userv1.LinkOAuthAccountRequest]) (*connect.Response[userv1.ListLinkedAccountsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unused"))
 }
 
@@ -104,14 +122,14 @@ func TestSessionInterceptorModes(t *testing.T) {
 				auth.NewAPIKeyInterceptor("test-api-key-0123456789", observability.NullTelemetry{}),
 				auth.NewUserAuthInterceptor(modeSessions{mode: tc.mode}, recorder),
 			)
-			path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+			path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 			mux := http.NewServeMux()
 			mux.Handle(path, handler)
 			server := httptest.NewServer(mux)
 			defer server.Close()
 
-			client := usersv1connect.NewUserServiceClient(server.Client(), server.URL)
-			req := connect.NewRequest(&usersv1.GetMeRequest{})
+			client := userconnect.NewUserServiceClient(server.Client(), server.URL)
+			req := connect.NewRequest(&userv1.GetMeRequest{})
 			req.Header().Set("x-api-key", "test-api-key-0123456789")
 			req.Header().Set("X-Session-Id", uuid.NewString())
 			_, err := client.GetMe(context.Background(), req)
@@ -138,18 +156,55 @@ func TestSessionInterceptorNilLookup(t *testing.T) {
 		auth.NewAPIKeyInterceptor("test-api-key-0123456789", observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(nil, observability.NullTelemetry{}),
 	)
-	path, handler := usersv1connect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
 	mux.Handle(path, handler)
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	client := usersv1connect.NewUserServiceClient(server.Client(), server.URL)
-	req := connect.NewRequest(&usersv1.GetMeRequest{})
+	client := userconnect.NewUserServiceClient(server.Client(), server.URL)
+	req := connect.NewRequest(&userv1.GetMeRequest{})
 	req.Header().Set("x-api-key", "test-api-key-0123456789")
 	req.Header().Set("X-Session-Id", uuid.NewString())
 	if _, err := client.GetMe(context.Background(), req); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("nil lookup GetMe error = %v, want unauthenticated", err)
+	}
+}
+
+func TestSessionInterceptorProtectsProfileProcedures(t *testing.T) {
+	build := func(t *testing.T, mode string) userconnect.UserServiceClient {
+		t.Helper()
+		interceptors := connect.WithInterceptors(
+			auth.NewAPIKeyInterceptor("test-api-key-0123456789", observability.NullTelemetry{}),
+			auth.NewUserAuthInterceptor(modeSessions{mode: mode}, observability.NullTelemetry{}),
+		)
+		path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
+		mux := http.NewServeMux()
+		mux.Handle(path, handler)
+		server := httptest.NewServer(mux)
+		t.Cleanup(server.Close)
+		return userconnect.NewUserServiceClient(server.Client(), server.URL)
+	}
+	revoked := build(t, "revoked")
+	if _, err := revoked.UpdateProfile(context.Background(), authedRequest(connect.NewRequest(&userv1.UpdateProfileRequest{}))); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("UpdateProfile with revoked session error = %v, want unauthenticated", err)
+	}
+	if _, err := revoked.ListLinkedAccounts(context.Background(), authedRequest(connect.NewRequest(&userv1.ListLinkedAccountsRequest{}))); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("ListLinkedAccounts with revoked session error = %v, want unauthenticated", err)
+	}
+	if _, err := revoked.LinkOAuthAccount(context.Background(), authedRequest(connect.NewRequest(&userv1.LinkOAuthAccountRequest{}))); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("LinkOAuthAccount with revoked session error = %v, want unauthenticated", err)
+	}
+
+	valid := build(t, "valid")
+	if _, err := valid.UpdateProfile(context.Background(), authedRequest(connect.NewRequest(&userv1.UpdateProfileRequest{}))); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("UpdateProfile with valid session error = %v, want stub unimplemented", err)
+	}
+	if _, err := valid.ListLinkedAccounts(context.Background(), authedRequest(connect.NewRequest(&userv1.ListLinkedAccountsRequest{}))); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("ListLinkedAccounts with valid session error = %v, want stub unimplemented", err)
+	}
+	if _, err := valid.LinkOAuthAccount(context.Background(), authedRequest(connect.NewRequest(&userv1.LinkOAuthAccountRequest{}))); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("LinkOAuthAccount with valid session error = %v, want stub unimplemented", err)
 	}
 }
 
@@ -167,7 +222,7 @@ func TestStreamingInterceptorsPassThrough(t *testing.T) {
 	}
 
 	unaryNext := connect.UnaryFunc(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) { return nil, nil })
-	if _, err := apiKeyInterceptor.WrapUnary(unaryNext)(context.Background(), connect.NewRequest(&usersv1.GetMeRequest{})); err != nil {
+	if _, err := apiKeyInterceptor.WrapUnary(unaryNext)(context.Background(), connect.NewRequest(&userv1.GetMeRequest{})); err != nil {
 		t.Fatalf("api-key WrapUnary delegate: %v", err)
 	}
 
@@ -177,7 +232,7 @@ func TestStreamingInterceptorsPassThrough(t *testing.T) {
 	if !clientCalled {
 		t.Fatal("session WrapStreamingClient did not delegate")
 	}
-	if _, err := sessionInterceptor.WrapUnary(unaryNext)(context.Background(), connect.NewRequest(&usersv1.GetMeRequest{})); err != nil {
+	if _, err := sessionInterceptor.WrapUnary(unaryNext)(context.Background(), connect.NewRequest(&userv1.GetMeRequest{})); err != nil {
 		t.Fatalf("session WrapUnary delegate: %v", err)
 	}
 }

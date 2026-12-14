@@ -58,5 +58,3 @@ export const useTurnstile = () => {
     reset,
   }
 }
-
-export type TurnstileState = ReturnType<typeof useTurnstile>

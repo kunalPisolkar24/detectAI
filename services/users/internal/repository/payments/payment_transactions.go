@@ -28,9 +28,6 @@ func (r *PaymentStore) UpsertPaymentTransaction(ctx context.Context, transaction
 		DiscountMinor:  transaction.DiscountMinor,
 		TaxMinor:       transaction.TaxMinor,
 		TotalMinor:     transaction.TotalMinor,
-		BalanceMinor:   transaction.BalanceMinor,
-		FeeMinor:       transaction.FeeMinor,
-		EarningsMinor:  transaction.EarningsMinor,
 		BilledAt:       pgutil.NullableTimestamp(transaction.BilledAt),
 		LastEventID:    transaction.LastEventID,
 		LastOccurredAt: pgutil.Timestamp(transaction.LastOccurredAt),
@@ -51,18 +48,38 @@ func (r *PaymentStore) GetPaymentTransaction(ctx context.Context, environment, t
 		row.SubscriptionID, row.CustomerID, row.AddressID, row.Status,
 		row.Origin, row.InvoiceNumber, row.CurrencyCode,
 		row.SubtotalMinor, row.DiscountMinor, row.TaxMinor, row.TotalMinor,
-		row.BalanceMinor, row.FeeMinor, row.EarningsMinor, row.BilledAt,
-		row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
+		row.BilledAt, row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
 	), nil
 }
 
-func (r *PaymentStore) ListPaymentTransactionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]paymentmodels.PaymentTransaction, error) {
-	rows, err := r.queries.ListPaymentTransactionsForUser(ctx, sqlc.ListPaymentTransactionsForUserParams{
-		UserID:     userID,
-		BatchLimit: int32(limit),
+func (r *PaymentStore) ListPaymentTransactionsForUser(ctx context.Context, userID uuid.UUID, filter paymentmodels.TransactionFilter) ([]paymentmodels.PaymentTransaction, int64, error) {
+	statuses := filter.Statuses
+	if statuses == nil {
+		statuses = []string{}
+	}
+	total, err := r.queries.CountPaymentTransactionsForUser(ctx, sqlc.CountPaymentTransactionsForUserParams{
+		UserID:          userID,
+		Environment:     filter.Environment,
+		Statuses:        statuses,
+		BilledFrom:      pgutil.NullableTimestamp(filter.BilledFrom),
+		BilledTo:        pgutil.NullableTimestamp(filter.BilledTo),
+		InvoiceContains: filter.InvoiceContains,
 	})
 	if err != nil {
-		return nil, pgutil.Wrap("list payment transactions for user", err, nil, nil)
+		return nil, 0, pgutil.Wrap("count payment transactions for user", err, nil, nil)
+	}
+	rows, err := r.queries.ListPaymentTransactionsForUser(ctx, sqlc.ListPaymentTransactionsForUserParams{
+		UserID:          userID,
+		Environment:     filter.Environment,
+		Statuses:        statuses,
+		BilledFrom:      pgutil.NullableTimestamp(filter.BilledFrom),
+		BilledTo:        pgutil.NullableTimestamp(filter.BilledTo),
+		InvoiceContains: filter.InvoiceContains,
+		RowOffset:       int32(filter.Offset),
+		PageLimit:       int32(filter.Limit),
+	})
+	if err != nil {
+		return nil, 0, pgutil.Wrap("list payment transactions for user", err, nil, nil)
 	}
 	transactions := make([]paymentmodels.PaymentTransaction, 0, len(rows))
 	for _, row := range rows {
@@ -71,18 +88,17 @@ func (r *PaymentStore) ListPaymentTransactionsForUser(ctx context.Context, userI
 			row.SubscriptionID, row.CustomerID, row.AddressID, row.Status,
 			row.Origin, row.InvoiceNumber, row.CurrencyCode,
 			row.SubtotalMinor, row.DiscountMinor, row.TaxMinor, row.TotalMinor,
-			row.BalanceMinor, row.FeeMinor, row.EarningsMinor, row.BilledAt,
-			row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
+			row.BilledAt, row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
 		))
 	}
-	return transactions, nil
+	return transactions, total, nil
 }
 
 func paymentTransactionFrom(
 	environment, transactionID string,
 	userID uuid.UUID,
 	subscriptionID, customerID, addressID, status, origin, invoiceNumber, currencyCode string,
-	subtotalMinor, discountMinor, taxMinor, totalMinor, balanceMinor, feeMinor, earningsMinor int64,
+	subtotalMinor, discountMinor, taxMinor, totalMinor int64,
 	billedAt pgtype.Timestamptz,
 	lastEventID string,
 	lastOccurredAt, createdAt, updatedAt pgtype.Timestamptz,
@@ -102,9 +118,6 @@ func paymentTransactionFrom(
 		DiscountMinor:  discountMinor,
 		TaxMinor:       taxMinor,
 		TotalMinor:     totalMinor,
-		BalanceMinor:   balanceMinor,
-		FeeMinor:       feeMinor,
-		EarningsMinor:  earningsMinor,
 		BilledAt:       pgutil.NullTime(billedAt),
 		LastEventID:    lastEventID,
 		LastOccurredAt: lastOccurredAt.Time,

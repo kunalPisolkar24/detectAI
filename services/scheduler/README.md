@@ -9,13 +9,15 @@ Runs maintenance jobs that each make one API call to the users service. It repla
 | `session-cleanup` | `UserService.Cleanup` | delete expired and long-revoked sessions |
 | `payment-sweep` | `PaymentService.Sweep` | cancel subscriptions past the current period |
 | `payment-events-cleanup` | `PaymentService.Cleanup` | delete processed payment events past retention |
-| `payment-events-process` | `PaymentService.ProcessBatch` | claim and process one batch of payment events |
+| `payment-events-process` | `PaymentWorkerService.ProcessBatch` | claim and process one batch of payment events |
 
 Every call carries `x-api-key` and the Connect JSON protocol header. The `scheduler` secret `USERS_API_KEY` must have the same value as the users service `API_KEY`.
 
 ## Planes
 
-`ENV_TYPE` selects the config plane: `dev` reads `infra/environments/.env` with process-env overrides, `prod` reads the Secrets Manager blob `detectai/scheduler/secrets` and the SSM tree `/detectai/scheduler/`. `dev` maps to the `sandbox` sweep environment, `prod` to `production`.
+`ENV_TYPE` selects the config plane: `dev` reads `infra/environments/.env` with process-env overrides, `prod` reads the Secrets Manager blob `detectai/scheduler/secrets` and the SSM tree `/detectai/scheduler/`. The payment sweep runs against the `PADDLE_ENVIRONMENT`
+configured for this deployment (`sandbox` or `production`); it must match the
+users service environment.
 
 Register the plane with `make env`, then `make secrets-plan` / `make secrets-apply`. `make run` starts the dev process locally; `make docker-up` runs the distroless container.
 

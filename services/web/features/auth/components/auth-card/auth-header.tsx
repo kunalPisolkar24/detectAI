@@ -1,7 +1,4 @@
-interface AuthHeaderProps {
-  label: string
-  title: string
-}
+import type { AuthHeaderProps } from "./interfaces"
 
 export function AuthHeader({ label, title }: AuthHeaderProps) {
   return (

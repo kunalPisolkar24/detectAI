@@ -11,6 +11,7 @@ import (
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
+	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
 	chatservice "github.com/kunalPisolkar24/detectAI/services/chats/internal/services/chat"
 )
 
@@ -126,17 +127,17 @@ func (r *stampedeRepo) SaveUserMessage(context.Context, string, chatmodels.Messa
 func (r *stampedeRepo) SaveAnalysisMessage(context.Context, string, chatmodels.Message) (chatmodels.Message, error) {
 	return chatmodels.Message{}, nil
 }
-func (r *stampedeRepo) ChatHistory(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
+func (r *stampedeRepo) ChatHistory(context.Context, chatrepo.ChatHistoryInput) ([]chatmodels.Message, string, error) {
 	return nil, "", nil
 }
 
 func TestConcurrentColdReadsFetchTheSourceOnce(t *testing.T) {
 	repo := &stampedeRepo{}
 	entries := &stampedeCache{chats: map[string]chatmodels.Chat{}, misses: map[string]bool{}}
-	service := chatservice.NewChatService(
-		repo, entries, newSingleHolderLocker(), passthroughCoalescer{}, lock.NewPolicy(time.Second),
-		slog.New(slog.DiscardHandler), observability.NullTelemetry{},
-	)
+	service := chatservice.NewChatService(chatservice.Dependencies{
+		Repo: repo, Cache: entries, Locker: newSingleHolderLocker(), Flights: passthroughCoalescer{},
+		Policy: lock.NewPolicy(time.Second), Logger: slog.New(slog.DiscardHandler), Telemetry: observability.NullTelemetry{},
+	})
 
 	var wg sync.WaitGroup
 	for range 4 {

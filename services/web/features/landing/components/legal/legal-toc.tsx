@@ -3,12 +3,7 @@ import { ListOrdered } from "lucide-react";
 import { FadeIn } from "@/components/motion/fade-in";
 import { GlassPanel } from "@/components/ui/glass-panel";
 
-import type { LegalSection } from "../../constants";
-
-interface LegalTocProps {
-  sections: readonly LegalSection[];
-  title: string;
-}
+import type { LegalTocProps } from "./interfaces";
 
 export function LegalToc({ sections, title }: LegalTocProps) {
   return (

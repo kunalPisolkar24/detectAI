@@ -17,6 +17,8 @@ func (r *PaymentStore) UpsertPaymentAddress(ctx context.Context, address payment
 		AddressID:      address.AddressID,
 		CustomerID:     address.CustomerID,
 		CountryCode:    address.CountryCode,
+		FirstLine:      pgutil.Text(address.FirstLine),
+		SecondLine:     pgutil.Text(address.SecondLine),
 		Region:         pgutil.Text(address.Region),
 		City:           pgutil.Text(address.City),
 		PostalCode:     pgutil.Text(address.PostalCode),
@@ -38,6 +40,7 @@ func (r *PaymentStore) GetPaymentAddress(ctx context.Context, environment, addre
 	}
 	return paymentAddressFrom(
 		row.Environment, row.AddressID, row.CustomerID, row.CountryCode,
+		row.FirstLine, row.SecondLine,
 		row.Region, row.City, row.PostalCode, row.Description, row.Status,
 		row.LastEventID, row.LastOccurredAt, row.CreatedAt, row.UpdatedAt,
 	), nil
@@ -45,6 +48,7 @@ func (r *PaymentStore) GetPaymentAddress(ctx context.Context, environment, addre
 
 func paymentAddressFrom(
 	environment, addressID, customerID, countryCode string,
+	firstLine, secondLine string,
 	region, city, postalCode, description, status, lastEventID string,
 	lastOccurredAt, createdAt, updatedAt pgtype.Timestamptz,
 ) paymentmodels.PaymentAddress {
@@ -53,6 +57,8 @@ func paymentAddressFrom(
 		AddressID:      addressID,
 		CustomerID:     customerID,
 		CountryCode:    countryCode,
+		FirstLine:      pgutil.NullString(firstLine),
+		SecondLine:     pgutil.NullString(secondLine),
 		Region:         pgutil.NullString(region),
 		City:           pgutil.NullString(city),
 		PostalCode:     pgutil.NullString(postalCode),

@@ -13,8 +13,9 @@ const (
 	SessionTTL      = 5 * time.Minute
 	SessionEpochTTL = 24 * time.Hour
 	NegativeTTL     = time.Minute
-	SessionTouchTTL = time.Minute
+	SessionTouchTTL = 6 * time.Hour
 	GeoIPTTL        = 24 * time.Hour
+	SubscriptionTTL = 5 * time.Minute
 
 	keyPrefix        = "users:"
 	lockSegment      = "lock:"
@@ -46,10 +47,6 @@ func SessionEpochResource(userID string) string {
 	return "session_epoch:" + userID
 }
 
-func RefreshResource(id string) string {
-	return "refresh:" + id
-}
-
 func LockKey(resource string) string {
 	return keyPrefix + lockSegment + resource
 }
@@ -72,6 +69,10 @@ func GeoIPResource(ip string) string {
 
 func SessionTouchResource(id string) string {
 	return touchSegment + id
+}
+
+func SubscriptionResource(id string) string {
+	return "subscription:" + id
 }
 
 func emailHash(email string) string {

@@ -8,7 +8,6 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
@@ -27,11 +26,12 @@ func ConnectError(err error) error {
 	case errors.Is(err, services.ErrOAuthVerification):
 		code, message, oauthCode = connect.CodeUnauthenticated, "authentication failed", "verification_failed"
 	case errors.Is(err, services.ErrInvalidCredentials),
-		errors.Is(err, models.ErrInvalidToken),
-		errors.Is(err, token.ErrInvalidToken):
+		errors.Is(err, models.ErrInvalidToken):
 		code, message = connect.CodeUnauthenticated, "authentication failed"
 	case errors.Is(err, services.ErrOAuthEmailUnverified):
 		code, message, oauthCode = connect.CodeFailedPrecondition, "email unverified", "email_unverified"
+	case errors.Is(err, services.ErrOAuthEmailMismatch):
+		code, message, oauthCode = connect.CodeFailedPrecondition, "email mismatch", "email_mismatch"
 	case errors.Is(err, services.ErrOAuthProviderLinked):
 		code, message, oauthCode = connect.CodeAlreadyExists, "already exists", "provider_linked"
 	case errors.Is(err, models.ErrEmailTaken), errors.Is(err, models.ErrConflict):

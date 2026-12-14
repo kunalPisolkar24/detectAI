@@ -13,7 +13,6 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
-	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/token"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
@@ -24,12 +23,12 @@ type OAuthVerifier interface {
 }
 
 type OAuthService struct {
-	users         repository.UserRepository
-	identities    repository.AuthIdentityRepository
-	sessions      repository.SessionRepository
-	verifier      OAuthVerifier
-	refreshTokens *token.RefreshTokens
-	locator       geo.Locator
+	users      repository.UserRepository
+	identities repository.AuthIdentityRepository
+	sessions   repository.SessionRepository
+	verifier   OAuthVerifier
+	sessionTTL time.Duration
+	locator    geo.Locator
 }
 
 func NewOAuthService(
@@ -37,39 +36,26 @@ func NewOAuthService(
 	identities repository.AuthIdentityRepository,
 	sessions repository.SessionRepository,
 	verifier OAuthVerifier,
-	refreshTokens *token.RefreshTokens,
+	sessionTTL time.Duration,
 	locator geo.Locator,
 ) *OAuthService {
 	if locator == nil {
 		locator = geo.Null{}
 	}
 	return &OAuthService{
-		users:         users,
-		identities:    identities,
-		sessions:      sessions,
-		verifier:      verifier,
-		refreshTokens: refreshTokens,
-		locator:       locator,
+		users:      users,
+		identities: identities,
+		sessions:   sessions,
+		verifier:   verifier,
+		sessionTTL: sessionTTL,
+		locator:    locator,
 	}
 }
 
 func (s *OAuthService) SignIn(ctx context.Context, provider authmodels.Provider, credential string, client authmodels.ClientInfo) (services.AuthSession, error) {
-	if !provider.IsOAuth() || strings.TrimSpace(credential) == "" {
-		return services.AuthSession{}, services.ErrInvalidInput
-	}
-
-	profile, err := s.verifier.Verify(ctx, provider, credential)
+	profile, email, err := s.verifyProfile(ctx, provider, credential)
 	if err != nil {
-		slog.Warn("services: oauth verification failed", "provider", provider, "error", err)
-		return services.AuthSession{}, fmt.Errorf("services: verify oauth: %w", services.ErrOAuthVerification)
-	}
-
-	email := strings.ToLower(strings.TrimSpace(profile.Email))
-	if profile.ProviderAccountID == "" || email == "" {
-		return services.AuthSession{}, services.ErrInvalidInput
-	}
-	if !profile.EmailVerified {
-		return services.AuthSession{}, services.ErrOAuthEmailUnverified
+		return services.AuthSession{}, err
 	}
 
 	identity, err := s.identities.GetAuthIdentity(ctx, provider, profile.ProviderAccountID)
@@ -92,6 +78,98 @@ func (s *OAuthService) SignIn(ctx context.Context, provider authmodels.Provider,
 		return services.AuthSession{}, err
 	}
 	return s.registerAndSignIn(ctx, provider, profile, email, client)
+}
+
+func (s *OAuthService) verifyProfile(ctx context.Context, provider authmodels.Provider, credential string) (authmodels.OAuthProfile, string, error) {
+	if !provider.IsOAuth() || strings.TrimSpace(credential) == "" {
+		return authmodels.OAuthProfile{}, "", services.ErrInvalidInput
+	}
+
+	profile, err := s.verifier.Verify(ctx, provider, credential)
+	if err != nil {
+		slog.Warn("services: oauth verification failed", "provider", provider, "error", err)
+		return authmodels.OAuthProfile{}, "", fmt.Errorf("services: verify oauth: %w", services.ErrOAuthVerification)
+	}
+
+	email := strings.ToLower(strings.TrimSpace(profile.Email))
+	if profile.ProviderAccountID == "" || email == "" {
+		return authmodels.OAuthProfile{}, "", services.ErrInvalidInput
+	}
+	if !profile.EmailVerified {
+		return authmodels.OAuthProfile{}, "", services.ErrOAuthEmailUnverified
+	}
+	return profile, email, nil
+}
+
+func (s *OAuthService) ListLinkedAccounts(ctx context.Context, userID uuid.UUID) ([]authmodels.Identity, error) {
+	identities, err := s.identities.ListAuthIdentitiesForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	linked := make([]authmodels.Identity, 0, len(identities))
+	for _, identity := range identities {
+		if identity.Provider.IsOAuth() {
+			linked = append(linked, identity)
+		}
+	}
+	return linked, nil
+}
+
+func (s *OAuthService) Link(ctx context.Context, userID uuid.UUID, provider authmodels.Provider, credential string) ([]authmodels.Identity, error) {
+	profile, email, err := s.verifyProfile(ctx, provider, credential)
+	if err != nil {
+		return nil, err
+	}
+
+	user, err := s.users.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(user.Email, email) {
+		return nil, services.ErrOAuthEmailMismatch
+	}
+
+	identity, err := s.identities.GetAuthIdentity(ctx, provider, profile.ProviderAccountID)
+	switch {
+	case err == nil:
+		if identity.UserID != userID {
+			return nil, services.ErrOAuthProviderLinked
+		}
+		return s.ListLinkedAccounts(ctx, userID)
+	case !errors.Is(err, models.ErrNotFound):
+		return nil, err
+	}
+
+	existing, err := s.identities.ListAuthIdentitiesForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, candidate := range existing {
+		if candidate.Provider == provider {
+			return nil, services.ErrOAuthProviderLinked
+		}
+	}
+
+	err = s.identities.CreateAuthIdentity(ctx, authmodels.Identity{
+		ID:                uuid.New(),
+		UserID:            userID,
+		Provider:          provider,
+		ProviderAccountID: profile.ProviderAccountID,
+		ProviderEmail:     sql.NullString{String: email, Valid: true},
+	})
+	if err != nil {
+		if errors.Is(err, models.ErrConflict) {
+			return nil, services.ErrOAuthProviderLinked
+		}
+		return nil, err
+	}
+
+	if !user.EmailVerifiedAt.Valid {
+		if err := s.users.SetEmailVerified(ctx, userID, time.Now()); err != nil {
+			return nil, err
+		}
+	}
+	return s.ListLinkedAccounts(ctx, userID)
 }
 
 func (s *OAuthService) linkAndSignIn(ctx context.Context, user authmodels.User, provider authmodels.Provider, profile authmodels.OAuthProfile, email string, client authmodels.ClientInfo) (services.AuthSession, error) {
@@ -123,7 +201,7 @@ func (s *OAuthService) linkAndSignIn(ctx context.Context, user authmodels.User, 
 
 func (s *OAuthService) registerAndSignIn(ctx context.Context, provider authmodels.Provider, profile authmodels.OAuthProfile, email string, client authmodels.ClientInfo) (services.AuthSession, error) {
 	userID := uuid.New()
-	session, err := newSession(ctx, s.refreshTokens, userID, client, s.locator)
+	session, err := newSession(ctx, userID, client, s.locator, s.sessionTTL)
 	if err != nil {
 		return services.AuthSession{}, err
 	}
@@ -161,7 +239,7 @@ func (s *OAuthService) existingIdentitySession(ctx context.Context, provider aut
 }
 
 func (s *OAuthService) newSessionFor(ctx context.Context, user authmodels.User, client authmodels.ClientInfo) (services.AuthSession, error) {
-	session, err := newSession(ctx, s.refreshTokens, user.ID, client, s.locator)
+	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL)
 	if err != nil {
 		return services.AuthSession{}, err
 	}

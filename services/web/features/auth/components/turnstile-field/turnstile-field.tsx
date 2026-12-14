@@ -5,11 +5,8 @@ import { Button } from "@/components/ui/button"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { TurnstileWidget } from "@/components/ui/turnstile"
 import { AUTH_COPY } from "@/features/auth/constants"
-import type { TurnstileState } from "@/features/auth/hooks/use-turnstile"
 
-interface TurnstileFieldProps {
-  turnstile: TurnstileState
-}
+import type { TurnstileFieldProps } from "./interfaces"
 
 export function TurnstileField({ turnstile }: TurnstileFieldProps) {
   const {

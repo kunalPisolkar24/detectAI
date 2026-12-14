@@ -15,16 +15,16 @@ type Querier interface {
 	CleanupExpiredSessions(ctx context.Context, batchLimit int32) (int32, error)
 	CleanupPaymentEvents(ctx context.Context, arg CleanupPaymentEventsParams) (int32, error)
 	ConsumeUsage(ctx context.Context, arg ConsumeUsageParams) (ConsumeUsageRow, error)
+	CountPaymentTransactionsForUser(ctx context.Context, arg CountPaymentTransactionsForUserParams) (int64, error)
 	CreateAuthIdentity(ctx context.Context, arg CreateAuthIdentityParams) error
 	CreatePaymentEvent(ctx context.Context, arg CreatePaymentEventParams) (bool, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
-	DeleteAuthIdentity(ctx context.Context, id uuid.UUID) error
-	DeleteUser(ctx context.Context, id uuid.UUID) error
 	GetAuthIdentity(ctx context.Context, arg GetAuthIdentityParams) (GetAuthIdentityRow, error)
 	GetCredentialsByEmail(ctx context.Context, email string) (GetCredentialsByEmailRow, error)
 	GetPaymentAddress(ctx context.Context, arg GetPaymentAddressParams) (GetPaymentAddressRow, error)
 	GetPaymentCustomer(ctx context.Context, arg GetPaymentCustomerParams) (GetPaymentCustomerRow, error)
 	GetPaymentEvent(ctx context.Context, eventID string) (GetPaymentEventRow, error)
+	GetPaymentMethod(ctx context.Context, arg GetPaymentMethodParams) (GetPaymentMethodRow, error)
 	GetPaymentSubscription(ctx context.Context, arg GetPaymentSubscriptionParams) (GetPaymentSubscriptionRow, error)
 	GetPaymentTransaction(ctx context.Context, arg GetPaymentTransactionParams) (GetPaymentTransactionRow, error)
 	GetSessionByID(ctx context.Context, id uuid.UUID) (GetSessionByIDRow, error)
@@ -33,10 +33,10 @@ type Querier interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
 	ListAuthIdentitiesForUser(ctx context.Context, userID uuid.UUID) ([]ListAuthIdentitiesForUserRow, error)
 	ListDuePaymentSubscriptions(ctx context.Context, arg ListDuePaymentSubscriptionsParams) ([]ListDuePaymentSubscriptionsRow, error)
-	ListPaymentCustomersForUser(ctx context.Context, userID uuid.UUID) ([]ListPaymentCustomersForUserRow, error)
+	ListPaymentMethodsForUser(ctx context.Context, arg ListPaymentMethodsForUserParams) ([]ListPaymentMethodsForUserRow, error)
 	ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]ListPaymentSubscriptionsForUserRow, error)
 	ListPaymentTransactionsForUser(ctx context.Context, arg ListPaymentTransactionsForUserParams) ([]ListPaymentTransactionsForUserRow, error)
-	ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsForUserRow, error)
+	ListSessionsForUser(ctx context.Context, arg ListSessionsForUserParams) ([]ListSessionsForUserRow, error)
 	MarkPaymentEventApplied(ctx context.Context, arg MarkPaymentEventAppliedParams) error
 	MarkPaymentEventFailed(ctx context.Context, arg MarkPaymentEventFailedParams) error
 	RegisterOAuthUser(ctx context.Context, arg RegisterOAuthUserParams) error
@@ -44,14 +44,14 @@ type Querier interface {
 	ReleasePaymentEvent(ctx context.Context, eventID string) error
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
-	RotateSession(ctx context.Context, arg RotateSessionParams) (bool, error)
 	SetEmailVerified(ctx context.Context, arg SetEmailVerifiedParams) error
 	SetPaymentEventStatus(ctx context.Context, arg SetPaymentEventStatusParams) error
+	SweepCancelPaymentSubscription(ctx context.Context, arg SweepCancelPaymentSubscriptionParams) (bool, error)
 	TouchSession(ctx context.Context, arg TouchSessionParams) (bool, error)
-	UpdateAuthIdentityEmail(ctx context.Context, arg UpdateAuthIdentityEmailParams) error
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error
 	UpsertPaymentAddress(ctx context.Context, arg UpsertPaymentAddressParams) error
 	UpsertPaymentCustomer(ctx context.Context, arg UpsertPaymentCustomerParams) error
+	UpsertPaymentMethod(ctx context.Context, arg UpsertPaymentMethodParams) error
 	UpsertPaymentSubscription(ctx context.Context, arg UpsertPaymentSubscriptionParams) error
 	UpsertPaymentTransaction(ctx context.Context, arg UpsertPaymentTransactionParams) error
 }

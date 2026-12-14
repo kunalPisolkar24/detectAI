@@ -44,15 +44,6 @@ func (q *Queries) CreateAuthIdentity(ctx context.Context, arg CreateAuthIdentity
 	return err
 }
 
-const deleteAuthIdentity = `-- name: DeleteAuthIdentity :exec
-SELECT auth_identities_delete($1)
-`
-
-func (q *Queries) DeleteAuthIdentity(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteAuthIdentity, id)
-	return err
-}
-
 const getAuthIdentity = `-- name: GetAuthIdentity :one
 SELECT a.id::uuid AS id,
        a.user_id::uuid AS user_id,
@@ -141,18 +132,4 @@ func (q *Queries) ListAuthIdentitiesForUser(ctx context.Context, userID uuid.UUI
 		return nil, err
 	}
 	return items, nil
-}
-
-const updateAuthIdentityEmail = `-- name: UpdateAuthIdentityEmail :exec
-SELECT auth_identities_update_email($1, $2)
-`
-
-type UpdateAuthIdentityEmailParams struct {
-	ID            uuid.UUID
-	ProviderEmail string
-}
-
-func (q *Queries) UpdateAuthIdentityEmail(ctx context.Context, arg UpdateAuthIdentityEmailParams) error {
-	_, err := q.db.Exec(ctx, updateAuthIdentityEmail, arg.ID, arg.ProviderEmail)
-	return err
 }

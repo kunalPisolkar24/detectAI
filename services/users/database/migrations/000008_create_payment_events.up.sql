@@ -25,12 +25,6 @@ CREATE INDEX IF NOT EXISTS payment_events_sweep_idx
     ON payment_events (status, next_attempt_at)
     WHERE status IN ('received', 'orphan', 'failed');
 
-CREATE INDEX IF NOT EXISTS payment_events_subscription_idx
-    ON payment_events (environment, subscription_id, occurred_at);
-
-CREATE INDEX IF NOT EXISTS payment_events_customer_idx
-    ON payment_events (environment, customer_id);
-
 CREATE INDEX IF NOT EXISTS payment_events_retention_idx
     ON payment_events (created_at)
     WHERE status IN ('applied', 'stale', 'ignored');
@@ -124,7 +118,7 @@ RETURNS TABLE (
           AND pe.next_attempt_at <= now()
           AND (pe.claimed_at IS NULL OR pe.claimed_at < now() - p_lease)
         ORDER BY pe.next_attempt_at, pe.occurred_at
-        LIMIT LEAST(GREATEST(p_limit, 1), 10000)
+        LIMIT LEAST(GREATEST(COALESCE(p_limit, 1), 1), 10000)
         FOR UPDATE OF pe SKIP LOCKED
     ),
     claimed AS (
@@ -170,10 +164,11 @@ CREATE OR REPLACE FUNCTION payment_events_mark_failed(
     WHERE e.event_id = p_event_id;
 $$;
 
-CREATE OR REPLACE FUNCTION payment_events_set_status(p_event_id text, p_status text)
+CREATE OR REPLACE FUNCTION payment_events_set_status(p_event_id text, p_status text, p_reason text)
 RETURNS void LANGUAGE sql AS $$
     UPDATE payment_events e
     SET status = p_status,
+        last_error = NULLIF(p_reason, ''),
         claimed_at = NULL,
         updated_at = now()
     WHERE e.event_id = p_event_id;
@@ -194,7 +189,7 @@ RETURNS integer LANGUAGE sql AS $$
         WHERE (e.status IN ('applied', 'stale') AND e.created_at < now() - p_older_than)
            OR (e.status = 'ignored' AND e.created_at < now() - GREATEST(p_older_than, interval '14 days'))
         ORDER BY e.created_at
-        LIMIT LEAST(GREATEST(p_limit, 1), 10000)
+        LIMIT LEAST(GREATEST(COALESCE(p_limit, 1000), 1), 10000)
         FOR UPDATE OF e SKIP LOCKED
     ),
     deleted AS (

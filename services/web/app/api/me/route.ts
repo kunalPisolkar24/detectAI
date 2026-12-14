@@ -1,35 +1,35 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
-import { auth } from "@/auth"
-import { isPreview } from "@/lib/config/env"
-import { getMe } from "@/lib/users/client"
+import { ProfileFormSchema } from "@/features/settings/schemas/profile-form"
+import { toProfileView } from "@/features/settings/utils/to-profile-view"
+import { getMe, updateProfile } from "@/lib/users/client"
 import { withAuth } from "@/lib/users/session"
 
 export async function GET(request: NextRequest) {
-  if (isPreview) {
-    const session = await auth()
-    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-    return NextResponse.json({
-      user: {
-        id: session.user.id,
-        name: session.user.name ?? session.user.email ?? "",
-        email: session.user.email ?? "",
-        image: session.user.image ?? null,
-      },
-    })
-  }
-
   return withAuth(request, async (sessionId) => {
     const user = await getMe(sessionId)
-    const name =
-      user.name?.trim() ||
-      [user.firstName, user.lastName].filter(Boolean).join(" ").trim() ||
-      user.email
-
-    return NextResponse.json({
-      user: { id: user.id, name, email: user.email, image: user.image ?? null },
-    })
+    return NextResponse.json({ user: toProfileView(user) })
   })
+}
+
+export async function PATCH(request: NextRequest) {
+  const parsed = ProfileFormSchema.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) {
+    return NextResponse.json({ error: "invalid_argument" }, { status: 400 })
+  }
+
+  return withAuth(
+    request,
+    async (sessionId) => {
+      const user = await updateProfile(sessionId, parsed.data)
+      return NextResponse.json({ user: toProfileView(user) })
+    },
+    {
+      onUsersError: (error) =>
+        error.code === "invalid_argument"
+          ? NextResponse.json({ error: "invalid_argument" }, { status: 400 })
+          : null,
+    },
+  )
 }

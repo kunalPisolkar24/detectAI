@@ -24,6 +24,7 @@ type captured struct {
 	header http.Header
 	body   []byte
 	status int
+	reply  string
 }
 
 func server(t *testing.T, cap *captured) *httptest.Server {
@@ -35,7 +36,11 @@ func server(t *testing.T, cap *captured) *httptest.Server {
 		if cap.status != 0 {
 			w.WriteHeader(cap.status)
 		}
-		_, _ = w.Write([]byte(`{"inserted":true}`))
+		reply := cap.reply
+		if reply == "" {
+			reply = `{"inserted":true}`
+		}
+		_, _ = w.Write([]byte(reply))
 	}))
 }
 
@@ -61,7 +66,7 @@ func TestPaymentsHandleMapsAttributes(t *testing.T) {
 	if err := paymentsConsumer(srv.URL).Handle(context.Background(), msg); err != nil {
 		t.Fatal(err)
 	}
-	if cap.path != "/users.v1.PaymentService/IngestEvent" {
+	if cap.path != "/users.v1.PaymentWorkerService/IngestEvent" {
 		t.Fatalf("path = %s", cap.path)
 	}
 	if cap.header.Get("x-api-key") != "local-dev-api-key-16-chars" || cap.header.Get("Connect-Protocol-Version") != "1" {
@@ -109,7 +114,7 @@ func TestPaymentsHandleBodyFallbackAndPreviewUser(t *testing.T) {
 	}
 }
 
-func TestPaymentsHandleRejectsUnmappable(t *testing.T) {
+func TestPaymentsHandleDropsUnmappable(t *testing.T) {
 	srv := server(t, &captured{})
 	defer srv.Close()
 	consumer := paymentsConsumer(srv.URL)
@@ -121,14 +126,32 @@ func TestPaymentsHandleRejectsUnmappable(t *testing.T) {
 		{ID: "no-time", Body: []byte(`{"event_id":"e1","event_type":"ping"}`)},
 	}
 	for _, msg := range cases {
-		if err := consumer.Handle(context.Background(), msg); err == nil {
-			t.Fatalf("message %s succeeded, want mapping error", msg.ID)
+		if err := consumer.Handle(context.Background(), msg); err != nil {
+			t.Fatalf("message %s: unmappable messages are acked, got %v", msg.ID, err)
 		}
 	}
 }
 
+func TestPaymentsHandleDropsUsersInvalidArgument(t *testing.T) {
+	cap := &captured{status: http.StatusBadRequest, reply: `{"code":"invalid_argument","message":"invalid payment request"}`}
+	srv := server(t, cap)
+	defer srv.Close()
+
+	occurred := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	msg := contracts.Message{
+		ID: "m-invalid", Body: []byte(`{}`),
+		Attributes: map[string]string{
+			"event_id": "evt_invalid", "event_type": "ping",
+			"occurred_at": occurred.Format(time.RFC3339),
+		},
+	}
+	if err := paymentsConsumer(srv.URL).Handle(context.Background(), msg); err != nil {
+		t.Fatalf("users invalid_argument must be acked, got %v", err)
+	}
+}
+
 func TestPaymentsHandlePropagatesUsersError(t *testing.T) {
-	cap := &captured{status: http.StatusInternalServerError}
+	cap := &captured{status: http.StatusServiceUnavailable, reply: `{"code":"unavailable","message":"service unavailable"}`}
 	srv := server(t, cap)
 	defer srv.Close()
 

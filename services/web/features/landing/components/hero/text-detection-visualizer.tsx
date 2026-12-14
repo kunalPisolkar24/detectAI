@@ -5,12 +5,10 @@ import { m, useInView } from "framer-motion";
 import { Zap } from "lucide-react";
 
 import { GlassPanel } from "@/components/ui/glass-panel";
-import { VISUALIZER_TEXT, VISUALIZER_TEXT_COMPACT } from "../../constants";
+import { VISUALIZER_TEXT } from "../../constants";
+import { compactWords, words } from "./constants";
 import { VisualizerProgress } from "./visualizer-progress";
 import { VisualizerWord } from "./visualizer-word";
-
-const words = VISUALIZER_TEXT.split(" ");
-const compactWords = VISUALIZER_TEXT_COMPACT.split(" ");
 
 export function TextDetectionVisualizer() {
   const mobileRef = useRef<HTMLDivElement>(null);

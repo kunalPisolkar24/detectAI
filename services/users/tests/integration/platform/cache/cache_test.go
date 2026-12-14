@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	cacheclient "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/tests/integration/support"
 )
@@ -97,7 +97,7 @@ func TestClientConnectPingDisconnect(t *testing.T) {
 	fixture := support.Redis(t)
 	ctx := context.Background()
 
-	client, err := cacheclient.Connect(ctx, fixture.Endpoint)
+	client, err := client.Connect(ctx, fixture.Endpoint)
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}

@@ -3,8 +3,6 @@ package chat
 import (
 	"context"
 	"errors"
-	"reflect"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,14 +15,10 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
 
-// writeAttempts bounds the read-insert race on the analysis upsert.
-const writeAttempts = 3
-
 func (r *Mongo) SaveUserMessage(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error) {
-	start := time.Now()
-	saved, err := r.saveUserMessage(ctx, ownerID, msg)
-	r.record(observability.DatastoreOperationSaveUserMessage, err, start)
-	return saved, err
+	return r.recorded(observability.DatastoreOperationSaveUserMessage, func() (chatmodels.Message, error) {
+		return r.saveUserMessage(ctx, ownerID, msg)
+	})
 }
 
 func (r *Mongo) saveUserMessage(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error) {
@@ -59,10 +53,9 @@ func (r *Mongo) saveUserMessage(ctx context.Context, ownerID string, msg chatmod
 }
 
 func (r *Mongo) SaveAnalysisMessage(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error) {
-	start := time.Now()
-	saved, err := r.saveAnalysisMessage(ctx, ownerID, msg)
-	r.record(observability.DatastoreOperationSaveAnalysisMessage, err, start)
-	return saved, err
+	return r.recorded(observability.DatastoreOperationSaveAnalysisMessage, func() (chatmodels.Message, error) {
+		return r.saveAnalysisMessage(ctx, ownerID, msg)
+	})
 }
 
 func (r *Mongo) saveAnalysisMessage(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error) {
@@ -99,8 +92,8 @@ func (r *Mongo) saveAnalysisMessage(ctx context.Context, ownerID string, msg cha
 		if stored.ChatID != msg.ChatID {
 			return chatmodels.Message{}, models.ErrNotFound
 		}
-		if terminal(stored.Analysis) {
-			if sameAnalysis(stored.Analysis, msg.Analysis) {
+		if stored.Analysis.IsTerminal() {
+			if stored.Analysis.SameAs(msg.Analysis) {
 				return stored, nil
 			}
 			return chatmodels.Message{}, models.ErrConflict
@@ -115,29 +108,28 @@ func (r *Mongo) saveAnalysisMessage(ctx context.Context, ownerID string, msg cha
 		}
 		return updated, nil
 	}
-	return chatmodels.Message{}, errors.New("repository: save analysis message: concurrent write did not settle")
+	return chatmodels.Message{}, errConcurrentWrite
 }
 
-func (r *Mongo) ChatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error) {
-	start := time.Now()
-	messages, next, err := r.chatHistory(ctx, ownerID, chatID, cursor, limit)
-	r.record(observability.DatastoreOperationChatHistory, err, start)
-	return messages, next, err
+func (r *Mongo) ChatHistory(ctx context.Context, in ChatHistoryInput) ([]chatmodels.Message, string, error) {
+	return r.recordedPair(observability.DatastoreOperationChatHistory, func() ([]chatmodels.Message, string, error) {
+		return r.chatHistory(ctx, in)
+	})
 }
 
-func (r *Mongo) chatHistory(ctx context.Context, ownerID, chatID, cursor string, limit int) ([]chatmodels.Message, string, error) {
-	if err := r.ownChat(ctx, ownerID, chatID); err != nil {
+func (r *Mongo) chatHistory(ctx context.Context, in ChatHistoryInput) ([]chatmodels.Message, string, error) {
+	if err := r.ownChat(ctx, in.OwnerID, in.ChatID); err != nil {
 		return nil, "", err
 	}
-	limit = chatmodels.ClampHistoryLimit(limit)
+	limit := chatmodels.ClampHistoryLimit(in.Limit)
 
-	filter := bson.M{"chat_id": chatID}
-	if cursor != "" {
-		key, err := chatmodels.DecodeCursor(cursor)
-		if err != nil || key.ChatID != chatID {
+	filter := bson.M{"chat_id": in.ChatID}
+	if in.Cursor != "" {
+		key, err := chatmodels.DecodeCursor(in.Cursor)
+		if err != nil || key.ChatID != in.ChatID {
 			return nil, "", models.ErrInvalidCursor
 		}
-		filter = keysetFilter(chatID, key)
+		filter = keysetFilter(in.ChatID, key)
 	}
 
 	find, err := r.messages.Find(ctx, filter, options.Find().
@@ -158,7 +150,7 @@ func (r *Mongo) chatHistory(ctx context.Context, ownerID, chatID, cursor string,
 
 	page := messages[:limit]
 	last := page[len(page)-1]
-	next, err := chatmodels.EncodeCursor(chatID, last.CreatedAt, last.ID)
+	next, err := chatmodels.EncodeCursor(in.ChatID, last.CreatedAt, last.ID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -193,76 +185,4 @@ func (r *Mongo) setAnalysis(ctx context.Context, id string, analysis *chatmodels
 		return chatmodels.Message{}, wrap("set analysis", err)
 	}
 	return updated, nil
-}
-
-func terminal(analysis *chatmodels.Analysis) bool {
-	if analysis == nil {
-		return false
-	}
-	switch analysis.State {
-	case chatmodels.StateCompleted, chatmodels.StateFailed, chatmodels.StateCancelled:
-		return true
-	}
-	return false
-}
-
-func sameAnalysis(stored, incoming *chatmodels.Analysis) bool {
-	if stored == nil || incoming == nil {
-		return stored == incoming
-	}
-	if stored.State != incoming.State ||
-		stored.Model != incoming.Model ||
-		stored.SourceMessageID != incoming.SourceMessageID ||
-		stored.Error != incoming.Error {
-		return false
-	}
-	return sameResult(stored.Result, incoming.Result)
-}
-
-func sameResult(stored, incoming *chatmodels.AnalysisResult) bool {
-	if stored == nil || incoming == nil {
-		return stored == incoming
-	}
-	if stored.Label != incoming.Label ||
-		stored.Confidence != incoming.Confidence ||
-		stored.Scores != incoming.Scores {
-		return false
-	}
-	if !slices.Equal(stored.Highlights, incoming.Highlights) {
-		return false
-	}
-	return reflect.DeepEqual(normalize(stored.Raw), normalize(incoming.Raw))
-}
-
-// normalize flattens the document types bson decodes into, so a stored payload
-// and the one that produced it compare equal.
-func normalize(value any) any {
-	switch typed := value.(type) {
-	case bson.D:
-		out := make(map[string]any, len(typed))
-		for _, element := range typed {
-			out[element.Key] = normalize(element.Value)
-		}
-		return out
-	case bson.A:
-		out := make([]any, len(typed))
-		for i, element := range typed {
-			out[i] = normalize(element)
-		}
-		return out
-	case map[string]any:
-		out := make(map[string]any, len(typed))
-		for key, element := range typed {
-			out[key] = normalize(element)
-		}
-		return out
-	case []any:
-		out := make([]any, len(typed))
-		for i, element := range typed {
-			out[i] = normalize(element)
-		}
-		return out
-	default:
-		return value
-	}
 }

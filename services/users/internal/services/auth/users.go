@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -11,7 +12,10 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
 
-const maxCleanupBatch = 10000
+const (
+	maxCleanupBatch = 10000
+	maxNameLength   = 50
+)
 
 type UserService struct {
 	users    repository.UserRepository
@@ -30,8 +34,25 @@ func (s *UserService) Logout(ctx context.Context, userID, sessionID uuid.UUID) e
 	return s.invalidateCache(ctx, userID)
 }
 
-func (s *UserService) ListSessions(ctx context.Context, userID uuid.UUID) ([]authmodels.SessionSummary, error) {
-	return s.sessions.ListSessionsForUser(ctx, userID)
+func (s *UserService) UpdateProfile(ctx context.Context, userID uuid.UUID, firstName, lastName string) (authmodels.User, error) {
+	firstName = strings.TrimSpace(firstName)
+	lastName = strings.TrimSpace(lastName)
+	if !validNamePart(firstName) || !validNamePart(lastName) {
+		return authmodels.User{}, services.ErrInvalidInput
+	}
+	name := firstName + " " + lastName
+	if err := s.users.UpdateUserProfile(ctx, userID, name, firstName, lastName, ""); err != nil {
+		return authmodels.User{}, err
+	}
+	return s.users.GetUserByID(ctx, userID)
+}
+
+func validNamePart(value string) bool {
+	return value != "" && len([]rune(value)) <= maxNameLength
+}
+
+func (s *UserService) ListSessions(ctx context.Context, userID, currentID uuid.UUID) ([]authmodels.SessionSummary, error) {
+	return s.sessions.ListSessionsForUser(ctx, userID, currentID)
 }
 
 func (s *UserService) RevokeSession(ctx context.Context, userID, sessionID uuid.UUID) error {

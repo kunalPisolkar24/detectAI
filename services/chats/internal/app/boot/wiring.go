@@ -37,7 +37,10 @@ func NewDependencies(ctx context.Context, cfg config.Config, flick string, lifec
 	if err != nil {
 		return nil, err
 	}
-	plane := ConnectCache(ctx, cfg, lifecycle)
+	plane, err := ConnectCache(cfg, lifecycle)
+	if err != nil {
+		return nil, err
+	}
 
 	return &Dependencies{DBClient: dbClient, Repo: repo, Plane: plane, Obs: obs}, nil
 }
@@ -67,10 +70,19 @@ func ConnectDatabase(ctx context.Context, cfg config.Config, lifecycle *Lifecycl
 	return dbClient, nil
 }
 
-func ConnectCache(ctx context.Context, cfg config.Config, lifecycle *Lifecycle) setup.Plane {
-	plane, disconnect := setup.New(ctx, cfg.RedisEndpoint)
+// ConnectCache gives Redis its own boot budget, independent of the shared
+// boot context the Mongo retry and repository setup consume. The budget
+// bounds only the diagnostic ping in setup; Redis being down never fails boot.
+func ConnectCache(cfg config.Config, lifecycle *Lifecycle) (setup.Plane, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), redisBootBudget)
+	defer cancel()
+
+	plane, disconnect, err := setup.New(ctx, cfg.RedisEndpoint)
+	if err != nil {
+		return setup.Plane{}, fmt.Errorf("boot: connect redis: %w", err)
+	}
 	lifecycle.Add("redis disconnect", disconnectBudget, disconnect)
-	return plane
+	return plane, nil
 }
 
 func NewRepository(ctx context.Context, dbClient *db.Client, obs observability.Telemetry) (*chatrepo.Mongo, error) {

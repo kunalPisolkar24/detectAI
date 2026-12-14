@@ -1,12 +1,6 @@
-import type { LegalSection } from "../../constants";
+import type { LegalBodyProps } from "./interfaces";
 import { LegalSections } from "./legal-sections";
 import { LegalToc } from "./legal-toc";
-
-interface LegalBodyProps {
-  updated: string;
-  sections: readonly LegalSection[];
-  tocTitle: string;
-}
 
 export function LegalBody({ updated, sections, tocTitle }: LegalBodyProps) {
   return (

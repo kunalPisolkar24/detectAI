@@ -7,14 +7,14 @@ from grpc import aio
 from grpc_health.v1 import health_pb2_grpc
 from grpc_reflection.v1alpha import reflection
 
-from proto import ai_service_pb2 as pb
-from proto import ai_service_pb2_grpc as pb_grpc
+from proto.inference import inference_service_pb2 as pb
+from proto.inference import inference_service_pb2_grpc as pb_grpc
 
-from ...handlers.ai.servicer import AIServiceServicer
+from ...handlers.inference.servicer import InferenceServiceServicer
 from ...handlers.interceptors.auth import HEALTH_METHODS, ApiKeyAuthInterceptor
 from ..assembly.runtime import Runtime
 
-SERVICE_NAME = pb.DESCRIPTOR.services_by_name["AIService"].full_name
+SERVICE_NAME = pb.DESCRIPTOR.services_by_name["InferenceService"].full_name
 REFLECTION_METHOD = f"/{reflection.SERVICE_NAME}/ServerReflectionInfo"
 
 
@@ -45,7 +45,7 @@ def build_server(runtime: Runtime) -> ServerBundle:
     )
     health_servicer = health_aio.HealthServicer()
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
-    pb_grpc.add_AIServiceServicer_to_server(AIServiceServicer(runtime.analysis, seam), server)
+    pb_grpc.add_InferenceServiceServicer_to_server(InferenceServiceServicer(runtime.analysis, seam), server)
     if runtime.plane == "dev":
         reflection.enable_server_reflection([SERVICE_NAME], server)
 

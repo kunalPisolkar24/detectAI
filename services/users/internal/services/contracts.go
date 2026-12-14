@@ -4,7 +4,6 @@ package services
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -17,17 +16,13 @@ var (
 	ErrOAuthVerification    = errors.New("services: oauth verification failed")
 	ErrOAuthEmailUnverified = errors.New("services: oauth email unverified")
 	ErrOAuthProviderLinked  = errors.New("services: oauth provider already linked")
+	ErrOAuthEmailMismatch   = errors.New("services: oauth email does not match account email")
 	ErrLimitExceeded        = errors.New("services: usage limit exceeded")
 )
 
 type AuthSession struct {
 	SessionID uuid.UUID
 	User      authmodels.User
-}
-
-type AccessToken struct {
-	Value     string
-	ExpiresIn time.Duration
 }
 
 type UserCacheInvalidator interface {

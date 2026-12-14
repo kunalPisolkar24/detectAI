@@ -21,69 +21,26 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/router"
-	"github.com/kunalPisolkar24/detectAI/services/chats/proto"
-	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chatv1connect"
+	"github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
+	chatv1connect "github.com/kunalPisolkar24/detectAI/services/chats/proto/chats/chatv1connect"
+	"github.com/kunalPisolkar24/detectAI/services/chats/tests/support"
 )
 
 const testAPIKey = "key-0123456789abcdef79"
 
-type fakeDatabase struct {
-	pingErr error
-}
-
-func (f fakeDatabase) Ping(context.Context) error       { return f.pingErr }
-func (f fakeDatabase) Disconnect(context.Context) error { return nil }
-
-type stubService struct {
-	getChat func(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error)
-}
-
-func (s stubService) CreateChat(context.Context, string, string) (chatmodels.Chat, error) {
-	return chatmodels.Chat{}, nil
-}
-
-func (s stubService) GetChat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
-	if s.getChat == nil {
-		return chatmodels.Chat{}, nil, "", nil
-	}
-	return s.getChat(ctx, ownerID, chatID)
-}
-
-func (s stubService) ListChats(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
-	return nil, nil
-}
-
-func (s stubService) RenameChat(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
-	return chatmodels.ChatSummary{}, nil
-}
-
-func (s stubService) DeleteChat(context.Context, string, string) error { return nil }
-
-func (s stubService) SaveUserMessage(context.Context, string, string, string, string, time.Time) (chatmodels.Message, error) {
-	return chatmodels.Message{}, nil
-}
-
-func (s stubService) SaveAnalysisMessage(context.Context, string, string, string, time.Time, *chatmodels.Analysis) (chatmodels.Message, error) {
-	return chatmodels.Message{}, nil
-}
-
-func (s stubService) GetChatHistory(context.Context, string, string, string, int) ([]chatmodels.Message, string, error) {
-	return nil, "", nil
-}
-
-func newServer(t *testing.T, database db.Database, service stubService) *httptest.Server {
+func newServer(t *testing.T, database db.Database, service testsupport.StubService) *httptest.Server {
 	t.Helper()
-	return newServerWithLimiter(t, database, service, allowAllLimiter{})
+	return newServerWithLimiter(t, database, service, testsupport.AllowAllLimiter{})
 }
 
-func newServerWithLimiter(t *testing.T, database db.Database, service stubService, rateLimiter limiter.Limiter) *httptest.Server {
+func newServerWithLimiter(t *testing.T, database db.Database, service testsupport.StubService, rateLimiter limiter.Limiter) *httptest.Server {
 	t.Helper()
 	return newServerWithLogger(t, database, service, rateLimiter, slog.Default())
 }
 
-func newServerWithLogger(t *testing.T, database db.Database, service stubService, rateLimiter limiter.Limiter, logger *slog.Logger) *httptest.Server {
+func newServerWithLogger(t *testing.T, database db.Database, service testsupport.StubService, rateLimiter limiter.Limiter, logger *slog.Logger) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(router.New(database, service, testAPIKey, rateLimiter, ratelimit.Limits{Read: 600, Create: 10, Write: 60}, logger, observability.NullTelemetry{}))
+	srv := httptest.NewServer(router.New(router.Dependencies{Database: database, Service: service, APIKey: testAPIKey, RateLimiter: rateLimiter, Limits: ratelimit.Limits{Read: 600, Create: 10, Write: 60}, Logger: logger, Telemetry: observability.NullTelemetry{}}))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -91,13 +48,13 @@ func newServerWithLogger(t *testing.T, database db.Database, service stubService
 // newH2CServer serves the router the way cmd/api does: HTTP/1.1 and
 // unencrypted HTTP/2 on one listener. Reflection is a bidirectional stream, so
 // it answers only over HTTP/2.
-func newH2CServer(t *testing.T, database db.Database, service stubService) *httptest.Server {
+func newH2CServer(t *testing.T, database db.Database, service testsupport.StubService) *httptest.Server {
 	t.Helper()
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
 
-	srv := httptest.NewUnstartedServer(router.New(database, service, testAPIKey, allowAllLimiter{}, ratelimit.Limits{Read: 600, Create: 10, Write: 60}, slog.Default(), observability.NullTelemetry{}))
+	srv := httptest.NewUnstartedServer(router.New(router.Dependencies{Database: database, Service: service, APIKey: testAPIKey, RateLimiter: testsupport.AllowAllLimiter{}, Limits: ratelimit.Limits{Read: 600, Create: 10, Write: 60}, Logger: slog.Default(), Telemetry: observability.NullTelemetry{}}))
 	srv.Config.Protocols = protocols
 	srv.Start()
 	t.Cleanup(srv.Close)
@@ -111,7 +68,7 @@ func h2cClient() *http.Client {
 }
 
 func TestChatServiceRejectsAnUnauthenticatedCall(t *testing.T) {
-	srv := newServer(t, fakeDatabase{}, stubService{})
+	srv := newServer(t, testsupport.FakeDatabase{}, testsupport.StubService{})
 
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
@@ -122,7 +79,7 @@ func TestChatServiceRejectsAnUnauthenticatedCall(t *testing.T) {
 }
 
 func TestChatServiceRejectsAWrongAPIKey(t *testing.T) {
-	srv := newServer(t, fakeDatabase{}, stubService{})
+	srv := newServer(t, testsupport.FakeDatabase{}, testsupport.StubService{})
 
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
@@ -138,13 +95,13 @@ func TestChatServiceRejectsAWrongAPIKey(t *testing.T) {
 
 func TestChatServiceResolvesTheOwnerFromTheHeader(t *testing.T) {
 	var ownerID string
-	service := stubService{
-		getChat: func(_ context.Context, owner string, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
+	service := testsupport.StubService{
+		GetChatFunc: func(_ context.Context, owner string, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			ownerID = owner
 			return chatmodels.Chat{ID: chatID, UserID: owner, Title: "a title"}, nil, "", nil
 		},
 	}
-	srv := newServer(t, fakeDatabase{}, service)
+	srv := newServer(t, testsupport.FakeDatabase{}, service)
 
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
@@ -165,7 +122,7 @@ func TestChatServiceResolvesTheOwnerFromTheHeader(t *testing.T) {
 }
 
 func TestHealthAdvertisesChatService(t *testing.T) {
-	srv := newServer(t, fakeDatabase{}, stubService{})
+	srv := newServer(t, testsupport.FakeDatabase{}, testsupport.StubService{})
 
 	client := grpchealth.NewClient(srv.Client(), srv.URL)
 
@@ -179,7 +136,7 @@ func TestHealthAdvertisesChatService(t *testing.T) {
 }
 
 func TestReflectionAdvertisesTheChatService(t *testing.T) {
-	srv := newH2CServer(t, fakeDatabase{}, stubService{})
+	srv := newH2CServer(t, testsupport.FakeDatabase{}, testsupport.StubService{})
 
 	client := grpcreflect.NewClient(h2cClient(), srv.URL)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -202,13 +159,13 @@ func TestReflectionAdvertisesTheChatService(t *testing.T) {
 		t.Fatalf("FileContainingSymbol: %v", err)
 	}
 	if !carriesChatService(files) {
-		t.Fatalf("reflected files = %v, want chat_service.proto carrying ChatService", fileNames(files))
+		t.Fatalf("reflected files = %v, want chats/chat_service.proto carrying ChatService", fileNames(files))
 	}
 }
 
 func carriesChatService(files []*descriptorpb.FileDescriptorProto) bool {
 	for _, file := range files {
-		if file.GetName() != "chat_service.proto" {
+		if file.GetName() != "chats/chat_service.proto" {
 			continue
 		}
 		for _, service := range file.GetService() {

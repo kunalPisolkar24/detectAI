@@ -11,7 +11,7 @@ Detailed designs: [spec index](README.md) · [design](design.md) · [API contrac
 
 | ID | Requirement |
 | --- | --- |
-| FR-1 | Serve `Detect` (unary) and `AnalyzeDocument` (server-streaming) on `inference.v1.AIService`. |
+| FR-1 | Serve `Detect` (unary) and `AnalyzeDocument` (server-streaming) on `inference.v1.InferenceService`. |
 | FR-2 | Gate every RPC except health and dev reflection with an `x-api-key` check. |
 | FR-3 | Admit text within `MAX_TEXT_CHARS`; reject blank or over-limit input with `INVALID_ARGUMENT`. |
 | FR-4 | Pull each enabled model at a pinned git SHA and verify the cache against that SHA before serving. |

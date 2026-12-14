@@ -39,6 +39,9 @@ func TestResolveDefaults(t *testing.T) {
 	if cfg.UsersBaseURL != "http://localhost:8090" || cfg.SQSEndpoint != "" {
 		t.Fatalf("unexpected resolved values: %+v", cfg)
 	}
+	if cfg.PaddleEnvironment != "sandbox" {
+		t.Fatalf("unset PADDLE_ENVIRONMENT = %q, want sandbox default", cfg.PaddleEnvironment)
+	}
 }
 
 func TestResolveOverrides(t *testing.T) {
@@ -48,6 +51,7 @@ func TestResolveOverrides(t *testing.T) {
 	source["POLL_BATCH_SIZE"] = "3"
 	source["INGEST_TIMEOUT"] = "12s"
 	source["AWS_ENDPOINT_URL_SQS"] = "http://localhost:9324/"
+	source["PADDLE_ENVIRONMENT"] = "production"
 	cfg, err := config.Resolve(source)
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +61,9 @@ func TestResolveOverrides(t *testing.T) {
 	}
 	if cfg.SQSEndpoint != "http://localhost:9324" {
 		t.Fatalf("endpoint = %q, want trimmed slog", cfg.SQSEndpoint)
+	}
+	if cfg.PaddleEnvironment != "production" {
+		t.Fatalf("PADDLE_ENVIRONMENT = %q, want production", cfg.PaddleEnvironment)
 	}
 }
 
@@ -73,6 +80,7 @@ func TestResolveRejects(t *testing.T) {
 		"negative duration":      func(s mapSource) { s["INGEST_TIMEOUT"] = "-1s" },
 		"poll wait over ceiling": func(s mapSource) { s["POLL_WAIT"] = "21s" },
 		"bad sqs endpoint":       func(s mapSource) { s["AWS_ENDPOINT_URL_SQS"] = "nope" },
+		"bad paddle environment": func(s mapSource) { s["PADDLE_ENVIRONMENT"] = "staging" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -116,11 +124,14 @@ func TestResolveObservabilityRequiresLicenseKey(t *testing.T) {
 	}
 }
 
-func TestEnvironmentFor(t *testing.T) {
-	if got := config.EnvironmentFor("prod"); got != "production" {
-		t.Fatalf("prod environment = %q, want production", got)
+func TestResolvePaddleEnvironmentBlankKeepsDefault(t *testing.T) {
+	source := validSource()
+	source["PADDLE_ENVIRONMENT"] = "  "
+	cfg, err := config.Resolve(source)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := config.EnvironmentFor("dev"); got != "sandbox" {
-		t.Fatalf("dev environment = %q, want sandbox", got)
+	if cfg.PaddleEnvironment != "sandbox" {
+		t.Fatalf("blank PADDLE_ENVIRONMENT = %q, want sandbox default", cfg.PaddleEnvironment)
 	}
 }

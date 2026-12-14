@@ -2,8 +2,6 @@
 package config
 
 import (
-	"crypto/ed25519"
-	"encoding/base64"
 	"fmt"
 	"math"
 	"net/url"
@@ -20,9 +18,8 @@ type Config struct {
 	GoogleClientID      string
 	DatabaseURL         string
 	RedisEndpoint       string
-	TokenPrivateKey     ed25519.PrivateKey
-	AccessTokenTTL      time.Duration
-	RefreshTokenTTL     time.Duration
+	SessionTTL          time.Duration
+	SessionMaxLifetime  time.Duration
 	QueryTimeout        time.Duration
 	LockTTL             time.Duration
 	RateLimitReadMax    int
@@ -35,6 +32,9 @@ type Config struct {
 	InferenceURL        string
 	InferenceAPIKey     string
 	InferenceTimeout    time.Duration
+	PaddleAPIKey        string
+	PaddleTimeout       time.Duration
+	PaddleEnvironment   string
 	UsageDailyLimit     int
 	OTelEndpoint        string
 	NewRelicKey         string
@@ -44,36 +44,38 @@ type Config struct {
 }
 
 const (
-	defaultPort              = 8090
-	defaultDrain             = 5 * time.Second
-	minCredentialChars       = 16
-	defaultAccessTokenTTL    = 15 * time.Minute
-	defaultRefreshTokenTTL   = 720 * time.Hour
-	defaultQueryTimeout      = 3 * time.Second
-	defaultLockTTL           = 10 * time.Second
-	lockTTLSlack             = time.Second
-	defaultRateLimitReadMax  = 120
-	defaultRateLimitWriteMax = 20
-	defaultChatsTimeout      = 10 * time.Second
-	defaultInferenceTimeout  = 60 * time.Second
-	defaultUsageDailyLimit   = 100
+	defaultPort               = 8090
+	defaultDrain              = 5 * time.Second
+	minCredentialChars        = 16
+	defaultSessionTTL         = 7 * 24 * time.Hour
+	defaultSessionMaxLifetime = 14 * 24 * time.Hour
+	defaultQueryTimeout       = 3 * time.Second
+	defaultLockTTL            = 10 * time.Second
+	lockTTLSlack              = time.Second
+	defaultRateLimitReadMax   = 120
+	defaultRateLimitWriteMax  = 20
+	defaultChatsTimeout       = 10 * time.Second
+	defaultInferenceTimeout   = 60 * time.Second
+	defaultPaddleTimeout      = 10 * time.Second
+	defaultUsageDailyLimit    = 100
 )
 
-// Resolve reads one plane source: PORT, API_KEY and TOKEN_SIGNING_KEY fail the
-// boot, while an unreadable DRAIN_TIMEOUT falls back to the safe default.
+// Resolve reads one plane source: PORT and API_KEY fail the boot, while an
+// unreadable DRAIN_TIMEOUT falls back to the safe default.
 func Resolve(source Source) (Config, error) {
 	cfg := Config{
-		Port:              defaultPort,
-		DrainTimeout:      defaultDrain,
-		AccessTokenTTL:    defaultAccessTokenTTL,
-		RefreshTokenTTL:   defaultRefreshTokenTTL,
-		QueryTimeout:      defaultQueryTimeout,
-		LockTTL:           defaultLockTTL,
-		RateLimitReadMax:  defaultRateLimitReadMax,
-		RateLimitWriteMax: defaultRateLimitWriteMax,
-		ChatsTimeout:      defaultChatsTimeout,
-		InferenceTimeout:  defaultInferenceTimeout,
-		UsageDailyLimit:   defaultUsageDailyLimit,
+		Port:               defaultPort,
+		DrainTimeout:       defaultDrain,
+		SessionTTL:         defaultSessionTTL,
+		SessionMaxLifetime: defaultSessionMaxLifetime,
+		QueryTimeout:       defaultQueryTimeout,
+		LockTTL:            defaultLockTTL,
+		RateLimitReadMax:   defaultRateLimitReadMax,
+		RateLimitWriteMax:  defaultRateLimitWriteMax,
+		ChatsTimeout:       defaultChatsTimeout,
+		InferenceTimeout:   defaultInferenceTimeout,
+		PaddleTimeout:      defaultPaddleTimeout,
+		UsageDailyLimit:    defaultUsageDailyLimit,
 	}
 	if raw, ok := source.Get("PORT"); ok {
 		port, err := strconv.Atoi(strings.TrimSpace(raw))
@@ -100,17 +102,17 @@ func Resolve(source Source) (Config, error) {
 	if err := resolveGoogleClientID(source, &cfg); err != nil {
 		return Config{}, err
 	}
-	if err := resolveTokenSigningKey(source, &cfg); err != nil {
-		return Config{}, err
-	}
-	if err := resolveDuration(source, "ACCESS_TOKEN_TTL", &cfg.AccessTokenTTL); err != nil {
-		return Config{}, err
-	}
-	if err := resolveDuration(source, "REFRESH_TOKEN_TTL", &cfg.RefreshTokenTTL); err != nil {
-		return Config{}, err
-	}
 	if err := resolveDuration(source, "QUERY_TIMEOUT", &cfg.QueryTimeout); err != nil {
 		return Config{}, err
+	}
+	if err := resolveDuration(source, "SESSION_TTL", &cfg.SessionTTL); err != nil {
+		return Config{}, err
+	}
+	if err := resolveDuration(source, "SESSION_MAX_LIFETIME", &cfg.SessionMaxLifetime); err != nil {
+		return Config{}, err
+	}
+	if cfg.SessionMaxLifetime < cfg.SessionTTL {
+		return Config{}, fmt.Errorf("config: SESSION_MAX_LIFETIME (%s) must be at least SESSION_TTL (%s)", cfg.SessionMaxLifetime, cfg.SessionTTL)
 	}
 	if err := resolveDuration(source, "LOCK_TTL", &cfg.LockTTL); err != nil {
 		return Config{}, err
@@ -125,6 +127,9 @@ func Resolve(source Source) (Config, error) {
 		return Config{}, err
 	}
 	if err := resolveDownstreams(source, &cfg); err != nil {
+		return Config{}, err
+	}
+	if err := resolvePaddle(source, &cfg); err != nil {
 		return Config{}, err
 	}
 	if err := resolveUsageDailyLimit(source, &cfg); err != nil {
@@ -298,21 +303,6 @@ func resolveGoogleClientID(source Source, cfg *Config) error {
 	return nil
 }
 
-// resolveTokenSigningKey reads the base64url Ed25519 seed; both token keys are
-// derived from it so no public key material has to be provisioned separately.
-func resolveTokenSigningKey(source Source, cfg *Config) error {
-	raw, ok := source.Get("TOKEN_SIGNING_KEY")
-	if !ok {
-		return fmt.Errorf("config: TOKEN_SIGNING_KEY is required; set it in infra/environments/.env (dev) or the secrets plane (prod)")
-	}
-	seed, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(seed) != ed25519.SeedSize {
-		return fmt.Errorf("config: TOKEN_SIGNING_KEY must be a base64url-encoded %d-byte seed", ed25519.SeedSize)
-	}
-	cfg.TokenPrivateKey = ed25519.NewKeyFromSeed(seed)
-	return nil
-}
-
 func resolveDuration(source Source, key string, target *time.Duration) error {
 	raw, ok := source.Get(key)
 	if !ok {
@@ -362,6 +352,27 @@ func resolveDownstream(source Source, urlKey, keyKey string, urlTarget, keyTarge
 	*urlTarget = endpoint
 	*keyTarget = key
 	return nil
+}
+
+func resolvePaddle(source Source, cfg *Config) error {
+	if raw, ok := source.Get("PADDLE_API_KEY"); ok {
+		key := strings.TrimSpace(raw)
+		if key != "" && len(key) < minCredentialChars {
+			return fmt.Errorf("config: PADDLE_API_KEY must be at least %d characters", minCredentialChars)
+		}
+		cfg.PaddleAPIKey = key
+	}
+	cfg.PaddleEnvironment = "sandbox"
+	if raw, ok := source.Get("PADDLE_ENVIRONMENT"); ok {
+		environment := strings.TrimSpace(raw)
+		if environment != "" {
+			if environment != "sandbox" && environment != "production" {
+				return fmt.Errorf("config: PADDLE_ENVIRONMENT must be sandbox or production; got %q", raw)
+			}
+			cfg.PaddleEnvironment = environment
+		}
+	}
+	return resolveDuration(source, "PADDLE_TIMEOUT", &cfg.PaddleTimeout)
 }
 
 func downstreamURLShaped(raw string) bool {

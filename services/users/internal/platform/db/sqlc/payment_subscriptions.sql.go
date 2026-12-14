@@ -18,16 +18,19 @@ SELECT s.environment::text AS environment,
        s.user_id::uuid AS user_id,
        (coalesce(s.customer_id::text, ''))::text AS customer_id,
        (coalesce(s.address_id::text, ''))::text AS address_id,
-       (coalesce(s.transaction_id::text, ''))::text AS transaction_id,
        s.status::text AS status,
        (coalesce(s.price_id::text, ''))::text AS price_id,
+       (coalesce(s.currency_code::text, ''))::text AS currency_code,
        (coalesce(s.scheduled_action::text, ''))::text AS scheduled_action,
        s.scheduled_effective_at::timestamptz AS scheduled_effective_at,
+       s.scheduled_resume_at::timestamptz AS scheduled_resume_at,
        s.cancel_requested_at::timestamptz AS cancel_requested_at,
        s.current_period_start::timestamptz AS current_period_start,
        s.current_period_end::timestamptz AS current_period_end,
        s.next_billed_at::timestamptz AS next_billed_at,
        s.canceled_at::timestamptz AS canceled_at,
+       s.paused_at::timestamptz AS paused_at,
+       s.started_at::timestamptz AS started_at,
        (coalesce(s.last_event_id::text, ''))::text AS last_event_id,
        s.last_occurred_at::timestamptz AS last_occurred_at,
        s.created_at::timestamptz AS created_at,
@@ -46,16 +49,19 @@ type GetPaymentSubscriptionRow struct {
 	UserID               uuid.UUID
 	CustomerID           string
 	AddressID            string
-	TransactionID        string
 	Status               string
 	PriceID              string
+	CurrencyCode         string
 	ScheduledAction      string
 	ScheduledEffectiveAt pgtype.Timestamptz
+	ScheduledResumeAt    pgtype.Timestamptz
 	CancelRequestedAt    pgtype.Timestamptz
 	CurrentPeriodStart   pgtype.Timestamptz
 	CurrentPeriodEnd     pgtype.Timestamptz
 	NextBilledAt         pgtype.Timestamptz
 	CanceledAt           pgtype.Timestamptz
+	PausedAt             pgtype.Timestamptz
+	StartedAt            pgtype.Timestamptz
 	LastEventID          string
 	LastOccurredAt       pgtype.Timestamptz
 	CreatedAt            pgtype.Timestamptz
@@ -71,16 +77,19 @@ func (q *Queries) GetPaymentSubscription(ctx context.Context, arg GetPaymentSubs
 		&i.UserID,
 		&i.CustomerID,
 		&i.AddressID,
-		&i.TransactionID,
 		&i.Status,
 		&i.PriceID,
+		&i.CurrencyCode,
 		&i.ScheduledAction,
 		&i.ScheduledEffectiveAt,
+		&i.ScheduledResumeAt,
 		&i.CancelRequestedAt,
 		&i.CurrentPeriodStart,
 		&i.CurrentPeriodEnd,
 		&i.NextBilledAt,
 		&i.CanceledAt,
+		&i.PausedAt,
+		&i.StartedAt,
 		&i.LastEventID,
 		&i.LastOccurredAt,
 		&i.CreatedAt,
@@ -95,16 +104,19 @@ SELECT s.environment::text AS environment,
        s.user_id::uuid AS user_id,
        (coalesce(s.customer_id::text, ''))::text AS customer_id,
        (coalesce(s.address_id::text, ''))::text AS address_id,
-       (coalesce(s.transaction_id::text, ''))::text AS transaction_id,
        s.status::text AS status,
        (coalesce(s.price_id::text, ''))::text AS price_id,
+       (coalesce(s.currency_code::text, ''))::text AS currency_code,
        (coalesce(s.scheduled_action::text, ''))::text AS scheduled_action,
        s.scheduled_effective_at::timestamptz AS scheduled_effective_at,
+       s.scheduled_resume_at::timestamptz AS scheduled_resume_at,
        s.cancel_requested_at::timestamptz AS cancel_requested_at,
        s.current_period_start::timestamptz AS current_period_start,
        s.current_period_end::timestamptz AS current_period_end,
        s.next_billed_at::timestamptz AS next_billed_at,
        s.canceled_at::timestamptz AS canceled_at,
+       s.paused_at::timestamptz AS paused_at,
+       s.started_at::timestamptz AS started_at,
        (coalesce(s.last_event_id::text, ''))::text AS last_event_id,
        s.last_occurred_at::timestamptz AS last_occurred_at,
        s.created_at::timestamptz AS created_at,
@@ -124,16 +136,19 @@ type ListDuePaymentSubscriptionsRow struct {
 	UserID               uuid.UUID
 	CustomerID           string
 	AddressID            string
-	TransactionID        string
 	Status               string
 	PriceID              string
+	CurrencyCode         string
 	ScheduledAction      string
 	ScheduledEffectiveAt pgtype.Timestamptz
+	ScheduledResumeAt    pgtype.Timestamptz
 	CancelRequestedAt    pgtype.Timestamptz
 	CurrentPeriodStart   pgtype.Timestamptz
 	CurrentPeriodEnd     pgtype.Timestamptz
 	NextBilledAt         pgtype.Timestamptz
 	CanceledAt           pgtype.Timestamptz
+	PausedAt             pgtype.Timestamptz
+	StartedAt            pgtype.Timestamptz
 	LastEventID          string
 	LastOccurredAt       pgtype.Timestamptz
 	CreatedAt            pgtype.Timestamptz
@@ -155,16 +170,19 @@ func (q *Queries) ListDuePaymentSubscriptions(ctx context.Context, arg ListDuePa
 			&i.UserID,
 			&i.CustomerID,
 			&i.AddressID,
-			&i.TransactionID,
 			&i.Status,
 			&i.PriceID,
+			&i.CurrencyCode,
 			&i.ScheduledAction,
 			&i.ScheduledEffectiveAt,
+			&i.ScheduledResumeAt,
 			&i.CancelRequestedAt,
 			&i.CurrentPeriodStart,
 			&i.CurrentPeriodEnd,
 			&i.NextBilledAt,
 			&i.CanceledAt,
+			&i.PausedAt,
+			&i.StartedAt,
 			&i.LastEventID,
 			&i.LastOccurredAt,
 			&i.CreatedAt,
@@ -186,16 +204,19 @@ SELECT s.environment::text AS environment,
        s.user_id::uuid AS user_id,
        (coalesce(s.customer_id::text, ''))::text AS customer_id,
        (coalesce(s.address_id::text, ''))::text AS address_id,
-       (coalesce(s.transaction_id::text, ''))::text AS transaction_id,
        s.status::text AS status,
        (coalesce(s.price_id::text, ''))::text AS price_id,
+       (coalesce(s.currency_code::text, ''))::text AS currency_code,
        (coalesce(s.scheduled_action::text, ''))::text AS scheduled_action,
        s.scheduled_effective_at::timestamptz AS scheduled_effective_at,
+       s.scheduled_resume_at::timestamptz AS scheduled_resume_at,
        s.cancel_requested_at::timestamptz AS cancel_requested_at,
        s.current_period_start::timestamptz AS current_period_start,
        s.current_period_end::timestamptz AS current_period_end,
        s.next_billed_at::timestamptz AS next_billed_at,
        s.canceled_at::timestamptz AS canceled_at,
+       s.paused_at::timestamptz AS paused_at,
+       s.started_at::timestamptz AS started_at,
        (coalesce(s.last_event_id::text, ''))::text AS last_event_id,
        s.last_occurred_at::timestamptz AS last_occurred_at,
        s.created_at::timestamptz AS created_at,
@@ -209,16 +230,19 @@ type ListPaymentSubscriptionsForUserRow struct {
 	UserID               uuid.UUID
 	CustomerID           string
 	AddressID            string
-	TransactionID        string
 	Status               string
 	PriceID              string
+	CurrencyCode         string
 	ScheduledAction      string
 	ScheduledEffectiveAt pgtype.Timestamptz
+	ScheduledResumeAt    pgtype.Timestamptz
 	CancelRequestedAt    pgtype.Timestamptz
 	CurrentPeriodStart   pgtype.Timestamptz
 	CurrentPeriodEnd     pgtype.Timestamptz
 	NextBilledAt         pgtype.Timestamptz
 	CanceledAt           pgtype.Timestamptz
+	PausedAt             pgtype.Timestamptz
+	StartedAt            pgtype.Timestamptz
 	LastEventID          string
 	LastOccurredAt       pgtype.Timestamptz
 	CreatedAt            pgtype.Timestamptz
@@ -240,16 +264,19 @@ func (q *Queries) ListPaymentSubscriptionsForUser(ctx context.Context, userID uu
 			&i.UserID,
 			&i.CustomerID,
 			&i.AddressID,
-			&i.TransactionID,
 			&i.Status,
 			&i.PriceID,
+			&i.CurrencyCode,
 			&i.ScheduledAction,
 			&i.ScheduledEffectiveAt,
+			&i.ScheduledResumeAt,
 			&i.CancelRequestedAt,
 			&i.CurrentPeriodStart,
 			&i.CurrentPeriodEnd,
 			&i.NextBilledAt,
 			&i.CanceledAt,
+			&i.PausedAt,
+			&i.StartedAt,
 			&i.LastEventID,
 			&i.LastOccurredAt,
 			&i.CreatedAt,
@@ -265,6 +292,27 @@ func (q *Queries) ListPaymentSubscriptionsForUser(ctx context.Context, userID uu
 	return items, nil
 }
 
+const sweepCancelPaymentSubscription = `-- name: SweepCancelPaymentSubscription :one
+SELECT payment_subscriptions_sweep_cancel(
+    $1,
+    $2,
+    $3
+) AS canceled
+`
+
+type SweepCancelPaymentSubscriptionParams struct {
+	Environment    string
+	SubscriptionID string
+	SweepTime      pgtype.Timestamptz
+}
+
+func (q *Queries) SweepCancelPaymentSubscription(ctx context.Context, arg SweepCancelPaymentSubscriptionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, sweepCancelPaymentSubscription, arg.Environment, arg.SubscriptionID, arg.SweepTime)
+	var canceled bool
+	err := row.Scan(&canceled)
+	return canceled, err
+}
+
 const upsertPaymentSubscription = `-- name: UpsertPaymentSubscription :exec
 SELECT payment_subscriptions_upsert(
     $1,
@@ -272,8 +320,8 @@ SELECT payment_subscriptions_upsert(
     $3,
     NULLIF($4::text, ''),
     NULLIF($5::text, ''),
-    NULLIF($6::text, ''),
-    $7,
+    $6,
+    NULLIF($7::text, ''),
     NULLIF($8::text, ''),
     NULLIF($9::text, ''),
     $10,
@@ -283,7 +331,10 @@ SELECT payment_subscriptions_upsert(
     $14,
     $15,
     $16,
-    $17
+    $17,
+    $18,
+    $19,
+    $20
 )
 `
 
@@ -293,16 +344,19 @@ type UpsertPaymentSubscriptionParams struct {
 	UserID               uuid.UUID
 	CustomerID           string
 	AddressID            string
-	TransactionID        string
 	Status               string
 	PriceID              string
+	CurrencyCode         string
 	ScheduledAction      string
 	ScheduledEffectiveAt pgtype.Timestamptz
+	ScheduledResumeAt    pgtype.Timestamptz
 	CancelRequestedAt    pgtype.Timestamptz
 	CurrentPeriodStart   pgtype.Timestamptz
 	CurrentPeriodEnd     pgtype.Timestamptz
 	NextBilledAt         pgtype.Timestamptz
 	CanceledAt           pgtype.Timestamptz
+	PausedAt             pgtype.Timestamptz
+	StartedAt            pgtype.Timestamptz
 	LastEventID          string
 	LastOccurredAt       pgtype.Timestamptz
 }
@@ -314,16 +368,19 @@ func (q *Queries) UpsertPaymentSubscription(ctx context.Context, arg UpsertPayme
 		arg.UserID,
 		arg.CustomerID,
 		arg.AddressID,
-		arg.TransactionID,
 		arg.Status,
 		arg.PriceID,
+		arg.CurrencyCode,
 		arg.ScheduledAction,
 		arg.ScheduledEffectiveAt,
+		arg.ScheduledResumeAt,
 		arg.CancelRequestedAt,
 		arg.CurrentPeriodStart,
 		arg.CurrentPeriodEnd,
 		arg.NextBilledAt,
 		arg.CanceledAt,
+		arg.PausedAt,
+		arg.StartedAt,
 		arg.LastEventID,
 		arg.LastOccurredAt,
 	)

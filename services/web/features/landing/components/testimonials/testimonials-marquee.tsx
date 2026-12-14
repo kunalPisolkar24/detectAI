@@ -1,11 +1,7 @@
 import { Marquee } from "@/components/ui/marquee";
-import type { Review } from "../../constants";
-import { ReviewCard } from "./review-card";
 
-interface TestimonialsMarqueeProps {
-  reviews: Review[];
-  reverse?: boolean;
-}
+import type { TestimonialsMarqueeProps } from "./interfaces";
+import { ReviewCard } from "./review-card";
 
 export function TestimonialsMarquee({ reviews, reverse = false }: TestimonialsMarqueeProps) {
   return (

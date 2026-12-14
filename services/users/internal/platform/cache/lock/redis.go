@@ -20,7 +20,7 @@ return 0
 `)
 
 type Redis struct {
-	client *driver.Client
+	client driver.Cmdable
 }
 
 var _ Locker = (*Redis)(nil)
