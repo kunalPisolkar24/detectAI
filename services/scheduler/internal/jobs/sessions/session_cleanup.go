@@ -6,28 +6,21 @@ import (
 	"fmt"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/contracts"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
-
-const sessionCleanupPath = "/users.v1.UserService/Cleanup"
 
 // SessionCleanup deletes expired and long-revoked sessions in users.
 type SessionCleanup struct{}
 
 func (SessionCleanup) Name() string { return contracts.SessionCleanupName }
 
-func (SessionCleanup) Run(ctx context.Context, client *usersclient.Client, params contracts.Parameters) (contracts.Result, error) {
-	request := struct {
-		BatchLimit int `json:"batchLimit"`
-	}{BatchLimit: params.SessionCleanupBatchLimit}
+func (SessionCleanup) Run(ctx context.Context, client contracts.Poster, params contracts.Parameters) (contracts.Result, error) {
+	request := cleanupRequest{BatchLimit: params.SessionCleanupBatchLimit}
 
 	raw, err := client.Post(ctx, sessionCleanupPath, request)
 	if err != nil {
 		return contracts.Result{}, err
 	}
-	var response struct {
-		Deleted int `json:"deleted"`
-	}
+	var response cleanupResponse
 	if err := json.Unmarshal(raw, &response); err != nil {
 		return contracts.Result{}, fmt.Errorf("users: decode %s response: %w", sessionCleanupPath, err)
 	}

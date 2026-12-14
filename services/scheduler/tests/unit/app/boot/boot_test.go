@@ -32,8 +32,18 @@ func testRunner(url string) *runner.Runner {
 		PaymentBatchLimit:         100,
 		PaymentBatchLease:         120 * time.Second,
 	}
-	return runner.New(usersclient.New(url, "local-dev-api-key-16-chars", observability.NullTelemetry{}), jobs.NewRegistry(), params,
-		observability.NullTelemetry{}, time.Second, 2*time.Second)
+	return runner.New(runner.Dependencies{
+		Client: usersclient.New(usersclient.Dependencies{
+			BaseURL:   url,
+			APIKey:    "local-dev-api-key-16-chars",
+			Telemetry: observability.NullTelemetry{},
+		}),
+		Registry:     jobs.NewRegistry(),
+		Params:       params,
+		Telemetry:    observability.NullTelemetry{},
+		JobTimeout:   time.Second,
+		BatchTimeout: 2 * time.Second,
+	})
 }
 
 func TestNewSchedulerWithNoSpecs(t *testing.T) {

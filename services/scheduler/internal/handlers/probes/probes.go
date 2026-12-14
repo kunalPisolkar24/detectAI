@@ -1,4 +1,5 @@
-package router
+// Package probes holds the dev probe handlers.
+package probes
 
 import (
 	"net/http"

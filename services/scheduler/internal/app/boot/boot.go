@@ -4,14 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/router"
 )
-
-const bootBudget = 10 * time.Second
 
 // IsLambdaEnvironment reports whether the Lambda runtime injected its
 // Runtime API endpoint — present only inside a Lambda execution environment.

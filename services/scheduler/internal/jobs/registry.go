@@ -4,27 +4,8 @@ package jobs
 import (
 	"sort"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/contracts"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/payments"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/sessions"
-)
-
-const (
-	SessionCleanupName       = contracts.SessionCleanupName
-	PaymentSweepName         = contracts.PaymentSweepName
-	PaymentEventsCleanupName = contracts.PaymentEventsCleanupName
-	PaymentBatchName         = contracts.PaymentBatchName
-)
-
-type (
-	Result     = contracts.Result
-	Parameters = contracts.Parameters
-	Job        = contracts.Job
-
-	SessionCleanup       = sessions.SessionCleanup
-	PaymentSweep         = payments.PaymentSweep
-	PaymentEventsCleanup = payments.PaymentEventsCleanup
-	PaymentBatch         = payments.PaymentBatch
 )
 
 // Registry is the fixed set of jobs both entrypoints draw from.

@@ -36,22 +36,6 @@ type Config struct {
 	OTelSampleRatio           float64
 }
 
-const (
-	defaultPort                   = 8095
-	defaultDrain                  = 5 * time.Second
-	defaultJobTimeout             = 30 * time.Second
-	defaultPaymentBatchTimeout    = 90 * time.Second
-	defaultBatchLimit             = 1000
-	defaultPaymentBatchLimit      = 100
-	defaultPaymentEventsOlderThan = 168 * time.Hour
-	defaultPaymentBatchLease      = 120 * time.Second
-	maxBatchLimit                 = 10000
-	minCredentialChars            = 16
-	defaultOTelName               = "scheduler"
-	defaultOTelVersion            = "dev"
-	defaultSampleRatio            = 1.0
-)
-
 // Resolve reads one plane source: the URL, API key, and malformed durations
 // fail the boot, out-of-range batch limits fall back, and a set OTel endpoint
 // requires the ingest license key.

@@ -9,12 +9,11 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
 
 // Runner is the single execution seam shared by the dev scheduler and the Lambda.
 type Runner struct {
-	client       *usersclient.Client
+	client       jobs.Poster
 	registry     *jobs.Registry
 	params       jobs.Parameters
 	obs          observability.Telemetry
@@ -23,14 +22,14 @@ type Runner struct {
 }
 
 // New wires the runner from the boot dependencies.
-func New(client *usersclient.Client, registry *jobs.Registry, params jobs.Parameters, obs observability.Telemetry, jobTimeout, batchTimeout time.Duration) *Runner {
+func New(deps Dependencies) *Runner {
 	return &Runner{
-		client:       client,
-		registry:     registry,
-		params:       params,
-		obs:          obs,
-		jobTimeout:   jobTimeout,
-		batchTimeout: batchTimeout,
+		client:       deps.Client,
+		registry:     deps.Registry,
+		params:       deps.Params,
+		obs:          deps.Telemetry,
+		jobTimeout:   deps.JobTimeout,
+		batchTimeout: deps.BatchTimeout,
 	}
 }
 
@@ -63,7 +62,7 @@ func (r *Runner) Run(ctx context.Context, name string) (jobs.Result, error) {
 	status := observability.JobSuccess
 	if err != nil {
 		status = observability.JobError
-		r.obs.RecordFailure(name, "api_call")
+		r.obs.RecordFailure(name, observability.FailureAPICall)
 		slog.ErrorContext(ctx, "job failed", "job", name, "status", status, "duration_ms", elapsed.Milliseconds(), "error", err)
 	} else {
 		slog.InfoContext(ctx, "job completed", "job", name, "status", status, "duration_ms", elapsed.Milliseconds(),

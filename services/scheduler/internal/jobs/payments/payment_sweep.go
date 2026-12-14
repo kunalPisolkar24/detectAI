@@ -7,22 +7,15 @@ import (
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs/contracts"
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/usersclient"
 )
-
-const paymentSweepPath = "/users.v1.PaymentWorkerService/Sweep"
 
 // PaymentSweep cancels subscriptions whose current period has ended.
 type PaymentSweep struct{}
 
 func (PaymentSweep) Name() string { return contracts.PaymentSweepName }
 
-func (PaymentSweep) Run(ctx context.Context, client *usersclient.Client, params contracts.Parameters) (contracts.Result, error) {
-	request := struct {
-		Environment string `json:"environment"`
-		BatchLimit  int    `json:"batchLimit"`
-		SweepTime   string `json:"sweepTime"`
-	}{
+func (PaymentSweep) Run(ctx context.Context, client contracts.Poster, params contracts.Parameters) (contracts.Result, error) {
+	request := sweepRequest{
 		Environment: params.SweepEnvironment,
 		BatchLimit:  params.PaymentSweepBatchLimit,
 		SweepTime:   time.Now().UTC().Format(time.RFC3339Nano),
@@ -32,9 +25,7 @@ func (PaymentSweep) Run(ctx context.Context, client *usersclient.Client, params 
 	if err != nil {
 		return contracts.Result{}, err
 	}
-	var response struct {
-		Canceled int `json:"canceled"`
-	}
+	var response sweepResponse
 	if err := json.Unmarshal(raw, &response); err != nil {
 		return contracts.Result{}, fmt.Errorf("users: decode %s response: %w", paymentSweepPath, err)
 	}

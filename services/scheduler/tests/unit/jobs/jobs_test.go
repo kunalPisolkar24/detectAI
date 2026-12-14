@@ -143,7 +143,7 @@ func TestJobsPostExpectedRequests(t *testing.T) {
 			}))
 			defer server.Close()
 
-			client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
+			client := usersclient.New(usersclient.Dependencies{BaseURL: server.URL, APIKey: "local-dev-api-key-16-chars", Telemetry: observability.NullTelemetry{}})
 			result, err := tc.job.Run(context.Background(), client, params())
 			if err != nil {
 				t.Fatal(err)
@@ -159,7 +159,7 @@ func TestJobsPropagateFailures(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer server.Close()
-	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
+	client := usersclient.New(usersclient.Dependencies{BaseURL: server.URL, APIKey: "local-dev-api-key-16-chars", Telemetry: observability.NullTelemetry{}})
 
 	all := []jobs.Job{jobs.SessionCleanup{}, jobs.PaymentSweep{}, jobs.PaymentEventsCleanup{}, jobs.PaymentBatch{}}
 	for _, job := range all {
@@ -174,7 +174,7 @@ func TestJobsRejectMalformedResponses(t *testing.T) {
 		_, _ = io.WriteString(w, "not-json")
 	}))
 	defer server.Close()
-	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
+	client := usersclient.New(usersclient.Dependencies{BaseURL: server.URL, APIKey: "local-dev-api-key-16-chars", Telemetry: observability.NullTelemetry{}})
 
 	all := []jobs.Job{jobs.SessionCleanup{}, jobs.PaymentSweep{}, jobs.PaymentEventsCleanup{}, jobs.PaymentBatch{}}
 	for _, job := range all {
@@ -199,7 +199,7 @@ func TestFractionalDurationRendering(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := usersclient.New(server.URL, "local-dev-api-key-16-chars", observability.NullTelemetry{})
+	client := usersclient.New(usersclient.Dependencies{BaseURL: server.URL, APIKey: "local-dev-api-key-16-chars", Telemetry: observability.NullTelemetry{}})
 	if _, err := (jobs.PaymentEventsCleanup{}).Run(context.Background(), client, p); err != nil {
 		t.Fatal(err)
 	}

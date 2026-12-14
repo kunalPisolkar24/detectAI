@@ -77,8 +77,18 @@ func resolvePlane(extra map[string]string) config.Config {
 	return cfg
 }
 
+func boot(cfg config.Config, flick string) (observability.Telemetry, error) {
+	return otelobs.Boot(otelobs.Config{
+		Endpoint:       cfg.OTelEndpoint,
+		LicenseKey:     cfg.NewRelicKey,
+		ServiceName:    cfg.OTelName,
+		ServiceVersion: cfg.OTelVersion,
+		SampleRatio:    cfg.OTelSampleRatio,
+	}, flick)
+}
+
 func TestNullBootLeavesTheEngineUntouched(t *testing.T) {
-	tel, err := otelobs.Boot(resolvePlane(nil), "dev")
+	tel, err := boot(resolvePlane(nil), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +107,7 @@ func TestNullBootLeavesTheEngineUntouched(t *testing.T) {
 	}
 	end()
 	tel.RecordJob("session-cleanup", observability.JobSuccess, time.Millisecond)
-	tel.RecordFailure("session-cleanup", "api_call")
+	tel.RecordFailure("session-cleanup", observability.FailureAPICall)
 	if err := tel.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +125,7 @@ func TestWiredBootPushesAllSignals(t *testing.T) {
 		"OTEL_SERVICE_VERSION":        "1.2.3",
 		"OTEL_TRACE_SAMPLE_RATIO":     "1",
 	})
-	tel, err := otelobs.Boot(cfg, "prod")
+	tel, err := boot(cfg, "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +153,7 @@ func TestWiredBootPushesAllSignals(t *testing.T) {
 	}
 	end()
 	tel.RecordJob("payment-sweep", observability.JobError, 12*time.Millisecond)
-	tel.RecordFailure("payment-sweep", "api_call")
+	tel.RecordFailure("payment-sweep", observability.FailureAPICall)
 	slog.Info("the tee must carry this record to OTLP and stdout")
 	slog.Default().With("job", "payment-sweep").WithGroup("result").Info("structured record")
 
@@ -176,7 +186,7 @@ func TestWiredBootFallsBackToDefaults(t *testing.T) {
 		"OTEL_EXPORTER_OTLP_ENDPOINT": receiver.endpoint,
 		"NEW_RELIC_LICENSE_KEY":       "unit-test-license-key-16",
 	})
-	tel, err := otelobs.Boot(cfg, "dev")
+	tel, err := boot(cfg, "dev")
 	if err != nil {
 		t.Fatal(err)
 	}

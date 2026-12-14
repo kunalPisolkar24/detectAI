@@ -11,21 +11,20 @@ import (
 	otlpmetrichttp "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	otlptracehttp "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 
-	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability/adapters"
 )
 
 // Boot switches on the endpoint: blank returns NullTelemetry, set pushes OTLP/HTTPS gzip.
-func Boot(cfg config.Config, flick string) (observability.Telemetry, error) {
-	if cfg.OTelEndpoint == "" {
+func Boot(cfg Config, flick string) (observability.Telemetry, error) {
+	if cfg.Endpoint == "" {
 		return observability.NullTelemetry{}, nil
 	}
 	ctx := context.Background()
-	headers := authHeaders(cfg.NewRelicKey)
+	headers := authHeaders(cfg.LicenseKey)
 
 	traceExporter, err := otlptracehttp.New(ctx,
-		otlptracehttp.WithEndpointURL(signalURL(cfg.OTelEndpoint, tracesSignal)),
+		otlptracehttp.WithEndpointURL(signalURL(cfg.Endpoint, tracesSignal)),
 		otlptracehttp.WithHeaders(headers),
 		otlptracehttp.WithCompression(otlptracehttp.GzipCompression),
 	)
@@ -33,7 +32,7 @@ func Boot(cfg config.Config, flick string) (observability.Telemetry, error) {
 		return nil, fmt.Errorf("observability: traces exporter: %w", err)
 	}
 	metricExporter, err := otlpmetrichttp.New(ctx,
-		otlpmetrichttp.WithEndpointURL(signalURL(cfg.OTelEndpoint, metricsSignal)),
+		otlpmetrichttp.WithEndpointURL(signalURL(cfg.Endpoint, metricsSignal)),
 		otlpmetrichttp.WithHeaders(headers),
 		otlpmetrichttp.WithCompression(otlpmetrichttp.GzipCompression),
 		otlpmetrichttp.WithTemporalitySelector(adapters.DeltaTemporality),
@@ -42,7 +41,7 @@ func Boot(cfg config.Config, flick string) (observability.Telemetry, error) {
 		return nil, fmt.Errorf("observability: metrics exporter: %w", err)
 	}
 	logExporter, err := otlploghttp.New(ctx,
-		otlploghttp.WithEndpointURL(signalURL(cfg.OTelEndpoint, logsSignal)),
+		otlploghttp.WithEndpointURL(signalURL(cfg.Endpoint, logsSignal)),
 		otlploghttp.WithHeaders(headers),
 		otlploghttp.WithCompression(otlploghttp.GzipCompression),
 	)
@@ -50,8 +49,8 @@ func Boot(cfg config.Config, flick string) (observability.Telemetry, error) {
 		return nil, fmt.Errorf("observability: logs exporter: %w", err)
 	}
 
-	res := buildResource(cfg.OTelName, cfg.OTelVersion, flick)
-	traces := adapters.NewTracesAdapter(traceExporter, cfg.OTelSampleRatio)
+	res := buildResource(cfg.ServiceName, cfg.ServiceVersion, flick)
+	traces := adapters.NewTracesAdapter(traceExporter, cfg.SampleRatio)
 	if err := traces.Start(res); err != nil {
 		return nil, err
 	}
@@ -65,10 +64,10 @@ func Boot(cfg config.Config, flick string) (observability.Telemetry, error) {
 	}
 	slog.SetDefault(slog.New(teeHandler{
 		stdout: slog.NewJSONHandler(os.Stdout, nil),
-		otlp:   otelslog.NewHandler(cfg.OTelName, otelslog.WithLoggerProvider(logs.Provider())),
+		otlp:   otelslog.NewHandler(cfg.ServiceName, otelslog.WithLoggerProvider(logs.Provider())),
 	}))
 
-	service, err := newTelemetryService(cfg.OTelName, traces, metrics, logs)
+	service, err := newTelemetryService(cfg.ServiceName, traces, metrics, logs)
 	if err != nil {
 		return nil, err
 	}

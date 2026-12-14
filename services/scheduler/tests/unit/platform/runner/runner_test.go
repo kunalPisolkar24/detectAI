@@ -24,7 +24,7 @@ type fakeTelemetry struct {
 	recorded  int32
 	failures  int32
 	lastJob   string
-	lastState string
+	lastState observability.JobStatus
 }
 
 func (f *fakeTelemetry) TrackJob(ctx context.Context, job string) (context.Context, func()) {
@@ -32,14 +32,16 @@ func (f *fakeTelemetry) TrackJob(ctx context.Context, job string) (context.Conte
 	return ctx, func() {}
 }
 
-func (f *fakeTelemetry) RecordJob(job, status string, _ time.Duration) {
+func (f *fakeTelemetry) RecordJob(job string, status observability.JobStatus, _ time.Duration) {
 	atomic.AddInt32(&f.recorded, 1)
 	f.lastJob, f.lastState = job, status
 }
 
-func (f *fakeTelemetry) RecordFailure(string, string)                   { atomic.AddInt32(&f.failures, 1) }
-func (f *fakeTelemetry) RecordDownstream(string, string, time.Duration) {}
-func (f *fakeTelemetry) Flush(context.Context) error                    { return nil }
+func (f *fakeTelemetry) RecordFailure(string, observability.FailureReason) {
+	atomic.AddInt32(&f.failures, 1)
+}
+func (f *fakeTelemetry) RecordDownstream(string, observability.DownstreamCode, time.Duration) {}
+func (f *fakeTelemetry) Flush(context.Context) error                                          { return nil }
 func (f *fakeTelemetry) Shutdown(context.Context) error {
 	return nil
 }
@@ -65,7 +67,18 @@ func newRunner(url string, obs observability.Telemetry) *runner.Runner {
 		PaymentBatchLimit:         100,
 		PaymentBatchLease:         120 * time.Second,
 	}
-	return runner.New(usersclient.New(url, "local-dev-api-key-16-chars", observability.NullTelemetry{}), jobs.NewRegistry(), params, obs, time.Second, 20*time.Millisecond)
+	return runner.New(runner.Dependencies{
+		Client: usersclient.New(usersclient.Dependencies{
+			BaseURL:   url,
+			APIKey:    "local-dev-api-key-16-chars",
+			Telemetry: observability.NullTelemetry{},
+		}),
+		Registry:     jobs.NewRegistry(),
+		Params:       params,
+		Telemetry:    obs,
+		JobTimeout:   time.Second,
+		BatchTimeout: 20 * time.Millisecond,
+	})
 }
 
 func TestRunnerSuccessAndTelemetry(t *testing.T) {
