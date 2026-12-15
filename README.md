@@ -35,7 +35,8 @@ graph TB
 | **Chats** | Go (gRPC) | Chat storage, streaming, background worker | [docs](services/chats/README.md) |
 | **Document Parser** | Python (FastAPI) | Text extraction from PDF/DOCX/TXT | [docs](services/document-parser/README.md) |
 | **Payment Webhook** | Go | Paddle webhook validation, SQS forwarding | [docs](services/payment-webhook/README.md) |
-| **Workers** | TypeScript (Bun) | Payments, analytics, cron processing | [docs](services/workers/docs/README.md) |
+| **Workers** | Go (SQS, Lambda) | Payment-event consumers forwarding to users | [docs](services/workers/README.md) |
+| **Scheduler** | Go (cron, Lambda) | Maintenance jobs calling users | [docs](services/scheduler/README.md) |
 | **Terraform** | HCL | AWS infrastructure (RDS, DocumentDB, ElastiCache, MQ) | [docs](iac/infra/docs/README.md) |
 
 ## Tech Stack
@@ -125,7 +126,8 @@ Each component has its own documentation in `docs/`. Start with the quickstart f
 | Chats | [Quickstart](services/chats/docs/getting-started/quickstart.md) | [Index](services/chats/README.md) |
 | Document Parser | [Quickstart](services/document-parser/docs/getting-started/quickstart.md) | [Index](services/document-parser/README.md) |
 | Payment Webhook | [Quickstart](services/payment-webhook/docs/getting-started/quickstart.md) | [Index](services/payment-webhook/README.md) |
-| Workers | [Quickstart](services/workers/docs/getting-started/quickstart.md) | [Index](services/workers/docs/README.md) |
+| Workers | [Quickstart](services/workers/docs/getting-started/quickstart.md) | [Index](services/workers/README.md) |
+| Scheduler | [Quickstart](services/scheduler/docs/getting-started/quickstart.md) | [Index](services/scheduler/README.md) |
 | Infrastructure | [Quickstart](iac/infra/docs/getting-started/quickstart.md) | [Index](iac/infra/docs/README.md) |
 | Terraform | [README](iac/infra/terraform/README.md) | [Docs](iac/infra/docs/concepts/terraform.md) |
 | Seed Secrets | [Quickstart](tools/seed-secrets/docs/getting-started/quickstart.md) | [Index](tools/seed-secrets/docs/README.md) |

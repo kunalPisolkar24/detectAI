@@ -5,7 +5,7 @@ help-local:
 	@echo "  tidy      resolve and update go.mod/go.sum"
 	@echo "  vet       go vet ./..."
 	@echo "  env       create infra/environments/.env from .env.example if missing"
-	@echo "  run       run the dev workers pollers against local ElasticMQ and users"
+	@echo "  run       run service mode locally (probes + pollers; env repainted to localhost)"
 	@echo ""
 
 tidy:

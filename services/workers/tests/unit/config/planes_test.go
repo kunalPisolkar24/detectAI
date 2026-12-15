@@ -150,6 +150,8 @@ func TestProdSourceMergeAndOverlap(t *testing.T) {
 	conflict := adapters.NewSecretsManagerAdapter(&fakeSecrets{body: `{"PORT":"9000"}`})
 	if _, err := planes.NewProdSource(adapters.NewParameterStoreAdapter(parameterFake()), conflict); err == nil || !strings.Contains(strings.ToLower(err.Error()), "port") {
 		t.Fatalf("expected a disjoint-plane error: %v", err)
+	} else if !strings.Contains(err.Error(), "orbit apply") || !strings.Contains(err.Error(), "workers-secrets") || strings.Contains(err.Error(), "make secrets-") {
+		t.Fatalf("overlap error must name the Orbit command, got: %v", err)
 	}
 }
 
@@ -178,6 +180,8 @@ func TestAdapterFailures(t *testing.T) {
 	}
 	if _, err := adapters.NewSecretsManagerAdapter(&fakeSecrets{err: context.Canceled}).Fetch(); err == nil {
 		t.Fatal("a fetch error must propagate")
+	} else if !strings.Contains(err.Error(), "orbit apply") || !strings.Contains(err.Error(), "workers-secrets") {
+		t.Fatalf("fetch error must name the Orbit command, got: %v", err)
 	}
 	if _, err := adapters.NewParameterStoreAdapter(&fakeParameters{err: context.Canceled}).Fetch(); err == nil {
 		t.Fatal("a parameter fetch error must propagate")

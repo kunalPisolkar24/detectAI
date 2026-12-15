@@ -62,6 +62,6 @@ Deferred functions run LIFO on exit: cron stops before the lifecycle drain. A co
 
 ## Precedence on conflict
 
-Code wins. `README.md` explains intent and drifts on details (for example the sweep and cleanup RPC names). Report a code-versus-README conflict; do not rewrite code to match a stale README.
+Code wins. `README.md` and `docs/` explain intent and can drift on details. Report a code-versus-docs conflict; do not rewrite code to match stale docs.
 
 [Back to the briefing](../SKILL.md)

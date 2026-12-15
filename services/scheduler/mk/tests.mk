@@ -8,6 +8,7 @@ help-tests:
 	@echo "    test            full suite module-wide"
 	@echo "    test-unit       the black-box unit tree (tests/unit)"
 	@echo "    coverage        unit coverage of ./internal/..."
+	@echo "    coverage-unit   alias of coverage"
 	@echo "    coverage-html   write coverage.html from the unit run"
 	@echo "    coverage-check  fail when unit coverage is below 95%"
 	@echo ""

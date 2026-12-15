@@ -53,7 +53,7 @@ services/workers/
 - Commit templates only. Never commit a real `infra/environments/.env` value.
 - Drive the AWS secrets stack through Orbit only, per the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
 - Do not share code across services. Do not import another service's package; the users wire shape is hand-written in `internal/platform/usersclient/`.
-- Code wins over `README.md` on conflict. This service has no `docs/` tree and no `specification/` tree to extend.
+- Code wins over `README.md` and `docs/` on conflict. This service has a `docs/` tree and no `specification/` tree; invent no specification tree.
 - Never log a secret value or a message body. Log message ids, event ids, and verdicts only.
 - Do not add a second credential carrier. The outbound carrier is `x-api-key` alone; add no `Authorization: Bearer` handling.
 - Do not provision queues, DLQs, Lambda functions, or event source mappings here. Provisioning belongs to IaC. Set no visibility timeout, redrive policy, or dedup setting in this service.
@@ -66,12 +66,12 @@ services/workers/
 
 ## Depth, in canonical docs
 
-This service has no `docs/` tree. The README and the code are the whole record.
+This service has a `docs/` tree; the service README is its index.
 
 | Need | Go to |
 |---|---|
-| Consumer inventory, planes, runtimes, adding a worker | `services/workers/README.md` |
-| Boot, wiring, and every source-level contract | the code under `services/workers/internal/` |
+| Consumer inventory, planes, runtimes, adding a worker | `services/workers/docs/concepts/consumers-and-mapping.md` |
+| Boot, wiring, and every source-level contract | `services/workers/docs/concepts/architecture.md`, then the code under `services/workers/internal/` |
 | Every make target | `services/workers/Makefile` and `services/workers/mk/` |
 | Dashboards, alerts, queue and Lambda provisioning | the `iac` skill |
 | The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |

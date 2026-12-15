@@ -52,7 +52,7 @@ services/scheduler/
 - Commit templates only. Never commit a real `infra/environments/.env` value.
 - Drive the AWS secrets stack through Orbit only, per the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
 - Do not share code across services. Do not import another service's package.
-- Code wins over the service `README.md` on conflict. This service has no `docs/` tree and no `specification/` tree; invent neither.
+- Code wins over the service `README.md` and `docs/` on conflict. This service has a `docs/` tree and no `specification/` tree; invent no specification tree.
 - Never log a secret value or the `USERS_API_KEY`.
 - Do not add a second credential carrier. Do not add `Authorization: Bearer` handling outbound.
 - Do not put HTTP transport, headers, or retries inside a job package. Transport belongs to `usersclient`; retry and dead-letter handling stay outside this service.

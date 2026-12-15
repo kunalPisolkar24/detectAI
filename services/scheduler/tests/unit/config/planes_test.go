@@ -91,6 +91,32 @@ func TestDotEnvAdapter(t *testing.T) {
 	}
 }
 
+func TestDotEnvAdapterDefaultPath(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	adapter, err := adapters.NewDotEnvAdapter("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(adapter.Fetch()) != 0 {
+		t.Fatalf("a missing default file must stay an empty plane: %v", adapter.Fetch())
+	}
+	envDir := filepath.Join(dir, "infra", "environments")
+	if err := os.MkdirAll(envDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(envDir, ".env"), []byte("KEY=default\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adapter, err = adapters.NewDotEnvAdapter("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := adapter.Fetch()["KEY"]; got != "default" {
+		t.Fatalf("the default path must read infra/environments/.env, got %q", got)
+	}
+}
+
 func TestDevSourceEnvironmentWins(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".env")
 	if err := os.WriteFile(path, []byte("PORT=8095\nSHARED=file\n"), 0o600); err != nil {
@@ -144,8 +170,8 @@ func TestProdSourceMergeAndOverlap(t *testing.T) {
 	}
 
 	conflict := adapters.NewSecretsManagerAdapter(&fakeSecrets{body: `{"PORT":"9000"}`})
-	if _, err := planes.NewProdSource(adapters.NewParameterStoreAdapter(parameterFake()), conflict); err == nil || !strings.Contains(strings.ToLower(err.Error()), "port") {
-		t.Fatalf("expected a disjoint-plane error: %v", err)
+	if _, err := planes.NewProdSource(adapters.NewParameterStoreAdapter(parameterFake()), conflict); err == nil || !strings.Contains(strings.ToLower(err.Error()), "port") || !strings.Contains(err.Error(), "orbit apply --plane <floci|aws> scheduler-secrets") {
+		t.Fatalf("expected a disjoint-plane error naming the Orbit re-apply: %v", err)
 	}
 }
 
