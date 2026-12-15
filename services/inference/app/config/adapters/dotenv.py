@@ -12,7 +12,9 @@ from .constants import DOTENV_FETCH_FIX, DOTENV_PATH_VAR
 logger = logging.getLogger(__name__)
 
 # Anchored to the package, never the CWD, so pytest and the runtime find the same plane.
-_DEFAULT_DOTENV_PATH = Path(__file__).resolve().parents[3] / "infra" / ".env"
+_DEFAULT_DOTENV_PATH = (
+    Path(__file__).resolve().parents[3] / "infra" / "environments" / ".env"
+)
 
 
 class DotEnvAdapter:

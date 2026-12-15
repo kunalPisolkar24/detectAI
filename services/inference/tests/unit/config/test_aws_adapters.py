@@ -134,7 +134,8 @@ def test_an_ssm_failure_fails_loud_with_path_and_fix() -> None:
 
     with pytest.raises(ConfigFetchError, match="/detectai/inference/") as excinfo:
         ParameterStoreAdapter(client)
-    assert "secrets-apply" in str(excinfo.value)
+    assert "orbit apply" in str(excinfo.value)
+    assert "inference-secrets" in str(excinfo.value)
 
 
 def test_the_blob_is_fetched_once_exactly() -> None:
@@ -151,7 +152,8 @@ def test_a_missing_secret_fails_loud_with_the_fix() -> None:
 
     with pytest.raises(ConfigFetchError, match="detectai/inference/secrets") as excinfo:
         SecretsManagerAdapter(client)
-    assert "secrets-apply" in str(excinfo.value)
+    assert "orbit apply" in str(excinfo.value)
+    assert "inference-secrets" in str(excinfo.value)
 
 
 def test_a_blob_without_secret_string_is_a_broken_contract() -> None:

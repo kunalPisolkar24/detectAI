@@ -1,6 +1,6 @@
 # Observability
 
-Telemetry is a seam, not a requirement. With no `OTEL_EXPORTER_OTLP_ENDPOINT` installed, the service wires `NullObservability` and creates zero SDK objects. With an endpoint set, it builds the full OTel stack or fails the boot.
+Telemetry is a seam, not a requirement. With `OTEL_EXPORTER_OTLP_ENDPOINT` unset, boot wires `NullObservability` and creates zero SDK objects (OpenTelemetry = the traces/metrics/logs SDK). With an endpoint set, boot builds the full stack (traces, metrics, logs over OTLP/HTTP) or fails.
 
 ## How signals leave
 
@@ -11,26 +11,28 @@ graph LR
     G -->|"yes"| TR["OTLP/HTTP: traces /v1/traces"]
     G -->|"yes"| ME["OTLP/HTTP: metrics /v1/metrics"]
     G -->|"yes"| LO["OTLP/HTTP: logs /v1/logs"]
-    TR --> NR[("New Relic EU")]
-    ME --> NR
-    LO --> NR
-    NR --> END(["end: exported"])
+    TR --> EP[("configured OTLP endpoint")]
+    ME --> EP
+    LO --> EP
+    EP --> END(["end: exported"])
 ```
 
-Exports are gzip-compressed with the New Relic license key in an `api-key` header. Metrics use DELTA histogram temporality; traces respect `OTEL_TRACE_SAMPLE_RATIO`.
+Exports are gzip-compressed and carry the New Relic license key in an `api-key` header (`app/observability/otlp.py` shapes the paths and header for New Relic–style endpoints; the endpoint itself is configuration). Histogram metrics use DELTA temporality. Trace sampling follows `OTEL_TRACE_SAMPLE_RATIO`.
 
 ## What is recorded
 
+Instrument names and attribute keys live in `app/observability/constants.py` and are external contracts — dashboards query them by name. Do not rename casually.
+
 | Signal | Name | Shape |
 | --- | --- | --- |
-| Gauge | `inference_batch_size` | width of the last batch |
-| Gauge | `inference_queue_depth` | documents admitted and in progress |
-| Gauge | `inference_inflight_chunks` | chunks currently on the engine |
+| Observable gauge | `inference_batch_size` | width of the last batch (not reset after) |
+| Observable gauge | `inference_queue_depth` | documents admitted and in progress |
+| Observable gauge | `inference_inflight_chunks` | chunks currently on the engine |
 | Histogram | `inference_engine_duration_seconds` | one forward pass, attribute `model` |
 
-Span attributes: `model.id`, `model.revision`, `inference.provider`. The gRPC instrumentation owns the request span; the service only decorates it. Health and reflection traffic is filtered out, so the panels show inference calls only.
+Span attributes, set on the gRPC request span: `model.id`, `model.revision`, `inference.provider`. The gRPC instrumentation owns the span; the service only decorates it. Health and reflection traffic is filtered out (`PROBE_SERVICES`), so panels show inference calls only. Logs keep the stdout baseline and add an OTel handler on the root logger when enabled.
 
-Failures are marked explicitly. The gRPC instrumentation treats only some statuses as errors, so the service marks the live span failed for every contract code — otherwise `INVALID_ARGUMENT` and `RESOURCE_EXHAUSTED` would reach the board as successes.
+Failed calls are marked explicitly on the live span. The gRPC instrumentation marks only some statuses as errors, so the handlers mark every contract code failed (`mark_failed`) — otherwise `INVALID_ARGUMENT` and `RESOURCE_EXHAUSTED` would reach the board as successes.
 
 ## One request, observed
 
@@ -39,31 +41,35 @@ sequenceDiagram
     autonumber
     participant C as client
     participant I as gRPC interceptor
-    participant V as servicer / use case
+    participant V as servicer / handlers
+    participant A as DocumentAnalysis
     participant O as ObservabilityService
 
-    C->>I: RPC
-    I->>I: start the request span
-    V->>O: annotate_model(id, revision, provider)
-    V->>O: track_document() — queue depth +1
+    C->>I: RPC (starts the request span)
+    V->>A: analyze / stream
+    A->>O: annotate_model(id, revision, provider)
+    A->>O: track_document() — queue depth +1
     loop batches
-        V->>O: track_batch(size) — batch and inflight gauges
-        V->>O: record_engine_duration(model, seconds)
+        A->>O: track_batch(size) — batch and inflight gauges
+        A->>O: record_engine_duration(model, seconds) (in finally)
     end
-    alt call failed or was cancelled
+    alt call failed, shed, denied, or cancelled
         V->>O: mark_failed(status)
     end
+    A-->>V: verdict or error
     V-->>C: verdict or status
-    O->>O: gauges back to zero
+    O->>O: queue/inflight gauges back down
 ```
+
+`annotate_model` runs before the admission permit check, so a shed request is still attributed to the model that shed it.
 
 ## Shutdown
 
-On shutdown the service closes the model runtimes' pools first, then drains telemetry in order: spans, metrics, logs. Each adapter's drain is guarded and idempotent, so a failed flush is logged rather than blocking exit.
+Teardown order (`app/boot/assembly/types.py`): close the model runtimes' pools first, log shutdown, then drain telemetry — spans, metrics, logs. Each adapter's drain is guarded and idempotent; a failed flush is logged, not fatal.
 
 ## Resource
 
-`service.name` and `service.version` come from settings; both `deployment.environment` and `deployment.environment.name` carry the resolved plane (`dev` or `prod`). Logs keep stdout as a baseline and attach an OTel handler when enabled.
+One shared Resource per process: `service.name` and `service.version` from settings (version defaults to `dev` when unset), and both `deployment.environment` and `deployment.environment.name` carry the resolved plane (`dev` or `prod`).
 
 ## Next
 

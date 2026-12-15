@@ -1,15 +1,15 @@
 # Models and Artifacts
 
-Two ONNX models are pinned by git SHA, pulled before serving, verified against that SHA, loaded offline, and warmed before the port is bound. A failure at any step kills the boot.
+Two models are pinned by git SHA in `app/config/constants.py`. A process pulls, loads, and warms only the models in `ENABLED_MODELS` (default: `spark` alone) — one model per process is what makes one-model-per-GPU-card deployments expressible. Any failure in pull, load, or warmup kills the boot before the port binds.
 
 ## Which models run
 
-`ENABLED_MODELS` is the only lever. Default `spark`; `flare`, `spark`, or both. A process that serves one model pulls, loads, and warms only that model — this is what makes one-model-per-card deployments expressible. An unknown `model_id` on a call answers `INVALID_ARGUMENT`.
-
-| Key | Artifact | Default directory |
+| Key | Artifact dir | Default repo |
 | --- | --- | --- |
-| `spark` | fp16 bert-base | `onnx/fp16` |
-| `flare` | fp32 bert-large | `onnx/fp32` |
+| `spark` | `onnx/fp16` | `kpisolkar24/detect-ai-spark` |
+| `flare` | `onnx/fp32` | `kpisolkar24/detect-ai-flare` |
+
+Repo, revision SHA, artifact dir, batch size, and sequence ceiling are per-model settings (`FLARE_*` / `SPARK_*` env keys); see [Configuration](../getting-started/configuration.md). An unknown or unserved `model_id` on a call answers `INVALID_ARGUMENT`.
 
 ## Pull → verify → load → warm
 
@@ -22,56 +22,58 @@ sequenceDiagram
     participant L as OnnxModelLoader
     participant R as ModelRuntime
 
-    B->>M: ensure_all(specs from Settings)
+    B->>M: ensure_all(enabled specs)
     loop each enabled model
         M->>S: locate offline at the pinned revision
         alt cached and revision matches
             S-->>M: local artifact dir
         else missing or other revision
-            M->>S: pull in parallel (3 retries on transient faults)
+            M->>S: pull misses in parallel (per file: up to 3 attempts on transient faults)
             S-->>M: local artifact dir
         end
     end
     B->>L: load_all(artifacts)
-    L->>L: build session + offline tokenizer, check providers
+    L->>L: offline session + tokenizer, ceiling cross-check, provider check
     B->>R: build one runtime per model
-    B->>R: warmup: a cheap probe, then the production shape
+    B->>R: warmup — cheap probe (8 pad tokens), then the production shape
     R-->>B: ready to serve
 ```
 
 ## The revision check
 
-A hub cache returns a file even when it belongs to another commit. Cached files are checked against the pinned SHA, so a volume that outlived a revision bump re-pulls instead of serving the old build.
+The hub cache can hand back a file from another commit. Every cached file's recorded commit hash must equal the pinned SHA, so a cache volume that outlived a revision bump re-pulls instead of silently serving the old build. A mismatch is treated as a miss, not an error.
 
 ```mermaid
 graph LR
-    START(["start: locate a spec"]) --> C{"every file cached?"}
-    C -->|"no"| PULL["pull the misses"] --> VERIFY
-    C -->|"yes"| VERIFY{"cached commit equals the pin?"}
-    VERIFY -->|"no"| PULL
-    VERIFY -->|"yes"| DIR(["end: local artifact dir"])
-    PULL --> DIR
-    START --> FAIL["permanent fault: fail the boot"]
+    START(["start: locate one spec"]) --> C{"every file cached<br/>at the pinned commit?"}
+    C -->|"yes"| DIR(["end: local artifact dir"])
+    C -->|"no"| PULL["pull the spec's files<br/>(transient faults: 3 attempts)"]
+    PULL -->|"permanent fault"| FAIL["ArtifactPullError"]
     FAIL --> END(["end: boot aborted"])
+    PULL -->|"success"| DIR
 ```
 
-Pulls for missing models run in parallel with daemonic workers; the first failure aborts the boot without waiting for a sibling's multi-gigabyte download.
+Pulls for missing models run in parallel on daemonic (background, process-exiting) threads; the first failure aborts the boot without waiting for a sibling download.
 
 ## On disk
+
+Under `MODEL_CACHE_DIR` (default `./models`; Docker images use `/models`):
 
 ```
 MODEL_CACHE_DIR/
   spark/
-    onnx/fp16/         model.onnx, tokenizer.json, tokenizer_config.json
+    onnx/fp16/   config.json, model.onnx, model.onnx.data,
+                 tokenizer.json, tokenizer_config.json, special_tokens_map.json
   flare/
-    onnx/fp32/         model.onnx, tokenizer.json, tokenizer_config.json
+    onnx/fp32/   model.onnx, model.onnx.data,
+                 tokenizer.json, tokenizer_config.json, special_tokens_map.json
 ```
 
-Mount a volume at `MODEL_CACHE_DIR` (`./models` by default) to keep restarts cheap. Sessions and tokenizers are built strictly from these local files — the loader never contacts the hub.
+(File sets are pinned per model in `app/models/pulling/constants.py`.) Sessions and tokenizers are built strictly from these local files (`local_files_only=True`) — after the pull, the loader never contacts the hub. Mount a volume at `MODEL_CACHE_DIR` to keep restarts cheap.
 
 ## Provider verification
 
-`INFERENCE_PROVIDERS` is an ordered preference list. The loader checks that every requested provider appears in the session's effective providers; a silent fallback to CPU fails the boot rather than looking healthy in every dashboard. ORT appends CPU as a fallback tail, so the check compares by presence, not equality.
+`INFERENCE_PROVIDERS` is an ordered preference list. After building each session, the loader checks that every requested provider appears in the session's effective providers. A silent fallback to CPU fails the boot instead of looking healthy in dashboards. The check is by presence, not equality, because ONNX Runtime appends `CPUExecutionProvider` as a fallback tail. The configured sequence ceiling is also cross-checked: it must not exceed the length the artifact declares in `tokenizer_config.json` (when it declares one).
 
 ## CPU and GPU
 
@@ -79,10 +81,10 @@ Mount a volume at `MODEL_CACHE_DIR` (`./models` by default) to keep restarts che
 | --- | --- | --- |
 | Build target | `cpu` | `gpu` |
 | Runtime package | `onnxruntime` | `onnxruntime-gpu` |
-| Providers | `CPUExecutionProvider` | CUDA-first list from `compose.gpu.yml` |
-| Device reservation | none | NVIDIA device requested by Compose |
+| Providers | `CPUExecutionProvider` | `CUDAExecutionProvider,CPUExecutionProvider` (from `compose.gpu.yml`) |
+| Device reservation | none | NVIDIA device (`count: all`) requested by Compose |
 
-`make build IMAGE=gpu` and `make up IMAGE=gpu` use the overlay. If the requested device is unavailable, boot fails at provider verification — it does not quietly degrade.
+`make build IMAGE=gpu` and `make up IMAGE=gpu` select the GPU target and Compose overlay. If the requested device is unavailable, boot fails at provider verification — it does not quietly degrade to CPU.
 
 ## Next
 

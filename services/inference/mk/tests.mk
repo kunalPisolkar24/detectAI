@@ -9,8 +9,8 @@ COV_FLAGS := --cov=app --cov-report=term-missing
 
 help-tests:
 	@echo "  Tests (mk/tests.mk):"
-	@echo "    typecheck         basedpyright over app, tests, and proto"
-	@echo "    test              full suite: unit + integration"
+	@echo "    typecheck         basedpyright (project-wide; config in pyproject.toml)"
+	@echo "    test              alias for test-cov (full suite with coverage gate)"
 	@echo "    test-unit         pure logic only, no boot (tests/unit)"
 	@echo "    test-integration  the production boot: dev plane, gRPC server, floci prod plane (skips when the emulator is down)"
 	@echo "    test-cov          full suite with coverage, 95% gate (term-missing report)"

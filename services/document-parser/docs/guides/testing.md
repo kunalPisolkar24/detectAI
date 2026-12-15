@@ -1,15 +1,15 @@
 # Testing
 
-Three layers, each answering a different question. The rule that keeps them honest: **unit tests hold pure logic with fakes; integration tests drive the production app with the real boot** — the two trees are a hard boundary, no shortcuts in either direction.
+Hard boundary: unit = pure logic with fakes, no app boot. Integration = production app, real lifespan boot. Load = k6 traffic against a running service.
 
 | Question | Layer | Command |
 |----------|-------|---------|
-| Does this function do the right math? | unit | `make test-unit` |
-| What does a caller actually receive? | integration | `make test-integration` |
-| Does the code type-check? | static analysis | `make typecheck` (basedpyright over `app/` and `tests/`) |
-| How does the service behave under traffic? | load | `make load-test` / `make load-e2e` |
+| Does this function do the right thing? | unit | `make test-unit` |
+| What does a caller receive? | integration | `make test-integration` |
+| Does it type-check? | static | `make typecheck` (basedpyright, `app/` + `tests/`) |
+| How does it behave under traffic? | load | `make load-test` / `make load-e2e` |
 
-`make test` runs unit + integration together. Green means exit 0; test frameworks and k6 alike propagate failures to the shell.
+`make test` = unit + integration (`test-cov`, 95% gate). Failures exit non-zero.
 
 ```mermaid
 graph TB
@@ -24,42 +24,44 @@ graph TB
     G -->|"no"| FAIL["read the failing case,<br/>fix, rerun"] --> END
 ```
 
-## Unit — fast and faked
+## Unit (`tests/unit/`)
 
-One folder per component, pure logic only. The suite pins the semantics integration builds on: the constant-time compare, every config plane merge rule, the fail-closed bound coercion, the cleaning normalizer rule by rule, the deadline math, and the metric facade's instrument mapping.
+One folder per component. Pins: constant-time key compare, config plane merges, fail-closed coercion, cleaning rules, deadline/cap, metric mapping, boot wiring.
 
 | Folder | Covers |
 |--------|--------|
-| `tests/unit/api/` | the versioned route surface: paths, edge guard and open probes |
-| `tests/unit/middlewares/` | the key guard's comparison, the request bracket, transport refusal recording |
-| `tests/unit/processing/` | the pipeline facade: one call, every verdict folded, re-raises for the route |
-| `tests/unit/processing/validation/` | strategy claims and declines, the diagnosis sniffer, registry order |
-| `tests/unit/processing/extraction/` | cleaning rules, deadline + cap ownership, per-strategy behavior |
-| `tests/unit/config/` | dotenv/env merges, plane factory, settings validation, the secrets CLI |
-| `tests/unit/observability/` | adapters, resource, the null-vs-wired build, instrument mapping |
+| `tests/unit/test_boot.py` | lifespan: settings resolved once, pipeline wired, shutdown flush |
+| `tests/unit/api/` | versioned route surface: paths, guard, open probes |
+| `tests/unit/middlewares/` | key comparison, telemetry bracket, transport-refusal recording |
+| `tests/unit/processing/` | pipeline facade: every verdict folded and re-raised |
+| `tests/unit/processing/validation/` | strategy claims/declines, diagnosis sniffer, registry order |
+| `tests/unit/processing/extraction/` | cleaning, deadline + cap ownership, per-strategy behavior |
+| `tests/unit/config/` | dotenv/env merges, plane factory, settings validation, AWS adapters |
+| `tests/unit/observability/` | adapters, resource, null-vs-wired build, instrument mapping (+ `memory.py` fake) |
 
-## Integration — the real app over real wires
+## Integration (`tests/integration/`)
 
-The client runs the production app's **real lifespan boot** — same config resolution, same wiring, same routing as anything serving traffic. One conftest pins the boot (`ENV_TYPE=dev`, a known `API_KEY`, no OTel endpoint) before the app spins up, so every boot is deterministic regardless of the host's own exports.
+`tests/integration/extract/conftest.py` pins `ENV_TYPE=dev`, a known `API_KEY`, and empty `OTEL_EXPORTER_OTLP_ENDPOINT` before the module-scoped client boots the real lifespan — deterministic on any host.
 
-| Suite | What it pins |
-|-------|--------------|
-| `extract/test_gate` | what a caller gets for every credential outcome — 401s, generic detail, nothing leaked |
-| `extract/test_input` | the full-path matrix: bounded read, multipart forms, sniffed-vs-declared types, each verdict's exact wire shape |
-| `extract/test_document_bounds` | admission verdicts end to end with shrunken bounds — 413 names its limit, 422 stays generic |
-| `extract/test_lifecycle` | budget and cap through the route: 200 inside, 504 over, the flag flipped in 200 bodies |
-| `extract/test_observability_boot` | the gate on the real lifespan: endpoint unset → the null object installed |
-| `extract/test_verdict_recordings` | every verdict recorded through the seam against a recording stub — and the 401 recording nothing |
+| Suite | Pins |
+|-------|------|
+| `extract/test_gate` | every credential outcome: indistinguishable 401s, nothing leaked |
+| `extract/test_input` | bounded read, multipart forms, sniffed-vs-declared types, exact wire shapes |
+| `extract/test_document_bounds` | admission verdicts end to end with shrunken bounds (413 names its limit, 422 generic) |
+| `extract/test_lifecycle` | budget and cap through the route: 200 inside, 504 over, `truncated` flipped in 200 bodies |
+| `extract/test_observability_boot` | endpoint unset → `NullObservability` installed on the real lifespan |
+| `extract/test_verdict_recordings` | every verdict recorded on the seam; 401 records nothing |
+| `config/test_prod_plane` | prod plane round-trip through the local emulator (127.0.0.1:4566); skips when unreachable |
 
-## Load + e2e — traffic, not tests
+## Load + e2e (`tests/load/`)
 
-k6 suites under `tests/load/`. One file — `infra/environments/.env.load` (copy the template `.env.load.example`) — configures *everything*; there are no CLI overrides, so one edit re-arms both the parser and k6 together.
+One file configures everything: `infra/environments/.env.load` (template `.env.load.example`, created by `make load-env`). No CLI overrides.
 
 ```sh
-make load-env        # create infra/environments/.env.load from the example
+make load-env        # create .env.load from the example
 make load-fixtures   # generate the corpus once (gitignored)
 make load-test       # container rig: parser + k6 on an isolated network
-make load-e2e        # k6 only, against whatever API_URL names
+make load-e2e        # k6 only, against API_URL in .env.load
 make load-down       # tear the rig down
 ```
 
@@ -74,35 +76,33 @@ graph LR
     VERDICT -->|"breach"| RED["non-zero exit:<br/>the run fails"] --> END
 ```
 
-### Two scenarios
-
-| Scenario | Shape | Pass criteria |
+| Scenario (`SCENARIO` in `.env.load`) | Shape | Pass criteria |
 |----------|-------|---------------|
-| `smoke` | 1 VU, 1 iteration: probes, one 200 per format, then the full rejection matrix | every request asserts its exact answer |
-| `load` | `ramping-arrival-rate` shaped by `STAGES` (ramp, spike, or `4h:2` soak — data, not code) | `p95 < 1500 ms`, `p99 < 3000 ms`, success ≥ 99% |
+| `smoke` | 1 VU, 1 iteration: health, one 200 per format (short txt/pdf/docx), then the rejection matrix | every request asserts its exact status |
+| `load` | `ramping-arrival-rate`; stages from `STAGES` (`duration:arrivals/s`, e.g. `5s:1,10s:2,5s:0`), VU pool capped by `MAX_VUS` | checks ≥ `DOCPARSER_LOAD_MIN_SUCCESS_RATE` (0.99), p95 < `DOCPARSER_LOAD_P95_MS` (1500), p99 < `DOCPARSER_LOAD_P99_MS` (3000) |
 
-The smoke matrix maps the guards one to one: missing and wrong key (401), oversized body (413), multipart with no `file` field (422), then every file under `assets/invalid/` at the status the generator pinned for it. A readiness `503` during load is recorded as **backpressure, not a failure**.
+Smoke rejection matrix (`negativePayloads()` in `tests/load/lib/files.js`): missing/wrong key (401), oversized raw body (413), multipart without `file` (422), and the invalid corpus below at its pinned status. During `load`, every 10th arrival also samples `/ready`: 200 or 503 passes the check; non-200 increments the `notReady` metric.
 
-### The generated corpus
+### Generated corpus
 
-Nothing is handwritten. `make load-fixtures` builds `tests/load/assets/` — real docx/pdf/txt from a deterministic (RNG-free) grammar — and self-checks every file through the real pipeline before k6 ever runs: the **manifest always describes what the service actually does**, and generation fails loudly on any drift.
+`make load-fixtures` (`tests/load/generate.py`) writes `tests/load/assets/` from a deterministic grammar and self-checks every file through the real pipeline/route; `manifest.json` records observed vs pinned answers and generation fails on drift. Binaries are gitignored — regenerate after fixture or knob changes.
 
-| Tier | Size | Default wire answer |
-|------|------|---------------------|
-| `short` | ~4 KiB | 200 |
-| `mid` | ~512 KiB | 200 |
-| `long` | ~2.9 MiB | 200, `truncated: true`, exactly 1,000,000 chars |
-| `oversize` | ~8 MiB | 413 (valid content; re-boot with a raised limit to flip it to 200) |
+| Tier | Byte target | Default answer |
+|------|-------------|----------------|
+| `short` | 4,096 | 200 |
+| `mid` | 512,000 | 200 |
+| `long` | 2,900,000 | 200, `truncated: true`, exactly 1,000,000 chars at default cap |
+| `oversize` | 8,000,000 | 413 (valid content over the 3 MiB body bound) |
 
-Plus an `invalid/` set of nine files (imposter PNG-as-PDF, latin-1 text, corrupt/severed docx, scanned textless pdf, …) pinned to either 415 or 422 — admission-declined uploads answer 415 with the sniffed truth, anything admitted-but-unextractable answers the generic 422.
+Invalid set (9 files in `assets/invalid/`): `unknown.bin`, `imposter.pdf` (PNG bytes), `latin1.txt`, `empty-zip.docx` → 415; `dead.pdf`, `surrogate.docx`, `truncated.docx`, `broken-xml.docx`, `scanned.pdf` → 422.
 
-Regenerate whenever fixture design or service knobs change (`make load-fixtures`); the binaries are never committed.
+### Knobs (`.env.load`)
 
-### The knobs
+- Scenario/target: `SCENARIO` (`smoke`|`load`), `API_URL`, `API_KEY`.
+- Load shape: `STAGES`, `MAX_VUS`.
+- Corpus/expectations: `DOCPARSER_LOAD_PROFILES`, `DOCPARSER_LOAD_REQUEST_TIMEOUT` (35 s), `DOCPARSER_LOAD_OVERSIZE_BYTES` (4,194,304 — the smoke raw-body size), thresholds above.
+- Parser knobs can also live in this file (the rig boots the parser from it). Raising `UPLOAD_LIMIT_BYTES` flips oversize corpus rows to 200, but the smoke 413 case moves only if `DOCPARSER_LOAD_OVERSIZE_BYTES` is raised above the new limit too.
 
-Each knob lives in `infra/environments/.env.load` with a built-in default: `SCENARIO`, `STAGES`, `MAX_VUS`, `API_URL`/`API_KEY`, and the `DOCPARSER_LOAD_*` keys for HTTP budget, corpus mix, and the smoke matrix's oversized body. The parser's own knobs arrive through the same file, which is how the different-limit boots work — raise `UPLOAD_LIMIT_BYTES` and both the parser cap and the smoke matrix's 413 case move together. Threshold trio (`DOCPARSER_LOAD_P95_MS`, `P99_MS`, `MIN_SUCCESS_RATE`) is likewise data.
+Full tier contract: [tests/load/README.md](../../tests/load/README.md).
 
-## Next Steps
-
-- **[HTTP reference](../reference/http-api.md)** — every status the suites assert, in one table
-- **[Configuration](../getting-started/configuration.md)** — the keys the different-limit boots move
+Next: [HTTP API](../reference/http-api.md) · [Configuration](../getting-started/configuration.md).

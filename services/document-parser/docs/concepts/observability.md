@@ -1,15 +1,15 @@
 # Observability
 
-The service exports logs, traces, and metrics — or nothing at all. There is no metrics endpoint and no partial state in between: the whole build is switched by one env var, `OTEL_EXPORTER_OTLP_ENDPOINT`.
+All three signals (traces, metrics, logs) export over OTLP/HTTP — or none exist. One env var decides: `OTEL_EXPORTER_OTLP_ENDPOINT`. No metrics endpoint. See [Configuration](../getting-started/configuration.md) for the keys.
 
-## The gate
+## Gate
 
-| Endpoint setting | What boots |
-|------------------|------------|
-| unset | `NullObservability` — zero SDK objects created, every call a no-op |
-| set | the full OTel pipeline; requires `NEW_RELIC_LICENSE_KEY` (≥ 16 chars) or the boot fails |
+| Endpoint | Boot |
+|----------|------|
+| unset or blank | `NullObservability` — zero SDK objects, every call a no-op |
+| set | full OTel pipeline; requires `NEW_RELIC_LICENSE_KEY` ≥ 16 chars or boot fails |
 
-Unset is a *legitimate* configuration, not a degraded one — a disabled boot costs nothing (no SDK objects exist) and the route keeps exactly one code path, because the null build implements the same interface as the wired one. The gate lives in `Settings`: a blank value is normalized to nothing, so one field is the single truth.
+The gate is the `Settings.otel_exporter_otlp_endpoint` field (blank normalized to `None`). Both builds implement one `Observability` protocol, so call sites never branch.
 
 ```mermaid
 graph TB
@@ -21,34 +21,36 @@ graph TB
     BUILD --> SERVICE["ObservabilityService:<br/>six instruments wired"] --> END
 ```
 
-## The three signals
+## Signals
 
-| Signal | What it carries | Where it goes |
-|--------|-----------------|---------------|
-| **Traces** | a span per request (auto-instrumented FastAPI) + a child `extraction` span with `mime_type` and `document_size_bytes` | OTLP/HTTP, gzip, batched (5 s flush window) |
-| **Metrics** | the six instruments below | OTLP/HTTP, delta temporality for counters and histograms |
-| **Logs** | the standard stdout log stream, ride-along | OTLP/HTTP alongside the rest |
+| Signal | Carries | Export |
+|--------|---------|--------|
+| Traces | auto-instrumented FastAPI request span + child `extraction` span (`mime_type`, `document_size_bytes`) | OTLP/HTTP, gzip, batch processor, 5 s export timeout, parent-based ratio sampler (`OTEL_TRACE_SAMPLE_RATIO`, default 1.0) |
+| Metrics | six instruments below | OTLP/HTTP, gzip, 15 s periodic cadence, delta temporality (counters and histogram) |
+| Logs | root-logger records via an OTel handler (uvicorn loggers set `propagate=False`, stdout only) | OTLP/HTTP, gzip, batch processor, 5 s export timeout |
 
-All three adapters start over one shared *resource* (service name, version, deployment environment), so a dashboard can slice any signal by the same identity keys. Sampling is full-rate by default (`OTEL_TRACE_SAMPLE_RATIO: 1.0`). Providers are injected — the OTel global registry is never touched, so tests and parallel boots can't cross one another's wires.
+Auth: `api-key: <NEW_RELIC_LICENSE_KEY>` header on every exporter. One shared resource for all signals: `service.name`, `service.version` (unset → `dev`), `deployment.environment` and `deployment.environment.name` (both = plane, `dev`/`prod`). Providers are injected into the service; OTel globals are never touched.
 
-## The metric inventory
+## Metric inventory
 
-Metric names are a contract — dashboards and alerts query them by name, so a rename is a migration, not an edit.
+Names are contracts — dashboards query them by name. Defined in `app/observability/constants.py`.
 
 | Instrument | Type | Attributes | Counts |
 |------------|------|------------|--------|
 | `rejected_uploads_total` | Counter | `reason` | uploads declined before extraction |
 | `parsed_documents_total` | Counter | `mime_type`, `status` | successes (`ok`, `truncated`) |
-| `extraction_failures_total` | Counter | `mime_type`, `error_type` | admitted-but-unreadable documents |
-| `extraction_timeouts_total` | Counter | `mime_type` | deadline breaches |
-| `extraction_duration_seconds` | Histogram | `mime_type`, `status` | extraction cost in seconds |
-| `in_flight_requests` | ObservableGauge | — | requests currently in the pipeline |
+| `extraction_failures_total` | Counter | `mime_type`, `error_type=unreadable_document` | admitted but unreadable |
+| `extraction_timeouts_total` | Counter | `mime_type` | deadline breaches (504) |
+| `extraction_duration_seconds` | Histogram (unit `s`) | `mime_type`, `status` | every extraction outcome, incl. timeout/unreadable |
+| `in_flight_requests` | ObservableGauge | — | requests inside the telemetry bracket |
 
-Timeouts are *not* also failures, so sums of the counters never double count.
+Timeouts are not also counted as failures — counter sums never double-count.
 
-## What each outcome records
+Vocabularies (`app/observability/types.py`, `StrEnum`): reasons `too_large`, `unsupported_type`, `corrupt`, `malformed`; outcomes `ok`, `truncated`, `timeout`, `unreadable`.
 
-The pipeline folds each verdict onto the seam as it happens; the route maps only the re-raised verdicts onto HTTP statuses:
+## What each verdict records
+
+`DocumentProcessingService` folds recordings onto the seam as verdicts happen; the handler only maps re-raised verdicts to HTTP.
 
 ```mermaid
 graph LR
@@ -60,11 +62,9 @@ graph LR
     V -->|"422 after extraction"| REC4["record_extraction(mime, unreadable, d)<br/>extraction_failures_total<br/>+ extraction_duration_seconds"] --> END
 ```
 
-Rejection reasons are exactly `too_large`, `unsupported_type`, `corrupt`, `malformed`; extraction outcomes are exactly `ok`, `truncated`, `timeout`, `unreadable`. Both vocabularies are Literals in the interface, so a new attribution value forces its way into the type system before it can reach a metric. The 401 is the one verdict with no metric: the key guard runs before the recording bracket opens, so denied credentials never enter the pipeline's numbers.
+401 has no metric: `APIKeyMiddleware` is outermost, `RequestTelemetryMiddleware` (the bracket) runs inside it. Denied credentials never enter the numbers.
 
-### The two legs, apart
-
-The map above, split at the only seam that matters — before extraction and after it.
+### Before extraction
 
 ```mermaid
 graph LR
@@ -79,6 +79,8 @@ graph LR
     A4 --> CO
 ```
 
+### After extraction
+
 ```mermaid
 graph LR
     START(["start: an admitted document ends"]) --> CASE{"outcome?"}
@@ -91,8 +93,6 @@ graph LR
 ```
 
 ## One request, as signals
-
-The full lifecycle in call order — brackets open, instruments update, and the shutdown drain.
 
 ```mermaid
 sequenceDiagram
@@ -114,11 +114,9 @@ sequenceDiagram
     note over T,M,L: at shutdown the drain is traces then metrics then logs — each flush guarded, idempotent, 5 s capped
 ```
 
-## The pieces
+## Components
 
-### Overview
-
-Two realizations of one seam. The pipeline folds through the same five methods regardless of what was installed at boot, and the route drives the transport brackets on the same seam.
+Two realizations of one seam, five methods: `track_request()`, `track_extraction()`, `record_rejection()`, `record_extraction()`, `shutdown()`.
 
 ```mermaid
 classDiagram
@@ -144,9 +142,7 @@ classDiagram
     note for NullObservability "same methods, zero cost: one code path, everywhere the seam is installed"
 ```
 
-### The adapters up close
-
-Three adapters, one shape: an injected exporter, a provider built exactly once in `start()` against the shared resource, and a 5-second flush cap on the drain. A repeated `start()` — or a `provider()`/`meter()` read before the start — raises a plain `RuntimeError` at boot: a wiring bug fails loudly, same philosophy as config. All three exporters arrive injected, pre-aimed at the OTLP endpoint with license-keyed gzip headers — the adapters own provider lifecycle, not transport.
+Each adapter: injected exporter, provider built once in `start()` against the shared resource, 5 s flush cap on drain. A second `start()`, or `provider()`/`meter()` before `start()`, raises `RuntimeError` at boot.
 
 ```mermaid
 classDiagram
@@ -180,8 +176,6 @@ classDiagram
     note for LogsAdapter "a handler rides the root logger; uvicorn's loggers stay stdout-only"
 ```
 
-### The service and the null build, up close
-
 ```mermaid
 classDiagram
     class ObservabilityService {
@@ -213,14 +207,7 @@ classDiagram
     note for _InFlight "lock-guarded count; not an event-loop race, but a thawed instance may share nothing"
 ```
 
-The five frozen instrument names on this shape are the dashboard contract — the full inventory table sits above.
+- Brackets are context managers: a raise inside still closes them, so the gauge cannot leak.
+- `shutdown()` drains traces → metrics → logs; each adapter flush is guarded and idempotent, and a failed flush does not stop the next one.
 
-Two design choices worth knowing:
-
-- **Context managers, not begin/end pairs.** A raise inside `track_request()`/`track_extraction()` still closes the bracket — the in-flight gauge can't leak.
-- **`shutdown()` drains traces → metrics → logs**, each flush guarded and idempotent, so a failed flush cannot stop the next one.
-
-## Next Steps
-
-- **[Testing](../guides/testing.md)** — how the boot gate and the verdict recordings are tested against the real lifespan
-- **[Configuration](../getting-started/configuration.md)** — the OTel key table
+Next: [Testing](../guides/testing.md) · [Configuration](../getting-started/configuration.md).

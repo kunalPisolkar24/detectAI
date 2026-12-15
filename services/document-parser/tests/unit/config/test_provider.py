@@ -69,7 +69,8 @@ def test_prod_plane_overlap_fails_loud_regardless_of_case() -> None:
     # becoming config through the bridge.
     with pytest.raises(ConfigError, match="api_key") as excinfo:
         ProdConfig(FakeAdapter({"api_key": "d" * 20}), FakeAdapter({"API_KEY": "c" * 20}))
-    assert "secrets-apply" in str(excinfo.value)
+    assert "orbit apply" in str(excinfo.value)
+    assert "document-parser-secrets" in str(excinfo.value)
 
 
 def _plane(tmp_path: Path, lines: list[str]) -> Path:

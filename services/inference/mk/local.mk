@@ -6,7 +6,7 @@ help-local:
 	@echo "  lock      resolve and update poetry.lock"
 	@echo "  env       create infra/environments/.env from infra/environments/.env.example if missing"
 	@echo "  clean     remove caches and bytecode (app only)"
-	@echo "  run       run the gRPC health server locally"
+	@echo "  run       run the inference gRPC server locally (python -m app.main)"
 	@echo ""
 
 install:

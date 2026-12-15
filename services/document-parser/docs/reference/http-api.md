@@ -1,20 +1,18 @@
 # HTTP API
 
-The wire contract for every caller. Errors follow the FastAPI convention — always a JSON body like `{"detail": "…"}`. There is no metrics endpoint by design; observability travels through the OTel pipeline ([Observability](../concepts/observability.md)).
+Base URL locally: `http://localhost:8000`. Errors: JSON `{"detail": "…"}`. No metrics endpoint — telemetry goes over OTLP ([Observability](../concepts/observability.md)).
 
 ## Endpoints
 
-| Method + Path | Auth | Purpose |
+| Method + path | Auth | Purpose |
 |---------------|------|---------|
-| `POST /api/v1/extract` | required | Multipart upload → extracted text |
-| `GET /api/v1/health` | open | Liveness probe |
-| `GET /api/v1/ready` | open | Readiness probe |
+| `POST /api/v1/extract` | `x-api-key` required | multipart upload → extracted text |
+| `GET /api/v1/health` | open | liveness: `{"status":"ok"}` |
+| `GET /api/v1/ready` | open | readiness: `{"status":"ready"}` |
 
-The `/api/v1` prefix is versioning headroom; 404/405 behave as the framework defaults them to.
+## POST /api/v1/extract
 
-## POST /api/v1/extract — request
-
-Multipart form with a single `file` field:
+Multipart form, single `file` field:
 
 ```sh
 curl -X POST http://localhost:8000/api/v1/extract \
@@ -22,14 +20,16 @@ curl -X POST http://localhost:8000/api/v1/extract \
   -F "file=@./a-document.pdf"
 ```
 
-| Input fact | Rule |
-|------------|------|
-| Credential | `x-api-key` header — the only carrier; no `Authorization: Bearer` |
-| Body limit | the body is read up to **limit + 1** bytes (3 MiB by default); anything more is a 413 without anything further being buffered |
-| `filename` | metadata only — echoed back, defaults to `"unknown"`; the pipeline never uses it |
-| Declared `Content-Type` | metadata only — **the sniffed MIME wins** and is what the response reports |
+| Input | Rule |
+|-------|------|
+| Credential | `x-api-key` header only — no `Authorization: Bearer` |
+| Body limit | read up to limit + 1 bytes (3 MiB default, `UPLOAD_LIMIT_BYTES`); more → 413 |
+| `filename` | metadata only: echoed back, default `"unknown"`; never used by the pipeline |
+| Declared `Content-Type` | metadata only: sniffed MIME wins and is reported |
 
-## Response — 200
+Checks run in order — credential, size, multipart shape, format — so one request gets at most one rejection.
+
+### 200 response
 
 ```json
 {
@@ -43,13 +43,13 @@ curl -X POST http://localhost:8000/api/v1/extract \
 
 | Field | Meaning |
 |-------|---------|
-| `filename` | as sent by the caller, or `"unknown"` |
-| `content_type` | the **sniffed** MIME type — the value the admission gate decided on |
-| `text_length` | number of Unicode characters in `text` |
-| `text` | the extracted (and cleaned) text |
-| `truncated` | `true` when the returned text is **not the complete extractable text** — output cap hit, or a PDF that yielded only some of its pages; one flag, one meaning |
+| `filename` | as sent, or `"unknown"` |
+| `content_type` | sniffed MIME (`application/pdf`, DOCX MIME, or `text/plain`) |
+| `text_length` | characters in `text` |
+| `text` | extracted, cleaned text |
+| `truncated` | true when returned text is incomplete: output cap hit, or unreadable PDF pages skipped |
 
-## The decision map
+## Decision map
 
 ```mermaid
 graph LR
@@ -69,13 +69,11 @@ graph LR
     WORK -->|"success"| S200["200 + JSON"] --> END
 ```
 
-### Transport stage, apart
-
-Everything that fires before format has a say.
+### Transport stage
 
 ```mermaid
 graph LR
-    START(["start: the request arrives with a key"]) --> K{"x-api-key valid?"}
+    START(["start: the request arrives"]) --> K{"x-api-key valid?"}
     K -->|"no"| R401["401"] --> END(["end"])
     K -->|"yes"| B{"body over the upload limit?"}
     B -->|"yes"| R413["413"] --> END
@@ -84,9 +82,7 @@ graph LR
     F -->|"yes, admitted onward"| END
 ```
 
-### Admission and extraction stage, apart
-
-Format's questions, in order — each answered on the spot.
+### Admission + extraction stage
 
 ```mermaid
 graph LR
@@ -102,38 +98,16 @@ graph LR
 
 ## Status codes
 
-| Code | When | Body detail |
-|------|------|-------------|
-| 200 | Extraction succeeded | the JSON object above |
-| 401 | API key missing or invalid | generic — the two cases are indistinguishable |
-| 413 | Body larger than the upload limit | names the limit |
-| 415 | Sniffed MIME not in the allow-list | names the sniffed MIME |
-| 422 | Corrupt or undecodable document; malformed multipart | the one generic `corrupt or unsupported upload` detail |
-| 504 | Processing exceeded the budget | generic — the wire cannot say which page |
-| 500 | Unexpected error | the framework default |
+| Code | When | `detail` |
+|------|------|----------|
+| 200 | extraction succeeded | JSON object above |
+| 401 | `x-api-key` missing or invalid | `invalid or missing API key` (cases indistinguishable) |
+| 413 | body over upload limit, or admission bound breached | names the limit, e.g. `the request body exceeds the 3145728-byte upload limit` |
+| 415 | sniffed MIME not admitted | `unsupported document type: <sniffed guess>`, e.g. `image/png` |
+| 422 | corrupt/undecodable document, or malformed multipart | generic `corrupt or unsupported upload` |
+| 504 | processing budget exceeded | generic `the processing budget was exceeded` |
+| 500 | unexpected error | framework default |
 
-429 (admission control) intentionally does not appear: explicit 429/503 shedding is out of scope for this service.
+No 429 or 503 response is implemented.
 
-## Probes
-
-| Path | 200 body |
-|------|----------|
-| `/api/v1/health` | `{"status": "ok"}` |
-| `/api/v1/ready` | `{"status": "ready"}` |
-
-## Error examples
-
-```sh
-# wrong key → 401 {"detail":"invalid or missing API key"}
-# oversize body → 413 {"detail":"the request body exceeds the 3145728-byte upload limit"}
-# a PNG posing as PDF → 415 {"detail":"unsupported document type: image/png"}
-# corrupt docx → 422 {"detail":"corrupt or unsupported upload"}
-# slow document → 504 {"detail":"the processing budget was exceeded"}
-```
-
-Errors are refused in request order — credential first, size next, format last — so a single request never gets two rejections to disentangle.
-
-## Next Steps
-
-- **[Validation](../concepts/validation.md)** — why 415 and 422 differ, layer by layer
-- **[Extraction](../concepts/extraction.md)** — where `truncated` comes from
+Next: [Validation](../concepts/validation.md) · [Extraction](../concepts/extraction.md).

@@ -1,28 +1,24 @@
 # Validation
 
-This is the admission gate. Before a single content byte is *extracted*, it decides whether the bytes are a document type we accept — and within bounds. Admission is not correctness: it can say "this looks like a PDF within limits" without knowing whether the PDF contains text.
+Admission gate (`app/processing/validation/`): decide from the bytes alone whether the upload is an accepted type, within bounds. Admission ≠ readability — an admitted PDF may still yield no text (see [Extraction](extraction.md)).
 
-## The one rule: bytes vote, headers don't
+## Rule: bytes vote, headers don't
 
-The client cannot be trusted to declare content. The `Content-Type` header and the `filename` are metadata only — the first bytes of the body are the whole vote. Each strategy sniffs for a magic signature, then opens the container it recognized, then checks a per-type bound. The sniffed MIME becomes the response's `content_type` and the key that dispatches extraction — so the gate's answer and the pipeline's input are the same value.
+`Content-Type` and `filename` are metadata only. Each strategy sniffs a signature, opens the recognized container, then checks one bound. The sniffed MIME is the response `content_type` and the extraction dispatch key.
 
-## The layers
+| Strategy | Sniff | Container | Bound (default) |
+|----------|-------|-----------|-----------------|
+| PDF | `%PDF-` | `pypdf` opens it | ≤ 1,000 pages (`MAX_PDF_PAGES`) |
+| DOCX | `PK\x03\x04` zip header | zip opens, `word/document.xml` present | ≤ 30 MiB total unpacked size (`DOCX_MAX_UNCOMPRESSED_BYTES`) |
+| TXT | strict UTF-8 decode | — (decode is everything) | upload limit only (3 MiB) |
 
-| Strategy | Layer 1 — sniff | Layer 2 — container | Layer 3 — bound |
-|----------|-----------------|---------------------|-----------------|
-| PDF | `%PDF-` signature | `pypdf` opens the container | ≤ 1,000 pages |
-| DOCX | `PK…` zip header | zip opens, `word/document.xml` present | ≤ 30 MiB unpacked |
-| TXT | strict UTF-8 decode | — (the decode is everything) | — (bounded by the upload limit) |
-
-Notes worth having in your head:
-
-- **TXT is last on purpose.** Nearly any text-based upload decodes as UTF-8, so the text strategy registers last — otherwise it would claim bytes the other formats should see first.
-- **The DOCX bound is a zip-bomb guard** read entirely from member metadata, before a content byte is touched. Real DOCX files deflate ≈ 8–12×, so legitimate documents pass; bombs run 100×+ and die at the metadata read.
-- A recognizable container that will not open is *corrupt* (422), not unsupported (415) — a car that looks like a car but does not open is broken, not another vehicle.
+- Order is PDF → DOCX → TXT. TXT is last: almost any text decodes as UTF-8 and would otherwise claim other formats' bytes.
+- DOCX unpacked size is summed from zip member metadata before any content byte is read.
+- Recognizable container that won't open → corrupt (422), not unsupported (415).
 
 ## The walk
 
-One ordered loop with three ways to conclude.
+First claim wins. A typed verdict stops the walk. No claim → 415.
 
 ```mermaid
 graph TB
@@ -32,13 +28,11 @@ graph TB
     W -->|"every attempt passed"| D415["415: unsupported type,<br/>detail names the sniffed guess"] --> END
 ```
 
-Every strategy returns *either* a claim *or* "not mine" — the first one that claims the bytes wins. When no strategy does, the gate refuses to guess which format it saw: `UnsupportedTypeError`, whose detail names the best-effort sniff from a magic table (PNG, GIF, legacy MS Word, gzip, …). That naming is diagnostic only — it never admits anything.
+No claim raises `UnsupportedTypeError`; its detail names a best-effort guess from a magic table in `diagnosis.py` (PNG, JPEG, GIF, legacy MS Word, gzip, zip, …). Diagnosis never admits anything.
 
-## The walk in components
+## Per-strategy attempts
 
-Each strategy at its own size: one decision, one container check, flat outcomes into one terminus.
-
-### The pdf attempt
+### PDF
 
 ```mermaid
 graph TB
@@ -54,7 +48,7 @@ graph TB
     O3 --> END
 ```
 
-### The docx attempt
+### DOCX
 
 ```mermaid
 graph TB
@@ -70,7 +64,7 @@ graph TB
     O3 --> END
 ```
 
-### The txt attempt
+### TXT
 
 ```mermaid
 graph TB
@@ -81,14 +75,12 @@ graph TB
     O2 --> END
 ```
 
-## The walk as a conversation
-
-The same walk, told as ordered calls — this is the simplest way to read "ordered registry, first claim wins": an attempt happens only when every strategy before it passed on the bytes.
+## Walk as calls
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant R as route
+    participant R as processing service<br/>(DocumentProcessingService._admit)
     participant S as validation service
     participant P as pdf strategy
     participant D as docx strategy
@@ -102,15 +94,13 @@ sequenceDiagram
     S->>T: validate(bytes) — only if docx passed on
     T-->>S: a claim, or none-of-mine
     alt a claim landed
-        S-->>R: the sniffed mime for this upload
+        S-->>R: ValidationOutcome(sniffed mime)
     else every strategy passed
         S-->>R: UnsupportedTypeError — the 415
     end
 ```
 
-## The registry
-
-One ordered tuple behind one interface: validation is "ask each strategy, first claim wins." Both this registry and the extraction registry downstream key off the mime it returns — which is why order and silence rules are behavioral, not cosmetic.
+## Registry
 
 ```mermaid
 classDiagram
@@ -118,7 +108,7 @@ classDiagram
         +validate(data)
     }
     class DocumentValidationStrategy {
-        <<abstract>>
+        <<protocol>>
         +validate(data)
     }
     class PdfValidationStrategy
@@ -135,14 +125,10 @@ classDiagram
     note for TextValidationStrategy "registered last: decodable bytes must never shadow the others"
 ```
 
-## The strategies up close
-
-The strategies carry exactly one piece of state — the bound each was built with at boot. Nothing else is stored; every call judges the bytes in front of it.
-
 ```mermaid
 classDiagram
     class DocumentValidationStrategy {
-        <<abstract>>
+        <<protocol>>
         +validate(data)
     }
     class PdfValidationStrategy {
@@ -157,7 +143,7 @@ classDiagram
         +validate(data)
     }
     class ValidationOutcome {
-        +mime: str
+        +mime: DocumentMime
     }
     DocumentValidationStrategy <|-- PdfValidationStrategy
     DocumentValidationStrategy <|-- DocxValidationStrategy
@@ -165,32 +151,31 @@ classDiagram
     DocumentValidationStrategy ..> ValidationOutcome : claims its type or returns nothing
     note for PdfValidationStrategy "signature, pypdf container open, page-count check"
     note for DocxValidationStrategy "zip signature, body part required, metadata-only unpack sum"
-    note for TextValidationStrategy "no state at all: the strict decode is sniff, container check, and bound in one"
+    note for TextValidationStrategy "no state: the strict decode is sniff, container check, and bound in one"
 ```
 
-## Error classes
+Each strategy's only state is its bound, set at boot. Bounds are env-configurable and fail closed to defaults ([Configuration](../getting-started/configuration.md)). The 3 MiB transport bound fires earlier, in the handler's bounded read ([HTTP API](../reference/http-api.md)).
 
-Three typed verdicts, each refusing exactly one thing — the route's whole 413/415/422 surface comes from this trio.
+## Errors
 
 ```mermaid
 classDiagram
+    class DocumentValidationError
     class UnsupportedTypeError
     class TooLargeError
     class CorruptDocumentError
+    DocumentValidationError <|-- UnsupportedTypeError
+    DocumentValidationError <|-- TooLargeError
+    DocumentValidationError <|-- CorruptDocumentError
     note for UnsupportedTypeError "no strategy claimed the bytes: 415, detail names the sniffed best guess"
-    note for TooLargeError "a container knows itself but overstates a bound: 413, detail names the limit"
+    note for TooLargeError "a bound was breached: 413, detail names the limit"
     note for CorruptDocumentError "recognized container that will not open: 422, generic detail"
 ```
 
-| Typed error | Where it maps | Detail on the wire |
-|-------------|---------------|--------------------|
-| `UnsupportedTypeError` | 415 | names the sniffed best guess |
-| `TooLargeError` | 413 | names the limit that was breached |
-| `CorruptDocumentError` | 422 | the one generic detail — a corrupt file cannot be branded |
+| Error | HTTP | Wire detail |
+|-------|------|-------------|
+| `UnsupportedTypeError` | 415 | `unsupported document type: <sniffed guess>` |
+| `TooLargeError` | 413 | names the breached limit |
+| `CorruptDocumentError` | 422 | generic `corrupt or unsupported upload` |
 
-The two bounds on this page are env-configurable (`MAX_PDF_PAGES`, `DOCX_MAX_UNCOMPRESSED_BYTES`) and fail closed to their defaults — see [Configuration](../getting-started/configuration.md). The transport bound (3 MiB by default) is applied even earlier, by the endpoint's bounded read — see the [HTTP reference](../reference/http-api.md).
-
-## Next Steps
-
-- **[Extraction](extraction.md)** — what happens to admitted bytes
-- **[Testing](../guides/testing.md)** — the load rig's generated invalid set exercises these verdicts file by file
+Next: [Extraction](extraction.md) · [Testing](../guides/testing.md) (load-rig invalid set).

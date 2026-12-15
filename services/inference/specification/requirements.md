@@ -5,7 +5,7 @@ A stateless gRPC service that scores submitted text against pinned ONNX models a
 **Stack:** Python 3.14, Poetry, gRPC asyncio, ONNX Runtime, Hugging Face tokenizers, OpenTelemetry.
 **Deployed target:** container on CPU or GPU; one model per process is a supported shape. See [Deployment target](#deployment-target).
 
-Detailed designs: [spec index](README.md) · [design](design.md) · [API contract](api-contract.md) · [pipeline](pipeline.md) · [models](models.md) · [observability](observability.md). User docs: [docs/](../docs/README.md).
+Detailed designs: [spec index](README.md) · [design](design.md) · [API contract](api-contract.md) · [pipeline](pipeline.md) · [models](models.md) · [observability](observability.md). User docs: [docs/](../README.md).
 
 ## Functional requirements
 

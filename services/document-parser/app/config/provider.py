@@ -35,6 +35,7 @@ class ProdConfig(_DictConfig):
             names = ", ".join(sorted(overlap))
             raise ConfigError(
                 f'key(s) seeded on both planes: {names}; the secrets blob and the SSM prefix '
-                "are disjoint by contract — remove the duplicates and re-apply (make secrets-apply)"
+                "are disjoint by contract — remove the duplicates and re-apply "
+                "(from tools/orbit: go run ./cmd/orbit apply --plane <floci|aws> document-parser-secrets)"
             )
         super().__init__("prod", {**blob, **ssm})

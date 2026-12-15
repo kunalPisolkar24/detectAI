@@ -1,10 +1,10 @@
 # Extraction
 
-Extraction is the pipeline that turns admitted bytes into cleaned text. It has exactly one job per stage, done once: compute the deadline, hand off to one strategy by the sniffed MIME, clean the raw lines, apply the output cap.
+Admitted bytes + sniffed MIME in, cleaned text out (`app/processing/extraction/`). One pass: deadline → one strategy by MIME → `normalize()` → output cap.
 
-## The pipeline
+No strategy re-sniffs. Dispatch uses the MIME from validation. No matching strategy (gate/registry disagreement) → `UnreadableDocumentError` (422).
 
-One read under one deadline, then the shared tail.
+## Pipeline
 
 ```mermaid
 graph TB
@@ -17,13 +17,9 @@ graph TB
     S -->|"RawLines"| TAIL["normalize() and the cap → 200<br/>(see the tail, apart)"] --> END
 ```
 
-No strategy ever re-sniffs — dispatch keys on the sniffed MIME the admission gate already decided. The "none" branch is defense in depth: if the gate and the registry ever disagree, it fails closed as `UnreadableDocumentError` (422).
+## Per-format legs
 
-## The pipeline in components
-
-Each leg at its own size: how the format is read, where the deadline is checked, and what can still end in a refusal after admission.
-
-### The pdf leg
+### PDF
 
 ```mermaid
 graph TB
@@ -37,19 +33,20 @@ graph TB
     RULES --> DONE["RawLines: ordered lines<br/>+ the partial flag — to the tail"] --> END
 ```
 
-### The docx leg
+### DOCX
 
 ```mermaid
 graph TB
     START(["start: admitted docx bytes, deadline in hand"]) --> STREAM["iterparse streams word/document.xml,<br/>one paragraph held at a time"]
     STREAM -->|"the body part or stream breaks"| U422["422: unreadable"] --> END(["end"])
-    STREAM -->|"deadline hit between member elements"| T504["504: budget exceeded"] --> END
+    STREAM -->|"deadline hit between paragraphs"| T504["504: budget exceeded"] --> END
+    STREAM -->|"stream exhausted"| DONE["RawLines: ordered paragraphs —<br/>to the tail"] --> END
     STREAM -->|"each paragraph end"| WHICH{"what does the<br/>paragraph hold?"}
     WHICH -->|"field instruction text"| DROP["dropped —<br/>not a line"] -->|"the stream goes on"| STREAM
-    WHICH -->|"plain text<br/>or a field result"| LINE["a raw line"] --> DONE["RawLines: ordered paragraphs —<br/>to the tail"] --> END
+    WHICH -->|"plain text<br/>or a field result"| LINE["a raw line"] -->|"the stream goes on"| STREAM
 ```
 
-### The txt leg
+### TXT
 
 ```mermaid
 graph TB
@@ -58,9 +55,7 @@ graph TB
     DEC -->|"decoded"| DONE["RawLines: ordered lines —<br/>to the tail"] --> END
 ```
 
-### The tail, apart
-
-The terminus every leg shares — cleaning and the cap in one picture.
+### Shared tail: cleaning + cap
 
 ```mermaid
 graph TB
@@ -69,14 +64,12 @@ graph TB
     CAP -->|"no"| FULL["200: full text,<br/>truncated = the partial flag"] --> END
 ```
 
-## One extract call, as a conversation
-
-Who holds the deadline, who owns the cap — in call order.
+## One call, in order
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant R as route
+    participant R as processing service
     participant S as extraction service
     participant X as the strategy by sniffed mime
     participant N as normalize()
@@ -89,74 +82,71 @@ sequenceDiagram
     N-->>S: cleaned text, one pure pass
     S->>S: enforce the character cap once, set truncated
     S-->>R: ExtractionResult (text, truncated)
-    note over X: the deadline is checked inside the strategy's loops — between pages or member elements
+    note over X: the deadline is checked inside the strategy's loops — between pages or paragraphs
 ```
 
-## The deadline
+## Deadline
 
-Computed **once** per request, on the monotonic clock, from `PROCESSING_BUDGET_SECONDS` (10 s by default) and carried down as a value. Strategies check it in their inner loops — between PDF pages, between DOCX members. TXT never checks (one decode is the whole format).
+Computed once per request (`perf_counter` + budget, default 10 s), passed down as a value.
 
 | Question | Answer |
 |----------|--------|
-| What happens on expiry? | `BudgetExhaustedError` → shaped `504` |
-| Why not a hard abort mid-page? | Between-steps checks keep the overshoot ≤ one page or one member element |
-| What guarantees termination at all? | The interior caps — 1,000 pages, 30 MiB unpacked XML, 1,000,000 output chars |
+| On expiry? | `BudgetExhaustedError` → 504 |
+| Overshoot? | ≤ one page (PDF) or one paragraph (DOCX); TXT does not check |
+| Termination without the clock? | Bounds: 1,000 pages, 30 MiB unpacked DOCX, 1,000,000 output chars |
 
-## The three strategies
+## Strategies
 
-| Strategy | How it reads | What it can add |
-|----------|--------------|-----------------|
-| **PDF** (`PyMuPDF`) | ordered text blocks with line coordinates, page by page | skips unreadable pages → `partial: true`; the edge-zone suppression below |
-| **DOCX** | streams `word/document.xml` with `iterparse`, holding one paragraph at a time | keeps legacy field *results*, drops field *instructions* |
-| **TXT** | one strict UTF-8 decode, split into lines | — |
+| Strategy | Reads | Notes |
+|----------|-------|-------|
+| PDF (`pymupdf`) | text blocks in reading order, line y-position per page | unreadable page → skipped, `partial=true`; zero text overall → `UnreadableDocumentError`; rules (a)/(b) below |
+| DOCX | streams `word/document.xml` (`iterparse`), one paragraph at a time | field *results* kept, field *instructions* dropped; tabs and hard breaks kept |
+| TXT | one strict UTF-8 decode, `splitlines()` | no deadline check |
 
-### Reading order preserved, junk suppressed (PDF)
+### PDF rules (a) and (b)
 
-The PDF walker keeps every text block in reading order and records where each line sits on its page (as a fraction of page height). Two rules delete only what deserves deletion:
+Both delete only in the edge zone (top/bottom band of the page) and are tuned by [Configuration](../getting-started/configuration.md) knobs.
 
-- **Rule (a) — running headers/footers:** the *same* text (after digit-normalization) appearing near the top or bottom edge on most pages within a tiny vertical drift — banners, corner boilerplate. Placeholder-only keys (`---`, `###`) are ignored so separator art never triggers it.
-- **Rule (b) — folio/page numbers:** lines in the edge zone that are alone in their block, shaped like a page number (`- 7 -`, `7`, `vii`, `Page 7 of 30`), where the whole document's candidates read as a mostly-monotonic growing sequence. Position alone never deletes anything — shape, position, and ordering must all agree.
+- **Rule (a) — running headers/footers.** Same text (digits normalized to `#`) near the top or bottom edge on ≥ `HEADER_REPETITION_RATIO` (default 0.8) of pages, within `EDGE_TOLERANCE_RATIO` (0.02) vertical drift, on ≥ `REPETITION_MIN_PAGES` (4) pages. Digit-only lines (key becomes `###` etc.) are excluded — they belong to rule (b). Search band: `HEADER_EDGE_ZONE_RATIO` (0.20).
+- **Rule (b) — folios (page numbers).** Line alone in its block, in the `EDGE_ZONE_RATIO` (0.10) band, shaped `- 7 -`, `7`, `vii`, or `Page 7 of 30`. Deletes only if ≥ 3 candidates exist and their values read mostly monotonic (`FOLIO_MONOTONIC_RATIO`, 0.70) in one direction (ascending or descending, by majority of adjacent pairs), restarting runs where the value drops below half. Shape + position + ordering must all agree.
 
-Both rules tune via the cleaning knobs listed in [Configuration](../getting-started/configuration.md); the defaults keep deletions conservative.
+## Cleaning
 
-## Cleaning: the shared normalizer
+`normalize(lines)` is pure, same for all formats, in this order (`cleaning.py`):
 
-`normalize()` is a pure function — strings in, string out — applied to every format identically, in this order:
+1. Line endings → `\n` (`\r\n`, `\r`, U+2028, U+2029).
+2. Drop control/invisible characters (zero-width, BOM, soft hyphen; tab survives).
+3. Non-breaking space (`\xa0`) → space.
+4. `word-\nword` → joined (hyphen removed when word characters flank the break).
+5. Drop whole-line page markers: `Page N of M`, `- N -` (case-insensitive, trimmed).
+6. Collapse space/tab runs per line and trim lines; collapse 3+ newlines to one blank line; strip the whole text.
 
-1. reunify line endings to `\n` (CRLF, old Mac endings, Unicode separators)
-2. delete control and invisible characters (zero-width, BOM, soft hyphens)
-3. map non-breaking spaces to plain spaces
-4. rejoin hyphenated line breaks (`exam-\nple` → `example`)
-5. delete whole-line page markers (`Page 3 of 30`, `- 3 -`)
-6. collapse space/tab runs, then collapse 3+ consecutive newlines into exactly one blank line
+## Output cap and `truncated`
 
-This is also why the load rig's fixture grammar (see [Testing](../guides/testing.md)) deliberately dodges every rule above: for those documents, extraction output equals the fitted text exactly — or the exact capped prefix.
+`OUTPUT_CHAR_LIMIT` (default 1,000,000) enforced once, after cleaning, for all formats.
 
-## The cap and the `truncated` flag
+| Case | Response |
+|------|----------|
+| Text ≤ cap, no skipped page | full text, `truncated: false` |
+| Text > cap | first 1,000,000 chars, `truncated: true` (not an error) |
+| PDF page(s) skipped, some text read | readable text, `truncated: true` |
 
-One cap, one owner, one flag meaning. The service enforces `OUTPUT_CHAR_LIMIT` (1,000,000 chars) *once, after cleaning*, for all three formats — the old per-parser early-exits (and their TXT bypass) are gone.
+`truncated` = returned text is not the complete extractable text. One flag, one meaning.
 
-| Situation | Response |
-|-----------|----------|
-| Full text below the cap | `text` complete, `truncated: false` (unless partial) |
-| Text over the cap | exactly the first 1,000,000 chars, `truncated: true` — **not an error** |
-| PDF with unreadable pages (but some text) | the readable text, `truncated: true` (partial folded in) |
+The load corpus ([Testing](../guides/testing.md)) avoids every cleaning rule, so its expected output is the fitted text — or its exact capped prefix.
 
-`truncated` says one thing in both cases: *the returned text is not the complete extractable text*. Callers don't — and shouldn't — know why.
-
-## The vocabulary
-
-A handful of frozen dataclasses, one abstract seam, one registry owner. The shapes below stay deliberately small — the next view is the same set with every data member filled in.
+## Types
 
 ```mermaid
 classDiagram
     class DocumentExtractionService {
         -registry
+        -processingBudgetSeconds
         -outputCharLimit
         +extract(data, mime)
     }
     class DocumentExtractionStrategy {
-        <<abstract>>
+        <<protocol>>
         +extract(data, deadline)
     }
     class PdfExtractionStrategy
@@ -186,17 +176,16 @@ classDiagram
     note for PdfExtractionStrategy "the only strategy wired with CleaningKnobs"
 ```
 
-## Up close — the strategies and the models they trade
-
 ```mermaid
 classDiagram
     class DocumentExtractionService {
         -registry
+        -processingBudgetSeconds
         -outputCharLimit
         +extract(data, mime)
     }
     class DocumentExtractionStrategy {
-        <<abstract>>
+        <<protocol>>
         +extract(data, deadline)
     }
     class PdfExtractionStrategy {
@@ -249,11 +238,9 @@ classDiagram
     note for RawLines "partial: some document was skipped unreadable, folded into truncated later"
 ```
 
-The `_Line` four-tuple is rule (a)/(b)'s entire input: what a drawn line says, where it sat on the page, and whether it owned its block — nothing else about a page is kept. `normalize()` is deliberately absent from the shapes above: a plain function, string in / string out, with no state a class diagram could carry (the [cleaning section](#cleaning-the-shared-normalizer) walks its rules).
+`_Line` is rule (a)/(b)'s entire input. `normalize()` is a plain function, so it appears in no class diagram.
 
-## Error classes
-
-Two leaves, one base. Both stay generic on the wire — a 504 cannot say which page, a 422 cannot brand the content.
+## Errors
 
 ```mermaid
 classDiagram
@@ -266,9 +253,6 @@ classDiagram
     note for UnreadableDocumentError "content that fails after admission: 422, including a gate-registry mismatch"
 ```
 
-Admission failures never reach here; this family fires only for bytes the gate already admitted.
+Both stay generic on the wire. Admission failures never reach this family.
 
-## Next Steps
-
-- **[Observability](observability.md)** — how each of these outcomes becomes a metric
-- **[HTTP reference](../reference/http-api.md)** — the response shapes the cap rule produces
+Next: [Observability](observability.md) · [HTTP API](../reference/http-api.md).

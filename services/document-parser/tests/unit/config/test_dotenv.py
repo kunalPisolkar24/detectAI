@@ -49,7 +49,7 @@ def test_bare_keys_without_a_value_are_dropped(tmp_path: Path) -> None:
 
 
 def test_missing_explicit_plane_fails_loud_with_the_fix(tmp_path: Path) -> None:
-    missing = tmp_path / "infra" / ".env"
+    missing = tmp_path / "infra" / "environments" / ".env"
     with pytest.raises(DotEnvError) as excinfo:
         DotEnvAdapter(missing)
     assert str(missing) in str(excinfo.value)
@@ -78,10 +78,10 @@ def test_default_resolution_ignores_the_working_directory(tmp_path: Path, monkey
     assert DotEnvAdapter().get("A") == "1"
 
 
-def test_default_path_is_the_package_anchored_infra_env() -> None:
-    expected = Path(dotenv_module.__file__).resolve().parents[3] / "infra" / ".env"
+def test_default_path_is_the_package_anchored_environments_env() -> None:
+    service_root = Path(dotenv_module.__file__).resolve().parents[3]
 
-    assert dotenv_module._DEFAULT_DOTENV_PATH == expected
+    assert dotenv_module._DEFAULT_DOTENV_PATH == service_root / "infra" / "environments" / ".env"
 
 
 def test_env_override_supplies_the_plane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -10,7 +10,7 @@ Use this file for config changes and boot refusals. Config resolves once at boot
 ## Dev plane
 
 - Merge in this order: dotenv file values first, process environment second. The process environment wins per key.
-- The default dotenv path is package-anchored: `Path(__file__).parents[3] / "infra" / ".env"` in `app/config/adapters/dotenv.py`. The code default reads `infra/.env`. The file `make env` creates at `infra/environments/.env` is not the file the default dev plane reads.
+- The default dotenv path is package-anchored: `Path(__file__).parents[3] / "infra" / "environments" / ".env"` in `app/config/adapters/dotenv.py` — the same file `make env` creates and compose injects.
 - `DOTENV_PATH` in the process environment overrides the default path. A constructor path argument overrides `DOTENV_PATH`.
 - A missing explicit dotenv path fails the boot with `DotEnvError`. The message names the path and the remedy.
 - A missing default dotenv path is an empty plane. The adapter logs the absence at info level and boot continues on process environment values.
@@ -77,7 +77,7 @@ Defaults, single-sourced in `app/config/constants.py` and `app/config/settings.p
 Model repos, pinned revisions, and artifact directories live in `app/config/constants.py` and the per-model `Settings` fields. Read the literals there. Apply the 40-hex revision gate to any change.
 ## Secrets stack operations
 
-- Edit `infra/environments/.env` first. The file is the single input to the stack. Drive seeding through Orbit, via the `iac` skill: `check`, `plan`, `apply`, `verify`. Error strings in this service that name a make target for applying planes are stale. The Orbit verbs are the path.
+- Edit `infra/environments/.env` first. The file is the single input to the stack. Drive seeding through Orbit, via the `iac` skill: `check`, `plan`, `apply`, `verify`. Service error strings name the Orbit apply command for plane fixes.
 - Restart the service after any seeding change. The prod plane fetches once at boot.
 
 The seeding mechanism itself belongs to the `iac` skill. This file owns the inference keys, floors, and boot semantics.

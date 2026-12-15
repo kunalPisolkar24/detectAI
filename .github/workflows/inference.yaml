@@ -95,7 +95,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: services/inference/models
-          key: inference-models-${{ runner.os }}-${{ hashFiles('services/inference/app/config/settings.py', 'services/inference/app/models/pulling/spec.py') }}
+          key: inference-models-${{ runner.os }}-${{ hashFiles('services/inference/app/config/settings.py', 'services/inference/app/models/pulling/types.py', 'services/inference/app/models/pulling/constants.py') }}
           restore-keys: inference-models-${{ runner.os }}-
 
       - name: Restore load corpus

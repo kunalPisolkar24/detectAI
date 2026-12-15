@@ -1,7 +1,8 @@
 """The prod plane through the seeded floci emulator, exactly as
-make secrets-apply ages it: the round-trip proof that everything seeding
-wrote comes back out of the real AWS-shaped planes — and skips (not fails)
-when the emulator is down. Secret values never echo; failures name the key.
+`go run ./cmd/orbit apply --plane floci inference-secrets` (from tools/orbit)
+seeds it: the round-trip proof that everything seeding wrote comes back out
+of the real AWS-shaped planes — and skips (not fails) when the emulator is
+down. Secret values never echo; failures name the key.
 """
 
 import socket
@@ -14,7 +15,9 @@ from app.config.adapters.dotenv import DotEnvAdapter
 from app.config.errors import ConfigFetchError
 
 FLOCI_ADDR = ("127.0.0.1", 4566)
-PLANE_PATH = Path(__file__).resolve().parents[3] / "infra" / ".env"
+PLANE_PATH = (
+    Path(__file__).resolve().parents[3] / "infra" / "environments" / ".env"
+)
 
 _SECRET_NAMES = ("API_KEY", "HF_TOKEN", "NEW_RELIC_LICENSE_KEY")
 _INT_KNOBS = (
@@ -85,7 +88,10 @@ def test_the_prod_plane_reads_the_seeded_floci_planes(
     except ConfigFetchError as error:
         # A running emulator with no seeded plane is the same prerequisite gap
         # as a down one: the test proves the plane round-trip, not the seeding.
-        pytest.skip(f"floci plane not seeded (run make secrets-apply): {error}")
+        pytest.skip(
+            "floci plane not seeded (from tools/orbit: "
+            f"go run ./cmd/orbit apply --plane floci inference-secrets): {error}"
+        )
 
     for name in _SECRET_NAMES:
         seeded = env.get(name, "")
@@ -122,4 +128,5 @@ def test_a_dead_plane_fails_the_boot_loudly(
         Settings.from_provider(ConfigFactory.create(deployment_flick()))
 
     assert "detectai/inference/secrets" in str(excinfo.value)
-    assert "secrets-apply" in str(excinfo.value)
+    assert "orbit apply" in str(excinfo.value)
+    assert "inference-secrets" in str(excinfo.value)

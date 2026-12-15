@@ -1,90 +1,84 @@
 # Configuration
 
-Every setting the service has is resolved **once at boot** from one place — a config plane — and is then frozen for the process lifetime. No request ever re-reads config, and no seeded change takes effect until a restart.
+Resolved once at boot from one config plane, frozen in `app.state`. No request re-reads config; a seeded change needs a restart.
 
-## The plane flick
+## Plane flick: `ENV_TYPE`
 
-One env var decides which plane the boot reads — a two-position flick. The flick is itself read only from the process environment — never from a file or AWS:
+Read only from the process environment — never from a file or AWS (`deployment_flick()` in `app/config/settings.py`).
 
-| `ENV_TYPE` | Plane |
-|------------|-------|
-| `dev` (default) | Developer plane |
-| `prod` | Prod plane |
-| anything else | Warns, boots the dev plane |
+| `ENV_TYPE` (trimmed, lowercased) | Plane |
+|---|---|
+| `prod` | Prod (AWS) |
+| anything else, incl. unset | Dev |
 
-## Developer plane
+## Dev plane
 
-`DevConfig` merges two sources, process environment winning over `infra/environments/.env`:
+`DevConfig` merges `{**file, **process_env}` — process env wins.
 
-- `infra/environments/.env` — created by `make env` from the committed template; the docker compose stack feeds it to containers the same way
-- the process environment — so a container or a test run needs no file at all
+File resolution (`DotEnvAdapter` in `app/config/adapters/dotenv.py`):
 
-A missing file at the default location is fine (values then come from the environment); an explicitly requested-but-missing path (`DOTENV_PATH`) fails the boot loudly. Set `DOTENV_PATH` to point the reader at a different file.
+1. Explicit path argument, else `DOTENV_PATH` env var (blank = unset).
+2. Else default: `<service root>/infra/environments/.env`, anchored to the package — never the working directory. `make env` creates it from `infra/environments/.env.example`; Docker compose passes the same file as container env, and Orbit seeds prod from it.
+
+Missing default file → empty plane (logged, boot continues). Missing/unreadable explicit path → `DotEnvError`, boot fails.
 
 ## Prod plane
 
-`ProdConfig` fetches two disjoint AWS sources once, at adapter construction:
+`ProdConfig` fetches two disjoint AWS sources once, at adapter construction (`app/config/provider.py`):
 
-- **Secrets Manager** — one JSON blob of env-named keys (secrets: the API key, license key)
-- **SSM parameters** — plain settings under a reserved prefix
+- Secrets Manager (`detectai/document-parser/secrets`): one JSON blob, env-named keys — secrets (`API_KEY`, `NEW_RELIC_LICENSE_KEY`).
+- SSM parameters (`/detectai/document-parser/`): plain `String` parameters only; a `SecureString` there fails the boot.
 
-The clients build against the process environment's `AWS_REGION` and ride boto3's default credential chain — for containers, compose injects the region and the credential trio from `infra/environments/.env` (`env_file`), and the compose `environment:` block carries just the trio so one run's credentials can be overridden by the shell. Pointing a prod fetch elsewhere is deployment territory through the SDK's native `AWS_ENDPOINT_URL_*` variables; the app defines no endpoint knob.
-
-The two planes are disjoint by contract; a key found on both fails the boot with an operator-facing error. A key seeded after boot stays invisible until restart. Seeding and rotation are the [secrets guide's](../guides/secrets.md) `make secrets-*` flow.
+Clients use `AWS_REGION` from the process env and boto3's default credential chain. No endpoint knob; relocation is via boto3's native `AWS_ENDPOINT_URL_*` vars. A key present on both planes (case-insensitive) fails the boot naming the duplicates. Seeding: [Infrastructure](../guides/infrastructure.md).
 
 ## Every key
 
-Field names are the env keys, uppercased. Unknown keys are ignored (consume-first), so typos in unused keys degrade harmlessly. Every key below carries a default — except the credential, whose absence stops the boot.
+`Settings` fields are the env keys, uppercased (`Settings.from_provider` reads each field name uppercased; unknown keys ignored). Last three rows are not `Settings` fields.
 
-| Key | What it controls | Default | Bad value behavior |
-|-----|------------------|---------|--------------------|
-| `API_KEY` | the shared secret callers present as `x-api-key` | — | **boot fails** unless non-empty and ≥ 16 chars |
-| `ENV_TYPE` | plane selection | `dev` | falls to dev with a warning |
-| `UPLOAD_LIMIT_BYTES` | max request body (transport gate) | 3 MiB | falls back to default |
-| `MAX_PDF_PAGES` | PDF page bound (admission) | 1,000 | falls back to default |
-| `DOCX_MAX_UNCOMPRESSED_BYTES` | DOCX unpack bound (zip-bomb guard) | 30 MiB | falls back to default |
-| `PROCESSING_BUDGET_SECONDS` | the cooperative deadline | 10 s | falls back to default |
-| `OUTPUT_CHAR_LIMIT` | text cap before truncation | 1,000,000 | falls back to default |
-| `HEADER_REPETITION_RATIO` | rule (a): share of pages a header must repeat on | 0.8 | **boot fails** |
-| `REPETITION_MIN_PAGES` | rule (a): minimum pages for aggregate evidence | 4 | **boot fails** if < 2 |
-| `HEADER_EDGE_ZONE_RATIO` | rule (a): top/bottom band to search | 0.20 | **boot fails** if ≥ 0.5 |
-| `EDGE_ZONE_RATIO` | rule (b): top/bottom band for folio candidates | 0.10 | **boot fails** if ≥ 0.5 |
-| `EDGE_TOLERANCE_RATIO` | rule (a): allowed drift of a header's vertical position | 0.02 | **boot fails** |
-| `FOLIO_MONOTONIC_RATIO` | rule (b): share of candidates that must grow monotonically | 0.70 | **boot fails** |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | the observability gate — see below | unset | unset is a legitimate disabled boot |
-| `NEW_RELIC_LICENSE_KEY` | ingest license key for the OTLP endpoint | unset | **boot fails** if the endpoint is set without a ≥ 16-char key |
-| `OTEL_SERVICE_NAME` | resource name attached to all signals | `document-parser` | — |
-| `OTEL_SERVICE_VERSION` | resource version | unset | — |
-| `OTEL_TRACE_SAMPLE_RATIO` | fraction of traces sampled, `(0, 1]` | 1.0 | **boot fails** |
-| `PORT` | host port for docker compose | 8000 | compose-only helper |
-| `DOTENV_PATH` | location of the dev `.env` file | `infra/environments/.env` | adapter-only |
-| `SECRET_RECOVERY_WINDOW` | real-AWS seeding only: days the secret survives a destroy, `0` skips the window | 30 | seeding stops with a named error before terraform (the emulator plane ignores this key) |
+| Key | Controls | Default | Bad value |
+|-----|----------|---------|-----------|
+| `API_KEY` | credential checked against `x-api-key` | — | **boot fails** unless ≥ 16 chars |
+| `ENV_TYPE` | plane flick (above) | `dev` | not `prod` → dev |
+| `UPLOAD_LIMIT_BYTES` | transport body bound | 3 MiB (3,145,728) | falls back to default |
+| `MAX_PDF_PAGES` | PDF admission bound | 1,000 | falls back to default |
+| `DOCX_MAX_UNCOMPRESSED_BYTES` | DOCX unpack bound | 30 MiB (31,457,280) | falls back to default |
+| `PROCESSING_BUDGET_SECONDS` | extraction deadline | 10 | falls back to default |
+| `OUTPUT_CHAR_LIMIT` | output cap before truncation | 1,000,000 | falls back to default |
+| `HEADER_REPETITION_RATIO` | rule (a) page share | 0.8 | **boot fails** outside (0, 1) |
+| `REPETITION_MIN_PAGES` | rule (a) minimum pages | 4 | **boot fails** if < 2 |
+| `HEADER_EDGE_ZONE_RATIO` | rule (a) edge band | 0.20 | **boot fails** outside (0, 0.5) |
+| `EDGE_ZONE_RATIO` | rule (b) edge band | 0.10 | **boot fails** outside (0, 0.5) |
+| `EDGE_TOLERANCE_RATIO` | rule (a) vertical drift | 0.02 | **boot fails** outside (0, 1) |
+| `FOLIO_MONOTONIC_RATIO` | rule (b) monotonic share | 0.70 | **boot fails** outside (0, 1) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | observability gate | unset (= disabled) | blank = unset |
+| `NEW_RELIC_LICENSE_KEY` | OTLP ingest key | unset | **boot fails** if endpoint set and key < 16 chars |
+| `OTEL_SERVICE_NAME` | resource `service.name` | `document-parser` | — |
+| `OTEL_SERVICE_VERSION` | resource `service.version` | unset → `dev` | — |
+| `OTEL_TRACE_SAMPLE_RATIO` | trace sampling | 1.0 | **boot fails** outside (0, 1] |
+| `AWS_REGION` | prod plane only: boto3 region | — | **boot fails** on prod if unset |
+| `PORT` | compose host port (not read by the app) | 8000 | compose-only |
+| `DOTENV_PATH` | dev file path override (not a `Settings` field) | `infra/environments/.env` | explicit missing file fails boot |
+| `SECRET_RECOVERY_WINDOW` | Orbit seeding only, real-AWS plane: 0 or 7–30 days | 30 | emulator plane ignores it (forced 0) |
 
-The split that matters: **numeric bounds fail closed** (an unreadable value falls back to the safe default, boot continues) — **credentials and cleaning knobs fail the boot** (a deletion-rule threshold must never silently loosen).
+Numeric bounds and budget fail closed: unreadable or non-positive → default, boot continues. `API_KEY`, cleaning knobs, sample ratio, and the OTel gate fail the boot.
 
-## How a boot resolves
+## Boot resolution
 
 ```mermaid
 graph TB
     START(["start: boot"]) --> FLICK{"ENV_TYPE?"}
-    FLICK -->|"dev (default)"| DEV["dev plane:<br/>process env wins over infra/environments/.env"]
     FLICK -->|"prod"| PROD["prod plane:<br/>Secrets Manager blob + SSM parameters"]
-    FLICK -->|"anything else"| WARN["warns, then the dev plane"]
-    WARN --> DEV
+    FLICK -->|"anything else"| DEV["dev plane:<br/>process env wins over the dev file"]
     DEV --> VALIDATE["Settings validation,<br/>once, at boot"]
     PROD --> VALIDATE
     VALIDATE --> CRED{"credential missing,<br/>or a cleaning knob<br/>out of range?"}
     CRED -->|"yes"| DIE["boot fails fast:<br/>named error, nothing served"] --> END(["end"])
     CRED -->|"no"| BOUNDS{"numeric bound<br/>unreadable?"}
-    BOUNDS -->|"yes"| SAFE["fail closed:<br/>the safe default wins"] --> END
-    BOUNDS -->|"no"| READY["settings locked for the<br/>process lifetime"] --> END
+    BOUNDS -->|"yes"| SAFE["fail closed:<br/>the safe default wins"] --> READY["settings locked for the<br/>process lifetime"] --> END
+    BOUNDS -->|"no"| READY
 ```
 
-## The pieces, small to large
-
-### Overview
-
-Two planes behind one interface answer `get`; the factory wires exactly one of them per boot; `Settings` consumes the plane once and becomes the app's whole configuration. The next three views drill into the same shapes.
+## Components
 
 ```mermaid
 classDiagram
@@ -92,7 +86,7 @@ classDiagram
         +create(env_type) ConfigProvider
     }
     class ConfigProvider {
-        <<abstract>>
+        <<protocol>>
         +get(key, default)
     }
     class DevConfig
@@ -105,18 +99,16 @@ classDiagram
     ConfigFactory ..> DevConfig : ENV_TYPE = dev
     ConfigFactory ..> ProdConfig : ENV_TYPE = prod
     Settings ..> ConfigProvider : consumes once
-    note for DevConfig "process env wins over infra/environments/.env"
+    note for DevConfig "process env wins over the dev file"
     note for ProdConfig "one Secrets Manager fetch + one SSM fetch, disjoint by contract"
 ```
 
-### The adapters behind the planes
-
-Every adapter follows one contract: fetch **once at construction**, cache the values in memory, hand out copies via `fetch()`/`get()`. Neither plane ever refetches. The AWS adapters receive injected clients — `AWSClientFactory` reads `AWS_REGION` and hands out boto3 clients, with credentials riding boto3's default chain; tests inject fakes instead, which is why `ConfigProvider` stays importable without AWS.
+Adapters fetch once at construction and cache; planes never refetch. AWS clients are injected (`AWSClientFactory` reads `AWS_REGION`); tests use fakes, so the dev plane imports no boto3.
 
 ```mermaid
 classDiagram
     class ConfigProvider {
-        <<abstract>>
+        <<protocol>>
         +get(key, default)
     }
     class _DictConfig {
@@ -158,7 +150,7 @@ classDiagram
     ProdConfig ..> SecretsManagerAdapter : fetches once
     ProdConfig ..> ParameterStoreAdapter : fetches once
     ConfigFactory ..> AWSClientFactory : prod boot, client plumbing
-    note for DevConfig "process environment wins over infra/environments/.env"
+    note for DevConfig "process environment wins over the dev file"
     note for ProdConfig "refuses the boot when a key is seeded on both planes"
     note for DotEnvAdapter "missing default file is an empty plane; a missing explicit DOTENV_PATH is loud"
     note for SecretsManagerAdapter "one JSON blob fetch; env-named keys"
@@ -166,9 +158,7 @@ classDiagram
     note for AWSClientFactory "region from AWS_REGION; clients injected, never global"
 ```
 
-### Settings, field by field
-
-Seventeen fields are the app's typed contract — the same list as the env-key table above, seen from the inside. Validation runs inside the same construction: the numeric bounds and budget coerce through before-validators and fail closed, the six cleaning knobs enforce their ranges as field validators, and the credential-plus-OTel gate lives in a model-level check.
+`Settings` has 17 fields — the table rows down to `OTEL_TRACE_SAMPLE_RATIO`. Bounds/budget coerce via before-validators (fail closed); cleaning knobs and sample ratio validate ranges; the OTel gate is a model-level check.
 
 ```mermaid
 classDiagram
@@ -195,9 +185,7 @@ classDiagram
     note for Settings "a blank endpoint counts as unset: the OTel gate lives in this field alone"
 ```
 
-## Error classes
-
-Config owns the one vocabulary that can stop the boot before anything serves.
+## Errors
 
 ```mermaid
 classDiagram
@@ -215,11 +203,8 @@ classDiagram
 
 | Error | Raised when |
 |-------|-------------|
-| `DotEnvError` | an explicitly set `DOTENV_PATH` points at a missing or unreadable file |
-| `ConfigFetchError` | `AWS_REGION` missing on a prod boot, a failed Secrets Manager/SSM fetch, a `SecureString` found under the SSM prefix, a non-JSON secrets blob |
-| `ConfigError` (direct) | a key is seeded on **both** prod planes — the error names the duplicates |
+| `DotEnvError` | explicit `DOTENV_PATH` file missing or unreadable |
+| `ConfigFetchError` | `AWS_REGION` missing on prod, failed Secrets Manager/SSM fetch, `SecureString` under the SSM prefix, non-JSON or binary secret blob |
+| `ConfigError` (direct) | same key seeded on both prod planes |
 
-## Next Steps
-
-- **[Secrets guide](../guides/secrets.md)** — provisioning the credentials this page reads
-- **[Quick Start](quickstart.md)** — get a working local boot first
+Next: [Secrets](../guides/secrets.md) · [Quick Start](quickstart.md).

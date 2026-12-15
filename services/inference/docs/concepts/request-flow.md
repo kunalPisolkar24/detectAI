@@ -1,6 +1,6 @@
 # Request Flow
 
-One call passes through four gates before any model work happens. The gates are the same for both RPCs.
+Four gates run before any model work. Same gates for both RPCs, in this order: open-method check, `x-api-key`, served model, admission permit. Text admission (blank / over-limit) happens inside prepare, after the permit — so a saturated model sheds even a blank submission with `RESOURCE_EXHAUSTED`.
 
 ## The gates
 
@@ -14,15 +14,15 @@ graph LR
     G3 -->|"no"| BAD["INVALID_ARGUMENT"] --> END
     G3 -->|"yes"| G4{"permit free and not draining?"}
     G4 -->|"no"| SHED["RESOURCE_EXHAUSTED"] --> END
-    G4 -->|"yes"| WORK["prepare, score, aggregate"] --> END(["end: verdict"])
+    G4 -->|"yes"| WORK["prepare (admission inside), score, aggregate"] --> END(["end: verdict"])
     OPEN --> END
 ```
 
-The auth interceptor runs outermost so a rejected call still produces a trace. The key is compared with `hmac.compare_digest`; health and (in dev) reflection are exempt.
+Interceptor order (`app/boot/serving/grpc.py`): the OpenTelemetry tracing interceptor is registered first, so it wraps the auth gate — a rejected call still produces a trace. The key comparison uses `hmac.compare_digest` (constant-time). Health (`Check`, `Watch`) is always open; reflection is open only on the dev plane.
 
 ## Unary: `Detect`
 
-One document in, one verdict out. `Detect` drives the same use case as the stream and simply waits for its final event.
+`Detect` runs the same use case as the stream and returns its final verdict.
 
 ```mermaid
 sequenceDiagram
@@ -35,24 +35,24 @@ sequenceDiagram
 
     C->>I: Detect(text, model_id, x-api-key)
     I->>V: dispatch
-    V->>V: normalize model_id (empty means spark)
+    V->>V: normalize model_id (empty means spark; trimmed, lowercased)
     V->>A: analyze(text, model_id)
-    A->>R: admit: check draining + permit
+    A->>A: admit: served model, not draining, permit free
     A->>R: prepare on the preparation pool
-    R-->>A: chunks with ids and char spans
+    R-->>A: chunks with ids and char spans (blank/over-limit raises here)
     loop each batch
         A->>R: score on the engine pool
-        R-->>A: one probability per chunk
+        R-->>A: one AI probability per chunk
     end
     A->>A: aggregate the scored regions
     A-->>V: DocumentVerdict
-    V-->>C: DetectionResult (percentages)
+    V-->>C: DetectionResult (0-100 percentages)
     note over A: the permit is released in a finally block, even on cancellation
 ```
 
 ## Streaming: `AnalyzeDocument`
 
-The same work, reported as events. Progress is coalesced to at most 20 events; the last one is always sent.
+Same work, reported as events. `started` first, `result` last. `progress` is coalesced in the servicer: roughly one event per twentieth of the document, and the final progress event is always sent.
 
 ```mermaid
 sequenceDiagram
@@ -67,7 +67,7 @@ sequenceDiagram
     V-->>C: started
     loop batches of chunks
         A-->>V: progress(processed, total)
-        alt enough chunks since the last event
+        alt at least one twentieth since the last sent event
             V-->>C: progress
         else coalesced away
             V->>V: keep counting, send nothing
@@ -84,14 +84,14 @@ sequenceDiagram
 | --- | --- | --- |
 | Missing or wrong key | `UNAUTHENTICATED` | `Missing or invalid API key` |
 | Blank, over-limit, or unknown model | `INVALID_ARGUMENT` | the reason, capped at 500 chars |
-| Model at capacity or service draining | `RESOURCE_EXHAUSTED` | the reason, capped at 500 chars |
+| Model at capacity (`MAX_CONCURRENT_BATCHES` permits in use) or service draining | `RESOURCE_EXHAUSTED` | the reason, capped at 500 chars |
 | Any other failure | `INTERNAL` | `Internal Inference Error` only |
 
-Internal faults are logged with a stack trace but never echoed to the client.
+Internal faults are logged with a stack trace (`logger.error(..., exc_info=...)`) and never echoed to the client.
 
 ## Draining
 
-On SIGTERM or SIGINT the server stops admitting work, then lets in-flight documents finish within a 120-second grace period.
+SIGTERM or SIGINT sets the stop event. Serving then stops admitting documents, flips health into graceful shutdown, and gives in-flight work a 120-second grace (`SHUTDOWN_GRACE_SECONDS` in `app/boot/serving/constants.py`; Compose allows 130s via `stop_grace_period`). After the server stops, runtimes close and telemetry drains.
 
 ```mermaid
 graph LR
@@ -106,5 +106,5 @@ graph LR
 ## Next
 
 - **[Architecture](architecture.md)** — the components these calls cross.
-- **[Analysis pipeline](pipeline.md)** — the work inside `prepare` and `score`.
-- **[RPC API](../reference/rpc-api.md)** — the fields and event shapes.
+- **[Analysis pipeline](pipeline.md)** — the work inside prepare and score.
+- **[RPC API](../reference/rpc-api.md)** — fields and event shapes.

@@ -1,61 +1,58 @@
 # Testing
 
-Four ways to verify a change, from pure logic to a containerised load run.
-
-## The commands
+## Commands
 
 | Command | What it runs |
 | --- | --- |
-| `make typecheck` | basedpyright over `app/`, `tests/`, and the contract stubs |
-| `make test-unit` | pure unit tests, no boot, no models |
-| `make test-integration` | config planes plus a real in-process gRPC boot with stub models |
-| `make test` | both of the above |
-| `make test-cov` | both with a 95% coverage gate over `app/` |
-| `make test-cov-unit` | unit tests with a report, no gate |
-| `make test-cov-html` | full suite with a browsable report in `htmlcov/` |
-| `make load-test` | containerised inference + k6 smoke or load scenario |
-| `make load-e2e` | k6 only, against `GRPC_ADDR` in `infra/environments/.env.load` |
+| `make typecheck` | basedpyright (config in `pyproject.toml`) |
+| `make test-unit` | `tests/unit` — pure logic, no boot, no models |
+| `make test-integration` | `tests/integration` — config planes plus a real in-process gRPC boot with stub models |
+| `make test-cov` | all of `tests/` with coverage over `app/`, 95% gate (`fail_under` in `pyproject.toml`) |
+| `make test` | alias for `make test-cov` |
+| `make test-cov-unit` | unit tests with a coverage report, no gate |
+| `make test-cov-html` | all tests with a browsable report in `htmlcov/` |
+| `make load-test` | containerised inference + k6 scenario (see below) |
+| `make load-e2e` | k6 alone, against `GRPC_ADDR` in `infra/environments/.env.load` |
 
-`make help` prints the full target list.
+All test targets depend on `proto` (the wire tests import the generated stubs). `make help` prints the grouped target list. Coverage excludes the generated stubs in `proto/` (see `pyproject.toml`).
 
 ## Unit tests
 
-`tests/unit/` mirrors `app/`: config resolution, boot wiring and serving, gRPC assembly, handlers, preprocessing, engine, aggregation, model pull/load, and observability. Tests use fake tokenizers, sessions, and stores — no model artifacts and no network. The generated stubs in `proto/` are excluded from coverage.
+`tests/unit/` mirrors `app/`: config, boot wiring and serving, handlers, preprocessing, engine, aggregation, model pull/load, observability. Fake tokenizers, sessions, and stores — no artifacts, no network.
 
-The contract pin is worth knowing: `tests/unit/handlers/inference/test_contract.py` asserts the descriptor's package, both RPCs' message types, the field sets, and the event order. A proto change that is not reflected in the docs fails here.
+Contract pin: `tests/unit/handlers/inference/test_contract.py` asserts the descriptor's package, both RPCs' message types, field sets, and event order. A proto change must update the docs and this test together.
 
 ## Integration tests
 
-`tests/integration/` boots the real server on a gRPC channel:
+`tests/integration/` boots the real server over a gRPC channel (loopback port from the test settings):
 
-- config: dev plane from dotenv, prod plane through the floci emulator (skipped when the emulator is down);
-- boot: auth, health, reflection (dev only), load shedding, and graceful shutdown with stub engine and tokenizer;
+- config: dev plane from dotenv (process-env `API_KEY` pinned by fixture, so the host file cannot leak in); prod plane through the floci emulator (skipped when the emulator is down or unseeded);
+- boot: auth, health, reflection (dev only), load shedding, graceful shutdown — with stub engine and tokenizer;
 - observability: the null seam and the wired seam.
 
-These assert the edges a unit test cannot: interceptor order, port binding, and health registration.
+These assert the edges unit tests cannot: interceptor order, port binding, health registration.
 
 ## Load and e2e
 
-The k6 rig lives in `tests/load/`. Its corpus is generated once from a pinned dataset revision, and the manifest records the chunk counts produced by the real preprocessor — so a config change means regenerating it.
-
-Start here:
+The k6 rig lives in `tests/load/`. Its corpus is generated once from a pinned dataset revision (`kpisolkar24/detectai-dataset`); the manifest records chunk counts produced by the real preprocessor, so a preprocessing/config change means regenerating it.
 
 ```sh
 make load-env        # create infra/environments/.env.load from the template
-make load-fixtures   # build the corpus once
+make load-fixtures   # build the corpus once (gitignored)
 make load-test       # inference + k6 on an isolated network
 ```
 
-`SCENARIO` in `infra/environments/.env.load` selects `smoke` (full rejection matrix and one stream per length bucket) or `load` (ramping arrival rate over streaming). `RESOURCE_EXHAUSTED` is counted as designed backpressure, not a failure. See the [full rig manual](../../tests/load/README.md).
+`SCENARIO` in `infra/environments/.env.load` selects `smoke` (assert-everything matrix: rejection cases plus one stream per length bucket) or `load` (ramping arrival rate over streaming). `RESOURCE_EXHAUSTED` counts as designed backpressure, not failure. Full manual: [tests/load/README.md](../../tests/load/README.md).
 
 ## Before you open a PR
 
 ```sh
 poetry run ruff check . --select F,E --ignore E501
 make test-cov
+make typecheck
 ```
 
-CI runs the same pair, then a containerised k6 smoke. `dev` runs no automatic checks of its own.
+CI (`.github/workflows/inference.yaml`, on PRs to `main`/`staging` and pushes to those branches) runs the ruff check and `make test-cov`, then a containerised k6 smoke. `dev` itself triggers no workflows — verify locally.
 
 ## Next
 

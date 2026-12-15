@@ -1,23 +1,23 @@
 # Secrets
 
-This service keeps secrets deliberately small: **one credential guards every extraction** — the shared `API_KEY` — plus the observability license key when telemetry is on. This page covers where each value lives per plane, how the runtime handles it, and how it is provisioned and rotated.
+Two credentials: `API_KEY` (guards `/extract`) and `NEW_RELIC_LICENSE_KEY` (only when OTLP export is on). Real values live only in gitignored files: `infra/environments/.env`, `infra/environments/.env.load`. Committed: `.env.example`, `.env.load.example`.
 
 ## Where each value lives
 
-| Value | Dev plane | Prod plane | Load/e2e rig |
-|-------|-----------|------------|--------------|
-| `API_KEY` | process env, or `infra/environments/.env` (env wins) | Secrets Manager blob (`API_KEY` inside the JSON secret) | `infra/environments/.env.load` |
-| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/environments/.env` | Secrets Manager blob | not needed |
+| Value | Dev | Prod | Load rig |
+|-------|-----|------|----------|
+| `API_KEY` | process env, else `infra/environments/.env` (default; `DOTENV_PATH` overrides) | Secrets Manager blob, key `API_KEY` | `infra/environments/.env.load` |
+| `NEW_RELIC_LICENSE_KEY` | process env or dev file | Secrets Manager blob, key `NEW_RELIC_LICENSE_KEY` | not needed (endpoint unset) |
 | `API_URL` | — | — | `infra/environments/.env.load` |
 
-Files that hold real values (`infra/environments/.env`, `infra/environments/.env.load`) are gitignored; only their committed templates (`.env.example`, `.env.load.example`) ever enter the repository.
+Never log a secret value or extracted document text. The app logs neither.
 
-## How the key resolves at boot
+## Resolution at boot
 
 ```mermaid
 graph LR
     START(["start: boot"]) --> FLICK{"ENV_TYPE?"}
-    FLICK -->|"dev"| DEV["process environment<br/>wins over infra/environments/.env"]
+    FLICK -->|"dev"| DEV["process environment<br/>wins over the dev file"]
     FLICK -->|"prod"| PROD["one Secrets Manager fetch,<br/>JSON blob of env-named keys"]
     DEV --> CHECK{"API_KEY present<br/>and ≥ 16 chars?"}
     PROD --> CHECK
@@ -26,12 +26,9 @@ graph LR
     LOCKED --> END
 ```
 
-Two things the resolution guarantees:
+Read once, frozen for the process lifetime. Rotation = update the plane + restart. See [Configuration](../getting-started/configuration.md).
 
-- **The boot validates the credential itself** — not just presence, but the 16-character floor. No request ever runs against a service whose credential was never checked.
-- **The value is read once** and frozen for the process lifetime. Rotating the secret therefore needs a restart to take effect — see [rotation](#rotation) below.
-
-## How the key is checked at runtime
+## Check at runtime
 
 ```mermaid
 graph LR
@@ -42,44 +39,36 @@ graph LR
     CMP -->|"match"| GO["the pipeline continues"] --> END
 ```
 
-The rules pinned by this one credential:
-
 | Rule | Why |
 |------|-----|
-| `x-api-key` is the only carrier | one credential, one comparison path to test — no `Authorization: Bearer` second envelope |
-| constant-time compare | timing cannot be used to extract the secret byte by byte |
-| missing vs invalid are indistinguishable in the response | the caller learns nothing by trying variants |
-| rejected attempts are logged at warning level without the attempted value | an incident shows *what happened*, never *what the attacker typed* |
-| probes and health stay open | monitoring does not need (or hold) the secret |
+| `x-api-key` only carrier | one comparison path; no `Authorization: Bearer` |
+| `secrets.compare_digest` over UTF-8 bytes | no timing leak; non-ASCII candidate is a mismatch, not a 500 |
+| missing ≡ invalid in the response | no oracle for trying variants (the warning log does distinguish) |
+| attempts logged without the value | incident shows what happened, not what was typed |
+| probes stay open | monitoring needs no secret |
 
-## Provisioning the prod secret
+## Provisioning (prod)
 
-The secret seed lives in `infra/environments/.env` (copied from `.env.example`) and the pipeline is driven through make targets — the app never writes secrets anywhere:
+Seeded from `infra/environments/.env` via Orbit directly (no make wrapper). From repo-root `tools/orbit/`:
 
 ```sh
-make secrets-check             # validate infra/environments/.env, preview the plane — no AWS
-make secrets-plan              # terraform plan of the secrets stack
-make secrets-apply             # apply (auto on the emulator plane, confirm on real AWS)
+go run ./cmd/orbit check --plane floci                          # validate .env, preview — no terraform, no AWS
+go run ./cmd/orbit plan --plane floci document-parser-secrets   # terraform plan
+go run ./cmd/orbit apply --plane floci document-parser-secrets  # apply (auto on emulator, --yes on real AWS)
 ```
 
-Those verbs, the planes behind them, state handling, and teardown are the [infrastructure guide's](infrastructure.md) subject — here we only needed the destination.
-
-The payload seeded by that flow is a JSON object whose keys are the env names — `API_KEY` and `NEW_RELIC_LICENSE_KEY` are simply entries in it. The prod config plane resolves the *whole* blob at once at boot, and (see [configuration](../getting-started/configuration.md)) treats secrets and SSM parameters as disjoint planes: a key seeded into both is an operator error the boot refuses to paper over.
+The seeded payload is one JSON object: `{"API_KEY": "…", "NEW_RELIC_LICENSE_KEY": "…"}`. Prod boot reads the whole blob at once; blob and SSM planes must be disjoint — a key on both fails boot. Full flow: [Infrastructure](infrastructure.md).
 
 ### Rotation
 
-1. Update the value in the plane it lives in (`make secrets-apply` for prod; edit the file for dev).
-2. Restart the service. Config is resolved **once** per boot, so a rotated key goes live exactly when a new instance starts — and never mid-flight.
+1. Update the value in its plane (edit dev file / process env, or re-apply the prod blob via Orbit above).
+2. Restart. Config resolves once per boot, so the new key goes live when a new instance starts — never mid-flight.
 
-## Hygiene checklist
+## Hygiene
 
-- [ ] Real values only in gitignored files — never in templates, no matter how harmless they look
-- [ ] `API_KEY` is ≥ 16 characters (the boot enforces it; make it long anyway)
-- [ ] Nothing echoes the credential into logs — the application layer already never does; keep your own tooling equally quiet
-- [ ] Do not add a second credential carrier ("the same key in an Authorization header too") — each extra envelope multiplies the comparison surface for no benefit
-- [ ] Rotate with *only* the documented apply + restart flow, so every component reads the same version
+- Real values only in gitignored files, never in templates.
+- `API_KEY` ≥ 16 chars (enforced); make it long anyway.
+- Keep your own tooling as quiet as the app: no echoing credentials into logs.
+- No second credential carrier.
 
-## Next Steps
-
-- **[Configuration](../getting-started/configuration.md)** — the credential's validation table and plane rules
-- **[Quick Start](../getting-started/quickstart.md)** — setting a local key in the first-run flow
+Next: [Configuration](../getting-started/configuration.md) · [Quick Start](../getting-started/quickstart.md).
