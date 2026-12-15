@@ -76,6 +76,6 @@ grpcurl -plaintext \
 | Local app | process environment, then `DOTENV_PATH`, then the code-default dotenv path in [config](config.md) |
 | Docker app | `infra/environments/.env` through compose `env_file`, plus compose `environment` overrides |
 | Load rig and e2e rig | `infra/environments/.env.load`, from `.env.load.example` |
-| AWS secrets stack | `infra/environments/.env`, consumed via Orbit and the `iac` skill |
+| AWS secrets stack | `infra/environments/.env`, consumed via Orbit and the `iac-config` skill |
 
 [Back to the briefing](../SKILL.md)

@@ -26,7 +26,7 @@ Use this file for telemetry changes. One env var selects the realization. Unset 
 
 ## Contracts
 
-- Instrument names, the span name, and attribute keys live in `observability/constants.py`. Treat every value in that file as an external contract. Change a value only with the dashboard and alert change in the `iac` stack.
+- Instrument names, the span name, and attribute keys live in `observability/constants.py`. Treat every value in that file as an external contract. Change a value only with the dashboard and alert change in the `iac-observability` stack.
 - `RejectionReason` and `ExtractionOutcome` values in `observability/types.py` land in metric attributes. Rename a value only with the queries that read the value.
 
 ## Logs
@@ -43,6 +43,6 @@ Use this file for telemetry changes. One env var selects the realization. Unset 
 - Shutdown is idempotent. Each adapter clears the started reference and tolerates a second call.
 - Flush with the shared 5-second cap. Force the flush, then stop the processor. A flush failure must not skip the stop; a live processor keeps retrying against a dead endpoint.
 
-Dashboards, alerts, and the push pipeline belong to the `iac` skill.
+Dashboards, alerts, and the push pipeline belong to the `iac-observability` skill.
 
 [Back to the briefing](../SKILL.md)

@@ -57,13 +57,13 @@ Defaults, single-sourced in `constants.py` files and consumed by `Settings`:
 ## Secrets stack operations
 
 - Edit `infra/environments/.env` first. The file is the single input to the stack.
-- Run Orbit verbs from `tools/orbit` in this order: `check`, `plan`, `apply`, `verify`. `apply` verifies the seeded plane as part of the run. `verify` compares the live plane with the env file by fingerprint and exits 1 on drift.
+- Run Orbit verbs (per the `orbit` skill) in this order: `check`, `plan`, `apply`, `verify`. `apply` verifies the seeded plane as part of the run. `verify` compares the live plane with the env file by fingerprint and exits 1 on drift.
 - Never run a bare `terraform init` in `iac/config/terraform`. Orbit composes the backend per plane.
 - Expect the state bucket and the seeder role to be created on demand. Real-AWS verbs assume the seeder role with MFA. The session caches under `~/.local/share/orbit/detectai/sessions/`. One plan-to-apply stretch prompts once.
 - `--plane floci` targets the emulator. `--plane aws` targets real AWS and requires `--yes` on apply. The emulator uses a zero-day secret recovery window. Real AWS uses the window seeded in the stack declaration.
 - Destroy without `--purge-state` removes the blob and the SSM parameters and keeps the bucket, the ledger, and the role. Add `--purge-state` to remove state and the bucket. Add `--drop-seeder` to remove the role.
 - Restart the service after any seeding change. The prod plane fetches once at boot.
 
-The seeding mechanism itself belongs to the `iac` skill. This file owns the document-parser keys, floors, and boot semantics.
+The seeding mechanism itself belongs to the `iac-config` skill. This file owns the document-parser keys, floors, and boot semantics.
 
 [Back to the briefing](../SKILL.md)

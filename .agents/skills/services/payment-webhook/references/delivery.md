@@ -68,7 +68,7 @@ Apply the rungs in this order. The first rung with a value wins:
 ## Boundaries
 
 - Create no queue at runtime. Look up no queue attributes at runtime. `QUEUE_URL` is the only queue parameter the app knows.
-- Set no visibility timeout, retention, redrive, or content-based dedup setting in this service. Queue provisioning belongs to IaC. Use the `iac` skill for queue settings.
+- Set no visibility timeout, retention, redrive, or content-based dedup setting in this service. Queue provisioning belongs to IaC. Use the `iac-infra` skill for queue settings.
 - Send no second message for one delivery. Fan-out belongs to the worker.
 
 [Back to the briefing](../SKILL.md)

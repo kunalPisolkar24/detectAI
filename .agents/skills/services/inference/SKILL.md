@@ -1,6 +1,6 @@
 ---
 name: inference
-description: DetectAI's inference — the Python gRPC service that scores text with pinned ONNX models (services/inference). Use when working anywhere in that tree — the gRPC servicer and auth interceptor, the analysis pipeline, preprocessing, engine, or aggregation, model pull, load, or warmup, config planes or secrets tooling, the observability facade or null realization, unit/integration tests or the k6 load rig, or local/docker running. For dashboards, alerts, and the Orbit driver itself, use the iac skill or tools/orbit.
+description: DetectAI's inference — the Python gRPC service that scores text with pinned ONNX models (services/inference). Use when working anywhere in that tree — the gRPC servicer and auth interceptor, the analysis pipeline, preprocessing, engine, or aggregation, model pull, load, or warmup, config planes or secrets tooling, the observability facade or null realization, unit/integration tests or the k6 load rig, or local/docker running. For dashboards and alerts, use the iac-observability skill; for the Orbit driver, use the orbit skill.
 ---
 
 # Inference
@@ -51,7 +51,7 @@ services/inference/
 ## Guardrails
 
 - Commit templates only. Never commit a real `infra/environments/.env` or `infra/environments/.env.load` value.
-- Drive the AWS secrets stack through Orbit only, via the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
+- Drive the AWS secrets stack through Orbit only, via the `iac-config` and `orbit` skills. Never run a bare `terraform init` against `iac/config/terraform`.
 - Do not share code across services. Do not import another service's package.
 - Treat `specification/` as decision history. Cite `specification/`; do not extend `specification/`. Code wins over `specification/` and `docs/` on conflict.
 - Never log a secret value. Never log submitted text.
@@ -76,5 +76,5 @@ services/inference/
 | Contract fields and error codes | `services/inference/docs/reference/rpc-api.md` |
 | Every make target | `services/inference/docs/reference/make.md` |
 | Load rig manual | `services/inference/tests/load/README.md` |
-| Dashboards and alerts | the `iac` skill |
-| The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |
+| Dashboards and alerts | the `iac-observability` skill |
+| The secrets driver and manifest | the `orbit` and `iac-config` skills |

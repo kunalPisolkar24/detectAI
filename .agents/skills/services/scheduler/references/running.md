@@ -39,7 +39,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 - Select Lambda mode by letting the runtime inject `AWS_LAMBDA_RUNTIME_API`. Setting it non-empty locally starts `lambda.Start`, which blocks on the Runtime API; there is no local Lambda emulator target in the `Makefile`. Exercise the handler through unit tests instead. See [testing](testing.md).
 - Invoke with constant EventBridge JSON naming one job, one rule per job: `{"job":"payment-events-process"}`. A blank or unknown job returns an error to EventBridge; retries and dead-letter handling stay with EventBridge.
 - Telemetry flushes after every invocation because the container stays warm. The function execution role needs Secrets Manager and SSM read access, CloudWatch Logs writes, and network reachability to the users service.
-- Provision the function, its role, and its schedules outside this service, per the `iac` skill. This tree asserts no memory, timeout, or schedule numbers for that target.
+- Provision the function, its role, and its schedules outside this service. This tree asserts no memory, timeout, or schedule numbers for that target.
 
 ## Refused boots
 
@@ -69,6 +69,6 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 | Direct `go run` dotenv plane | `infra/environments/.env` in the working directory, when present |
 | Docker app | `infra/environments/.env` through compose `env_file` |
 | Docker Compose definition | `infra/compose/compose.yml` |
-| AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac` skill |
+| AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac-config` skill |
 
 [Back to the briefing](../SKILL.md)

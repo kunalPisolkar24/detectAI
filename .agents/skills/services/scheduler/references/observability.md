@@ -16,7 +16,7 @@ Use this file for telemetry changes. One env var selects the realization. A blan
 
 ## Contracts
 
-- Instrument names live in `internal/platform/observability/otel/constants.go`. That file is the contract. Change a name only with the dashboard and alert change in the `iac` stack.
+- Instrument names live in `internal/platform/observability/otel/constants.go`. That file is the contract. Change a name only with the dashboard and alert change in the `iac-observability` stack.
 
 | Instrument | Kind | Labels |
 |---|---|---|

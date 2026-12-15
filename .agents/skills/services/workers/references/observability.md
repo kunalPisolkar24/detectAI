@@ -17,7 +17,7 @@ Use this file for telemetry changes. One env var selects the realization. A blan
 
 ## Contracts
 
-- Instrument names live in `internal/platform/observability/otel/constants.go`. That file is the contract. Change a name only with the dashboard and alert change in the `iac` stack.
+- Instrument names live in `internal/platform/observability/otel/constants.go`. That file is the contract. Change a name only with the dashboard and alert change in the `iac-observability` stack.
 - Label keys are `job` and `status` on job instruments, `job` and `reason` on the failure counter, and `procedure` plus `code` on downstream requests. The downstream duration histogram carries `procedure` only, never `code`.
 - Job status values are `success` and `error`. The only failure reason is `message_failed`. Downstream codes recorded by this service are `ok`, `internal`, `unavailable`, and `error`, plus whatever Connect code a non-2xx users response carries, such as `invalid_argument`.
 - Treat every label value as a query contract. Rename a value only with the queries that read the value.

@@ -69,11 +69,11 @@ An unreachable Redis is neither: `Resolve` accepts the shaped endpoint, cache se
 - Wrap every config failure once in `*config.ConfigError` at `Load`. The process exits on that error.
 - Never echo a credential value in an error. `API_KEY`, `MONGO_URI`, and `NEW_RELIC_LICENSE_KEY` failures name the key and the rule only. Raw values may be echoed for `PORT`, the sample ratio, and rate-limit maxes.
 - Ignore plane keys with no `Config` field. Unknown keys never fail `Resolve`.
-- Error text names the Orbit apply command for plane fixes (`go run ./cmd/orbit apply --plane <floci|aws> chats-secrets` from `tools/orbit`). No `make secrets-*` target exists.
+- Error text names the Orbit apply command for plane fixes (`orbit apply --plane <floci|aws> chats-secrets`; invocation per the `orbit` skill). No `make secrets-*` target exists.
 
 ## Provisioning
 
-- Seed the prod planes through Orbit against the `chats-secrets` component. The `iac` skill owns the driver and the verbs: `check` validates with no terraform, `plan` previews, `apply` seeds and verifies (auto-approved on floci, `--yes` on real AWS), and `verify` compares by fingerprint and length only.
+- Seed the prod planes through Orbit against the `chats-secrets` component. The `orbit` skill owns the driver and the verbs: `check` validates with no terraform, `plan` previews, `apply` seeds and verifies (auto-approved on floci, `--yes` on real AWS), and `verify` compares by fingerprint and length only.
 - Restart after any seeding change. Each plane fetch runs once at boot.
 
 [Back to the briefing](../SKILL.md)

@@ -1,6 +1,6 @@
 ---
 name: workers
-description: DetectAI's workers — the Go service whose SQS queue consumers map one message to one downstream users-service call (services/workers). Use when working anywhere in that tree — the consumers and registry, the payments mapping and drop-vs-retry rules, the poller, processor, or usersclient, config planes or secrets tooling, the dual service/Lambda runtime, the OTel facade or its null boot, unit tests, compose, or local/docker running. For dashboards, alerts, queue and Lambda provisioning, and the Orbit driver itself, use the iac skill or tools/orbit.
+description: DetectAI's workers — the Go service whose SQS queue consumers map one message to one downstream users-service call (services/workers). Use when working anywhere in that tree — the consumers and registry, the payments mapping and drop-vs-retry rules, the poller, processor, or usersclient, config planes or secrets tooling, the dual service/Lambda runtime, the OTel facade or its null boot, unit tests, compose, or local/docker running. For dashboards and alerts, use the iac-observability skill; for queue provisioning, use the iac-infra skill; for the Orbit driver, use the orbit skill.
 ---
 
 # Workers
@@ -51,7 +51,7 @@ services/workers/
 ## Guardrails
 
 - Commit templates only. Never commit a real `infra/environments/.env` value.
-- Drive the AWS secrets stack through Orbit only, per the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
+- Drive the AWS secrets stack through Orbit only, per the `iac-config` and `orbit` skills. Never run a bare `terraform init` against `iac/config/terraform`.
 - Do not share code across services. Do not import another service's package; the users wire shape is hand-written in `internal/platform/usersclient/`.
 - Code wins over `README.md` and `docs/` on conflict. This service has a `docs/` tree and no `specification/` tree; invent no specification tree.
 - Never log a secret value or a message body. Log message ids, event ids, and verdicts only.
@@ -73,5 +73,5 @@ This service has a `docs/` tree; the service README is its index.
 | Consumer inventory, planes, runtimes, adding a worker | `services/workers/docs/concepts/consumers-and-mapping.md` |
 | Boot, wiring, and every source-level contract | `services/workers/docs/concepts/architecture.md`, then the code under `services/workers/internal/` |
 | Every make target | `services/workers/Makefile` and `services/workers/mk/` |
-| Dashboards, alerts, queue and Lambda provisioning | the `iac` skill |
-| The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |
+| Dashboards, alerts, queue provisioning | the `iac-observability` and `iac-infra` skills |
+| The secrets driver and manifest | the `orbit` and `iac-config` skills |

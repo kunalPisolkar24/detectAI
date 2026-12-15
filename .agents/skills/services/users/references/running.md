@@ -68,6 +68,6 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 | Direct `go run` dotenv plane | `infra/environments/.env` in the working directory, when present |
 | Docker app | `infra/environments/.env` through compose `env_file` (endpoints overridden in compose) |
 | Load rig and e2e rig | `infra/environments/.env.load`, from `.env.load.example`, via `make load-env` |
-| AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac` skill |
+| AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac-config` skill |
 
 [Back to the briefing](../SKILL.md)

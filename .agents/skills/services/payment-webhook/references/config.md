@@ -78,7 +78,7 @@ Fall back to the default, with no boot error, for `DRAIN_TIMEOUT`, `MAX_BODY_BYT
 
 ## Provisioning
 
-- Seed the prod planes through Orbit against the config stack. The `iac` skill owns the driver, the verbs, and key placement. This service enforces disjointness only.
+- Seed the prod planes through Orbit against the config stack. The `orbit` skill owns the driver and verbs; the `iac-config` skill owns key placement. This service enforces disjointness only.
 - Restart after any seeding change. Each plane fetch runs once at boot.
 
 [Back to the briefing](../SKILL.md)

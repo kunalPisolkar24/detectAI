@@ -1,6 +1,6 @@
 ---
 name: users
-description: DetectAI's users — the Go/ConnectRPC identity, session, and payment service over Postgres and Redis, fronting pass-through chats and inference facades (services/users). Use when working anywhere in that tree — the Connect handlers and interceptors, the auth, session, usage, or payments use cases, the Postgres repository or Redis cache plane, config planes or secrets tooling, the downstream chats, inference, Paddle, geo, or OAuth clients, the OTel facade, unit/integration tests or the k6 load rig, migrations, compose, or the proto contract. For dashboards, alerts, and the Orbit driver itself, use the iac skill or tools/orbit.
+description: DetectAI's users — the Go/ConnectRPC identity, session, and payment service over Postgres and Redis, fronting pass-through chats and inference facades (services/users). Use when working anywhere in that tree — the Connect handlers and interceptors, the auth, session, usage, or payments use cases, the Postgres repository or Redis cache plane, config planes or secrets tooling, the downstream chats, inference, Paddle, geo, or OAuth clients, the OTel facade, unit/integration tests or the k6 load rig, migrations, compose, or the proto contract. For dashboards and alerts, use the iac-observability skill; for the Orbit driver, use the orbit skill.
 ---
 
 # Users
@@ -55,7 +55,7 @@ services/users/
 ## Guardrails
 
 - Commit templates only. Never commit a real `infra/environments/.env` or `infra/environments/.env.load` value.
-- Drive the AWS secrets stack through Orbit only, per the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
+- Drive the AWS secrets stack through Orbit only, per the `iac-config` and `orbit` skills. Never run a bare `terraform init` against `iac/config/terraform`.
 - Do not share code across services. Do not import another service's package. Vendored `proto/chats/` and `proto/inference/` change only through `make proto-sync`.
 - Code wins over the service `README.md` and `docs/` on conflict. This service has a `docs/` tree and no `specification/` tree; invent no specification tree.
 - Never log a secret value, an API key, a session id presented as a credential, a password or hash, an OAuth token, or a payment payload body. New identity-bearing logs carry the short SHA-256 digest the limiter already uses.
@@ -81,5 +81,5 @@ This service has a `docs/` tree; the service README is its index. Code wins wher
 | Schema functions and generated queries | `services/users/docs/concepts/data-model.md`, then `services/users/database/migrations/`, `database/queries/`, `internal/platform/db/sqlc/` |
 | Every env key, default, and fail-fast rule | `services/users/docs/getting-started/configuration.md`, then code in `services/users/internal/config/` |
 | Every make target | `services/users/docs/reference/make.md`, then `services/users/Makefile` and `services/users/mk/` |
-| Dashboards and alerts | the `iac` skill |
-| The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |
+| Dashboards and alerts | the `iac-observability` skill |
+| The secrets driver and manifest | the `orbit` and `iac-config` skills |

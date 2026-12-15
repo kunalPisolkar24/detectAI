@@ -78,7 +78,7 @@ Fall back to the default, with no boot error, for `POLL_BATCH_SIZE` when the val
 
 ## Provisioning
 
-- Seed the prod planes through Orbit against the config stack. The `iac` skill owns the driver, the verbs, and key placement. This service enforces disjointness only. Plane error strings name the Orbit apply command (`workers-secrets`); no `make secrets-*` target exists in this tree.
+- Seed the prod planes through Orbit against the config stack. The `orbit` skill owns the driver and verbs; the `iac-config` skill owns key placement. This service enforces disjointness only. Plane error strings name the Orbit apply command (`workers-secrets`); no `make secrets-*` target exists in this tree.
 - Restart after any seeding change. Each plane fetch runs once at boot.
 
 [Back to the briefing](../SKILL.md)

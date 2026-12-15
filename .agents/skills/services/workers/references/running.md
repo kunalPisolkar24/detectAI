@@ -14,7 +14,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 
 - Unset `AWS_LAMBDA_RUNTIME_API` for a local run: the binary boots the probe server and the long-poll goroutine. This is the only mode `make run` and compose exercise.
 - Set `AWS_LAMBDA_RUNTIME_API` and the same binary enters `lambda.Start`. It then expects a real Lambda Runtime API endpoint, serves no HTTP, and polls no queue. No local Lambda emulator target exists in `mk/`; do not fake one by setting the variable on a host run.
-- In Lambda, one SQS event source mapping per queue invokes the handler, and the mapping deletes successes and redelivers returned failures. Provision the function, its role, the mappings, the queues, and the alarms through IaC, per the `iac` skill. This tree provisions nothing.
+- In Lambda, one SQS event source mapping per queue invokes the handler, and the mapping deletes successes and redelivers returned failures. Provision the queues through IaC (`iac-infra` skill); provision the function, its role, the mappings, and the alarms outside this tree. This tree provisions nothing.
 
 ## First checks
 
@@ -63,6 +63,6 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 | Local app shell | `infra/environments/.env`, from `.env.example`, via `make run` |
 | Direct `go run` dotenv plane | `infra/environments/.env` in the working directory, when present |
 | Docker app | `infra/environments/.env` through compose `env_file` |
-| AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac` skill |
+| AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac-config` skill |
 
 [Back to the briefing](../SKILL.md)

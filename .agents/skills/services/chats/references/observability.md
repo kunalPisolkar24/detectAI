@@ -16,7 +16,7 @@ Use this file for telemetry changes. One env var selects the realization. A blan
 
 ## Contracts
 
-- Instrument names live in `internal/platform/observability/otel/constants.go`. That file is the contract. Change a name only with the dashboard and alert change in the `iac` stack.
+- Instrument names live in `internal/platform/observability/otel/constants.go`. That file is the contract. Change a name only with the dashboard and alert change in the `iac-observability` stack.
 - The nine instruments are `chats_rpc_requests_total`, `chats_rpc_errors_total`, `chats_rpc_duration_seconds`, `chats_cache_operations_total`, `chats_cache_operation_duration_seconds`, `chats_datastore_operations_total`, `chats_datastore_operation_duration_seconds`, `chats_rate_limit_refusals_total`, and `chats_validation_rejections_total`.
 - Metric label keys are `procedure` and `code` on RPC instruments, `operation` and `result` on cache and datastore instruments, `scope` on rate-limit refusals, and `field` on validation rejections. Duration histograms carry `procedure` or `operation` only, never the result.
 - Span attributes on the procedure span are `rpc.system` (`connect_rpc`), `rpc.service`, `rpc.method`, and, on error, `rpc.connect_rpc.error_code`.

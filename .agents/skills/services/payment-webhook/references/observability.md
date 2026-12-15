@@ -16,7 +16,7 @@ Use this file for telemetry changes. One env var selects the realization. A blan
 
 ## Contracts
 
-- Instrument names live in `internal/platform/observability/otel/constants.go`. That file is the contract. Change a name only with the dashboard and alert change in the `iac` stack.
+- Instrument names live in `internal/platform/observability/otel/constants.go`. That file is the contract. Change a name only with the dashboard and alert change in the `iac-observability` stack.
 - Metric label keys are `event_type`, `reason`, and `status`. Span attributes are `event_type` and `event_id`. Publish status values are `success`, `error`, and `timeout`. Body-error reasons are `unreadable` and `too_large`. Advisory reasons are `notification_id` and `addressable_id`.
 - Treat every label value as a query contract. Rename a value only with the queries that read the value.
 

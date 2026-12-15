@@ -80,6 +80,6 @@ Fall back to the default, with no boot error, for the four batch limits and `PAY
 ## Error and provisioning rules
 
 - Wrap every config failure once in `*config.ConfigError` at `Load`. The process exits on that error; Lambda returns it on every invocation. Echo the offending raw value for `PORT`, durations, `USERS_BASE_URL`, environment, and sample ratio — never a credential value.
-- Seed the prod planes through Orbit against the config stack. The `iac` skill owns the driver, the verbs, and key placement. This service enforces disjointness only. Register with `make env` locally, then seed; restart after any seeding change.
+- Seed the prod planes through Orbit against the config stack. The `orbit` skill owns the driver and verbs; the `iac-config` skill owns key placement. This service enforces disjointness only. Register with `make env` locally, then seed; restart after any seeding change.
 
 [Back to the briefing](../SKILL.md)

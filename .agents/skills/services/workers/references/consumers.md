@@ -42,7 +42,7 @@ The classification lives in exactly two places: a `mapMessage` error inside `pay
 
 - Service mode: the poller computes the succeeded set as every received message minus the processor's failed ids, then issues one `DeleteBatch` for that set. A delete failure logs a warning and the messages redeliver; the loop continues.
 - Lambda mode: `handleBatch` returns only the processor's failed ids as `SQSEventResponse.BatchItemFailures`. The event source mapping deletes the unlisted successes and redelivers the listed failures.
-- This service sets no visibility timeout, no receive count, and no redrive policy. Those numbers live on the queue, provisioned by IaC. Use the `iac` skill for queue settings.
+- This service sets no visibility timeout, no receive count, and no redrive policy. Those numbers live on the queue, provisioned by IaC. Use the `iac-infra` skill for queue settings.
 
 ## Adding a consumer
 
@@ -50,7 +50,7 @@ The classification lives in exactly two places: a `mapMessage` error inside `pay
 2. Register the consumer in `newCore` in `internal/app/boot/wiring.go` under its queue ARN, and add a `Core` field only if service mode must reach it directly.
 3. Add its config keys: the queue URL for the dev poller and the queue ARN for Lambda routing. Resolve them in `internal/config/config.go` and default them in `internal/config/constants.go`.
 4. Wire its poller in `startPollers`. Today that function hardcodes the single payments poller; a second queue means a second goroutine there, each on the shared cancellable context.
-5. Provision the queue, its DLQ, and one event source mapping on this service's single Lambda function through IaC, per the `iac` skill. Provision nothing from this tree.
+5. Provision the queue and its DLQ through IaC (`iac-infra` skill), and one event source mapping on this service's single Lambda function outside this tree. Provision nothing from this tree.
 6. Pin the drop-versus-retry table for the new consumer in `tests/unit/consumers/<name>/`.
 
 [Back to the briefing](../SKILL.md)

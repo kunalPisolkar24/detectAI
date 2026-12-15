@@ -69,7 +69,7 @@ Fall back to the default, with no boot error, when `DRAIN_TIMEOUT` is blank, unp
 - Wrap every config failure once in `*config.ConfigError` at `Load`. The process exits on that error.
 - Never echo a credential value in an error. `API_KEY`, `DATABASE_URL`, downstream keys, `PADDLE_API_KEY`, and `NEW_RELIC_LICENSE_KEY` failures name the key and the rule only. Raw values may be echoed for `PORT`, durations, the sample ratio, and rate-limit maxes.
 - Ignore plane keys with no `Config` field. Unknown keys never fail `Resolve`.
-- Error text names the Orbit apply command for plane fixes (`go run ./cmd/orbit apply --plane <floci|aws> users-secrets` from `tools/orbit`). No `make secrets-*` target exists.
+- Error text names the Orbit apply command for plane fixes (`orbit apply --plane <floci|aws> users-secrets`; invocation per the `orbit` skill). No `make secrets-*` target exists.
 
 ## Environment-match rules
 
@@ -79,7 +79,7 @@ Fall back to the default, with no boot error, when `DRAIN_TIMEOUT` is blank, unp
 
 ## Provisioning
 
-- Seed the prod planes through Orbit against the config stack. The `iac` skill owns the driver and the verbs: `check` validates with no terraform, `plan` previews, `apply` seeds and verifies (auto-approved on floci, `--yes` on real AWS), and `verify` compares by fingerprint and length only.
+- Seed the prod planes through Orbit against the config stack. The `orbit` skill owns the driver and the verbs: `check` validates with no terraform, `plan` previews, `apply` seeds and verifies (auto-approved on floci, `--yes` on real AWS), and `verify` compares by fingerprint and length only.
 - Restart after any seeding change. Each plane fetch runs once at boot.
 
 [Back to the briefing](../SKILL.md)

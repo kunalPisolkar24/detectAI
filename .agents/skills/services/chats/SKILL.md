@@ -1,6 +1,6 @@
 ---
 name: chats
-description: DetectAI's chats — the Go/ConnectRPC chat store over Gin, MongoDB, and Redis (services/chats). Use when working anywhere in that tree — the Connect handler and interceptors, the service use cases, the MongoDB repository or Redis cache plane, config planes or secrets tooling, the OTel facade, unit/integration tests or the k6 load rig, compose, or the proto contract. For dashboards, alerts, and the Orbit driver itself, use the iac skill or tools/orbit.
+description: DetectAI's chats — the Go/ConnectRPC chat store over Gin, MongoDB, and Redis (services/chats). Use when working anywhere in that tree — the Connect handler and interceptors, the service use cases, the MongoDB repository or Redis cache plane, config planes or secrets tooling, the OTel facade, unit/integration tests or the k6 load rig, compose, or the proto contract. For dashboards and alerts, use the iac-observability skill; for the Orbit driver, use the orbit skill.
 ---
 
 # Chats
@@ -54,7 +54,7 @@ services/chats/
 ## Guardrails
 
 - Commit templates only. Never commit a real `infra/environments/.env` or `infra/environments/.env.load` value.
-- Drive the AWS secrets stack through Orbit only, per the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
+- Drive the AWS secrets stack through Orbit only, per the `iac-config` and `orbit` skills. Never run a bare `terraform init` against `iac/config/terraform`.
 - Do not share code across services. Do not import another service's package.
 - Treat `specification/` as decision history. Cite `specification/`; do not extend `specification/`. Code wins over `specification/` and `docs/` on conflict.
 - Never log a secret value, an API key, message content, or a raw owner id. Rate-limit logs carry a short owner hash only.
@@ -81,5 +81,5 @@ services/chats/
 | RPCs, codes, pagination, rate limits, reflection | `services/chats/docs/reference/rpc-api.md` |
 | Every make target | `services/chats/docs/reference/make.md` |
 | Secrets placement and Orbit verbs | `services/chats/docs/guides/secrets.md` |
-| Dashboards and alerts | the `iac` skill |
-| The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |
+| Dashboards and alerts | the `iac-observability` skill |
+| The secrets driver and manifest | the `orbit` and `iac-config` skills |

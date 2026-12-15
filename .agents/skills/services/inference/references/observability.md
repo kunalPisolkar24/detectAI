@@ -49,6 +49,6 @@ Use this file for telemetry changes. One env var selects the realization. Instru
 - Shutdown is idempotent. Each adapter clears the started reference and tolerates a second call.
 - Flush with the shared 5-second cap. Traces and logs force the flush, then stop the processor in a `finally` block. A flush failure never skips the stop. Metrics shutdown passes the same cap as the provider timeout.
 
-Dashboards, alerts, and the push pipeline belong to the `iac` skill.
+Dashboards, alerts, and the push pipeline belong to the `iac-observability` skill.
 
 [Back to the briefing](../SKILL.md)

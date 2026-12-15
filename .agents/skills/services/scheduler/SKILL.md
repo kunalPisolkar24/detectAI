@@ -1,6 +1,6 @@
 ---
 name: scheduler
-description: DetectAI's scheduler — the Go service whose maintenance jobs each make one Connect JSON call to the users service, in service (cron + probes) or Lambda (EventBridge) mode (services/scheduler). Use when working anywhere in that tree — the job registry, runner, or users client, the job packages, cron specs or the Lambda handler, config planes or secrets tooling, the OTel facade, unit tests, compose, or local/docker running. For dashboards, alerts, Lambda and schedule provisioning, and the Orbit driver itself, use the iac skill or tools/orbit.
+description: DetectAI's scheduler — the Go service whose maintenance jobs each make one Connect JSON call to the users service, in service (cron + probes) or Lambda (EventBridge) mode (services/scheduler). Use when working anywhere in that tree — the job registry, runner, or users client, the job packages, cron specs or the Lambda handler, config planes or secrets tooling, the OTel facade, unit tests, compose, or local/docker running. For dashboards and alerts, use the iac-observability skill; for the Orbit driver, use the orbit skill.
 ---
 
 # Scheduler
@@ -50,14 +50,14 @@ services/scheduler/
 ## Guardrails
 
 - Commit templates only. Never commit a real `infra/environments/.env` value.
-- Drive the AWS secrets stack through Orbit only, per the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
+- Drive the AWS secrets stack through Orbit only, per the `iac-config` and `orbit` skills. Never run a bare `terraform init` against `iac/config/terraform`.
 - Do not share code across services. Do not import another service's package.
 - Code wins over the service `README.md` and `docs/` on conflict. This service has a `docs/` tree and no `specification/` tree; invent no specification tree.
 - Never log a secret value or the `USERS_API_KEY`.
 - Do not add a second credential carrier. Do not add `Authorization: Bearer` handling outbound.
 - Do not put HTTP transport, headers, or retries inside a job package. Transport belongs to `usersclient`; retry and dead-letter handling stay outside this service.
 - Do not add an HTTP job-trigger endpoint. Scheduled work never enters through the router.
-- Do not provision Lambda, EventBridge schedules, or execution roles from this service. Provisioning belongs to IaC; use the `iac` skill.
+- Do not provision Lambda, EventBridge schedules, or execution roles from this service. Provisioning does not live in this service.
 
 ## Verification
 
@@ -73,5 +73,5 @@ services/scheduler/
 | Every env key, default, and fail-fast rule | code in `services/scheduler/internal/config/` |
 | Wire headers, limits, and the typed error | code in `services/scheduler/internal/platform/usersclient/` |
 | Every make target | `services/scheduler/Makefile` and `services/scheduler/mk/` |
-| Dashboards, alerts, Lambda and schedule provisioning | the `iac` skill |
-| The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |
+| Dashboards and alerts | the `iac-observability` skill |
+| The secrets driver and manifest | the `orbit` and `iac-config` skills |

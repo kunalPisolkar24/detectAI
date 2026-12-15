@@ -77,9 +77,9 @@ Defaults, single-sourced in `app/config/constants.py` and `app/config/settings.p
 Model repos, pinned revisions, and artifact directories live in `app/config/constants.py` and the per-model `Settings` fields. Read the literals there. Apply the 40-hex revision gate to any change.
 ## Secrets stack operations
 
-- Edit `infra/environments/.env` first. The file is the single input to the stack. Drive seeding through Orbit, via the `iac` skill: `check`, `plan`, `apply`, `verify`. Service error strings name the Orbit apply command for plane fixes.
+- Edit `infra/environments/.env` first. The file is the single input to the stack. Drive seeding through Orbit, via the `iac-config` and `orbit` skills: `check`, `plan`, `apply`, `verify`. Service error strings name the Orbit apply command for plane fixes.
 - Restart the service after any seeding change. The prod plane fetches once at boot.
 
-The seeding mechanism itself belongs to the `iac` skill. This file owns the inference keys, floors, and boot semantics.
+The seeding mechanism itself belongs to the `iac-config` skill. This file owns the inference keys, floors, and boot semantics.
 
 [Back to the briefing](../SKILL.md)

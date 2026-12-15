@@ -44,7 +44,7 @@ Use this file to pick a suite and place a new test. This service has one suite: 
 
 ## Load-shaped questions
 
-- There is no k6 rig, no load make target, and no `.env.load` contract for this service. Load evidence belongs to the users service and the `iac` observability stack.
+- There is no k6 rig, no load make target, and no `.env.load` contract for this service. Load evidence belongs to the users service and the `iac-observability` stack.
 - Answer latency questions from the job and downstream duration histograms, not from a local rig. See [observability](observability.md).
 
 [Back to the briefing](../SKILL.md)

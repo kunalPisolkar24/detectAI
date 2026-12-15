@@ -1,6 +1,6 @@
 ---
 name: payment-webhook
-description: DetectAI's payment-webhook — the Go/Gin webhook gateway that verifies Paddle-signed deliveries and forwards them verbatim to the payment_events.fifo SQS queue (services/payment-webhook). Use when working anywhere in that tree — the handler, validator, events parser, queue adapter, config planes or secrets tooling, the OTel facade, unit/integration tests or the k6 load rig, compose, or local/docker running. For dashboards, alerts, queue provisioning, and the Orbit driver itself, use the iac skill or tools/orbit.
+description: DetectAI's payment-webhook — the Go/Gin webhook gateway that verifies Paddle-signed deliveries and forwards them verbatim to the payment_events.fifo SQS queue (services/payment-webhook). Use when working anywhere in that tree — the handler, validator, events parser, queue adapter, config planes or secrets tooling, the OTel facade, unit/integration tests or the k6 load rig, compose, or local/docker running. For dashboards and alerts, use the iac-observability skill; for queue provisioning, use the iac-infra skill; for the Orbit driver, use the orbit skill.
 ---
 
 # Payment-webhook
@@ -52,7 +52,7 @@ services/payment-webhook/
 - Never log a secret, a signature value, or a request body.
 - Do not add a second credential carrier. Do not add `x-api-key` or `Authorization: Bearer` handling.
 - Do not add queue creation, queue attribute lookup, an app retry loop, or an app-side dedup store. Queue provisioning belongs to IaC.
-- Drive the AWS secrets stack through Orbit only, per the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
+- Drive the AWS secrets stack through Orbit only, per the `iac-config` and `orbit` skills. Never run a bare `terraform init` against `iac/config/terraform`.
 - Do not share code across services. Do not import another service's package.
 - Treat `specification/` as decision history. Cite `specification/`; do not extend `specification/`. Code wins over `specification/` and `docs/` on conflict.
 
@@ -72,5 +72,5 @@ services/payment-webhook/
 | Every env key and fail-fast rule | `services/payment-webhook/docs/getting-started/configuration.md` |
 | Endpoint and status contract | `services/payment-webhook/docs/reference/http-api.md` |
 | Every make target | `services/payment-webhook/docs/reference/make.md` |
-| Dashboards, alerts, queue provisioning | the `iac` skill |
-| The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |
+| Dashboards, alerts, queue provisioning | the `iac-observability` and `iac-infra` skills |
+| The secrets driver and manifest | the `orbit` and `iac-config` skills |

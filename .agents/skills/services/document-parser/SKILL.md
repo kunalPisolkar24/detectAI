@@ -1,6 +1,6 @@
 ---
 name: document-parser
-description: DetectAI's document-parser — the stateless FastAPI service that turns PDF, DOCX, or TXT uploads into extracted text (services/document-parser). Use when working anywhere in that tree — the HTTP edge, the processing pipeline, code conventions, config planes or secrets tooling, the observability facade, unit/integration tests or the k6 load rig, or local/docker running. For dashboards, alerts, and the Orbit driver itself, use the iac skill or tools/orbit.
+description: DetectAI's document-parser — the stateless FastAPI service that turns PDF, DOCX, or TXT uploads into extracted text (services/document-parser). Use when working anywhere in that tree — the HTTP edge, the processing pipeline, code conventions, config planes or secrets tooling, the observability facade, unit/integration tests or the k6 load rig, or local/docker running. For dashboards and alerts, use the iac-observability skill; for the Orbit driver, use the orbit skill.
 ---
 
 # Document parser
@@ -73,5 +73,5 @@ services/document-parser/
 | Endpoint and status contract | `services/document-parser/docs/reference/http-api.md` |
 | Test design rationale | `services/document-parser/docs/guides/testing.md` |
 | Every make target | `services/document-parser/docs/reference/make.md` |
-| Dashboards and alerts | the `iac` skill |
-| The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |
+| Dashboards and alerts | the `iac-observability` skill |
+| The secrets driver and manifest | the `orbit` and `iac-config` skills |
