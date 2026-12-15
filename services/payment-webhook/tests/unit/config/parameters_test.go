@@ -86,7 +86,7 @@ func TestParametersAdapterFailsLoudOnAPIErrors(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `could not read the SSM path "/detectai/payment-webhook/"`) {
 		t.Errorf("err = %v, want the SSM read failure naming the path", err)
 	}
-	if !strings.Contains(err.Error(), "make secrets-apply") {
-		t.Errorf("err = %v, want the apply fix hint", err)
+	if !strings.Contains(err.Error(), "payment-webhook-secrets") || !strings.Contains(err.Error(), "Orbit") {
+		t.Errorf("err = %v, want the Orbit apply fix hint", err)
 	}
 }

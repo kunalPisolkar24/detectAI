@@ -5,7 +5,7 @@ A stateless service that receives payment events over HTTP, validates them, and 
 **Stack:** Go 1.25, Gin.
 **Deployed target:** AWS Lambda behind API Gateway — the same container image the local runtime uses, fronted by the Lambda Web Adapter. See [Deployment target](#deployment-target).
 
-Detailed designs: [spec index](README.md) · [HTTP contract](http.md) · [delivery fidelity](messaging.md) · [observability](observability.md) · [design](design.md). User-facing docs: [docs/](../docs/README.md).
+Detailed designs: [spec index](README.md) · [HTTP contract](http.md) · [delivery fidelity](messaging.md) · [observability](observability.md) · [design](design.md). User-facing docs: [README](../README.md).
 
 ## Functional requirements
 

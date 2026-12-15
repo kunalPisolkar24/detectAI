@@ -1,59 +1,53 @@
 # Configuration
 
-Every setting the service has is resolved **once at boot** from one place — a config plane — and is then frozen for the process lifetime. No request ever re-reads config, and no change takes effect until a restart.
+Resolved **once at boot** from one plane, then frozen. No request re-reads config; a change needs a restart.
 
-## The plane flick
+## Plane flick
 
-One env var decides which plane the boot reads — a two-position flick:
+`ENV_TYPE` (read from the process environment only, before any plane loads):
 
 | `ENV_TYPE` | Plane |
 |------------|-------|
-| `dev` (default) | Developer plane |
-| `prod` | Prod plane |
-| anything else | **boot fails** — an unknown flick never serves |
+| `dev` (default when unset) | developer plane |
+| `prod` | AWS plane |
+| anything else | boot fails |
 
 ## Developer plane
 
-`DevSource` merges two sources, process environment winning over `infra/environments/.env`:
+Merges two sources, process environment winning:
 
-- `infra/environments/.env` — created by `make env` from the committed template; the compose stack feeds it to containers the same way (`env_file`)
-- the process environment — so a container or a test run needs no file at all
+1. **`infra/environments/.env`** — created by `make env` from the committed template. Path is relative to the working directory: run from `services/payment-webhook/`. No env var overrides the path. Missing file at the default path = empty plane (values come from the environment); malformed file = boot fails naming the line. Blank `KEY=` entries in the file are dropped.
+2. **Process environment** — so a container (compose `env_file`) or a test needs no file at all. Note `make run` sources the file into the shell first, so on that path env and file already agree; a direct `go run ./cmd/api` relies on the file read (with container-shaped `host.docker.internal` values from the template — see [Quick Start](quickstart.md)).
 
-A missing file at the default location is an empty plane (values then come from the environment); a malformed file fails the boot. Blank `KEY=` entries are dropped — an empty value can never win over a default.
+The file is parsed in memory; nothing writes `os.Environ`.
 
 ## Prod plane
 
-`ProdSource` fetches two disjoint AWS sources once, at boot:
+`ProdSource` fetches two disjoint AWS sources once at boot, secrets first:
 
-- **Secrets Manager** — the JSON blob `detectai/payment-webhook/secrets` (the webhook secret, the license key)
-- **SSM parameters** — plain settings under `/detectai/payment-webhook/`
+- **Secrets Manager** — JSON blob `detectai/payment-webhook/secrets` (string values only): `PADDLE_WEBHOOK_SECRET`, `NEW_RELIC_LICENSE_KEY`.
+- **SSM parameters** — plain `String` parameters under `/detectai/payment-webhook/` (recursive, paged, prefix stripped; a `SecureString` there fails the boot).
 
-Process env and dotenv never reach this path, so a stray variable cannot leak a value in. A key found in **both** AWS sources fails the boot loudly — they are disjoint by seeding contract. `AWS_REGION` and the endpoint overrides are bootstrap variables, not config; every AWS read builds through the SDK's default chain exactly once (see [the bootstrap table](#bootstrap-variables-config-owns-none-of-them)).
-
-Binary compatibility instead of re-source: a key seeded after boot stays invisible until restart.
+Process env never reaches this plane (except bootstrap vars below). A key present in **both** sources (case-insensitive) fails the boot. Seeding after boot is invisible until restart. Seeding is Orbit's job — see [Secrets](../guides/secrets.md).
 
 ## Every key
 
-Field names are the env keys, uppercased. Unknown keys are ignored (consume-first), so typos in unused keys degrade harmlessly. The credential is the only key with no default — its absence stops the boot.
-
-| Key | What it controls | Default | Bad value behavior |
-|-----|------------------|---------|--------------------|
-| `ENV_TYPE` | plane selection | `dev` | **boot fails** |
+| Key | Controls | Default | Bad value |
+|-----|----------|---------|-----------|
+| `ENV_TYPE` | plane flick | `dev` | **boot fails** |
 | `PORT` | listen port | 8080 | **boot fails** outside 1–65535 |
-| `PADDLE_WEBHOOK_SECRET` | the credential Paddle signs with — compared at every delivery | — | **boot fails** unless non-empty and ≥ 16 chars |
-| `QUEUE_URL` | the payment-events FIFO endpoint | — | **boot fails** unless a well-formed http(s) queue URL |
-| `MAX_BODY_BYTES` | raw request bound | 1 MiB | falls back to default |
-| `PUBLISH_BUDGET` | the in-code enqueue budget | 5 s | falls back to default |
-| `DRAIN_TIMEOUT` | graceful drain on SIGTERM | 10 s | falls back to default — then clamps up to never serve shorter than budget + 5 s slack |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | the observability gate — see below | unset → nothing emitted | set without the key → **boot fails** |
-| `NEW_RELIC_LICENSE_KEY` | ingest license key for the OTLP endpoint | unset | demanded only when the endpoint is set |
-| `OTEL_SERVICE_NAME` | resource name attached to all signals | `payment-webhook` | falls back to default |
-| `OTEL_SERVICE_VERSION` | resource version | `dev` | falls back to default |
-| `OTEL_TRACE_SAMPLE_RATIO` | fraction of traces sampled, `(0, 1]` | 1.0 | **boot fails** |
+| `PADDLE_WEBHOOK_SECRET` | signing credential | — | **boot fails** unless ≥ 16 chars |
+| `QUEUE_URL` | SQS queue URL (http/https, path `…/<account>/<queue>`) | — | **boot fails** |
+| `MAX_BODY_BYTES` | raw body bound | 1048576 (1 MiB) | falls back to default |
+| `PUBLISH_BUDGET` | enqueue budget | 5 s | falls back to default |
+| `DRAIN_TIMEOUT` | SIGTERM drain | 10 s | falls back, then clamps up to ≥ budget + 5 s |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | observability gate | unset → nothing emitted | set without a valid license key → **boot fails** |
+| `NEW_RELIC_LICENSE_KEY` | OTLP ingest key | unset | demanded (≥ 16 chars) only when endpoint set |
+| `OTEL_SERVICE_NAME` | resource `service.name` | `payment-webhook` | blank → default |
+| `OTEL_SERVICE_VERSION` | resource `service.version` | `dev` | blank → default |
+| `OTEL_TRACE_SAMPLE_RATIO` | trace sampling, (0, 1] | 1.0 | **boot fails** (NaN included) |
 
-Two notes on the read bound: a bad value falls closed to the 1 MiB default, and the router then clamps the effective bound to **min(`MAX_BODY_BYTES`, 256 KiB)** — SQS cannot carry more per message, so an unshippable body answers 413 before it ever wastes a publish budget.
-
-The split that matters: **numeric bounds and identity fields fail closed** (an unreadable value falls back to the safe default, boot continues) — **credentials, the queue URL, the port, and the sample ratio fail the boot** (a half-configured instance never serves).
+Unknown keys are ignored. Split: numeric bounds and identity fields fail closed to defaults; credential, queue URL, port, and sample ratio fail the boot. The router further clamps the effective body bound to `min(MAX_BODY_BYTES, 256 KiB)`.
 
 ## How a boot resolves
 
@@ -74,11 +68,7 @@ graph TB
     READY --> END
 ```
 
-## The config shapes, small to large
-
-Four views over the same shapes, small to large: the composition root, the planes with their adapters, the typed fields, and the one error at the boundary. `Load`, `DeploymentFlick`, and `Resolve` are package-level functions — the `<<function>>` boxes — everything else is a real type.
-
-### The composition root
+## Config shapes
 
 ```mermaid
 classDiagram
@@ -108,8 +98,6 @@ classDiagram
     note for ConfigFactory "dev builds DotEnv and DevSource - prod goes through the AWSClientFactory pair, with the secrets read happening before any SSM work"
     note for Resolve "absence is a normal result on Source - Get never errors, parsing owns the verdict per field"
 ```
-
-### The planes and their adapters
 
 ```mermaid
 classDiagram
@@ -163,8 +151,6 @@ classDiagram
     note for AWSClientFactory "the region resolves once through the SDK default chain - credentials stay ambient, never config fields"
 ```
 
-### The typed fields
-
 ```mermaid
 classDiagram
     class Config {
@@ -184,8 +170,6 @@ classDiagram
     note for Config "the observability gate lives in OTelEndpoint alone - blank is a disabled boot, a set endpoint demands NewRelicKey at the credential floor"
 ```
 
-### The one error at the boundary
-
 ```mermaid
 classDiagram
     class Load {
@@ -201,18 +185,22 @@ classDiagram
     note for Load "failures name their env key and the fix - the attempted secret is never echoed"
 ```
 
-## Bootstrap variables (config owns none of them)
+## Bootstrap variables (config owns none)
+
+Read once from the process environment by the AWS SDK default chain, never by `Resolve`:
 
 | Key | Role |
 |-----|------|
-| `AWS_REGION` | the one region every AWS composition builds against |
-| `AWS_ENDPOINT_URL_SQS` | SDK-native endpoint override — ships in the template because the emulator's port is not region-derivable |
-| `AWS_ENDPOINT_URL_SECRETS_MANAGER` / `_SSM` | SDK-native endpoint overrides — deployment territory, unset resolves the region default |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` | the credential trio, riding the SDK default chain |
+| `AWS_REGION` | region for every AWS client; required on the prod plane (boot fails without it) |
+| `AWS_ENDPOINT_URL_SQS` | SQS endpoint override (template: emulator) |
+| `AWS_ENDPOINT_URL_SECRETS_MANAGER`, `AWS_ENDPOINT_URL_SSM` | endpoint overrides; template points both at the floci emulator on `host.docker.internal:4566` |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` | credential chain (template ships dummy `x`/`x`; session token commented out) |
 
-`infra/environments/.env.example` ships the region, the SQS endpoint override, and the credential trio so `set -a` sourcing and compose `env_file` carry them along. The Secrets Manager and SSM overrides never ship: unset they resolve the region default, and pointing a boot elsewhere is deployment territory — an export on the shell, or the two names carried in `infra/environments/.env` (the file rides `env_file` into containers). Compose forwards `QUEUE_URL` and the SQS endpoint override as whole values — dev defaults are container-shaped, a prod flick carries real endpoints, and an empty override is ignored outright (the SDK resolves the region default). The `environment:` block binds the credential trio, which is the one channel that lets a shell override a run's credentials without touching the file.
+`infra/environments/.env.example` ships all of the above so `make run` sourcing and compose `env_file` carry them. Override endpoints per-boot by exporting them (process env) or editing your local `.env`. `SECRET_RECOVERY_WINDOW` (commented in the template) is not service config — Orbit's seeding reads it for the AWS-plane secret recovery window (see [Secrets](../guides/secrets.md)).
 
-## Next Steps
+Compose (`infra/compose/compose.yml`): `env_file: ../environments/.env` injects the whole file (the `make` wrapper passes `--env-file`, falling back to the example when `.env` is missing). The `environment:` block additionally pins `PORT: "8080"`, defaults `QUEUE_URL` and `AWS_ENDPOINT_URL_SQS` to the emulator, and binds the credential trio from interpolation — a shell value wins over the file for those keys.
 
-- **[Secrets guide](../guides/secrets.md)** — provisioning the credentials this page reads
-- **[Quick Start](quickstart.md)** — get a working local boot first
+## Next
+
+- **[Secrets](../guides/secrets.md)** — provisioning the credentials
+- **[Quick Start](quickstart.md)** — a working local boot

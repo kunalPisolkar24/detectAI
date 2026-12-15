@@ -1,48 +1,46 @@
 # Validation
 
-This is the admission gate. Before a single body is *published*, it decides whether the delivery is trustworthy and carries the minimal shape the queue contract needs — in that order, and for that reason.
+Admission gate, in order: bounded read → signature → envelope → publish. Each step runs only if the previous passed, so a delivery gets exactly one verdict.
 
-## The order is the contract
+| Order | Check | Answers |
+|-------|-------|---------|
+| 1 | Bounded read | 413 too large, 400 unreadable |
+| 2 | `Paddle-Signature` HMAC | 401 any failure |
+| 3 | Envelope: `event_id`, `event_type`, `occurred_at`, object `data` | 422 naming missing fields |
 
-Three checks run in sequence, and each one's cost buys the next one's meaning:
+Everything past the gate never rejects: event-type vocabulary and `data` contents are the worker's interpretation.
 
-| Order | Check | Who it protects |
-|-------|-------|-----------------|
-| 1 | the bounded read | the service — nothing processes an unbounded stream |
-| 2 | the Paddle signature | the queue — nothing unverified reaches `SendMessage` |
-| 3 | the envelope gate | the worker — nothing without `event_id`, `event_type`, `occurred_at`, and an object `data` gets published |
+## Layer 1 — bounded read
 
-Everything past the gate never rejects: the event-type vocabulary, the data contents, and the deep payload shapes are the worker's interpretation. A recognizable-but-strange Paddle body is a legitimate delivery, not a rejection.
+Reads up to **bound + 1** bytes, bound = `min(MAX_BODY_BYTES, 256 KiB)` (env default 1 MiB 1048576, clamped by the router to SQS's 256 KiB message ceiling). The +1 byte proves oversize without consuming the rest. Stream breaks mid-read → 400.
 
-## Layer 1 — the bounded read
+## Layer 2 — Paddle signature
 
-The body is read up to **bound + 1** bytes, where the bound is `min(MAX_BODY_BYTES, 256 KiB)`: the env key sets the raw limit (1 MiB default) and the router clamps it to SQS's per-message ceiling, so an unshippable body answers 413 instead of surfacing mid-publish as a send fault. The `+1` read proves an oversize body before the excess is consumed; a stream that breaks mid-read is 400, not magic.
-
-## Layer 2 — the Paddle signature
-
-One credential — `PADDLE_WEBHOOK_SECRET` — validates every delivery before any other work:
+One credential: `PADDLE_WEBHOOK_SECRET`. Header: `Paddle-Signature: ts=<unix-seconds>;h1=<hex>`.
 
 | Piece | Rule |
 |-------|------|
-| Header | `ts=<unix-seconds>;h1=<hex>` — both segment orders accepted; duplicates, extras, and a non-64-char-lowercase hex are malformed. The header's `ts` string frames the HMAC verbatim, never reformatted to an integer |
-| Comparison | HMAC-SHA256 over `<ts>:<raw-body>`, recomputed and compared constant-time (`hmac.Equal`) |
-| Freshness | `ts` within ±5 minutes of *now*, absolute — a stale **or future-dated** signature fails |
-| Failure | one `ErrInvalid` class for all of it: missing, malformed, stale, or tampered — 401, generic, indistinguishable |
+| Segments | exactly `ts` and `h1`, either order; duplicates or extras are malformed |
+| `ts` | digits only; used verbatim (never reformatted) in the HMAC input |
+| `h1` | exactly 64 lowercase hex chars |
+| Freshness | `ts` within ±5 minutes of now, absolute — stale or future-dated fails |
+| Comparison | HMAC-SHA256 over `<ts>:<raw-body>`, constant-time `hmac.Equal` |
+| Failure | one class for missing/malformed/stale/tampered → 401 generic `{"error":"unauthorized"}` |
 
-What a rejected delivery costs the event: nothing. Paddle treats any non-2xx as a failed delivery and retries for days on its own schedule, so a 401 delays an event rather than losing it.
+An empty configured secret also fails every verification (boot already forbids a short secret). A 401 costs the event nothing: Paddle retries non-2xx on its own schedule.
 
-## Layer 3 — the envelope gate
+## Layer 3 — envelope gate
 
-A verified body must carry the four core fields — `event_id` (non-blank string), `event_type` (non-blank string), `occurred_at` (RFC3339), `data` (an object). Absent, blank, null, and mistyped all fail the same gate under the field's own name; a body that never parses to an object has no envelope at all. A failure answers **422 naming the field(s)**, with no `Retry-After` — the caller produced an unusable payload, not a queue outage, and Paddle's retry (or a dashboard replay) gives the repair window.
+Required, with substance: `event_id` and `event_type` non-blank strings, `occurred_at` RFC3339, `data` a JSON object (null fails). Absent, blank, null, and mistyped all count as missing under the field's name; a body that does not parse to an object reports `missing: ["payload"]`. Failure → 422 `{"error":"payload rejected by the envelope check","missing":[...]}` (names sorted), no `Retry-After`.
 
-Two oddities are advisory only and never reject:
+Advisory only (counter, never a rejection):
 
-- **no `notification_id`** — Paddle's delivery-layer id; the worker keys idempotency on `event_id`, not the delivery id, so the envelope it needs can grow without breaking this face
-- **no addressable id** — the group ladder (see [Delivery](delivery.md)) resolves neither a subscription nor a customer id; known-but-unaddressable events are legitimate
+- **`notification_id`** absent/blank — Paddle's delivery id; the worker keys idempotency on `event_id`.
+- **`addressable_id`** — neither subscription nor customer id resolves (the group ladder's inputs, same parse).
 
-Both land as counters ([Observability](observability.md)), never as rejections. Extra top-level keys are ignored — an open set, so Paddle can grow the envelope without breaking the gate.
+Advisories are computed only when the hard gate passes. Extra top-level keys are ignored.
 
-## The admission flow
+## Admission flow
 
 ```mermaid
 graph TB
@@ -61,11 +59,9 @@ graph TB
     PASS --> END
 ```
 
-The gate sits behind one handler method — the flow above is `paddle.Handler.Handle` read top to bottom; there is no alternate ordering anywhere in the surface.
+This is `paddle.Handler.Handle` top to bottom; no alternate ordering exists.
 
-## The admission conversation
-
-The flow above shows the verdicts; this is the same path as the calls the handler makes, in order. Any failure class exits the conversation mid-stream to its response row — there are no retries and no second questions.
+## Admission conversation
 
 ```mermaid
 sequenceDiagram
@@ -94,9 +90,11 @@ sequenceDiagram
     note over H,V: too large, malformed, invalid, or missing here - the conversation ends at that row
 ```
 
-## The advisory check, apart
+(`RecordUnknownEventType` fires only if the parsed type is blank/`unknown`; after the envelope gate that branch is defensive — a blank `event_type` already answered 422.)
 
-Advisories see the same resolution the group ladder will run — envelope and shaping share one parse (`events.ParseEvent`), so they can never disagree about an id.
+## Advisory check
+
+Envelope and shaping share one parse (`events.ParseEvent`), so the advisory and the group ladder resolve ids identically.
 
 ```mermaid
 graph LR
@@ -107,9 +105,9 @@ graph LR
     A2 --> OK
 ```
 
-## The gate's shapes, small to large
+## Gate shapes
 
-No registry and no base type here — the gate is three plain functions (`ReadBounded`, `Verify` over `Paddle`, `CheckEnvelope`) plus one shared parse. The shapes worth diagramming are the verdicts they produce and the one place they meet:
+Three plain functions (`ReadBounded`, `Verify` on `Paddle`, `CheckEnvelope`) plus one shared parse. No registry, no base type.
 
 ```mermaid
 classDiagram
@@ -141,11 +139,9 @@ classDiagram
     EnvelopeIssues ..> Event : ParseEvent resolves the addressability advisory
 ```
 
-## The bounds on this page
+Bounds are env-configurable and fail closed — see [Configuration](../getting-started/configuration.md). Wire shapes: [HTTP reference](../reference/http-api.md).
 
-Both bounds are env-configurable and fail closed — see [Configuration](../getting-started/configuration.md). The wire shapes every verdict produces are the [HTTP reference](../reference/http-api.md)'s status table.
+## Next
 
-## Next Steps
-
-- **[Delivery](delivery.md)** — what a body that passed this gate becomes on the queue
-- **[Testing](../guides/testing.md)** — the validator vectors this flow is pinned by
+- **[Delivery](delivery.md)** — what a body that passed becomes on the queue
+- **[Testing](../guides/testing.md)** — the vectors that pin this flow

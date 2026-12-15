@@ -74,7 +74,7 @@ func TestSecretsAdapterFailsLoudOnAPIErrors(t *testing.T) {
 	if !strings.Contains(err.Error(), `could not fetch secret "detectai/payment-webhook/secrets"`) {
 		t.Errorf("err = %v, want the fetch error naming the secret", err)
 	}
-	if !strings.Contains(err.Error(), "make secrets-apply") {
-		t.Errorf("err = %v, want the apply fix hint", err)
+	if !strings.Contains(err.Error(), "payment-webhook-secrets") || !strings.Contains(err.Error(), "Orbit") {
+		t.Errorf("err = %v, want the Orbit apply fix hint", err)
 	}
 }

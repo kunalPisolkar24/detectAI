@@ -32,7 +32,7 @@ How payment-webhook resolves its config values per plane. Requirements live in [
 | `PUBLISH_BUDGET` unreadable or non-positive | fail closed to the 5 s budget (NFR-3), never fail the boot |
 | `DRAIN_TIMEOUT` missing, unreadable, or ≤ 0 | fail closed to 10 s, then clamped up to never serve shorter than budget + slack (NFR-9) |
 | prod: key seeded in both the blob and SSM | **boot fails** — disjoint by seeding contract; remove duplicates and re-apply |
-| prod: blob fetch failure, or a bad blob shape (no SecretString, non-JSON, non-string entry) | **boot fails** naming the secret and the fix (`make secrets-apply`) |
+| prod: blob fetch failure, or a bad blob shape (no SecretString, non-JSON, non-string entry) | **boot fails** naming the secret and the fix (seed `payment-webhook-secrets` through Orbit) |
 | prod: SSM read failure, or a SecureString under the prefix | **boot fails** naming the path or the parameter |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` blank | normalized to unset — a legitimate disabled boot in every plane |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` set without `NEW_RELIC_LICENSE_KEY` at ≥ 16 chars | **boot fails** naming the pair and the floor |

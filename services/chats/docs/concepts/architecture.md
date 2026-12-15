@@ -1,38 +1,52 @@
 # Architecture
 
-This document explains how one chat RPC becomes a MongoDB write or a cache-served read. Read [Quick Start](../getting-started/quickstart.md) first if nothing is running yet.
+Eight unary ConnectRPCs over Gin. MongoDB is the source of truth; Redis is a read-through overlay. No worker pool, no queue, no streaming RPC — scale is more replicas.
 
-## What this service is
+Wire contract: [RPC API](../reference/rpc-api.md). Run it first: [Quick Start](../getting-started/quickstart.md).
 
-A synchronous chat store: eight ConnectRPCs over Gin, MongoDB as the source of truth, Redis as a read-through overlay, and OTel telemetry pushed to New Relic when configured. It is stateful in the sense that it owns data, but stateless in the sense that one instance holds no state another needs — concurrency comes from more replicas, never from threading inside one.
+## Module map
 
-The wire contract lives in [RPC API](../reference/rpc-api.md); this page is about the components behind it.
-
-## The module map
-
-```
+```text
 cmd/
-├── api/main.go            composition root: flick → config → obs → Mongo → repo → cache → service → serve
-└── healthcheck/main.go    container probe against /api/v1/ready
+├── api/main.go            calls internal/app/boot.Run
+└── healthcheck/main.go    HTTP probe of /api/v1/ready (container healthcheck)
 internal/
-├── server/                serve until SIGINT/SIGTERM, drain in-flight requests
-├── router/                gin engine: grpchealth, reflection, the Connect handler
-├── handlers/              the Connect face: probes, interceptors, 8 RPCs, proto↔domain mapping, error codes
-├── services/              use cases, validation, cache-aside orchestration
-├── repository/            MongoDB data access, the keyset cursor, index creation
-├── cache/                 client · keys · store · entries · limiter · lock · coalescer · setup
-├── db/                    MongoDB connection + retry
-├── config/                typed Config, dev/prod planes, fail-fast
-├── models/                shared vocabulary: shapes, enums, sentinels, limits, cursor codec
-└── observability/         the OTel facade: the null build or push to New Relic
-proto/                     chats/*.proto + generated Go stubs
+├── app/boot/              composition root: config → observability → Mongo → repo → cache → service → serve
+├── app/server/            HTTP server, SIGINT/SIGTERM drain
+├── router/                gin engine: probes, grpchealth, reflection, Connect handler, interceptor wiring
+├── handlers/chat/         the 8 RPCs, proto↔domain mapping
+├── handlers/probes/       /api/v1/health, /api/v1/ready
+├── handlers/apierrors/    domain error → Connect code
+├── handlers/interceptors/ telemetry, timeout, auth, rate limit
+├── services/              Service interface + inputs; services/chat/ holds the use cases
+├── repository/chat/       MongoDB access, keyset cursor, index creation
+├── platform/db/           Mongo client, connect + retry
+├── platform/cache/        client · keys · store · entries · limiter · lock · coalescer · setup
+├── platform/observability/ Telemetry seam (null or OTel), otel/ implementation
+├── config/                typed Config, Resolve, dev/prod planes (adapters/, planes/, factories/)
+└── models/                sentinel errors; models/chat/ shapes, enums, limits, cursor codec
+proto/                     chats.v1 contract (.proto) + generated Go stubs
+infra/                     compose stacks, environments/ env templates
+tests/                     unit/, integration/, load/ (k6)
+specification/             design history — cite it, do not extend it
 ```
 
-The layering is strict and inward-facing: `handlers` speaks the wire, `services` owns the use cases, `repository`/`cache` own the two stores, and `models` is the vocabulary everybody shares. `services` declares its own narrow `Cache`, `Locker` and `Coalescer` interfaces; the cache packages satisfy them structurally, so the concrete fill strategy can be swapped without changing the use cases. Cold fills run through singleflight and a distributed lock before reaching Mongo, and `not_found` answers are cached briefly so a bad chat id cannot spend the read budget on Mongo. `config` and `observability` serve them all. Nothing inside `services` knows about Connect or MongoDB.
+Dependencies point inward: `handlers` speaks the wire, `services` owns use cases, `repository` and `platform/cache` own the stores, `models` is shared vocabulary. `config` and `observability` serve all of them. Nothing in `services` knows Connect or MongoDB driver types — handlers face the `services.Service` interface, layers face the `observability.Telemetry` interface.
 
-## The components at a glance
+The service codes against these interfaces (declared in the platform/repository packages):
 
-Two seams carry the dependency structure: the transport-facing `services.Service` and the app-facing `observability.Telemetry`. Each has one real realization and one null at boot; the handler faces the seam, never a driver type.
+| Interface | Declared in | Implementation |
+|-----------|-------------|----------------|
+| `services.Service` | `internal/services` | `services/chat.ChatService` |
+| `chat.Repository` | `internal/repository/chat` | `chat.Mongo` |
+| `entries.Cache` | `internal/platform/cache/entries` | `entries.Entries` (+ `Null` test fake) |
+| `limiter.Limiter` | `internal/platform/cache/limiter` | `limiter.Redis` (+ `Null` test fake) |
+| `lock.Locker` | `internal/platform/cache/lock` | `lock.Redis` (+ `Null` test fake) |
+| `coalescer.Coalescer` | `internal/platform/cache/coalescer` | `coalescer.FlightGroup` |
+| `db.Database` | `internal/platform/db` | `db.Client` |
+| `observability.Telemetry` | `internal/platform/observability` | `otel.TelemetryService` or `NullTelemetry` |
+
+## Components
 
 ```mermaid
 classDiagram
@@ -113,9 +127,9 @@ classDiagram
     ChatService o--> Coalescer
     ChatService o--> Telemetry
     note for Service "the handler builds against this interface - no proto or driver type crosses it"
-    note for Cache "consumer-owned in services - entries and null entries satisfy it structurally"
-    note for Locker "consumer-owned in services - singleflight first, then a SETNX lock with a token-guarded release"
-    note for Coalescer "consumer-owned in services - FlightGroup collapses same-process duplicate reads"
+    note for Cache "declared in platform/cache/entries - boot wires the Redis-backed Entries"
+    note for Locker "declared in platform/cache/lock - singleflight first, then a SETNX lock with a token-guarded release"
+    note for Coalescer "declared in platform/cache/coalescer - FlightGroup collapses same-process duplicate reads"
     note for Telemetry "no OTel import crosses the seam - both realizations satisfy the same seven methods"
     note for RedisLimiter "limiter.Redis behind NewRedis - redis_rate GCRA with burst equal to the configured budget"
     note for RedisLocker "SETNX with a random token - a stale holder cannot delete another caller's lock"
@@ -123,12 +137,12 @@ classDiagram
     note for Database "the readiness probe is its only runtime caller - repository.New takes the driver database directly"
 ```
 
-## What happens on one RPC
+## One RPC
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as caller (BFF)
+    participant C as caller (users facade)
     participant I as interceptor chain
     participant H as handler
     participant S as ChatService
@@ -140,9 +154,9 @@ sequenceDiagram
     I-->>C: unauthenticated / resource_exhausted on refusal
     I->>H: dispatch with the owner in context
     H->>S: validate, then call the use case
-    S->>R: read through the cache overlay
-    R-->>S: a hit, or a miss filled from Mongo
-    S->>M: writes go to Mongo first
+    S->>R: cache read-through (a cold miss fills from Mongo)
+    R-->>S: a hit, or the Mongo-filled value
+    S->>M: writes land in Mongo first
     M-->>S: accepted
     S->>R: invalidate the affected keys
     S-->>H: domain result or typed error
@@ -150,25 +164,15 @@ sequenceDiagram
     note over I,S: every refusal is counted - the telemetry interceptor is outermost and settles the verdict on the way out
 ```
 
-The handler never touches a driver: it extracts the owner, validates, delegates to the service, and maps the typed error onto a code. The full guard sequence is in [Request Flow](request-flow.md).
+The handler never touches a driver: extract owner → call service → map the typed error. Guard sequence: [Request Flow](request-flow.md).
 
-Questions the map answers, page by page:
-
-- **Who may call, and what can fail?** → [RPC API](../reference/rpc-api.md)
-- **What happens inside the chain?** → [Request Flow](request-flow.md)
-- **What is cached, and when is it dropped?** → [Cache](cache.md)
-- **How is data shaped and paged?** → [Data Model](data-model.md)
-- **Where do signals go?** → [Observability](observability.md)
-
-## The boot's components
-
-Composition happens once, top to bottom, before anything serves. The handler arrives through the router, not `main`.
+## Boot components
 
 ```mermaid
 classDiagram
-    class main {
+    class boot {
         <<package>>
-        +main()
+        +Run()
     }
     class config {
         <<package>>
@@ -205,26 +209,29 @@ classDiagram
         +Run(srv, drain)
         -shutdown(srv, drain)
     }
-    main --> config : Load names the typed Config
-    main --> observability : Boot, null or wired
-    main --> db : connect with retry
-    main --> repository : New creates the two indexes
-    main --> setup : New returns the plane, real or degraded
-    main --> services : compose the use cases
-    main --> router : New builds the engine
-    main --> server : Run with that engine as handler
-    note for main "bootBudget 10s · connectRetryInterval 500ms · disconnectBudget 5s · telemetryBudget 15s"
-    note for main "fails fast on config, OTel, Mongo connect and index creation - Redis failure only degrades"
+    boot --> config : Load names the typed Config
+    boot --> observability : Boot, null or wired
+    boot --> db : connect with retry
+    boot --> repository : New creates the two indexes
+    boot --> setup : New returns the plane, real or degraded
+    boot --> services : compose the use cases
+    boot --> router : New builds the engine
+    boot --> server : Run with that engine as handler
+    note for boot "cmd/api/main.go only calls boot.Run - bootBudget 10s · connectRetryInterval 500ms · disconnectBudget 5s · telemetryBudget 15s"
+    note for boot "fails fast on config and Mongo connect/index creation - Redis failure only degrades"
     note for repository "an index failure fails the boot - queries must not start against an unindexed collection"
 ```
 
-## The route face
+## Route face
 
 ```mermaid
 classDiagram
     class router {
         <<package>>
         +New(database, service, apiKey, limiter, limits, logger, obs)
+    }
+    class probes {
+        <<package>>
         +Health()
         +Ready(database)
     }
@@ -240,6 +247,7 @@ classDiagram
         <<package>>
         +NewChatServiceHandler(service, interceptors)
     }
+    router o--> probes : /api/v1/health and /api/v1/ready
     router o--> grpchealth : the chats.v1.ChatService check
     router o--> grpcreflect : V1 + V1alpha, unauthenticated
     router o--> ChatServiceHandler : the 8 RPCs on a wildcard route
@@ -248,7 +256,7 @@ classDiagram
     note for router "rpcTimeout 8s sits above the driver's 5s server-selection timeout"
 ```
 
-## The Mongo connection
+## Mongo connection
 
 ```mermaid
 classDiagram
@@ -272,15 +280,14 @@ classDiagram
     note for Database "the readiness probe is its only runtime caller - repository.New takes the driver database directly"
 ```
 
-## The runtime model: synchronous, deliberately
+## Runtime model
 
-There is **no worker pool, no executor, and no queue anywhere**. Every RPC is a direct call chain: guard → validate → cache read → Mongo access → invalidate → answer. Concurrency exists outside the process — more replicas — never inside it.
+- **Synchronous.** Every RPC is a direct call chain — guard → validate → cache read → Mongo → invalidate → answer. No goroutine pool serves requests; concurrency across requests is the HTTP server's.
+- **One port, H2C + HTTP/1.1.** Connect negotiates gRPC, gRPC-Web, and Connect JSON on the same handler. Reflection is HTTP/2-only (bidirectional stream); an HTTP/1.1 client gets `505`.
+- **8 s RPC timeout** (router constant) sits above the driver's 5 s server-selection timeout, so unreachable Mongo answers `unavailable` before the deadline.
+- **Replay-safe writes.** Duplicate user-message id returns the stored message; identical analysis replay returns the stored message; re-delete succeeds. See [Data Model](data-model.md).
 
-- **H2C + HTTP/1.1 on one port.** Connect negotiates gRPC, gRPC-Web, and Connect over JSON on the same handler. Reflection is the one HTTP/2-only surface (it is a bidirectional stream); an HTTP/1.1 client gets `505`. Both protocols stay enabled — the container healthcheck drives HTTP/1.1 and the load rig drives native gRPC over H2C.
-- **The 8 s RPC budget** sits above the driver's 5 s server-selection timeout, so an unreachable Mongo answers `unavailable` before the deadline.
-- **Idempotent writes.** A duplicate user-message id returns the stored message; an analysis re-send with the same id replays; a re-delete succeeds. The BFF orchestrates inference and retries, so these writes must be safe to repeat ([Data Model](data-model.md)).
-
-## The boot and shutdown lifecycle
+## Boot and shutdown
 
 ```mermaid
 graph LR
@@ -300,13 +307,18 @@ graph LR
     FAIL --> END
 ```
 
-Nothing is re-resolved per request. On SIGTERM the server stops accepting and drains in-flight requests within `DRAIN_TIMEOUT` (default 10 s); teardown errors are logged, never fatal.
+Config resolves once at boot, frozen for the process lifetime. On SIGTERM the server drains in-flight requests within `DRAIN_TIMEOUT` (default 10 s); teardown errors are logged, never fatal.
 
-## Canned probes
+## Probes
 
 | Path | Healthy answer |
 |------|----------------|
-| `GET /api/v1/health` | 200 `{"status":"ok"}` — static |
+| `GET /api/v1/health` | 200 `{"status":"ok"}` — static, no dependency check |
 | `GET /api/v1/ready` | 200 `{"status":"ready"}` — pings MongoDB within 2 s; 503 on failure |
 
-Both are open endpoints. The container runs a separate `healthcheck` binary against `/api/v1/ready` every 30 s with a 3 s client timeout.
+Both open (no auth). Compose healthcheck runs the `healthcheck` binary against `/ready`: interval 30 s, compose timeout 10 s, binary client timeout 3 s.
+
+## See also
+
+- [Request Flow](request-flow.md) — interceptors, auth, validation
+- [Cache](cache.md) · [Data Model](data-model.md) · [Observability](observability.md) · [RPC API](../reference/rpc-api.md)

@@ -1,8 +1,8 @@
 # Make Commands
 
-Every verb of this service is a make target run from `services/payment-webhook`; `make help` prints the raw index, and this page is that index plus a purpose for each row. Targets live in five files under `mk/`, and the sections below follow the same order as a working day — set up, run, verify, then the deeper orbits.
+Run from `services/payment-webhook/`. `make help` prints the index; targets live in `Makefile` + `mk/local.mk`, `mk/docker.mk`, `mk/tests.mk`, `mk/load.mk`. There are no secrets make targets — seeding is Orbit (see [Secrets](../guides/secrets.md)).
 
-## The lifecycle at a glance
+## Lifecycle
 
 ```mermaid
 graph LR
@@ -12,62 +12,60 @@ graph LR
     RUN --> TEST["make test"]
     TEST --> END(["end: verified locally"])
     TEST -.->|"stress a running stack"| LOAD["make load-env<br/>then load-test / load-e2e"] --> END
-    TEST -.->|"provision the secrets plane"| AWS["make secrets-check<br/>→ plan → apply"] --> END
+    TEST -.->|"provision the secrets plane"| AWS["Orbit: check → plan → apply<br/>payment-webhook-secrets"] --> END
 ```
 
-Details: the [Quick Start](../getting-started/quickstart.md) walks the main line step by step.
+Main line step by step: [Quick Start](../getting-started/quickstart.md).
 
 ## Local — `mk/local.mk`
 
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make run` | sources `infra/environments/.env` into the shell, repaints `QUEUE_URL` and `AWS_ENDPOINT_URL_SQS` from `host.docker.internal` to `localhost`, runs the API | everyday development |
-| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` **if missing** | first run; it never overwrites an existing file |
-| `make tidy` | resolves and updates `go.mod`/`go.sum` | after pulling dependency changes |
-| `make vet` | `go vet ./...` | before pushing anything |
+| Target | What it does |
+|--------|--------------|
+| `make run` | sources `infra/environments/.env`, repaints `QUEUE_URL` + `AWS_ENDPOINT_URL_SQS` `host.docker.internal`→`localhost`, `go run ./cmd/api` |
+| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` if missing (never overwrites) |
+| `make tidy` | `go mod tidy` |
+| `make vet` | `go vet ./...` |
 
 ## Docker — `mk/docker.mk`
 
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make build` | builds the image (`detectai-payment-webhook`) | before `up`, or to test the Dockerfile |
-| `make up` | `queue-up`, then compose up detached, building | same behavior as `make run`, no hot reload |
-| `make down` | compose down — the emulator keeps running under its own verbs | when done with the stack |
-| `make queue-up` | starts ElasticMQ (SQS on `:9324`, UI on `:3001`); a running emulator is left untouched, never recreated — its in-memory state would drop | before a local run that needs a queue |
-| `make queue-down` | the emulator's compose down | cleaning up the emulator |
-| `make logs` | compose logs `-f` | a running stack misbehaves |
-| `make ps` | compose `ps` | is it even up? |
-| `make clean` | down + queue-down + the networks/volumes of both compose projects | odd failures with nothing obviously changed |
+| Target | What it does |
+|--------|--------------|
+| `make build` | builds image `detectai-payment-webhook` |
+| `make up` | `queue-up`, then compose up detached (`--build`); `env_file` is `infra/environments/.env` (make passes `--env-file`, falling back to the example if `.env` is missing, but compose.yml's own `env_file` still names `.env` — run `make env` first) |
+| `make down` | compose down; emulator keeps running |
+| `make queue-up` | starts ElasticMQ (SQS :9324, UI :3001); a running emulator is left untouched — recreate would drop its in-memory queues |
+| `make queue-down` | emulator compose down |
+| `make logs` | compose logs `-f` (payment-webhook) |
+| `make ps` | compose ps |
+| `make clean` | down + queue-down + volumes for both compose projects |
 
 ## Tests — `mk/tests.mk`
 
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make test` | the full suite, module-wide | before pushing anything |
-| `make test-unit` | the black-box unit tree (`tests/unit`) | iterating on one validator, the ladder, or the fault mapping |
-| `make test-integration` | the prod planes through the seeded floci emulator — skips when it is down | config plane wiring changed |
-| `make coverage` | unit + integration coverage of `./internal/...` (needs Docker) | reading the number |
-| `make coverage-unit` | unit-only coverage, no Docker required | a quick local check |
-| `make coverage-html` | write `coverage.html` from the combined run | browsing uncovered lines |
-| `make coverage-check` | fail when combined coverage is below 95% | the local quality gate |
+| Target | What it does |
+|--------|--------------|
+| `make test` | full suite, module-wide (`go test ./...`) |
+| `make test-unit` | `tests/unit/...` (no Docker) |
+| `make test-integration` | `tests/integration/...` — floci config + testcontainers queue; skips when emulator/Docker down |
+| `make coverage` | unit + integration coverage of `./internal/...`, prints total (needs Docker) |
+| `make coverage-unit` | unit-only coverage |
+| `make coverage-html` | `coverage.html` from the combined run |
+| `make coverage-check` | fail when combined coverage < 95% |
 
-## Load and e2e — `mk/load.mk`
+## Load — `mk/load.mk`
 
-One `infra/environments/.env.load` configures everything, the file's `SCENARIO` line included (`smoke` or `load`) — there are no CLI overrides, so: edit the file, rerun.
+One lever: `infra/environments/.env.load` (`SCENARIO` included, no CLI overrides).
 
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make load-env` | creates `infra/environments/.env.load` from the template if missing | first run; the file is then the single lever for every knob |
-| `make load-test` | container rig: service + k6 on an isolated network (the queue is the running emulator); k6's exit code survives the teardown | throughput, on your own private rig |
-| `make load-e2e` | k6 alone, against whatever the file's `API_URL` names | a specific target — `make run`, a docker stack, a Lambda URL, prod |
-| `make load-down` | removes the rig and any e2e-run leftovers | cleaning up after either run |
+| Target | What it does |
+|--------|--------------|
+| `make load-env` | create `.env.load` from template if missing |
+| `make load-test` | container rig (service + k6, isolated network; queue = running emulator); k6 exit code survives teardown |
+| `make load-e2e` | k6 alone against `API_URL` in `.env.load` |
+| `make load-down` | removes rig + e2e leftovers |
 
-## Targets make calls for you
+Internal helpers (prerequisites, not hand-run): `load-check` (rejects missing `.env.load`/`.env` or unknown `SCENARIO` before compose; order-only prereq of `load-test`/`load-e2e`), `load-down-remote` (child cleanup `load-down` delegates to).
 
-`load-check` (rejects a missing `infra/environments/.env.load`, a missing `infra/environments/.env`, or an unknown `SCENARIO` before compose runs) fires as an order-only prerequisite of `load-test` and `load-e2e`; `load-down-remote` is the child cleanup verb `load-down` delegates to first. Neither needs to be invoked by hand — they are listed so the index matches `mk/` completely.
+## Next
 
-## Next Steps
-
-- **[Quick Start](../getting-started/quickstart.md)** — the main line, step by step
-- **[Testing](../guides/testing.md)** — what the test targets run and why
-- **[Secrets](../guides/secrets.md)** — behind the secrets targets
+- **[Quick Start](../getting-started/quickstart.md)** — main line
+- **[Testing](../guides/testing.md)** — what the suites run
+- **[Secrets](../guides/secrets.md)** — Orbit provisioning (no make targets)

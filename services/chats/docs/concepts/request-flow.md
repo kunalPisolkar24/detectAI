@@ -1,23 +1,17 @@
 # Request Flow
 
-This is the path from a ConnectRPC frame to a stored resource. It is the same path for all eight RPCs — the procedure name changes what runs in the middle, not the guard rails at the edges.
-
-## The chain, in order
-
-Gin registers three things before the Connect handler: `otelgin` (wired only when telemetry is on), `gin.Logger()`, and `gin.Recovery()`. The trace middleware is first on purpose — its span brackets a panic the recovery absorbs, so a crash is not left as an open span.
-
-Inside the Connect handler, four interceptors wrap every RPC. The first is outermost: it acts first on the way in and last on the way out.
+One path for all eight RPCs. `gin.Logger()` and `gin.Recovery()` wrap the engine; `otelgin` (when telemetry is on) is registered first so its span brackets a recovered panic. Four Connect interceptors wrap every RPC, outermost first:
 
 | Order | Interceptor | Job | Refusal |
 |-------|-------------|-----|---------|
-| 1 | telemetry | opens the procedure span, counts the answer on the way out — even on panic | never refuses |
-| 2 | timeout | `context.WithTimeout` for 8 s | `deadline_exceeded` |
-| 3 | auth | `x-api-key` constant-time compare, then `x-user-id` | `unauthenticated` |
-| 4 | rate limit | `read` / `create` / `write` scopes, all eight procedures | `resource_exhausted` + retry metadata |
+| 1 | telemetry | opens the procedure span, records the answer on the way out (panics count as `internal`, then re-raise) | never refuses |
+| 2 | timeout | 8 s `context.WithTimeout` | `deadline_exceeded` |
+| 3 | auth | `x-api-key` constant-time compare, then `x-user-id` present | `unauthenticated` |
+| 4 | rate limit | `read` / `create` / `write` scope per procedure | `resource_exhausted` + retry metadata |
 
-The handler runs last: it re-reads the owner from the context, validates, calls the service, and maps the domain error onto a Connect code. On a cache miss the service collapses same-process duplicates, takes a Redis fill lock, re-reads the cache (including a short-lived `not_found` marker), and only then queries Mongo — see [Cache](cache.md).
+The handler then reads the owner from context (written by auth), the service validates, and errors map once to Connect codes. On a cache miss the service coalesces same-process duplicates (singleflight), takes a Redis fill lock, re-reads the cache, then queries Mongo — [Cache](cache.md).
 
-## The admission flow
+## Admission
 
 ```mermaid
 graph TB
@@ -40,9 +34,9 @@ graph TB
     RNF --> END
 ```
 
-Two refusals are deliberately not hard failures: a Redis fault makes the rate-limit check **fail open** (the RPC proceeds, the fault is counted), and a cache fault never fails an RPC — see [Cache](cache.md).
+Two soft spots: a Redis fault makes the rate-limit check **fail open** (RPC proceeds, fault logged), and a cache fault never fails an RPC. See [Cache](cache.md).
 
-## The admission conversation
+## Admission conversation
 
 ```mermaid
 sequenceDiagram
@@ -74,7 +68,7 @@ sequenceDiagram
 
 ## The Connect face
 
-The wire layer owns statuses, not business logic. Every RPC method calls `OwnerFrom(ctx)` first; the private context key the auth interceptor wrote is the only source of identity.
+Every RPC method calls `OwnerFrom(ctx)` first; the auth interceptor's context value is the only identity source. Proto↔domain mapping lives in `handlers/chat/mapper.go`, one function per shape. Rate-limit refusals carry `retry-after-ms`, `x-ratelimit-limit`, `x-ratelimit-remaining` metadata, are logged at most once per exhausted budget per replica (bounded in-process gate, held until the limiter reports recovery), and log only a 16-char hash of the owner id — never the raw id.
 
 ```mermaid
 classDiagram
@@ -100,7 +94,7 @@ classDiagram
         -apiKey: string
         +Wrap(next)
         +OwnerFrom(ctx)
-        -credentialMatches(got, want)
+        -credentialMatches(expected, candidate)
     }
     class RateLimitInterceptor {
         -limiter: Limiter
@@ -128,9 +122,7 @@ classDiagram
     note for toConnectError "domain errors: not_found · invalid_argument · failed_precondition · unavailable · internal"
 ```
 
-The handler also owns the proto↔domain mapping (one function per shape) and the refusal metadata: an over-limit answer carries `retry-after-ms`, `x-ratelimit-limit`, and `x-ratelimit-remaining=0`. Refusals are logged at most once per exhausted budget per replica — a bounded in-process gate suppresses duplicates until the limiter reports the bucket has recovered — and owner ids are hashed before logging.
-
-## The use cases
+## Use cases
 
 ```mermaid
 classDiagram
@@ -141,6 +133,9 @@ classDiagram
     class ChatService {
         -repo: Repository
         -cache: Cache
+        -locker: Locker
+        -flights: Coalescer
+        -policy: Policy
         -logger: slog.Logger
         -telemetry: Telemetry
     }
@@ -170,7 +165,7 @@ classDiagram
 
 ## Validation and bounds
 
-Validation is pure and lives at the service boundary; no driver or wire type reaches it.
+Pure checks at the service boundary (`internal/models/chat/validation.go`):
 
 | Rule | Limit / condition |
 |------|-------------------|
@@ -182,10 +177,9 @@ Validation is pure and lives at the service boundary; no driver or wire type rea
 | State payload | `COMPLETED` requires `analysis`; `FAILED` requires `error` |
 | Page limits | history default 50 / cap 200; chat list default 50 / cap 200 |
 
-A rejected field answers `invalid_argument` naming the field, and increments `chats_validation_rejections_total`. A malformed or foreign-chat cursor is also `invalid_argument`, but through `ErrInvalidCursor` — [Data Model](data-model.md) covers the codec.
+A rejected field → `invalid_argument` naming the field, and `chats_validation_rejections_total` increments. Malformed or foreign-chat cursor → `invalid_argument` via `ErrInvalidCursor` — [Data Model](data-model.md).
 
-## Next Steps
+## See also
 
-- **[RPC API](../reference/rpc-api.md)** — the full code table and rate-limit scopes
-- **[Cache](cache.md)** — the read-through and failure semantics this path relies on
-- **[Observability](observability.md)** — where each step's record is taken
+- [RPC API](../reference/rpc-api.md) — code table, rate-limit scopes
+- [Cache](cache.md) · [Observability](observability.md)

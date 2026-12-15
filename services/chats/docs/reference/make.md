@@ -1,8 +1,8 @@
 # Make Commands
 
-Every verb of this service is a make target run from `services/chats`; `make help` prints the raw index, and this page is that index plus a purpose for each row. Targets live in five files under `mk/`, and the sections below follow a working day — set up, run, verify, then the deeper orbits.
+Run from `services/chats/`. `make help` prints the raw index; this page annotates it. Targets live in `Makefile` + four files under `mk/` (`local`, `docker`, `tests`, `load`).
 
-## The lifecycle at a glance
+## Lifecycle at a glance
 
 ```mermaid
 graph LR
@@ -12,62 +12,60 @@ graph LR
     RUN --> TEST["make test"]
     TEST --> END(["end: verified locally"])
     TEST -.->|"stress a running stack"| LOAD["make load-env<br/>then load-test / load-e2e"] --> END
-    TEST -.->|"provision the secrets plane"| AWS["make secrets-check<br/>→ plan → apply"] --> END
+    TEST -.->|"provision the secrets plane"| AWS["orbit check → plan → apply<br/>chats-secrets (tools/orbit)"] --> END
 ```
 
-The [Quick Start](../getting-started/quickstart.md) walks the main line step by step.
+Main line step by step: [Quick Start](../getting-started/quickstart.md). Secrets are **not** make targets — Orbit only ([Secrets](../guides/secrets.md)).
 
 ## Local — `mk/local.mk`
 
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make run` | sources `infra/environments/.env`, repaints `host.docker.internal` to `localhost` for Mongo/Redis/AWS, runs the API | everyday development |
-| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` **if missing** | first run; never overwrites an existing file |
-| `make tidy` | resolves and updates `go.mod`/`go.sum` | after pulling dependency changes |
-| `make vet` | `go vet ./...` | before pushing anything |
+| Target | What it does |
+|--------|--------------|
+| `make run` | sources `infra/environments/.env`, repaints `host.docker.internal`→`localhost` for Mongo/Redis/AWS endpoints, `go run ./cmd/api` (default goal) |
+| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` **if missing** |
+| `make tidy` | `go mod tidy` |
+| `make vet` | `go vet ./...` |
 
 ## Docker — `mk/docker.mk`
 
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make build` | builds the image (`detectai-chats`) | before `up`, or to test the Dockerfile |
-| `make up` | `db-up` + `cache-up`, then compose up detached | same behavior as `make run`, no hot reload |
-| `make down` | compose down; the datastores keep running under their own verbs | done with the stack |
-| `make logs` | compose logs `-f` (chats) | a running stack misbehaves |
-| `make ps` | compose `ps` | is it even up? |
-| `make db-up` / `db-down` | start/stop local MongoDB (port from `iac/infra/docker/mongo/.env`); a running instance is left untouched; `down` keeps the data volume | local runs that need Mongo |
-| `make cache-up` / `cache-down` | start/stop local Redis; a running instance is left untouched; the cache is ephemeral | local runs that need Redis |
-| `make clean` | down + db-down + cache-down + drop the Mongo volume | odd failures, or a clean slate |
+| Target | What it does |
+|--------|--------------|
+| `make build` | builds image `detectai-chats` (`PROJECT`) from the service `Dockerfile` |
+| `make up` | `db-up` + `cache-up`, then compose `up --build -d`; env file is `infra/environments/.env` if present else the `.example` |
+| `make down` | compose down; datastores keep running under their own verbs |
+| `make logs` | `compose logs -f chats` |
+| `make ps` | `compose ps` |
+| `make db-up` / `db-down` | local Mongo via `iac/infra/docker/mongo/compose.yml` (env file `.env` else `.env.example` there; port `MONGO_PORT`); running instance left untouched; down keeps the data volume |
+| `make cache-up` / `cache-down` | local Redis via `iac/infra/docker/redis/compose.yml` (same env pattern; `REDIS_PORT`); down discards the ephemeral cache |
+| `make clean` | chats + mongo + redis compose down, dropping their volumes — **Mongo data goes** |
+
+`db-up`/`cache-up` print the host `uri`/`addr` and the `host.docker.internal` values to put in `infra/environments/.env` for container runs.
 
 ## Tests — `mk/tests.mk`
 
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make test` | the full Go suite, module-wide | before pushing anything |
-| `make test-unit` | the black-box unit tree (`tests/unit`), no Docker | iterating on one codec, guard, or seam |
-| `make test-integration` | the container-backed tree and prod config plane (`-p 1`); skips without Docker or floci | changing a store path or config plane |
-| `make coverage` | unit + integration coverage of `./internal/...` (needs Docker) | reading the number |
-| `make coverage-unit` | unit-only coverage, no Docker required | a quick local check |
-| `make coverage-html` | write `coverage.html` from the combined run | browsing uncovered lines |
-| `make coverage-check` | fail when combined coverage is below 95% | the local quality gate |
+| Target | What it does |
+|--------|--------------|
+| `make test` | `go test ./...` (full suite) |
+| `make test-unit` | `go test ./tests/unit/...` (no Docker) |
+| `make test-integration` | `go test -p 1 ./tests/integration/...` (testcontainers; skips without Docker) |
+| `make coverage` | unit + integration coverage of `./internal/...` (`-coverpkg`), prints total; needs Docker |
+| `make coverage-unit` | unit-only coverage → `coverage-unit.out`, no Docker |
+| `make coverage-html` | `coverage.html` from the combined run |
+| `make coverage-check` | fails when combined coverage < 95% |
 
 ## Load — `mk/load.mk`
 
-One `infra/environments/.env.load` configures everything, the file's `SCENARIO` line included (`smoke` or `load`) — there are no CLI overrides, so: edit the file, rerun.
+One file configures everything: `infra/environments/.env.load`, `SCENARIO` line included (`smoke`|`load`). No CLI overrides — edit the file, rerun.
 
-| Target | What it does | Reach for it when |
-|--------|--------------|-------------------|
-| `make load-env` | creates `infra/environments/.env.load` from the example if missing | first run; the file is then the single lever for every knob |
-| `make load-test` | container rig: chats + k6 on an isolated network; Mongo and Redis are the running local stacks; k6's exit code survives teardown | throughput, on your own private rig |
-| `make load-e2e` | k6 alone, against whatever the file's `API_URL` names | a specific target — `make run`, a docker stack, prod |
-| `make load-down` | removes the rig and any e2e-run leftovers | cleaning up after either run |
+| Target | What it does |
+|--------|--------------|
+| `make load-env` | creates `infra/environments/.env.load` from `.env.load.example` if missing |
+| `make load-test` | container rig (chats + k6, isolated network; Mongo/Redis are the running local stacks); k6 exit code survives teardown |
+| `make load-e2e` | k6 alone against the file's `API_URL` |
+| `make load-down` | removes rig + e2e leftovers (delegates to `load-down-remote` first) |
 
-## Targets make calls for you
+Internal: `load-check` (called by both load runs) rejects missing `.env.load`, missing `infra/environments/.env`, or unknown `SCENARIO`. `db-up`/`cache-up` are order-only prerequisites of `load-test`.
 
-`load-check` rejects a missing `infra/environments/.env.load`, a missing `infra/environments/.env`, or an unknown `SCENARIO` before compose runs. `db-up` and `cache-up` are order-only prerequisites of `load-test`, and `load-down` delegates to `load-down-remote` first. None of these need to be invoked by hand — they are listed so the index matches `mk/` completely.
+## See also
 
-## Next Steps
-
-- **[Quick Start](../getting-started/quickstart.md)** — the main line, step by step
-- **[Testing](../guides/testing.md)** — what the test targets run and why
-- **[Secrets](../guides/secrets.md)** — behind the secrets targets
+- [Quick Start](../getting-started/quickstart.md) · [Testing](../guides/testing.md) · [Secrets](../guides/secrets.md)

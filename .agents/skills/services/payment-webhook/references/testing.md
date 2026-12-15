@@ -37,7 +37,7 @@ Use this file to pick a suite and place a new test. Pick the suite by the questi
 ## Integration gates
 
 - The prod-plane test dials `127.0.0.1:4566` for one second. An unreachable floci endpoint skips the test. A missing env file also skips it.
-- The prod-plane test reads `infra/.env` relative to the service tree. Do not point it at `infra/environments/.env` without changing the test.
+- The prod-plane test reads `infra/environments/.env` relative to the service tree; it skips when that file is missing or the seeded secret is absent.
 - The queue suite defines a Docker reachability helper and never calls it. A missing Docker daemon fails the suite in container setup. Expect `make test-integration` and `make test` to fail without Docker. Never claim a green full run without Docker.
 - The queue suite serializes nothing by itself. Only the combined `coverage` target passes `-p 1`.
 

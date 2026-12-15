@@ -1,6 +1,6 @@
 # Specification Index
 
-Specifications for the payment-webhook service. This file is the hub — every design doc links to related specs. For usage-level documentation see [docs/](../docs/README.md).
+Specifications for the payment-webhook service. This file is the hub — every design doc links to related specs. For usage-level documentation see the service [README](../README.md).
 
 ## Specs
 

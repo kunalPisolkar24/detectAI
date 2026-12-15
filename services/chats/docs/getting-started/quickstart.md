@@ -1,51 +1,45 @@
 # Quick Start
 
-Get the service running locally, then make your first RPC. The whole loop is `make env` → `make db-up cache-up` → `make run`.
+`make env` → `make db-up cache-up` → `make run`, then one RPC. Service root: `services/chats/`.
 
 ## Steps
 
-1. **Create the env file** — copies `infra/environments/.env.example` to `infra/environments/.env` if missing:
+1. **Create the env file** (copies `infra/environments/.env.example` → `infra/environments/.env` if missing; never overwrites):
 
    ```sh
    make env
    ```
 
-2. **Set a real API key** by editing `infra/environments/.env` — the boot enforces one rule: the value must be at least 16 characters (the example placeholder passes that floor, so replace it before anything real listens):
+2. **Set a real `API_KEY`** (≥ 16 chars; the placeholder passes the floor but must not face anything real):
 
    ```ini
    API_KEY=my-secret-key-16-chars-min
    ```
 
-   The [secrets guide](../guides/secrets.md) covers where credentials live properly.
-
-3. **Start the local datastores** — MongoDB and Redis, with ports from `iac/infra/docker/*/.env`:
+3. **Start local MongoDB + Redis** (ports from `iac/infra/docker/*/.env`; a running instance is left untouched):
 
    ```sh
    make db-up cache-up
    ```
 
-   Both targets leave an already-running instance untouched. `make run` repaints the `host.docker.internal` hosts in `infra/environments/.env` to `localhost` for the host process, so the same env file drives host runs and containers.
+   `make run` repaints `host.docker.internal` to `localhost` in the sourced env values, so the same file drives host runs and containers.
 
-4. **Run the service:**
+4. **Run** on `:8090` (HTTP/1.1 + H2C):
 
    ```sh
    make run
    ```
 
-   It listens on `:8090` with HTTP/1.1 and unencrypted HTTP/2 (H2C) enabled, so gRPC tools work alongside Connect over JSON.
-
-5. **Verify with the probes** (no credentials needed):
+5. **Verify** (probes need no credentials):
 
    ```sh
-   curl http://localhost:8090/api/v1/health
-   # {"status":"ok"}
-   curl http://localhost:8090/api/v1/ready
-   # {"status":"ready"}
+   curl http://localhost:8090/api/v1/health   # {"status":"ok"}
+   curl http://localhost:8090/api/v1/ready    # {"status":"ready"}
    ```
 
-   `ready` pings MongoDB with a 2 s budget; an unreachable database answers 503 `{"status":"database unreachable"}`.
+   `/ready` pings MongoDB within 2 s; unreachable → 503 `{"status":"database unreachable"}`.
 
-6. **Make your first RPC.** Reflection is mounted, so `grpcurl` needs no schema file:
+6. **First RPC** (reflection is mounted — no schema file):
 
    ```sh
    grpcurl -plaintext \
@@ -55,7 +49,7 @@ Get the service running locally, then make your first RPC. The whole loop is `ma
      localhost:8090 chats.v1.ChatService/CreateChat
    ```
 
-   Or speak Connect over JSON on HTTP/1.1:
+   Or Connect JSON on HTTP/1.1:
 
    ```sh
    curl -X POST http://localhost:8090/chats.v1.ChatService/CreateChat \
@@ -66,9 +60,9 @@ Get the service running locally, then make your first RPC. The whole loop is `ma
      -d '{"initial_message":"hello"}'
    ```
 
-   Both answer a `Chat` with a server-generated id and a title derived from the initial message. `x-user-id` is the owner every RPC speaks for; the api key is what makes it trustworthy ([RPC API](../reference/rpc-api.md)).
+   Both return a `Chat` with server-generated id and title = the initial message (trimmed, ≤ 200 runes). `x-user-id` is the owner; the api key makes it trustworthy — [RPC API](../reference/rpc-api.md). Where credentials live properly: [Secrets](../guides/secrets.md).
 
-## The first-run path
+## First-run path
 
 ```mermaid
 graph LR
@@ -90,17 +84,18 @@ curl http://localhost:8090/api/v1/health
 make down
 ```
 
-The compose stack reads `infra/environments/.env` wholesale, so the same config drives both ways of running.
+Compose reads `infra/environments/.env` via `env_file` — same config both ways.
 
-## Next Steps
-
-- **[Configuration](configuration.md)** — what every key does and what happens when one is wrong
-- **[Architecture](../concepts/architecture.md)** — how one RPC flows through the components
-- **[RPC API](../reference/rpc-api.md)** — the full request/response contract
+## Handy commands
 
 | Command | What it does |
 |---------|--------------|
-| `make help` | the full command index |
-| `make test` | the full go suite |
+| `make help` | full command index |
+| `make test` | full Go suite |
 | `make logs` | follow docker logs |
 | `make down` | stop the docker stack |
+
+## See also
+
+- [Configuration](configuration.md) — every key, defaults, fail-fast rules
+- [Architecture](../concepts/architecture.md) · [RPC API](../reference/rpc-api.md)

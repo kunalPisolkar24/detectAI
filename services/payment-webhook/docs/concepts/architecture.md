@@ -1,31 +1,32 @@
 # Architecture
 
-This document explains how one Paddle delivery becomes a durable event on the payment-events queue. Read the [Quick Start](../getting-started/quickstart.md) first if nothing is running yet.
+One Paddle delivery in, one SQS message out — or a typed refusal. Start with [Quick Start](../getting-started/quickstart.md) if nothing is running.
 
 ## What this service is
 
-A stateless webhook gateway: Paddle signs a delivery, the service verifies it, and the body is forwarded byte-for-byte to SQS. There is no database, no cache, no connection to hold — every request is self-contained, and one instance holds no state another needs. Concurrency comes from running more instances, not from anything inside one.
+Stateless webhook gateway. Paddle signs a delivery; the service verifies it and forwards the body byte-for-byte to SQS. No database, cache, or connection state. Scale = more instances.
 
-## The module map
+## Module map
 
-```
+```text
 internal/
-├── router/          the gin engine — the /api/v1 group, probes + the single ingress
-├── handlers/        the paddle face: bounded read, verify, envelope gate, one publish
-│                    the probes and the response rows (200/400/413/503/500)
-├── validator/       ReadBounded · the Paddle HMAC verifier · CheckEnvelope
-├── events/          ParseEvent: the one Paddle metadata walk
-├── queue/           the Message contract · Shape + the group ladder · the budget · SQS adapter
-├── config/          typed Config + Resolve · dev/prod planes · fail-fast
-├── observability/   the OTel facade: the null build or push to New Relic
-└── server/          serve until SIGTERM, drain in-flight requests
+├── app/boot/        composition root: config → publisher → observability → router → serve
+├── app/server/      serve until SIGINT/SIGTERM, drain in-flight requests
+├── router/          gin engine, /api/v1 group, read-bound clamp
+├── handlers/
+│   ├── paddle/      bounded read, verify, envelope gate, one publish, response rows (200/400/401/413/422/500/503)
+│   └── probes/      GET /health, GET /ready
+├── platform/
+│   ├── validator/   ReadBounded · Paddle HMAC verifier · CheckEnvelope
+│   ├── events/      ParseEvent — the one metadata parse envelope and shaping share
+│   ├── queue/       Shape + group ladder · publish budget · SQS adapter
+│   └── observability/  Telemetry seam; otel/ = wired build, adapters/ = signal providers
+└── config/          typed Config + Resolve · dev/prod planes · fail-fast (adapters/, factories/, planes/)
 ```
 
-The layering is strict and inward-facing: `router` orchestrates, `handlers` owns statuses, `validator`/`events`/`queue` own the three real jobs — checking, parsing, transporting — and `config`/`observability` serve them all. Nothing inside `queue` knows about HTTP.
+Dependencies point inward: the handler faces `queue.Service` and `Telemetry` only — never queue internals or AWS SDK types. Nothing in `queue` knows HTTP.
 
 ## The two seams
-
-The layering leaves exactly two seams between the request face and the outside world, each with one real realization per runtime and one fake in the unit matrix. The handler faces `Service` and `Telemetry` — never `Queue` internals or an SDK type.
 
 ```mermaid
 classDiagram
@@ -69,7 +70,7 @@ classDiagram
     note for NullTelemetry "the disabled boot on an unset endpoint - every call a no-op, one code path everywhere"
 ```
 
-## What happens on one delivery
+## One delivery
 
 ```mermaid
 sequenceDiagram
@@ -88,32 +89,34 @@ sequenceDiagram
     H-->>P: 401 on any failure class
     H->>V: CheckEnvelope — the four core fields
     H-->>P: 422 naming the missing fields
-    H->>Q: Publish(body) — one 5 s budget
+    H->>Q: Publish(body) — one publish budget (5 s default)
     Q->>S: SendMessage — dedup id, group key, attributes
     S-->>Q: accepted
     H-->>P: 200 {"status":"queued"}
 ```
 
-The handler never touches AWS types or crypto: it bounds input, asks the validator three ordered questions, and maps the answer onto one response. Every delivery takes exactly this path — there is no second lane for known types or small bodies.
+Every delivery takes this path. No second lane for known event types or small bodies.
 
-Questions the map answers, page by page:
+- Caller contract → [HTTP reference](../reference/http-api.md)
+- Admission rules → [Validation](validation.md)
+- Queue contract → [Delivery](delivery.md)
+- Boot config → [Configuration](../getting-started/configuration.md)
+- Signals → [Observability](observability.md)
 
-- **Who may call, and what can fail?** → the [HTTP reference](../reference/http-api.md)
-- **What can get in?** → [Validation](validation.md)
-- **Where do events go, and in what order?** → [Delivery](delivery.md)
-- **What does the boot read?** → [Configuration](../getting-started/configuration.md)
-- **Where do signals go?** → [Observability](observability.md)
+## Boot wiring
 
-## How the boot wires it
-
-The boot composes five of the eight internal packages in one straight line; composition happens once, top to bottom, before anything serves. (`handlers` arrives via the router, not `main`.)
+`internal/app/boot.Run` composes in one straight line, before anything serves: flick → `config.Load` → SQS publisher (`NewPublisher`) → observability → `router.New` (which composes the paddle handler) → `server.Run`. Config, publisher, and telemetry exist before the first request and are never re-resolved.
 
 ```mermaid
 classDiagram
     class main {
         <<package>>
         +main()
-        +newPublisher(cfg)
+    }
+    class boot {
+        <<package>>
+        +Run()
+        +NewPublisher(cfg)
     }
     class config {
         <<package>>
@@ -143,25 +146,26 @@ classDiagram
         <<package>>
         +Run(server, drain)
     }
-    main --> config : Load names the Config
-    main --> queue : newPublisher binds the SQS transport
-    main --> observability : Boot, null or wired
-    main --> router : New with the bound Config, publisher and seam
-    main --> server : Run until a signal
+    main --> boot : Run
+    boot --> config : Load names the Config
+    boot --> queue : NewPublisher binds the SQS transport
+    boot --> observability : Boot, null or wired
+    boot --> router : New with the bound Config, publisher and seam
+    boot --> server : Run until a signal
     observability ..> router : Wire joins otelgin on the engine
     router --> paddle : the one face, composed
     note for observability "Wire type-switches on an unexported instrumenter - the null boot installs nothing, the engine stays identical"
     note for router "the read bound is clamped here - min of the env bound and the 256 KiB SQS ceiling"
 ```
 
-## The runtime model: sequential, deliberately
+## Runtime model
 
-There is **no executor, no worker pool, no connection machinery — anywhere**. The request path is strictly sequential: read → verify → gate → parse → enqueue → answer. Concurrency exists outside the process (Lambda instances, container replicas), never inside it.
+Sequential per request: read → verify → gate → parse → enqueue → answer. No executor, worker pool, or app-side queue anywhere; concurrency is instances (containers/Lambda), never in-process.
 
-- **The publish budget (5 s)** bounds every enqueue: `context.WithTimeout` wraps the one `SendMessage`, and a deadline maps to 503 with `Retry-After` at the budget's ceil. If SQS actually accepted the message before the deadline, the dedup id makes the ambiguity harmless ([Delivery](delivery.md)).
-- **Health is a boot signal, not a runtime check.** `ready` means boot validation passed — config, credentials, queue URL. There is no broker connection to poll, so there is nothing to check at request time.
+- **Publish budget** (`PUBLISH_BUDGET`, 5 s default): `context.WithTimeout` bounds the one `SendMessage`. Expiry → 503 with `Retry-After` = budget ceil. If SQS accepted before the deadline, the dedup id makes the ambiguity harmless ([Delivery](delivery.md)).
+- **Probes check nothing.** `/health` and `/ready` always answer 200 once the process serves HTTP; boot validation (config, credentials, queue URL) already passed or the process never started. There is no broker connection to poll.
 
-## The boot and shutdown lifecycle
+## Boot and shutdown
 
 ```mermaid
 graph LR
@@ -176,24 +180,23 @@ graph LR
     FAIL --> EXIT
 ```
 
-Nothing is re-resolved per request: the config, the publisher, and the observability build all exist before the router serves anything, and on SIGTERM the drain guarantees in-flight enqueues finish inside the budget before exit.
+Shutdown then drains observability (15 s boot budget; see [Observability](observability.md)).
 
-## The deployment front door
+## Deployment target: Lambda behind API Gateway
 
-AWS Lambda behind API Gateway, synchronous proxy integration — the same container image the local runtime uses, fronted by the Lambda Web Adapter, so the app, its config planes, and its tests stay unmodified across runtimes. The door shapes the numbers:
+The Dockerfile copies the Lambda Web Adapter into the same image compose runs; inert outside Lambda (`AWS_LWA_PORT=8080`, readiness path `/api/v1/ready`). Target settings from the [specification](../../specification/requirements.md):
 
 | Knob | Value | Why |
 |------|-------|-----|
-| Memory | 512 MB | constant-time HMAC over ≤ 256 KiB plus one `SendMessage` — no CPU-hungry phase |
-| Function timeout | 10 s | above the 5 s budget, so the shaped 503 wins the race (a platform timeout would be an opaque 502) |
-| API GW integration timeout | ≤ 29 s | above both; far under Lambda's 6 MB invocation ceiling at this service's body sizes |
-| Cold starts | sub-second go binary + ~100 ms secrets fetch | invisible against webhook budgets; accepted |
+| Memory | 512 MB | HMAC over ≤ 256 KiB plus one `SendMessage` |
+| Function timeout | 10 s | Above the 5 s budget, so the shaped 503 beats an opaque platform timeout |
+| API GW integration timeout | ≤ 29 s | Above both |
 
-## Canned probes
+## Probes
 
-| Path | Healthy answer |
-|------|----------------|
+| Path | Answer |
+|------|--------|
 | `GET /api/v1/health` | 200 `{"status":"ok"}` |
 | `GET /api/v1/ready` | 200 `{"status":"ready"}` |
 
-Both are open endpoints and stay identical across runtimes, so callers can rely on them. Lambda has no probes — the platform owns availability — and they stay in the contract for local parity.
+Open endpoints (no signature), identical in every runtime. Lambda has no probes — the platform owns availability; they stay for local parity.

@@ -10,7 +10,7 @@ Use this file for config changes and refused-boot diagnosis. Config resolves onc
 ## Dev plane
 
 - Merge in this order: dotenv file values first, process environment second. The process environment wins per key, including an exported empty value.
-- Read the default dotenv file from `infra/.env` relative to the working directory. A missing default file is an empty plane; boot continues on environment values alone. `make run` sources `infra/environments/.env` into the shell and compose injects that file through `env_file`; those injections mask the default path, and a direct `go run ./cmd/api` reads no env file unless `infra/.env` exists.
+- Read the default dotenv file from `infra/environments/.env` relative to the working directory. A missing default file is an empty plane; boot continues on environment values alone. `make run` sources the same file into the shell and compose injects it through `env_file`; a direct `go run ./cmd/api` from the service root reads it when present.
 
 ## Dotenv grammar
 
@@ -69,7 +69,7 @@ An unreachable Redis is neither: `Resolve` accepts the shaped endpoint, cache se
 - Wrap every config failure once in `*config.ConfigError` at `Load`. The process exits on that error.
 - Never echo a credential value in an error. `API_KEY`, `MONGO_URI`, and `NEW_RELIC_LICENSE_KEY` failures name the key and the rule only. Raw values may be echoed for `PORT`, the sample ratio, and rate-limit maxes.
 - Ignore plane keys with no `Config` field. Unknown keys never fail `Resolve`.
-- Error text naming `make secrets-apply` is stale: no such target exists in `Makefile` or `mk/`. Re-apply through Orbit.
+- Error text names the Orbit apply command for plane fixes (`go run ./cmd/orbit apply --plane <floci|aws> chats-secrets` from `tools/orbit`). No `make secrets-*` target exists.
 
 ## Provisioning
 

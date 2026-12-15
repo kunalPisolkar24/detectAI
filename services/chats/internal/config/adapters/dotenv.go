@@ -16,7 +16,7 @@ type DotEnvAdapter struct {
 func NewDotEnvAdapter(path string) (*DotEnvAdapter, error) {
 	explicit := path != ""
 	if !explicit {
-		path = filepath.Join("infra", ".env")
+		path = filepath.Join("infra", "environments", ".env")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {

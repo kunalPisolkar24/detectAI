@@ -1,15 +1,13 @@
 # Observability
 
-The service exports logs, traces, and metrics — or nothing at all. There is no metrics endpoint and no partial state in between: the whole build is switched by one env var, `OTEL_EXPORTER_OTLP_ENDPOINT`.
+Logs, traces, and metrics — or nothing. One env var switches the whole build: `OTEL_EXPORTER_OTLP_ENDPOINT`. No metrics endpoint, no partial state.
 
 ## The gate
 
 | Endpoint setting | What boots |
 |------------------|------------|
-| unset | `NullTelemetry` — no SDK objects, every call a no-op |
-| set | the full OTel pipeline; requires `NEW_RELIC_LICENSE_KEY` (≥16 chars) or **the boot fails** |
-
-Unset is a legitimate configuration, not a degraded one — every layer keeps exactly one code path because the null build implements the same seam as the wired one.
+| unset/blank | `NullTelemetry` — no SDK objects, every call a no-op |
+| set | full OTel pipeline; requires `NEW_RELIC_LICENSE_KEY` ≥ 16 chars, else **boot fails** |
 
 ```mermaid
 graph TB
@@ -23,43 +21,37 @@ graph TB
 
 ## Push, not pull
 
-One pipeline, three signals: traces, metrics, and logs go straight to New Relic's native OTLP endpoint, authenticated with the ingest license key in the `api-key` header — never a user API key. HTTP/protobuf with gzip, 15 s metric cadence, delta temporality for counters and histograms, parent-based sampling at `OTEL_TRACE_SAMPLE_RATIO`.
+Traces, metrics, logs go to New Relic's OTLP endpoint over HTTP/protobuf + gzip, authenticated with the ingest license key in the `api-key` header. Metrics export every 15 s, delta temporality for counters/histograms, parent-based trace sampling at `OTEL_TRACE_SAMPLE_RATIO`. Resource labels are stamped by the service itself: `service.name`, `service.version`, `deployment.environment` + `deployment.environment.name` (from `ENV_TYPE`). Export is fire-and-forget — a failed batch never becomes a 5xx.
 
-The service owns its resource labels (`service.name`, `service.version`, `deployment.environment` from `ENV_TYPE`) because it is not in the collector path. Export is fire-and-forget from the request path: a failed batch never becomes a 5xx.
+## Metric inventory
 
-## The metric inventory
-
-Names are a contract — a rename is a dashboard migration, not an edit.
+Names are a contract — a rename is a dashboard migration, not an edit. Defined in `internal/platform/observability/otel/constants.go`.
 
 | Instrument | Type | Attributes | Counts |
 |------------|------|------------|--------|
 | `chats_rpc_requests_total` | Counter | `procedure`, `code` | every RPC answered, ok or failed |
 | `chats_rpc_errors_total` | Counter | `procedure`, `code` | every non-ok code |
 | `chats_rpc_duration_seconds` | Histogram | `procedure` | RPC wall time |
-| `chats_cache_operations_total` | Counter | `operation`, `result` | cache reads, writes, invalidations |
+| `chats_cache_operations_total` | Counter | `operation`, `result` | cache reads (hit/miss), writes, invalidations, negative-marker ops (`negative`, `put_negative`, `clear_negative`) |
 | `chats_cache_operation_duration_seconds` | Histogram | `operation` | cache operation cost |
-
-Negative-marker lookups and writes are recorded under the `negative`, `put_negative` and `clear_negative` operation values — additive labels on the existing metric, so dashboards keep working.
 | `chats_datastore_operations_total` | Counter | `operation`, `result` | one per repository call |
 | `chats_datastore_operation_duration_seconds` | Histogram | `operation` | Mongo call cost |
 | `chats_rate_limit_refusals_total` | Counter | `scope` | exhausted burst budgets |
 | `chats_validation_rejections_total` | Counter | `field` | rejected payload fields |
 
-The last three earn their keep: a cache fault is absorbed, so the RPC code stays `ok`; the RPC code says `resource_exhausted` or `invalid_argument` but not which scope or field was responsible.
+Cache faults are absorbed, so the RPC code stays `ok` — the `operation`/`result` labels are how a degrading Redis shows up. Likewise `scope`/`field` pinpoint limiter and validation refusals the code alone cannot.
 
 ## Where each record is taken
 
-Each layer records the facts it owns.
-
 | Layer | Site | Records |
 |-------|------|---------|
-| RPC | `internal/handlers/telemetry.go` | the procedure span, the answer's code |
-| Rate limit | `internal/handlers/ratelimit.go` | one counter per refusal |
-| Validation | `internal/services/chat.go` | the rejected field |
-| Cache | `internal/services/cache.go` | hit, miss, absorbed fault, and cost |
-| Datastore | `internal/repository/*.go` | the outcome's class and the cost |
+| RPC | `internal/handlers/interceptors/telemetry/telemetry.go` | procedure span, answer code |
+| Rate limit | `internal/handlers/interceptors/ratelimit/ratelimit.go` | one counter per refusal |
+| Validation | `internal/services/chat/chat.go` (`reject`) | rejected field |
+| Cache | `internal/services/chat/cache.go` | hit/miss/error, absorbed fault, cost |
+| Datastore | `internal/repository/chat/*.go` | outcome class (`ok`/`not_found`/`conflict`/`invalid_cursor`/`unavailable`/`error`), cost |
 
-The telemetry interceptor runs **outermost**, so refusals from auth and the limiter are counted too. It settles the verdict on the way out, so a panic still closes the span and counts as `internal` before the panic is re-raised for `gin.Recovery`.
+Telemetry is outermost, so auth and limiter refusals count too. A panic still closes the span and counts as `internal` before re-raising to `gin.Recovery`.
 
 ## One RPC, as signals
 
@@ -84,8 +76,6 @@ sequenceDiagram
 
 ## The seam
 
-`internal/platform/observability` is one facade the whole service mounts. No OTel type crosses it — every layer calls the `Telemetry` interface, and the service packages hold that interface so they never import the SDK.
-
 ```mermaid
 classDiagram
     class Telemetry {
@@ -106,7 +96,9 @@ classDiagram
     note for NullTelemetry "same seven methods, zero cost - one code path in every layer"
 ```
 
-## The adapters up close
+`internal/platform/observability` is the facade. No OTel type crosses it; service packages hold the `Telemetry` interface and never import the SDK.
+
+## Adapters
 
 ```mermaid
 classDiagram
@@ -151,13 +143,13 @@ classDiagram
 
 ## Traces and logs
 
-`otelgin` frames the HTTP route span; it is registered before `gin.Recovery` so a panic is bracketed. It cannot split procedures apart — the Connect handler sits on one wildcard route — so `http.route` reads `/chats.v1.ChatService/*any`. The procedure's own span comes from the interceptor and carries `rpc.system=connect_rpc`, `rpc.service`, `rpc.method`, and the code on failed spans.
+`otelgin` frames the HTTP route span (registered before `gin.Recovery` so a panic is bracketed). The Connect handler sits on one wildcard route, so `http.route` reads `/chats.v1.ChatService/*any`; the procedure span from the interceptor carries `rpc.system=connect_rpc`, `rpc.service`, `rpc.method`, and `rpc.connect_rpc.error_code` on failures.
 
-The boot registers the global `TraceContext` propagator; without it every request starts an orphan trace and parent-based sampling has no parent to honour. The global tracer provider is set to the one it started, so anything reaching for `otel.Tracer` lands in this pipeline. The global meter provider stays unset on purpose — otelgin would emit its own `http.server.*` metrics and break the nine-instrument inventory.
+Boot registers the global `TraceContext` propagator and the global tracer provider. The global **meter** provider stays unset on purpose — otelgin would emit its own `http.server.*` metrics and break the nine-instrument inventory.
 
-`log/slog` stays the stdout logger: JSON, unchanged. The boot tees every record to stdout **and** the OTLP bridge, with the request context attached, so each line is a link into the trace that produced it rather than a line beside it.
+`slog` stays the stdout logger (JSON, unchanged) and is teed to the OTLP bridge with request context attached.
 
-## Next Steps
+## See also
 
-- **[Configuration](../getting-started/configuration.md)** — the OTel key table
-- **[Testing](../guides/testing.md)** — how the gate and the recordings are tested
+- [Configuration](../getting-started/configuration.md) — OTel keys
+- [Testing](../guides/testing.md)

@@ -4,7 +4,7 @@ help-local:
 	@echo "Local commands (mk/local.mk):"
 	@echo "  tidy      resolve and update go.mod/go.sum"
 	@echo "  vet       go vet ./..."
-	@echo "  env       create .env from .env.example if missing"
+	@echo "  env       create infra/environments/.env from infra/environments/.env.example if missing"
 	@echo "  run       run the API locally on the dev plane (infra/environments/.env seeds the shell; the datastore and AWS endpoints are repainted to localhost for the host)"
 	@echo ""
 

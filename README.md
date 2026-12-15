@@ -32,9 +32,9 @@ graph TB
 |---------|----------|------|------|
 | **Web** | TypeScript (Next.js 15) | Frontend, BFF, auth, UI | [docs](apps/web/docs/README.md) |
 | **Inference** | Python (gRPC) | Dual ONNX model inference | [docs](services/inference/README.md) |
-| **Chats** | Go (gRPC) | Chat storage, streaming, background worker | [docs](services/chats/docs/README.md) |
+| **Chats** | Go (gRPC) | Chat storage, streaming, background worker | [docs](services/chats/README.md) |
 | **Document Parser** | Python (FastAPI) | Text extraction from PDF/DOCX/TXT | [docs](services/document-parser/README.md) |
-| **Payment Webhook** | Go | Paddle webhook validation, SQS forwarding | [docs](services/payment-webhook/docs/README.md) |
+| **Payment Webhook** | Go | Paddle webhook validation, SQS forwarding | [docs](services/payment-webhook/README.md) |
 | **Workers** | TypeScript (Bun) | Payments, analytics, cron processing | [docs](services/workers/docs/README.md) |
 | **Terraform** | HCL | AWS infrastructure (RDS, DocumentDB, ElastiCache, MQ) | [docs](iac/infra/docs/README.md) |
 
@@ -122,9 +122,9 @@ Each component has its own documentation in `docs/`. Start with the quickstart f
 |-----------|-------------|-----------|
 | Web App | [Quickstart](apps/web/docs/getting-started/quickstart.md) | [Index](apps/web/docs/README.md) |
 | Inference | [Quickstart](services/inference/docs/getting-started/quickstart.md) | [Index](services/inference/README.md) |
-| Chats | [Quickstart](services/chats/docs/getting-started/quickstart.md) | [Index](services/chats/docs/README.md) |
+| Chats | [Quickstart](services/chats/docs/getting-started/quickstart.md) | [Index](services/chats/README.md) |
 | Document Parser | [Quickstart](services/document-parser/docs/getting-started/quickstart.md) | [Index](services/document-parser/README.md) |
-| Payment Webhook | [Quickstart](services/payment-webhook/docs/getting-started/quickstart.md) | [Index](services/payment-webhook/docs/README.md) |
+| Payment Webhook | [Quickstart](services/payment-webhook/docs/getting-started/quickstart.md) | [Index](services/payment-webhook/README.md) |
 | Workers | [Quickstart](services/workers/docs/getting-started/quickstart.md) | [Index](services/workers/docs/README.md) |
 | Infrastructure | [Quickstart](iac/infra/docs/getting-started/quickstart.md) | [Index](iac/infra/docs/README.md) |
 | Terraform | [README](iac/infra/terraform/README.md) | [Docs](iac/infra/docs/concepts/terraform.md) |

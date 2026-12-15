@@ -52,7 +52,7 @@ func TestProdSourceFailsOnCollisions(t *testing.T) {
 			&fakePlane{values: map[string]string{"paddle_webhook_secret": "ssm-copy"}},
 			&fakePlane{values: map[string]string{"PADDLE_WEBHOOK_SECRET": "blob-value"}},
 		)
-		want := "config: key(s) seeded on both planes: paddle_webhook_secret; the secrets blob and the SSM prefix are disjoint by contract — remove the duplicates and re-apply (make secrets-apply)"
+		want := "config: key(s) seeded on both planes: paddle_webhook_secret; the secrets blob and the SSM prefix are disjoint by contract — remove the duplicates and re-apply the payment-webhook-secrets component through Orbit (see docs/guides/secrets.md)"
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v, want the disjointness failure", err)
 		}

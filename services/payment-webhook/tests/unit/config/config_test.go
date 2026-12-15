@@ -474,10 +474,10 @@ func TestLoadEndToEnd(t *testing.T) {
 		t.Setenv("PADDLE_WEBHOOK_SECRET", testPaddleSecret)
 		t.Setenv("QUEUE_URL", testQueueURL)
 		t.Chdir(t.TempDir())
-		if err := os.MkdirAll("infra", 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join("infra", "environments"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join("infra", ".env"), []byte("not a dotenv line\n"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join("infra", "environments", ".env"), []byte("not a dotenv line\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
@@ -514,14 +514,14 @@ func TestLoadEndToEnd(t *testing.T) {
 
 func writeEnvPlane(t *testing.T) {
 	t.Helper()
-	if err := os.MkdirAll("infra", 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join("infra", "environments"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	plane := "PORT=9137\nDRAIN_TIMEOUT=12s\nPADDLE_WEBHOOK_SECRET=" + testPaddleSecret +
 		"\nMAX_BODY_BYTES=2048" +
 		"\nQUEUE_URL=" + testQueueURL + "\nPUBLISH_BUDGET=7s" +
 		"\nOTEL_TRACE_SAMPLE_RATIO=0.5\n"
-	if err := os.WriteFile(filepath.Join("infra", ".env"), []byte(plane), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join("infra", "environments", ".env"), []byte(plane), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

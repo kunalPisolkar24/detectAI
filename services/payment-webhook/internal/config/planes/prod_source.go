@@ -34,7 +34,7 @@ func NewProdSource(parameters, secrets Plane) (*ProdSource, error) {
 	if len(overlap) > 0 {
 		sort.Strings(overlap)
 		return nil, fmt.Errorf(
-			"config: key(s) seeded on both planes: %s; the secrets blob and the SSM prefix are disjoint by contract — remove the duplicates and re-apply (make secrets-apply)",
+			"config: key(s) seeded on both planes: %s; the secrets blob and the SSM prefix are disjoint by contract — remove the duplicates and re-apply the payment-webhook-secrets component through Orbit (see docs/guides/secrets.md)",
 			strings.Join(overlap, ", "))
 	}
 	values := make(map[string]string, len(blob)+len(tree))

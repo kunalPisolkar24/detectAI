@@ -8,7 +8,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 - Set a real `API_KEY` of at least 16 characters in `infra/environments/.env` after `make env`. `MONGO_URI`, `REDIS_ENDPOINT`, and the AWS endpoint overrides in the template are container-shaped.
 - `make db-up` starts the shared local MongoDB stack and `make cache-up` starts the shared local Redis stack. A running instance stays untouched; `db-down` keeps the Mongo volume and `cache-down` drops the ephemeral cache.
 - `make run` sources `infra/environments/.env` into the shell, repaints `host.docker.internal` to `localhost` in `MONGO_URI`, `REDIS_ENDPOINT`, and both AWS endpoint overrides, and runs `go run ./cmd/api`. The repaint lets one env file serve host runs and containers.
-- Read no dotenv file on a direct `go run ./cmd/api` unless `infra/.env` exists in the working directory. See [config](config.md) for the default path rule.
+- A direct `go run ./cmd/api` from the service root reads `infra/environments/.env` when present. See [config](config.md) for the default path rule.
 
 ## First checks
 
@@ -45,7 +45,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 | Sample ratio error | Ratio outside `(0, 1]`, including `NaN` | Set a ratio in the interval; restart |
 | Mongo connect error | No answer inside the 10s boot budget, retrying every 500ms | Start MongoDB or fix `MONGO_URI`; restart |
 | Region error on prod | No region resolves through the SDK default chain | Set `AWS_REGION` in the environment; restart |
-| Dotenv malformed error | A line without `=` in `infra/.env` | Fix the named line; restart |
+| Dotenv malformed error | A line without `=` in `infra/environments/.env` | Fix the named line; restart |
 | Overlap error on prod | One key seeded in both prod planes | Remove the duplicate seed, re-apply through Orbit, restart |
 | Secrets or SSM fetch error on prod | Plane read failed at construction, or a `SecureString` in the SSM tree | Fix the plane through Orbit; restart |
 
@@ -54,7 +54,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 | Target | File |
 |---|---|
 | Local app shell | `infra/environments/.env`, from `.env.example`, via `make run` |
-| Direct `go run` dotenv plane | `infra/.env` in the working directory, when present |
+| Direct `go run` dotenv plane | `infra/environments/.env` in the working directory, when present |
 | Docker app | `infra/environments/.env` through compose `env_file` |
 | Load rig and e2e rig | `infra/environments/.env.load`, from `.env.load.example` |
 | AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac` skill |

@@ -1,38 +1,38 @@
 # Quick Start
 
-Get the service running locally, then publish your first signed webhook. The whole loop is `make env` → `make queue-up` → `make run`.
+Local loop: `make env` → `make queue-up` → `make run` → probes → one signed webhook. All commands run from `services/payment-webhook/`.
 
 ## Steps
 
-1. **Create the env file** — copies `infra/environments/.env.example` to `infra/environments/.env` if missing:
+1. **Create the env file** (copies the template only if missing):
 
    ```sh
    make env
    ```
 
-2. **Set a real webhook secret** by editing `infra/environments/.env` — the boot enforces one rule: the value must be at least 16 characters (yes, the example placeholder legalistically passes that floor, which is exactly why it pays to replace it before anything real listens):
+2. **Set the webhook secret** in `infra/environments/.env` — boot requires ≥ 16 characters (the template placeholder passes legally; replace it for anything real). Paddle's dashboard signs with this same string; see [Secrets](../guides/secrets.md).
 
    ```ini
    PADDLE_WEBHOOK_SECRET=my-secret-16-chars-min
    ```
 
-   In Paddle's dashboard this is the value the webhook destination pairs with — real traffic signs with the same string. The [secrets guide](../guides/secrets.md) covers where credentials live properly.
-
-3. **Start the SQS emulator** — a local ElasticMQ on port 9324 (dashboard on 3001):
+3. **Start the SQS emulator** — ElasticMQ on :9324, UI on :3001:
 
    ```sh
    make queue-up
    ```
 
-   `QUEUE_URL` and `AWS_ENDPOINT_URL_SQS` in `infra/environments/.env` are written container-shaped (`host.docker.internal:9324`); host runs get both repainted to `localhost` automatically by `make run`.
+   `QUEUE_URL`/`AWS_ENDPOINT_URL_SQS` in the template are container-shaped (`host.docker.internal:9324`).
 
-4. **Run the service:**
+4. **Run** — sources `.env`, repaints both URLs to `localhost`, serves :8080:
 
    ```sh
    make run
    ```
 
-5. **Verify with the probes** (no signature needed):
+   A direct `go run ./cmd/api` skips the repaint (and the sourcing — it reads `infra/environments/.env` itself, working-directory relative). On a host without `host.docker.internal` resolving, export localhost URLs first or just use `make run`.
+
+5. **Probes** (no signature needed):
 
    ```sh
    curl http://localhost:8080/api/v1/health
@@ -41,7 +41,7 @@ Get the service running locally, then publish your first signed webhook. The who
    # {"status":"ready"}
    ```
 
-6. **Publish your first signed webhook** — sign `<ts>:<raw body>` with the secret:
+6. **Publish a signed webhook** — sign `<ts>:<raw-body>` with the secret from step 2 (template default shown):
 
    ```sh
    SECRET=paddle-change-me-16-chars
@@ -56,16 +56,16 @@ Get the service running locally, then publish your first signed webhook. The who
    # {"status":"queued"}
    ```
 
-   The emulator UI on `localhost:3001` now shows the message in `payment_events.fifo`, grouped under `subscription:sub_001`. Per Paddle's own schema, `canceled` takes a single `l`, exactly as Paddle's lifecycle events spell it.
+   The emulator UI (`localhost:3001`) shows the message in `payment_events.fifo`, group `subscription:sub_001`.
 
-## The first-run path
+## First-run path
 
 ```mermaid
 graph LR
     START(["start"]) --> ENV["make env<br/>creates infra/environments/.env"]
     ENV --> KEY["edit PADDLE_WEBHOOK_SECRET<br/>minimum 16 characters"]
     KEY --> QUEUE["make queue-up<br/>SQS emulator on :9324"]
-    QUEUE --> RUN["make run<br/>gin on :8080"]
+    QUEUE --> RUN["make run<br/>service on :8080"]
     RUN --> PROBE["curl health + ready"]
     PROBE --> HOOK["curl the paddle webhook<br/>with a computed signature"]
     HOOK --> END(["end: the event sits in the queue"])
@@ -80,17 +80,11 @@ curl http://localhost:8080/api/v1/health
 make down
 ```
 
-The compose stack reads `infra/environments/.env` wholesale, so the same config drives both ways of running — and the container reaches the emulator over `host.docker.internal` without any repainting.
+Compose reads `infra/environments/.env` (`env_file`); inside the container `host.docker.internal` reaches the emulator, so no repaint is needed. Full index: `make help`.
 
-## Next Steps
+## Next
 
-- **[Configuration](configuration.md)** — what every key does and what happens when one is wrong
-- **[Validation](../concepts/validation.md)** — why a body can earn 413, 400, 401, or 422
-- **[HTTP API](../reference/http-api.md)** — the full request/response contract
-
-| Command | What it does |
-|---------|--------------|
-| `make help` | the full command index |
-| `make test` | the full go suite |
-| `make logs` | follow docker logs |
-| `make down` | stop the docker stack |
+- **[Configuration](configuration.md)** — every key and failure mode
+- **[Validation](../concepts/validation.md)** — why a body earns 413/400/401/422
+- **[HTTP API](../reference/http-api.md)** — the full contract
+- **[Make Commands](../reference/make.md)** — every target

@@ -1,15 +1,15 @@
 # Testing
 
-Three layers, each answering a different question. The rule that keeps them honest: **unit tests hold pure logic with fakes; integration tests drive the real AWS planes; the load rig sends real traffic** — three trees with a hard boundary between them.
+Three layers: unit (pure logic, fakes) · integration (real AWS-shaped planes) · load (real traffic).
 
 | Question | Layer | Command |
 |----------|-------|---------|
-| Does this function do the right math? | unit | `make test-unit` |
-| Does the prod plane really read what seeding writes? | integration | `make test-integration` |
-| Does the delivery really cross the queue as promised? | integration | `make test-integration` |
-| How does the service behave under traffic? | load | `make load-test` / `make load-e2e` |
+| Does this function do the right thing? | unit | `make test-unit` |
+| Does the prod plane read what seeding writes? | integration | `make test-integration` |
+| Does delivery really cross the queue? | integration | `make test-integration` |
+| Behaviour under traffic? | load | `make load-test` / `make load-e2e` |
 
-`make test` runs unit + integration together. Green means exit 0; `go test` and k6 alike propagate failures to the shell.
+`make test` = unit + integration. Exit 0 = green.
 
 ```mermaid
 graph TB
@@ -20,46 +20,46 @@ graph TB
     CH -->|"the service under traffic"| L["make load-env<br/>then load-test or load-e2e"]
     U --> G{"exit 0?"}
     I --> G
+    Q --> G
     L --> G
     G -->|"yes"| PASS["green: move on"] --> END(["end"])
     G -->|"no"| FAIL["read the failing case,<br/>fix, rerun"] --> END
 ```
 
-## Unit — fast and faked
+## Unit — `make test-unit` (no Docker)
 
-One folder per component, black-box over the exported API. The suite pins the semantics the integration and load layers build on: the read bound's legality at exactly `max`, the signature classes, the envelope gate's verdicts, the ladder's rungs, the budget mapping, and the SQS fault codes.
+Black-box over exported APIs, one folder per component:
 
 | Folder | Covers |
 |--------|--------|
-| `tests/unit/config/` | the dotenv grammar, env-over-file, the flick wiring, `Resolve`, the prod planes through fakes |
-| `tests/unit/platform/validator/` | bounded-read vectors; signature classes — fresh, stale, future, tampered, malformed fragments |
-| `tests/unit/handlers/` | the face's status matrix — 200/400/401/413/422/503/500 over the real validator and a fake queue |
-| `tests/unit/router/` | the mounting, the signed publish-through, the 256 KiB ceiling clamp |
-| `tests/unit/platform/queue/` | the ladder vectors, dedup fallback, budget mapping, FIFO message shape, fault mapping |
-| `tests/unit/platform/observability/` | null vs wired boot, resource identity, the delta wire shape — against an in-process OTLP receiver |
-| `tests/unit/app/boot/`, `app/server/` | composition root, wiring, lifecycle and graceful drain |
+| `tests/unit/config/` | dotenv grammar, env-over-file, default path `infra/environments/.env`, flick wiring, `Resolve`, prod planes via fakes |
+| `tests/unit/platform/validator/` | bounded-read vectors; signature classes (fresh/stale/future/tampered/malformed) |
+| `tests/unit/handlers/` | status matrix 200/400/401/413/422/503/500 over the real validator + fake queue |
+| `tests/unit/router/` | mounting, signed publish-through, 256 KiB clamp |
+| `tests/unit/platform/queue/` | group ladder, dedup fallback, budget mapping, FIFO shape, fault mapping |
+| `tests/unit/platform/observability/` | null vs wired boot, resource identity, delta wire shape against an in-process OTLP receiver |
+| `tests/unit/app/boot/`, `app/server/` | composition root, lifecycle, graceful drain |
 
-Two orderings the handler matrix exists to prove: an oversize body with a garbage signature still answers **413** (the bound precedes auth), and an unsigned envelope violation answers **401**, never 422 (auth precedes the gate).
+Pinned orderings: oversize + garbage signature → **413** (bound before auth); unsigned envelope violation → **401**, never 422 (auth before gate).
 
-## Integration — the prod planes against real AWS shape
+## Integration — `make test-integration`
 
-`tests/integration/config` drives the prod read path through the seeded floci emulator (`:4566`) — the Secrets Manager blob and the SSM tree exactly as `make secrets-apply` ages them. It skips (not fails) when the emulator is down, so a green `make test` needs no running stack.
-
-`tests/integration/platform/queue` boots the whole app face against a live ElasticMQ: testcontainers starts the emulator (same `1.7.1` image and queue/conf shape as the shared dev fabric), the harness assembles config → SQS adapter → router exactly as `cmd/api` does, and drives real signed posts through HTTP. The rows it owns are the delivery contract the fakes cannot see: the body arriving byte-for-byte with its ids on message attributes, the group ladder landing on `MessageGroupId`, dedup collapsing repeats, in-group FIFO order, the 250 KiB / 256 KiB sizing edges, the full rejection matrix leaving the queue sealed, and a stopped emulator earning the outage verdict — 503 + `Retry-After`, the verdict Paddle retries on. It skips when Docker is absent, same grammar as the floci skip.
+- `tests/integration/config` — prod planes against the seeded floci emulator (`:4566`): the Secrets Manager blob and SSM tree exactly as Orbit's `payment-webhook-secrets` component seeds them (see [Secrets](secrets.md)). Skips (not fails) when floci is unreachable, `infra/environments/.env` is missing, or the secret is not seeded yet, so `make test` needs no running stack.
+- `tests/integration/platform/queue` — testcontainers starts ElasticMQ (`softwaremill/elasticmq-native:1.7.1`, conf mirroring `iac/infra/docker/elasticmq/elasticmq.conf`); the harness assembles config → SQS adapter → router as `cmd/api` does and drives signed HTTP posts. Owns: body byte-for-byte + attributes, group ladder on `MessageGroupId`, dedup collapse, in-group FIFO order, 250 KiB/256 KiB edges, full rejection matrix leaving the queue sealed, stopped emulator → 503 + `Retry-After`. Skips when Docker is absent.
 
 ## Coverage
 
-`make coverage` runs unit + integration with `-coverpkg=./internal/...` and prints the total. `make coverage-unit` needs no Docker. `make coverage-check` fails under **95%**, and `make coverage-html` writes the browsable report. CI enforces the gate on pull requests into `main` and `staging`; `dev` runs no CI.
+`make coverage` = unit + integration with `-coverpkg=./internal/...` (needs Docker), prints total. `make coverage-unit` needs no Docker. `make coverage-check` fails below **95%** (also the CI gate). `make coverage-html` writes `coverage.html`.
 
-## Load + e2e — traffic, not tests
+## Load + e2e — `make load-*`
 
-k6 suites under `tests/load/`. One file — `infra/environments/.env.load` (copy the template `.env.load.example`) — configures *everything*, `SCENARIO` included; there are no CLI overrides, so one edit re-arms the runner. The [full rig manual](../../tests/load/README.md) lives beside the scenarios; this page is the map.
+k6 under `tests/load/`. Single lever: `infra/environments/.env.load` (template `.env.load.example`), `SCENARIO` line included; no CLI overrides. Full manual: [tests/load/README.md](../../tests/load/README.md).
 
 ```sh
 make load-env        # create infra/environments/.env.load from the example
-make load-test       # container rig: service + k6 on an isolated network
-make load-e2e        # k6 alone, against whatever API_URL names
-make load-down       # tear the rig down
+make load-test       # container rig: service + k6, isolated network (queue = running emulator)
+make load-e2e        # k6 only, against API_URL in .env.load
+make load-down       # tear down rig + e2e leftovers
 ```
 
 ```mermaid
@@ -73,33 +73,19 @@ graph LR
     VERDICT -->|"breach"| RED["non-zero exit:<br/>the run fails"] --> END
 ```
 
-### The two scenarios
-
 | Scenario | Shape | Pass criteria |
 |----------|-------|---------------|
-| `smoke` | 1 VU, 1 iteration: health, one 200 per profile, the advisory row, the full rejection matrix | every request asserts its exact answer |
-| `load` | `ramping-arrival-rate` shaped by `STAGES` — a ramp, a spike, or a `4h:2` soak (data, not code) | `p95 < 1000 ms`, `p99 < 2000 ms`, success ≥ 99% |
+| `smoke` | 1 VU, 1 iteration: health, one 200 per profile, advisory row, full rejection matrix | every request asserts its exact answer |
+| `load` | `ramping-arrival-rate` shaped by `STAGES` (ramp/spike/soak = data) | `p95 < 1000 ms`, `p99 < 2000 ms`, success ≥ 99% |
 
-The smoke matrix maps the guards one to one: missing, stale, wrong-secret, and malformed signatures (401); an oversized raw body (413); then the gate's 422s — missing `event_id`, null `data`, non-RFC3339 `occurred_at`, and a body that never parses. A readiness `503` during load is recorded as backpressure, not a failure.
+Smoke matrix: missing/stale/wrong-secret/malformed signature (401); oversize body (413); envelope 422s (missing `event_id`, null `data`, non-RFC3339 `occurred_at`, unparseable body). A readiness 503 during load counts as backpressure, not failure. Service verifies with `.env`'s secret; k6 signs with `.env.load`'s — they must match (template defaults agree).
 
-Subtlety: the service verifies with `infra/environments/.env`'s secret while k6 signs with `.env.load`'s — the two files must carry the same value, and the defaults agree.
+Profiles (bodies built at run time, unique `event_id` per iteration, 64-slot subscription pool): small/mid/large 200 B→64 KiB → 200; near-limit ~250 KiB → 200; oversize ~284 KiB → 413.
 
-### The profiles
+Knobs (`.env.load`, defaults in `tests/load/lib/config.js`): `SCENARIO`, `STAGES`/`MAX_VUS`, `WEBHOOK_LOAD_PROFILES`, `WEBHOOK_LOAD_EVENT_TYPES`, `WEBHOOK_LOAD_POOL`, `WEBHOOK_LOAD_REQUEST_TIMEOUT`, `API_URL`/`PADDLE_WEBHOOK_SECRET`, `WEBHOOK_LOAD_P95_MS`/`P99_MS`/`MIN_SUCCESS_RATE`. `API_URL` empty defaults to `http://payment-webhook:8080` (rig service name).
 
-Every body is built at run time — deterministic Paddle-shaped envelopes padded to target, no RNG, no corpus — with unique `event_id`s per iteration so queue dedup never collapses the traffic, and a 64-slot subscription pool fanning the group keys out.
+## Next
 
-| Profile | Target | Wire answer at the default boot |
-|---------|--------|---------------------------------|
-| small / mid / large | 200 B → 64 KiB | 200 queued |
-| near-limit | ~250 KiB | 200 queued — under the 256 KiB ceiling |
-| oversize | ~284 KiB | 413 under every boot |
-
-### The knobs
-
-Knobs live in `infra/environments/.env.load` with built-in defaults: `SCENARIO` and `STAGES`/`MAX_VUS` shape the run, `WEBHOOK_LOAD_PROFILES` picks the mix, `WEBHOOK_LOAD_EVENT_TYPES` rotates the payload types, `WEBHOOK_LOAD_POOL` sizes the fan-out, `API_URL`/`PADDLE_WEBHOOK_SECRET` aim and arm the runner, and the `WEBHOOK_LOAD_P95_MS`/`P99_MS`/`MIN_SUCCESS_RATE` trio carries the budget.
-
-## Next Steps
-
-- **[HTTP reference](../reference/http-api.md)** — every status the suites assert, in one table
-- **[Configuration](../getting-started/configuration.md)** — the keys the different-bound boots move
-- **[Make Commands](../reference/make.md)** — the annotated target index
+- **[HTTP reference](../reference/http-api.md)** — every asserted status
+- **[Configuration](../getting-started/configuration.md)** — keys the different-bound boots move
+- **[Make Commands](../reference/make.md)** — target index

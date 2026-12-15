@@ -22,7 +22,7 @@ help-docker:
 	@echo "  db-down    mongo compose down (the volume and its data stay)"
 	@echo "  cache-up   start the local redis (a running one is left untouched; port lives in iac/infra/docker/redis/.env)"
 	@echo "  cache-down redis compose down (the cache is ephemeral — its contents go with it)"
-	@echo "  clean      down + db-down + cache-down + drop the mongo volume (the data goes with it)"
+	@echo "  clean      down + db-down + cache-down, dropping their volumes (the mongo data goes with it)"
 	@echo ""
 
 build:

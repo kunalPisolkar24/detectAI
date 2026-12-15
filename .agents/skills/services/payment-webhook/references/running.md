@@ -8,7 +8,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 - Set a real `PADDLE_WEBHOOK_SECRET` of at least 16 characters in `infra/environments/.env` after `make env`. The example placeholder passes the floor and signs nothing real.
 - `make queue-up` starts the shared ElasticMQ emulator from `iac/infra/docker/elasticmq/compose.yml`. A running emulator stays untouched; recreating it drops its in-memory queue state.
 - `make run` sources `infra/environments/.env` into the shell, repaints `QUEUE_URL` and `AWS_ENDPOINT_URL_SQS` from `host.docker.internal` to `localhost`, and runs `go run ./cmd/api`. The repaint lets one env file serve host runs and containers.
-- Read no dotenv file on a direct `go run ./cmd/api` unless `infra/.env` exists in the working directory. See [config](config.md) for the default path rule.
+- A direct `go run ./cmd/api` from the service root reads `infra/environments/.env` when present. See [config](config.md) for the default path rule.
 
 ## First checks
 
@@ -46,7 +46,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 | Endpoint gate error | OTel endpoint set, license key missing or under 16 characters | Seed `NEW_RELIC_LICENSE_KEY`, or blank the endpoint; restart |
 | Sample ratio error | Ratio outside `(0, 1]`, including `NaN` | Set a ratio in the interval; restart |
 | Region error on prod | No region resolves through the SDK default chain | Set `AWS_REGION` in the environment; restart |
-| Dotenv malformed error | A line without `=` in `infra/.env` | Fix the named line; restart |
+| Dotenv malformed error | A line without `=` in `infra/environments/.env` | Fix the named line; restart |
 | Overlap error on prod | One key seeded in both prod planes | Remove the duplicate seed, re-apply through Orbit, restart |
 | Secrets or SSM fetch error on prod | Plane read failed at construction | Fix the plane or the runtime role through Orbit, restart |
 
@@ -55,7 +55,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 | Target | File |
 |---|---|
 | Local app shell | `infra/environments/.env`, from `.env.example`, via `make run` |
-| Direct `go run` dotenv plane | `infra/.env` in the working directory, when present |
+| Direct `go run` dotenv plane | `infra/environments/.env` in the working directory, when present |
 | Docker app | `infra/environments/.env` through compose `env_file` |
 | Load rig and e2e rig | `infra/environments/.env.load`, from `.env.load.example` |
 | AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac` skill |

@@ -1,27 +1,27 @@
 # Cache
 
-Redis is a read-through overlay on MongoDB, never the source of truth. Chats keys live behind a `chats:` prefix on a shared instance — the GCRA limiter's keys are prefixed `rate:` by `redis_rate` — every key carries a TTL, and no cache fault can fail an RPC.
+Redis is a disposable read-through overlay. MongoDB is the source of truth. Keys carry the `chats:` prefix on a shared instance; the `redis_rate` limiter prefixes its keys `rate:`. A cache fault never fails an RPC.
 
-## The keys
+## Keys
 
 | Key pattern | Value | TTL | Serves | Invalidated by |
 |-------------|-------|-----|--------|----------------|
-| `chats:chat:<id>` | chat meta (owner, title, updated_at) | 10m | ownership check + `GetChat` | append, analysis, rename, delete |
+| `chats:chat:<id>` | chat meta (owner, title, timestamps) | 10m | ownership check + `GetChat` | append, analysis, rename, delete |
 | `chats:chat:<id>:head` | first ~50 messages + next cursor | 10m | first page of history | append, analysis, delete |
 | `chats:user:<id>:chats` | sidebar summaries, newest-first | 5m | `ListChats` | create, append, analysis, rename, delete |
-| `rate:chats:rate_limit:<id>:<scope>` | GCRA arrival time | up to one period | rate limiter | TTL only |
-| `chats:lock:<resource>` | fill lock token | `LOCK_TTL` (10s) | stampede protection | token-guarded `DEL` on release |
-| `chats:nf:user:<owner>:chat:<id>` | not-found marker | 1m | skip Mongo for an unknown chat | any successful write to that chat, or TTL |
+| `rate:chats:rate_limit:<id>:<scope>` | GCRA arrival time (TAT) | ≤ 1 period | rate limiter | TTL only |
+| `chats:lock:<resource>` | fill-lock token | `LOCK_TTL` (10s) | stampede protection | token-guarded `DEL` on release |
+| `chats:nf:user:<owner>:chat:<id>` | not-found marker (`"1"`) | 1m | skip Mongo for an unknown chat | successful write to that chat (or TTL) |
 
-Rate limiting uses `redis_rate`, a GCRA (leaky bucket) limiter backed by one atomic Lua script. Each scope holds a single theoretical-arrival-time value: capacity equals the configured per-minute budget, refilling continuously at `budget / minute`. There is no window edge to double-spend and no epoch-minute key churn. `budget` calls are allowed back-to-back; the next one waits one emission interval. The call carries a 250 ms deadline and fails open — see [Request Flow](request-flow.md).
+Rate limiting: `redis_rate` GCRA — one arrival-time value per owner+scope, burst = the configured per-minute budget, continuous refill at `budget/minute`. 250 ms deadline, fails open. See [Request Flow](request-flow.md).
 
-Every `store.Set` adds up to 15% random jitter to the TTL, the same avalanche guard the users service uses: keys written together do not expire in one instant. That covers chat meta, head pages, sidebar lists and negative markers. The limiter's TTL is set by `redis_rate` to the time until the bucket resets (at most one period) and fill locks keep exact TTLs — the latter must stay predictably longer than a source read.
+Every `store.Set` adds up to 15% random TTL jitter, so keys written together do not expire in one instant. Limiter TTL is bounded by `redis_rate` (≤ one period); fill locks keep the exact `LOCK_TTL`.
 
-A cold read is protected in two layers, the same way the users service protects its repository reads. An in-process `singleflight` group collapses duplicate calls for one resource before they reach Redis; the survivor takes the distributed lock, re-reads the cache, and only then fetches from Mongo. Other replicas contend on the lock with jittered backoff, then re-read the filled cache. A locker fault or exhausted retries falls through to the unprotected path, so Redis still never fails an RPC. Lock keys are distinct for chat meta, the head page, and an owner's list.
+A cold read has two stampede guards: in-process singleflight collapses same-process duplicates before Redis; the survivor takes the distributed lock, re-reads the cache, then fills from Mongo. Other replicas retry the lock with jittered backoff, then re-read. A locker fault or exhausted retries falls through to the unprotected read — Redis still never fails an RPC. Lock resources are distinct per shape: `chat:<id>`, `chat:<id>:head`, `user:<owner>:chats`.
 
-A chat lookup that ends in `not_found` writes a marker with a one-minute TTL. Both the pre-lock read and the double-check consult it, so repeated requests for a missing or foreign chat stop spending Mongo reads. The marker is keyed by **owner and chat id**: ownership is part of the query, so a foreign owner's miss must never hide the chat from its owner. Successful writes clear the marker; a marker fault is absorbed and the lookup falls through to Mongo. Empty sidebar lists and head pages need no marker — they are already cached as empty values — and cursor history pages stay uncached by design.
+A `not_found` lookup writes the 1m negative marker, keyed by **owner + chat id**, so one owner's miss never hides a chat from its owner. Both the pre-lock read and the in-lock re-read consult it. Successful writes clear it. Empty lists and head pages are cached as empty values (no marker needed); cursor pages stay uncached.
 
-## The read and write paths
+## Read and write paths
 
 ```mermaid
 graph TB
@@ -34,9 +34,9 @@ graph TB
     DEL -.->|"a DEL fault is logged and absorbed - the TTL bounds staleness"| END
 ```
 
-Every value is decoded defensively: a JSON value that fails to unmarshal is treated as a miss, re-read from Mongo, and overwritten. That is why there are no version segments in the keys, and why the shared instance is never flushed.
+A value that fails JSON decode is treated as a miss, re-read from Mongo, and overwritten. That is why keys carry no version segment and the shared instance is never flushed.
 
-## The cache plane
+## Cache plane
 
 ```mermaid
 classDiagram
@@ -56,7 +56,8 @@ classDiagram
         +ClearMissing(ctx, owner, id)
     }
     class Client {
-        -client: redis.Client
+        -client: redis.UniversalClient
+        +New(endpoint)
         +Connect(ctx, endpoint)
         +Raw()
         +Ping(ctx)
@@ -104,17 +105,17 @@ classDiagram
     Coalescer <|.. FlightGroup
     Entries o--> Store
     Entries ..> keys : every key carries a TTL
-    note for Client "ParseURL, 5s dial timeout, context deadlines enabled - Raw hands the redis_rate limiter and the lock script"
+    note for Client "New parses the endpoint without dialing - 5s dial timeout, context deadlines on; Raw hands the driver to store, limiter and lock"
     note for Store "JSON get/set/delete - a value that fails to decode is a miss, and every Set jitters its TTL by up to 15%"
-    note for NullEntries "all reads miss, all writes no-op - installed when Redis is unreachable or absent"
+    note for NullEntries "all reads miss, all writes no-op - a test fake only; boot never installs it"
     note for Locker "SETNX plus a token-guarded Lua release - SETNX failure means the lock is held"
     note for FlightGroup "in-process singleflight - collapses duplicates before they reach Redis"
     note for keys "prefix chats: · meta/head 10m · list 5m · negative 1m · rate TAT ≤ 1 period · lock LOCK_TTL"
 ```
 
-The prefix lives in `internal/platform/cache/keys`, never in the Redis client: client-level `keyPrefix` silently misses keys inside Lua `EVAL` scripts, and the limiter and locker are exactly such scripts. The cache surface is split by responsibility the way the users service splits its cache — `client`, `keys`, `store`, `entries`, `limiter`, `lock`, `coalescer` and `setup` — so each layer can be swapped without rewriting the callers.
+The prefix lives in `internal/platform/cache/keys`, never as a client-level prefix (Lua scripts would miss it). Packages: `client`, `keys`, `store`, `entries`, `limiter`, `lock`, `coalescer`, `setup`.
 
-## The limiter and the null builds
+## Limiter and lock
 
 ```mermaid
 classDiagram
@@ -164,13 +165,10 @@ classDiagram
 
 ## Failure semantics
 
-- **At boot:** `setup.New` builds the Redis client without dialing — a malformed endpoint is a permanent misconfiguration and fails the boot — then pings diagnostically within its own 5 s budget, independent of the Mongo boot budget. An unreachable Redis warns and the boot continues on the real plane: Mongo serves every call and the same client reconnects by itself once Redis returns. The null entries, limiter and locker remain only as test fakes; boot never installs them.
-- **Client protocol:** the scheme picks the dialect — `redis://` endpoints (Docker) get a standalone client, `rediss://` endpoints (ElastiCache Serverless, cluster-mode behind one endpoint) get a cluster client seeded with that endpoint. Deletes issue one `DEL` per key, so no multi-key command ever spans slots.
-- **At runtime:** every cache fault is absorbed — a warning log and a metric, never a failed RPC. A limiter fault fails open. The 250 ms deadline keeps a fault from costing the driver's socket timeout.
-- **No singleflight:** at chat-UI concurrency a cold head key produces a handful of concurrent Mongo reads, which the compound index serves without ceremony.
+- **Boot:** `setup.New` builds the client without dialing (a malformed endpoint fails the boot), then pings diagnostically within its own 5 s budget. Unreachable Redis → warn and continue on the real plane; the client reconnects by itself. Null entries/limiter/locker are test fakes — boot never installs them.
+- **Protocol by scheme:** `redis://` → standalone client (local Docker); `rediss://` → cluster client seeded with the endpoint (ElastiCache Serverless). Deletes issue one `DEL` per key — no multi-key command spans cluster slots.
+- **Runtime:** every cache fault is absorbed (warn log + metric, never a failed RPC). Limiter faults fail open within the 250 ms deadline, so a stalled Redis costs 250 ms, not the socket timeout.
 
-## Next Steps
+## See also
 
-- **[Data Model](data-model.md)** — the documents behind the cached shapes
-- **[Request Flow](request-flow.md)** — where the limiter sits in the interceptor chain
-- **[Observability](observability.md)** — the cache counter that makes a degrading Redis visible
+- [Data Model](data-model.md) · [Request Flow](request-flow.md) · [Observability](observability.md)

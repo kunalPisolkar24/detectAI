@@ -11,7 +11,7 @@ Use this file for config changes and refused-boot diagnosis. Config resolves onc
 ## Dev plane
 
 - Merge in this order: dotenv file values first, process environment second. The process environment wins per key, including an exported empty value.
-- Read the default dotenv file from `infra/.env` relative to the working directory. A missing default file is an empty plane; boot continues on environment values alone. `make run` sources `infra/environments/.env` into the shell and compose injects that file through `env_file`; those injections mask the default path, and a direct `go run ./cmd/api` reads no env file.
+- Read the default dotenv file from `infra/environments/.env` relative to the working directory. A missing default file is an empty plane; boot continues on environment values alone. `make run` sources the same file into the shell and compose injects it through `env_file`; a direct `go run ./cmd/api` from the service root reads it when present.
 
 ## Dotenv grammar
 

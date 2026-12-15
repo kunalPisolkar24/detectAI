@@ -1,6 +1,6 @@
 # Data Model
 
-MongoDB is the source of truth: two collections, two indexes, and an analysis state machine embedded in the message document. Redis holds disposable read shapes — see [Cache](cache.md).
+MongoDB, two collections, two indexes. The analysis state machine is embedded in the message document. Redis holds disposable read shapes — [Cache](cache.md).
 
 ## Entities
 
@@ -40,9 +40,9 @@ erDiagram
 | `chats` | `_id`, `user_id`, `title`, `created_at`, `updated_at` | `{user_id: 1, updated_at: -1}` | sidebar list, newest-first |
 | `messages` | `_id`, `chat_id`, `role`, `content?`, `analysis?`, `created_at` | `{chat_id: 1, created_at: -1, _id: -1}` | keyset history pages |
 
-Both indexes are created at boot by `repository.New`; an index failure fails the boot. Timestamps are stored UTC, truncated to milliseconds. The embedded `analysis` subdoc carries `state`, `model`, `source_message_id`, `error?`, and `result?`; `result` holds `label`, `confidence`, `scores{ai, human}`, `highlights[]`, and `raw`.
+Both indexes are created at boot by `repository/chat.New`; an index failure fails the boot. Timestamps are stored UTC, truncated to milliseconds. The embedded `analysis` carries `state`, `model`, `source_message_id`, `error?`, `result?`; `result` holds `label`, `confidence`, `scores{ai, human}`, `highlights[]`, `raw`.
 
-## The shared vocabulary
+## Shared vocabulary
 
 ```mermaid
 classDiagram
@@ -107,9 +107,9 @@ classDiagram
 
 ## Keyset pagination
 
-History is keyset-paged on `(created_at, _id)`, descending — matching the messages index. Empty cursor means first page; every later call passes `next_cursor` back verbatim; an empty `next_cursor` means end of history.
+History pages on `(created_at, _id)`, descending — the messages index order. Empty cursor = first page; pass `next_cursor` back verbatim; empty `next_cursor` = end.
 
-The cursor is opaque base64 over `{chat_id, t, i}`. The chat id is embedded, so a cursor from another chat is `invalid_argument`; strict decoding rejects a malformed one the same way. The server fetches `limit + 1` to decide the next cursor — the client never counts.
+Cursor: opaque `base64.RawURLEncoding` over JSON `{chat_id, t, i}`. The embedded chat id makes a foreign cursor `invalid_argument`; strict decode rejects malformed ones the same way. The server fetches `limit + 1` rows to decide the next cursor.
 
 | Call (limit 3, messages m1…m10) | Returns |
 |---------------------------------|---------|
@@ -118,28 +118,28 @@ The cursor is opaque base64 over `{chat_id, t, i}`. The chat id is embedded, so 
 | `GetChatHistory(chat1, C2)` | m4, m3, m2 + `cursor_C3` |
 | `GetChatHistory(chat1, C3)` | m1 + empty cursor |
 
-Concurrent appends are harmless: new messages appear above the first page, and the keyset tuple makes an in-flight page neither skip nor duplicate.
+Concurrent appends land above the first page; the keyset tuple keeps an in-flight page from skipping or duplicating.
 
-## The analysis state machine
+## Analysis state machine
 
-`running` is the only non-terminal state; the other three are terminal. A terminal state accepts only an identical replay of itself — any different write is `failed_precondition`.
+`running` is the only non-terminal state. A terminal state (`completed`, `failed`, `cancelled`) accepts only an identical replay; any different write is `failed_precondition`.
 
 ```mermaid
 graph TB
-    START(["start: SaveAnalysisMessage"]) --> OWN{"chat owned by caller?"}
-    OWN -->|"no"| NF["not_found"] --> END(["end"])
+    START(["start: SaveAnalysisMessage"]) --> VALID{"state payload valid?<br/>service validation runs first"}
+    VALID -->|"no"| INV["invalid_argument"] --> END(["end"])
+    VALID -->|"yes"| OWN{"chat owned by caller?"}
+    OWN -->|"no"| NF["not_found"] --> END
     OWN -->|"yes"| TERM{"existing message<br/>in a terminal state?"}
     TERM -->|"yes"| SAME{"identical replay?"}
     SAME -->|"yes"| OLD["return the stored message"] --> END
     SAME -->|"no"| CONF["failed_precondition"] --> END
-    TERM -->|"no"| WRITE["insert or $set the analysis<br/>created_at set once"] --> CHECK{"state payload valid?"}
-    CHECK -->|"no"| INV["invalid_argument"] --> END
-    CHECK -->|"yes"| STORED["running → completed / failed / cancelled"] --> END
+    TERM -->|"no"| WRITE["insert, or $set the analysis<br/>created_at set once"] --> STORED["running → completed / failed / cancelled"] --> END
 ```
 
-`SaveAnalysisMessage` retries the read–insert race up to three times, sets `created_at` once, and re-homes nothing: an id bound to a different chat is `not_found`.
+The read–insert race retries up to 3 times (`writeAttempts`). `created_at` is set once and never rewritten. An id bound to a different chat is `not_found`.
 
-## Idempotency at a glance
+## Idempotency
 
 | Write | Repeat behavior |
 |-------|-----------------|
@@ -148,9 +148,9 @@ graph TB
 | `SaveAnalysisMessage` | same id replays / advances the state machine; a different write into a terminal state is refused |
 | `DeleteChat` | chat document first, then messages; a re-delete succeeds, another owner's chat is `not_found` |
 
-Delete has no transaction. The worst case is orphaned messages that no query can reach, which avoids requiring replica-set transactions in local compose.
+Delete has no transaction. Worst case: orphaned messages no query can reach — avoids replica-set transactions in local compose.
 
-## The data access
+## Data access
 
 ```mermaid
 classDiagram
@@ -194,8 +194,6 @@ classDiagram
     note for ErrUnavailable "driver network and timeout errors map here - the only 503-class fault"
 ```
 
-## Next Steps
+## See also
 
-- **[Cache](cache.md)** — the disposable read shapes over these documents
-- **[Request Flow](request-flow.md)** — where validation and ownership checks happen
-- **[RPC API](../reference/rpc-api.md)** — the types these documents map onto
+- [Cache](cache.md) · [Request Flow](request-flow.md) · [RPC API](../reference/rpc-api.md)

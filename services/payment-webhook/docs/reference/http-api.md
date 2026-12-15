@@ -1,40 +1,29 @@
 # HTTP API
 
-The wire contract for every caller. Errors are always a JSON body like `{"error": "…"}`. There is no metrics endpoint by design; observability travels through the OTel pipeline ([Observability](../concepts/observability.md)).
+Wire contract. Errors are JSON `{"error": "…"}`. No metrics endpoint — observability is OTel push ([Observability](../concepts/observability.md)).
 
 ## Endpoints
 
-| Method + Path | Auth | Purpose |
+| Method + path | Auth | Purpose |
 |---------------|------|---------|
-| `POST /api/v1/webhook/paddle` | required | Verify + queue a Paddle event |
-| `GET /api/v1/health` | open | Liveness probe |
-| `GET /api/v1/ready` | open | Readiness signal |
+| `POST /api/v1/webhook/paddle` | `Paddle-Signature` required | Verify + queue one Paddle delivery |
+| `GET /api/v1/health` | open | Liveness: `200 {"status":"ok"}` |
+| `GET /api/v1/ready` | open | Readiness: `200 {"status":"ready"}` |
 
-The `/api/v1` prefix shapes every route (probes included) and is part of the contract; 404/405 behave as the framework defaults them to.
+Probes answer 200 whenever the process serves HTTP — they check nothing. 404/405 are gin framework defaults (plain text), untouched.
 
-## POST /api/v1/webhook/paddle — request
+## POST /api/v1/webhook/paddle
 
-Paddle's webhook deliveries — and each element's rules:
+| Input | Rule |
+|-------|------|
+| `Paddle-Signature` | `ts=<unix-seconds>;h1=<hex>` (either segment order); HMAC-SHA256 over `<ts>:<raw-body>` with `PADDLE_WEBHOOK_SECRET`, constant-time compare; `ts` within ±5 min of now. Any failure → 401 generic |
+| Body | read bound `min(MAX_BODY_BYTES, 256 KiB) + 1` bytes; more → 413 before auth; broken stream → 400 |
+| Body content | raw Paddle JSON, forwarded byte-for-byte on success |
+| Envelope (after signature) | `event_id`, `event_type` non-blank strings; `occurred_at` RFC3339; `data` an object — else 422 naming fields |
 
-| Input fact | Rule |
-|------------|------|
-| Credentials | `Paddle-Signature` header — `ts=<unix-seconds>;h1=<hex>`; verified constant-time against `PADDLE_WEBHOOK_SECRET` over `<ts>:<raw-body>`; `ts` must sit within **±5 minutes** of now |
-| Authentication failures | always 401, generic — missing, malformed, stale, and tampered are indistinguishable; Paddle's retry machinery is the caller-side receipt |
-| Body limit | read up to **min(`MAX_BODY_BYTES`, 256 KiB) + 1** bytes; anything more answers 413 before the excess is consumed |
-| Body | the raw Paddle JSON — forwarded byte-for-byte on success |
-| Envelope | after the signature passes: `event_id` and `event_type` (non-blank strings), `occurred_at` (RFC3339), `data` (an object) — else 422 naming the fields |
+No other auth headers are read. A 401 never carries `WWW-Authenticate`; there is no 429.
 
-## Response — 200
-
-```json
-{"status": "queued"}
-```
-
-Emitted only after SQS accepts the `SendMessage` — the SDK response is the durability point: no pending-write semantics to explain away.
-
-## The decision map
-
-The read-and-authentication stage, then the envelope-and-delivery stage. Everything that fires before the envelope has a say:
+## Decision map
 
 ```mermaid
 graph LR
@@ -48,8 +37,6 @@ graph LR
     R400 --> END
     R401 --> END
 ```
-
-The envelope and delivery stage — token-only decisions for verified bytes:
 
 ```mermaid
 graph LR
@@ -68,40 +55,22 @@ graph LR
     R500 --> END
 ```
 
-Errors are refused in request order — bound first, signature next, envelope last — so a single delivery never gets two rejections to disentangle.
+Order is bound → signature → envelope → publish: one delivery gets one verdict. (Budget shown at its 5 s default; `PUBLISH_BUDGET` changes it.)
 
 ## Status codes
 
-| Code | When | Body detail |
-|------|------|-------------|
-| 200 | SQS accepted the message | `{"status":"queued"}` |
-| 400 | Body unreadable or malformed during the bounded read | generic |
-| 401 | Signature missing, malformed, stale, or tampered | generic — the failure classes are indistinguishable |
-| 413 | Body larger than the effective bound | names the limit: `{"error":"request body exceeds 262144 bytes"}` |
-| 422 | The envelope check failed | names the fields: `{"error":"payload rejected by the envelope check","missing":["event_id"]}` |
-| 503 | Enqueue unavailable: SQS outage, throttling, or budget exceeded | `{"error":"queue unavailable","retryable":true}` + `Retry-After` at the budget's ceil (5 at the default) — the dedup id makes an accepted-but-late attempt harmless ([Delivery](../concepts/delivery.md)) |
-| 500 | Unexpected error | generic |
+| Code | When | Body |
+|------|------|------|
+| 200 | SQS accepted the `SendMessage` | `{"status":"queued"}` |
+| 400 | Body unreadable during bounded read | `{"error":"request body is unreadable"}` |
+| 401 | Signature missing/malformed/stale/tampered (indistinguishable) | `{"error":"unauthorized"}` |
+| 413 | Body over the effective bound | `{"error":"request body exceeds 262144 bytes"}` (limit = bound; 262144 at defaults) |
+| 422 | Envelope check failed | `{"error":"payload rejected by the envelope check","missing":["occurred_at"]}` |
+| 503 | Queue unavailable, throttled, or budget exceeded | `{"error":"queue unavailable","retryable":true}` + `Retry-After: <ceil(PUBLISH_BUDGET seconds)>` (5 at default) |
+| 500 | Unexpected publish error (unmapped SQS API code etc.) | `{"error":"unexpected error"}` |
 
-404/405 and other framework defaults are untouched. A 401 never carries `WWW-Authenticate` — a rejected delivery is not an interactive-auth challenge. 429 does not appear: shedding is not this service's lever.
+## Next
 
-## Probes
-
-| Path | 200 body |
-|------|----------|
-| `/api/v1/health` | `{"status":"ok"}` |
-| `/api/v1/ready` | `{"status":"ready"}` |
-
-## Error examples
-
-```sh
-# oversize body → 413 {"error":"request body exceeds 262144 bytes"}
-# wrong or stale signature → 401 {"error":"unauthorized"}
-# missing envelope field → 422 {"error":"payload rejected by the envelope check","missing":["occurred_at"]}
-# queue outage → 503 {"error":"queue unavailable","retryable":true} + Retry-After: 5
-```
-
-## Next Steps
-
-- **[Validation](../concepts/validation.md)** — why the gate answers what it answers, layer by layer
-- **[Delivery](../concepts/delivery.md)** — where the 200 rests until the worker consumes it
-- **[Testing](../guides/testing.md)** — the suites that pin every row above
+- **[Validation](../concepts/validation.md)** — gate rules behind each verdict
+- **[Delivery](../concepts/delivery.md)** — the queue message behind a 200
+- **[Testing](../guides/testing.md)** — suites pinning this table
