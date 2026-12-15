@@ -12,35 +12,36 @@ import (
 
 // Config is the typed boot contract; plane keys without a field are ignored.
 type Config struct {
-	Port                int
-	DrainTimeout        time.Duration
-	APIKey              string
-	GoogleClientID      string
-	DatabaseURL         string
-	RedisEndpoint       string
-	SessionTTL          time.Duration
-	SessionMaxLifetime  time.Duration
-	QueryTimeout        time.Duration
-	LockTTL             time.Duration
-	RateLimitReadMax    int
-	RateLimitWriteMax   int
-	GeoTrackingEnabled  bool
-	IPGeolocationAPIKey string
-	ChatsURL            string
-	ChatsAPIKey         string
-	ChatsTimeout        time.Duration
-	InferenceURL        string
-	InferenceAPIKey     string
-	InferenceTimeout    time.Duration
-	PaddleAPIKey        string
-	PaddleTimeout       time.Duration
-	PaddleEnvironment   string
-	UsageDailyLimit     int
-	OTelEndpoint        string
-	NewRelicKey         string
-	OTelName            string
-	OTelVersion         string
-	OTelSampleRatio     float64
+	Port                  int
+	DrainTimeout          time.Duration
+	APIKey                string
+	GoogleClientID        string
+	DatabaseURL           string
+	RedisEndpoint         string
+	SessionTTL            time.Duration
+	SessionMaxLifetime    time.Duration
+	QueryTimeout          time.Duration
+	LockTTL               time.Duration
+	RateLimitReadMax      int
+	RateLimitWriteMax     int
+	GeoTrackingEnabled    bool
+	IPGeolocationAPIKey   string
+	ChatsURL              string
+	ChatsAPIKey           string
+	ChatsTimeout          time.Duration
+	InferenceURL          string
+	InferenceAPIKey       string
+	InferenceTimeout      time.Duration
+	PaddleAPIKey          string
+	PaddleTimeout         time.Duration
+	PaddleEnvironment     string
+	UsageDailyLimit       int
+	OTelEndpoint          string
+	NewRelicKey           string
+	OTelName              string
+	OTelVersion           string
+	OTelSampleRatio       float64
+	DeploymentEnvironment string
 }
 
 // Resolve reads one plane source: PORT and API_KEY fail the boot, while an

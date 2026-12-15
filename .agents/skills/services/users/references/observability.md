@@ -10,7 +10,7 @@ Use this file for telemetry changes. One env var selects the realization. A blan
 - Carry the license key in the `api-key` header. Send no user API key.
 - Inject each exporter into its adapter constructor. No adapter builds its own exporter.
 - Start each adapter once with the shared resource. A second `start` call errors and fails the boot. Treat a double start as a wiring bug.
-- Build one schemaless resource per process. Stamp `service.name` and `service.version` from config (defaults `users`/`dev`). Boot passes no environment to the OTel config, so `deployment.environment` and `deployment.environment.name` always stamp `dev` — correct that only with the boot wiring, never by editing the resource builder alone.
+- Build one schemaless resource per process. Stamp `service.name` and `service.version` from config (defaults `users`/`dev`). Boot passes `config.DeploymentEnvironment` (the `ENV_TYPE` flick) to the OTel config, so `deployment.environment` and `deployment.environment.name` stamp `dev` or `prod`. Change only via boot wiring, never the resource builder.
 - Sample traces with a parent-based ratio sampler at `OTEL_TRACE_SAMPLE_RATIO`. Register the trace-context propagator and the tracer provider globally before any middleware reads them, or inbound `traceparent` headers drop.
 - Export metrics on a 15-second periodic reader. Pin delta temporality for counters and histograms; leave other instrument kinds cumulative.
 

@@ -18,6 +18,8 @@ locals {
     "chats-dev"           = module.chats_dev
     scheduler             = module.scheduler
     "scheduler-dev"       = module.scheduler_dev
+    users                 = module.users
+    "users-dev"           = module.users_dev
   }
 }
 

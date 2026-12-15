@@ -11,8 +11,8 @@ run "policies_fanout" {
   command = plan
 
   assert {
-    condition     = length(module.alerts.policies) == 8
-    error_message = "Eight policies: web, payment_webhook, workers, inference, document_parser, chats, scheduler, pipeline."
+    condition     = length(module.alerts.policies) == 9
+    error_message = "Nine policies: web, payment_webhook, workers, inference, document_parser, chats, scheduler, users, pipeline."
   }
 
   assert {
@@ -23,6 +23,11 @@ run "policies_fanout" {
   assert {
     condition     = module.alerts.policies["payment_webhook"].name == "detectai-payment-webhook-prod"
     error_message = "The payment webhook policy carries the service name."
+  }
+
+  assert {
+    condition     = module.alerts.policies["users"].name == "detectai-users-prod"
+    error_message = "The users policy carries the service name."
   }
 
   assert {

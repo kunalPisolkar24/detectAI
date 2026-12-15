@@ -25,6 +25,7 @@ func Run() error {
 		ServiceName:    cfg.OTelName,
 		ServiceVersion: cfg.OTelVersion,
 		SampleRatio:    cfg.OTelSampleRatio,
+		Environment:    cfg.DeploymentEnvironment,
 	})
 	if err != nil {
 		return fmt.Errorf("boot: observability: %w", err)

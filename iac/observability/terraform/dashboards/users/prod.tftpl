@@ -1,0 +1,858 @@
+{
+  "name": "detectai-users (${environment})",
+  "description": "Users (deployment.environment = ${environment}): ConnectRPC identity, session, profile, payments and facade service \u2014 golden signals, per-procedure latency, cache/datastore health, usage gate and payment-event outcomes. service.name = users. Kept widget-for-widget in sync with users (dev) (only the deployment.environment filter differs).",
+  "permissions": "PUBLIC_READ_WRITE",
+  "pages": [
+    {
+      "name": "Users",
+      "description": "Golden signals, refusal and dependency gauges, per-procedure throughput and latency, cache/datastore results, downstream latency and the usage gate",
+      "widgets": [
+        {
+          "title": "RPC/min",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_rpc_requests_total), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'users'"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Error share",
+          "layout": {
+            "column": 4,
+            "row": 1,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Span SELECT percentage(count(*), WHERE error = true) AS `error %` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND rpc.system = 'connect_rpc'"
+              }
+            ],
+            "limit": 2,
+            "thresholds": {
+              "warning": {
+                "value": 1
+              },
+              "alert": {
+                "value": 2
+              }
+            }
+          }
+        },
+        {
+          "title": "RPC p95 all ops",
+          "layout": {
+            "column": 7,
+            "row": 1,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Span SELECT percentile(duration.ms, 95) AS `p95 ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND rpc.system = 'connect_rpc'"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "RPC p99 all ops",
+          "layout": {
+            "column": 10,
+            "row": 1,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Span SELECT percentile(duration.ms, 99) AS `p99 ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND rpc.system = 'connect_rpc'"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Auth refusals/min",
+          "layout": {
+            "column": 1,
+            "row": 2,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_auth_refusals_total), 1 minute) AS `refusals/min` WHERE deployment.environment = '${environment}' AND service.name = 'users'"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Rate-limit refusals/min",
+          "layout": {
+            "column": 4,
+            "row": 2,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_rate_limit_refusals_total), 1 minute) AS `refusals/min` WHERE deployment.environment = '${environment}' AND service.name = 'users'"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Cache errors/min",
+          "layout": {
+            "column": 7,
+            "row": 2,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_cache_operations_total), 1 minute) AS `errors/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND result = 'error'"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Datastore unavailable/min",
+          "layout": {
+            "column": 10,
+            "row": 2,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_datastore_operations_total), 1 minute) AS `unavailable/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND result = 'unavailable'"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "RPC throughput by procedure",
+          "layout": {
+            "column": 1,
+            "row": 3,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_rpc_requests_total), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET procedure TIMESERIES AUTO LIMIT 12"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "RPC latency p50/p95/p99",
+          "layout": {
+            "column": 7,
+            "row": 3,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'users' AND rpc.system = 'connect_rpc' TIMESERIES AUTO"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "RPC errors by code",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.stacked-bar"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT sum(users_rpc_errors_total) AS `errors` WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET code TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "facet": {
+              "showOtherSeries": false
+            },
+            "chartStyles": {
+              "gradient": {
+                "enabled": true
+              },
+              "seriesOrder": "original",
+              "stacked": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Cache operations by result",
+          "layout": {
+            "column": 7,
+            "row": 4,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_cache_operations_total), 1 minute) AS `ops/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET result TIMESERIES AUTO LIMIT 6"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Datastore operations by result",
+          "layout": {
+            "column": 1,
+            "row": 5,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_datastore_operations_total), 1 minute) AS `ops/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET result TIMESERIES AUTO LIMIT 6"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Downstream duration p50/p95/p99 by service",
+          "layout": {
+            "column": 7,
+            "row": 5,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT percentile(users_downstream_duration_seconds, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET service TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Auth and rate-limit refusals by reason and scope",
+          "layout": {
+            "column": 1,
+            "row": 6,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_auth_refusals_total), 1 minute) AS `auth refusals/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET reason TIMESERIES AUTO LIMIT 4"
+              },
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_rate_limit_refusals_total), 1 minute) AS `rate-limit refusals/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET scope TIMESERIES AUTO LIMIT 4"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Usage charges and limit refusals",
+          "layout": {
+            "column": 7,
+            "row": 6,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_usage_charges_total), 1 minute) AS `charges/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET premium TIMESERIES AUTO LIMIT 4"
+              },
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_usage_limit_refusals_total), 1 minute) AS `limit refusals/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' TIMESERIES AUTO"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Slowest RPCs",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "height": 3,
+            "width": 12
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Span SELECT average(duration.ms) AS `avg ms`, max(duration.ms) AS `max ms`, percentile(duration.ms, 95) AS `p95 ms`, count(*) AS calls WHERE deployment.environment = '${environment}' AND service.name = 'users' AND rpc.system = 'connect_rpc' FACET `rpc.service`, `rpc.method` LIMIT 20"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Service versions reporting",
+          "layout": {
+            "column": 1,
+            "row": 8,
+            "height": 3,
+            "width": 12
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Span SELECT count(*) AS spans FACET service.name, service.version WHERE deployment.environment = '${environment}' AND service.name = 'users' LIMIT 20"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payments",
+      "description": "Payment-event outcomes, worker ingest/batch activity and Paddle downstream latency",
+      "widgets": [
+        {
+          "title": "Payment events/min",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_payment_events_total), 1 minute) AS `events/min` WHERE deployment.environment = '${environment}' AND service.name = 'users'"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Orphaned/min",
+          "layout": {
+            "column": 4,
+            "row": 1,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_payment_events_total), 1 minute) AS `orphaned/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND outcome = 'orphaned'"
+              }
+            ],
+            "limit": 500,
+            "thresholds": {
+              "warning": {
+                "value": 1
+              },
+              "alert": {
+                "value": 5
+              }
+            }
+          }
+        },
+        {
+          "title": "Applied/min",
+          "layout": {
+            "column": 7,
+            "row": 1,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_payment_events_total), 1 minute) AS `applied/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND outcome = 'applied'"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Stale + retried/min",
+          "layout": {
+            "column": 10,
+            "row": 1,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_payment_events_total), 1 minute) AS `stale+retried/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND outcome IN ('stale', 'retried')"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Payment outcomes by outcome",
+          "layout": {
+            "column": 1,
+            "row": 2,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.stacked-bar"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT sum(users_payment_events_total) AS `events` WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET outcome TIMESERIES AUTO LIMIT 5"
+              }
+            ],
+            "facet": {
+              "showOtherSeries": false
+            },
+            "chartStyles": {
+              "gradient": {
+                "enabled": true
+              },
+              "seriesOrder": "original",
+              "stacked": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Worker RPC throughput by procedure",
+          "layout": {
+            "column": 7,
+            "row": 2,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND rpc.system = 'connect_rpc' AND `rpc.service` = 'users.v1.PaymentWorkerService' FACET `rpc.method` TIMESERIES AUTO LIMIT 6"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Worker RPC p95 by procedure",
+          "layout": {
+            "column": 1,
+            "row": 3,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Span SELECT percentile(duration.ms, 95) WHERE deployment.environment = '${environment}' AND service.name = 'users' AND rpc.system = 'connect_rpc' AND `rpc.service` = 'users.v1.PaymentWorkerService' FACET `rpc.method` TIMESERIES AUTO LIMIT 6"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Paddle duration p50/p95/p99",
+          "layout": {
+            "column": 7,
+            "row": 3,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT percentile(users_downstream_duration_seconds, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'users' AND service = 'paddle' TIMESERIES AUTO"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Logs",
+      "description": "Error-first log stream, volume by level, grouped errors and slow RPCs",
+      "widgets": [
+        {
+          "title": "Error and warn stream (latest 100)",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "height": 4,
+            "width": 12
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Log SELECT timestamp, `severity.text`, message, `trace.id` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND `severity.text` IN ('ERROR', 'WARN') LIMIT 100"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Log volume by level",
+          "layout": {
+            "column": 1,
+            "row": 2,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Log SELECT count(*) WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET `severity.text` TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Errors by message",
+          "layout": {
+            "column": 7,
+            "row": 2,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.stacked-bar"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Log SELECT count(*) WHERE deployment.environment = '${environment}' AND service.name = 'users' AND `severity.text` IN ('ERROR', 'WARN') FACET message TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "facet": {
+              "showOtherSeries": false
+            },
+            "chartStyles": {
+              "gradient": {
+                "enabled": true
+              },
+              "seriesOrder": "original",
+              "stacked": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Recent errors and warnings",
+          "layout": {
+            "column": 1,
+            "row": 3,
+            "height": 3,
+            "width": 12
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Log SELECT count(*) AS n, latest(message) AS sample, latest(`trace.id`) AS `sample trace` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND `severity.text` IN ('ERROR', 'WARN') FACET message LIMIT 20"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Slow RPCs over 500ms",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "height": 3,
+            "width": 12
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Span SELECT timestamp, name, `rpc.method`, duration.ms, `trace.id` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND rpc.system = 'connect_rpc' AND duration.ms > 500 LIMIT 100"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

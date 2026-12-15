@@ -10,6 +10,7 @@ locals {
     document_parser = "document-parser"
     chats           = "chats"
     scheduler       = "scheduler"
+    users           = "users"
     pipeline        = "pipeline"
   }
 }

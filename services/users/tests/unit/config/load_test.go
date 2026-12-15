@@ -48,6 +48,23 @@ func TestLoadDev(t *testing.T) {
 	if cfg.Port != 8090 || cfg.DatabaseURL == "" || cfg.APIKey == "" {
 		t.Fatalf("cfg = %+v", cfg)
 	}
+	if cfg.DeploymentEnvironment != "dev" {
+		t.Fatalf("DeploymentEnvironment = %q, want dev", cfg.DeploymentEnvironment)
+	}
+}
+
+func TestLoadDefaultsDeploymentEnvironmentToDev(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("ENV_TYPE", "")
+	t.Setenv("FACTORY_MARKER", "x")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.DeploymentEnvironment != "dev" {
+		t.Fatalf("DeploymentEnvironment = %q, want dev default", cfg.DeploymentEnvironment)
+	}
 }
 
 func TestLoadProdWithoutRegionFailsTyped(t *testing.T) {

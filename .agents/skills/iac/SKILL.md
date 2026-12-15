@@ -13,8 +13,8 @@ serves all three — Orbit supplies shape and plane values, the roots plan
 them, and nothing here is applied by hand.
 
 Current shape: `iac/infra` supplies four ledgers to four count-gated modules;
-`iac/observability` publishes 16 boards (9 prod + 7 dev twins), 8 alert
-policies with 16 conditions, and one email workflow to New Relic **EU**
+`iac/observability` publishes 18 boards (10 prod + 8 dev twins), 9 alert
+policies with 19 conditions, and one email workflow to New Relic **EU**
 (`one.eu.newrelic.com`); `iac/config` is one root instantiated once per
 service stack. Canonical docs live in each root's `docs/`.
 

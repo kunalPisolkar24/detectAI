@@ -72,8 +72,8 @@ with slug/plane metadata validated on restore. The recovery ladder, in order:
    *No changes*.
 2. **`orbit state restore`** — when a snapshot was copied from another machine
    and the ledger is empty.
-3. **`orbit state recover`** — when no snapshot exists: import the 16 boards,
-   8 policies, 16 conditions and the notification resources into state, with
+3. **`orbit state recover`** — when no snapshot exists: import the 18 boards,
+   9 policies, 19 conditions and the notification resources into state, with
    the plan-guard verifying no board would be duplicated.
 4. **Full teardown** — only for an account that already holds two complete
    generations; see `docs/runbooks/recover-duplicate-dashboards.md`. The raw

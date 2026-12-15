@@ -11,8 +11,8 @@ run "boards_render" {
   command = plan
 
   assert {
-    condition     = length(module.dashboards.boards) == 16
-    error_message = "Expected 16 boards: 9 prod + 7 dev twins."
+    condition     = length(module.dashboards.boards) == 18
+    error_message = "Expected 18 boards: 10 prod + 8 dev twins."
   }
 
   assert {
@@ -44,11 +44,71 @@ run "boards_render" {
     error_message = "Scheduler board must have exactly two pages: Scheduler and Logs."
   }
 
+  assert {
+    condition = (
+      [for p in jsondecode(module.dashboards.boards["users"].json).pages : p.name] ==
+      ["Users", "Payments", "Logs"]
+    )
+    error_message = "Users board must have exactly three pages: Users, Payments and Logs."
+  }
+
+  assert {
+    condition = (
+      [for w in one([for p in jsondecode(module.dashboards.boards["users"].json).pages : p if p.name == "Users"]).widgets : w.title] ==
+      [
+        "RPC/min",
+        "Error share",
+        "RPC p95 all ops",
+        "RPC p99 all ops",
+        "Auth refusals/min",
+        "Rate-limit refusals/min",
+        "Cache errors/min",
+        "Datastore unavailable/min",
+        "RPC throughput by procedure",
+        "RPC latency p50/p95/p99",
+        "RPC errors by code",
+        "Cache operations by result",
+        "Datastore operations by result",
+        "Downstream duration p50/p95/p99 by service",
+        "Auth and rate-limit refusals by reason and scope",
+        "Usage charges and limit refusals",
+        "Slowest RPCs",
+        "Service versions reporting",
+      ]
+    )
+    error_message = "Users board Users page must keep its panel order: gauges four-up, then chart pairs, then full-width tables."
+  }
+
+  assert {
+    condition = (
+      [for w in one([for p in jsondecode(module.dashboards.boards["users"].json).pages : p if p.name == "Payments"]).widgets : w.title] ==
+      [
+        "Payment events/min",
+        "Orphaned/min",
+        "Applied/min",
+        "Stale + retried/min",
+        "Payment outcomes by outcome",
+        "Worker RPC throughput by procedure",
+        "Worker RPC p95 by procedure",
+        "Paddle duration p50/p95/p99",
+      ]
+    )
+    error_message = "Users board Payments page must keep its panel order."
+  }
+
+  assert {
+    condition = alltrue([
+      for p in jsondecode(module.dashboards.boards["users"].json).pages :
+      alltrue([for w in p.widgets : w.visualization.id != "viz.area" || w.layout.width == 6])
+    ])
+    error_message = "Every area chart on the users board must sit in a two-chart row at half width."
+  }
+
   # Twin contract part 1: every dev twin keeps its prod board's pages,
   # page-for-page. Drift here means one side lost coverage.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler"] :
+      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler", "users"] :
       [for p in jsondecode(module.dashboards.boards[base].json).pages : p.name] ==
       [for p in jsondecode(module.dashboards.boards["${base}-dev"].json).pages : p.name]
     ])
@@ -58,7 +118,7 @@ run "boards_render" {
   # Twin contract part 2: same panel count on every page of every twin.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler"] :
+      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler", "users"] :
       alltrue([
         for i in range(length(jsondecode(module.dashboards.boards[base].json).pages)) :
         length(jsondecode(module.dashboards.boards[base].json).pages[i].widgets) ==
@@ -72,7 +132,7 @@ run "boards_render" {
   # document-parser's twin reorders by design; the other four match exactly.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler"] :
+      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler", "users"] :
       alltrue([
         for i in range(length(jsondecode(module.dashboards.boards[base].json).pages)) :
         sort([for w in jsondecode(module.dashboards.boards[base].json).pages[i].widgets : w.title]) ==
@@ -86,20 +146,20 @@ run "boards_render" {
   # order with the " (dev)" suffix on twin titles.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "workers", "chats", "inference", "scheduler"] :
+      for base in ["web", "payment-webhook", "workers", "chats", "inference", "scheduler", "users"] :
       alltrue([
         for i in range(length(jsondecode(module.dashboards.boards[base].json).pages)) :
         [for w in jsondecode(module.dashboards.boards[base].json).pages[i].widgets : w.title] ==
         [for w in jsondecode(module.dashboards.boards["${base}-dev"].json).pages[i].widgets : trimsuffix(w.title, " (dev)")]
       ])
     ])
-    error_message = "web, payment-webhook, workers, chats, inference and scheduler twins must keep the prod panel order."
+    error_message = "web, payment-webhook, workers, chats, inference, scheduler and users twins must keep the prod panel order."
   }
 
   # A regenerated twin must not silently drop the marker from a panel title.
   assert {
     condition = alltrue([
-      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler"] :
+      for base in ["web", "payment-webhook", "workers", "document-parser", "chats", "inference", "scheduler", "users"] :
       alltrue([
         for p in jsondecode(module.dashboards.boards["${base}-dev"].json).pages :
         alltrue([for w in p.widgets : endswith(w.title, " (dev)")])

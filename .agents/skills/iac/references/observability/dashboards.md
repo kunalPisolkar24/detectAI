@@ -4,13 +4,10 @@ One wiring file per board in `dashboards/`, each backed by JSON templates.
 `modules/dashboard` wraps `newrelic_one_dashboard_json` + `newrelic_entity_tags`
 (tags: `team=detectai`, `managed-by=terraform`, `service`, `env`, `kind`).
 
-Boards: prod set is `overview`, `datastores`, `web`, `payment-webhook`,
-`workers`, `inference`, `document-parser`, `chats`, `scheduler` (9 prod);
-dev twins exist for web, payment-webhook, workers, document-parser, chats,
-inference and scheduler (7 dev) — 16 boards total, as
-`tests/dashboards.tftest.hcl` asserts (`overview`/`datastores` have no twin).
-What each board shows:
-`docs/services/<name>.md`.
+Boards: prod — `overview`, `datastores`, `web`, `payment-webhook`,
+`workers`, `inference`, `document-parser`, `chats`, `scheduler`, `users`;
+dev twins for all but `overview`/`datastores` — 18 total, asserted in
+`tests/dashboards.tftest.hcl`. Tours: `docs/services/<name>.md`.
 
 ## Wiring pattern (`dashboards/web.tf`)
 

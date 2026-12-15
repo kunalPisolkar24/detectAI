@@ -44,6 +44,7 @@ Start here:
 | [Document Parser](services/document-parser.md) | Upload and extraction pipeline | Uploads fail or extraction lags |
 | [Chats](services/chats.md) | ConnectRPC chat service and its cache/datastore signals | RPC error share spikes or logs fill with errors |
 | [Scheduler](services/scheduler.md) | Scheduled maintenance jobs and their work counters | A job fails, stops running, or payment events orphan |
+| [Users](services/users.md) | ConnectRPC identity, session, payments and facade service | Login/auth failures, Postgres or Redis faults, or payment events orphan |
 
 ## Project Structure
 
