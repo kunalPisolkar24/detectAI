@@ -9,7 +9,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 - `make db-up` starts the shared local Postgres stack from `iac/infra/docker/postgres/` and `make cache-up` starts the shared local Redis stack from `iac/infra/docker/redis/`. A running instance stays untouched; `db-down` keeps the Postgres volume and `cache-down` drops the ephemeral cache. Ports and credentials live in those stacks' env files (defaults 5432/`users`/`users_db`, 6379).
 - Apply schema before serving: `make migrate-install` once if the pinned CLI is missing, then `make migrate-up`. `make migrate-up-image` is the same result through the built image's `/app/migrate` (host network, `DATABASE_URL` from the env file). `make migrate-down` rolls back one migration; `make migrate-version` prints the current version; `make migrate-create name=<name>` creates the next paired files.
 - `make run` sources `infra/environments/.env` into the shell when present and runs `go run ./cmd/api`. There is no host repaint: the template already names `localhost` for host runs, and compose overrides the two endpoints for containers.
-- Read no dotenv file on a direct `go run ./cmd/api` unless `infra/.env` exists in the working directory. See [config](config.md) for the default path rule.
+- A direct `go run ./cmd/api` from the service root reads `infra/environments/.env` when present. See [config](config.md) for the default path rule.
 
 ## First checks
 
@@ -56,7 +56,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 | OAuth verifier error | Google JWKS could not be loaded at construction, or `GOOGLE_CLIENT_ID` blank at verifier build | Check the named cause and the cert endpoint; restart |
 | Downstream/geo client error | Client construction failed for a configured URL/key pair | Fix the named config; restart |
 | Region error on prod | No region resolves through the SDK default chain | Set `AWS_REGION` in the environment; restart |
-| Dotenv malformed error | A line without `=` in `infra/.env` | Fix the named line; restart |
+| Dotenv malformed error | A line without `=` in `infra/environments/.env` | Fix the named line; restart |
 | Overlap error on prod | One key seeded in both prod planes | Remove the duplicate seed, re-apply through Orbit, restart |
 | Secrets or SSM fetch error on prod | Plane read failed at construction, or a `SecureString` in the SSM tree | Fix the plane through Orbit; restart |
 
@@ -65,7 +65,7 @@ Use this file to run the service and diagnose a refused boot. Run every command 
 | Target | File |
 |---|---|
 | Local app shell | `infra/environments/.env`, from `.env.example`, via `make run` and migrations |
-| Direct `go run` dotenv plane | `infra/.env` in the working directory, when present |
+| Direct `go run` dotenv plane | `infra/environments/.env` in the working directory, when present |
 | Docker app | `infra/environments/.env` through compose `env_file` (endpoints overridden in compose) |
 | Load rig and e2e rig | `infra/environments/.env.load`, from `.env.load.example`, via `make load-env` |
 | AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac` skill |

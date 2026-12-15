@@ -57,7 +57,7 @@ services/users/
 - Commit templates only. Never commit a real `infra/environments/.env` or `infra/environments/.env.load` value.
 - Drive the AWS secrets stack through Orbit only, per the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
 - Do not share code across services. Do not import another service's package. Vendored `proto/chats/` and `proto/inference/` change only through `make proto-sync`.
-- Code wins over the service `README.md` on conflict. This service has no `docs/` tree and no `specification/` tree; invent neither.
+- Code wins over the service `README.md` and `docs/` on conflict. This service has a `docs/` tree and no `specification/` tree; invent no specification tree.
 - Never log a secret value, an API key, a session id presented as a credential, a password or hash, an OAuth token, or a payment payload body. New identity-bearing logs carry the short SHA-256 digest the limiter already uses.
 - Do not add a second inbound credential carrier. Inbound authentication is `x-api-key` plus `X-Session-Id` alone; outbound provider bearer auth stays inside the platform clients.
 - Do not hand-edit generated code. Schema changes are migrations, query changes regenerate through `make sqlc-generate`, proto changes regenerate through `make proto-sync` and `buf generate`.
@@ -71,15 +71,15 @@ services/users/
 
 ## Depth, in canonical docs
 
-This service has no `docs/` tree. The README and the code are the whole record.
+This service has a `docs/` tree; the service README is its index. Code wins where docs and code differ.
 
 | Need | Go to |
 |---|---|
-| Migrations, expand/contract rule, stuck payment-event replay | `services/users/README.md` (code wins where it differs) |
-| The 35-RPC wire contract | `services/users/proto/users/` (chats/inference types vendored under `services/users/proto/chats/` and `proto/inference/`) |
-| Boot, wiring, and every source-level contract | the code under `services/users/internal/` |
-| Schema functions and generated queries | `services/users/database/migrations/`, `database/queries/`, `internal/platform/db/sqlc/` |
-| Every env key, default, and fail-fast rule | code in `services/users/internal/config/` |
-| Every make target | `services/users/Makefile` and `services/users/mk/` |
+| Migrations, expand/contract rule, stuck payment-event replay | `services/users/docs/concepts/data-model.md` |
+| The 35-RPC wire contract | `services/users/docs/reference/rpc-api.md`, then `services/users/proto/users/` (chats/inference types vendored under `services/users/proto/chats/` and `proto/inference/`) |
+| Boot, wiring, and every source-level contract | `services/users/docs/concepts/architecture.md`, then the code under `services/users/internal/` |
+| Schema functions and generated queries | `services/users/docs/concepts/data-model.md`, then `services/users/database/migrations/`, `database/queries/`, `internal/platform/db/sqlc/` |
+| Every env key, default, and fail-fast rule | `services/users/docs/getting-started/configuration.md`, then code in `services/users/internal/config/` |
+| Every make target | `services/users/docs/reference/make.md`, then `services/users/Makefile` and `services/users/mk/` |
 | Dashboards and alerts | the `iac` skill |
 | The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |

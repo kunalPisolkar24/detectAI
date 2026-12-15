@@ -50,6 +50,6 @@ A config, observability, Postgres, malformed-Redis, verifier, or client-construc
 
 ## Precedence on conflict
 
-Code wins. This service has no `docs/` tree; the README records migration and payment-replay operations only. Report a code-versus-README conflict; do not rewrite code to match a stale README.
+Code wins. This service has a `docs/` tree covering migration and payment-replay operations among its concepts. Report a code-versus-docs conflict; do not rewrite code to match stale docs.
 
 [Back to the briefing](../SKILL.md)

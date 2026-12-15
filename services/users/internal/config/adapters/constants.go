@@ -6,6 +6,6 @@ const SecretsName = "detectai/users/secrets"
 // The SSM tree the seeding contract provisions for this service.
 const SSMPrefix = "/detectai/users/"
 
-const fetchFix = "apply the plane it reads (make secrets-apply) and check the runtime role"
+const fetchFix = "apply the plane it reads (from tools/orbit: go run ./cmd/orbit apply --plane <floci|aws> users-secrets) and check the runtime role"
 
 const dotenvFix = "create it with make env (copies infra/environments/.env.example) or fix the file"

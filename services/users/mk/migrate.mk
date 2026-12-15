@@ -8,6 +8,7 @@ MIGRATE_ARGS := -path $(MIGRATIONS_PATH) -database "$$DATABASE_URL"
 help-migrate:
 	@echo "Migration commands (mk/migrate.mk):"
 	@echo "  migrate-install   install the golang-migrate CLI pinned at $(MIGRATE_VERSION)"
+	@echo "  migrate-check     verify the pinned migrate CLI is installed (prerequisite of the migrate targets below)"
 	@echo "  migrate-up        apply all pending migrations"
 	@echo "  migrate-down      roll back one migration"
 	@echo "  migrate-version   show the current migration version"

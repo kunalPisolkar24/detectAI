@@ -37,6 +37,7 @@ graph TB
 | **Payment Webhook** | Go | Paddle webhook validation, SQS forwarding | [docs](services/payment-webhook/README.md) |
 | **Workers** | Go (SQS, Lambda) | Payment-event consumers forwarding to users | [docs](services/workers/README.md) |
 | **Scheduler** | Go (cron, Lambda) | Maintenance jobs calling users | [docs](services/scheduler/README.md) |
+| **Users** | Go (ConnectRPC) | Identity, sessions, payments, usage | [docs](services/users/README.md) |
 | **Terraform** | HCL | AWS infrastructure (RDS, DocumentDB, ElastiCache, MQ) | [docs](iac/infra/docs/README.md) |
 
 ## Tech Stack
@@ -128,6 +129,7 @@ Each component has its own documentation in `docs/`. Start with the quickstart f
 | Payment Webhook | [Quickstart](services/payment-webhook/docs/getting-started/quickstart.md) | [Index](services/payment-webhook/README.md) |
 | Workers | [Quickstart](services/workers/docs/getting-started/quickstart.md) | [Index](services/workers/README.md) |
 | Scheduler | [Quickstart](services/scheduler/docs/getting-started/quickstart.md) | [Index](services/scheduler/README.md) |
+| Users | [Quickstart](services/users/docs/getting-started/quickstart.md) | [Index](services/users/README.md) |
 | Infrastructure | [Quickstart](iac/infra/docs/getting-started/quickstart.md) | [Index](iac/infra/docs/README.md) |
 | Terraform | [README](iac/infra/terraform/README.md) | [Docs](iac/infra/docs/concepts/terraform.md) |
 | Seed Secrets | [Quickstart](tools/seed-secrets/docs/getting-started/quickstart.md) | [Index](tools/seed-secrets/docs/README.md) |

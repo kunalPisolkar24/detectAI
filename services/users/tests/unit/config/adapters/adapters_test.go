@@ -59,6 +59,25 @@ func TestDotEnvMalformedAndMissing(t *testing.T) {
 	}
 }
 
+func TestDotEnvDefaultPath(t *testing.T) {
+	dir := t.TempDir()
+	envDir := filepath.Join(dir, "infra", "environments")
+	if err := os.MkdirAll(envDir, 0o755); err != nil {
+		t.Fatalf("mkdir env dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(envDir, ".env"), []byte("PORT=8091\n"), 0o600); err != nil {
+		t.Fatalf("write default dotenv: %v", err)
+	}
+	t.Chdir(dir)
+	adapter, err := adapters.NewDotEnvAdapter("")
+	if err != nil {
+		t.Fatalf("NewDotEnvAdapter default: %v", err)
+	}
+	if got := adapter.Fetch()["PORT"]; got != "8091" {
+		t.Fatalf("default dotenv PORT = %q, want 8091 from infra/environments/.env", got)
+	}
+}
+
 type fakeSecretsClient struct {
 	output *secretsmanager.GetSecretValueOutput
 	err    error
