@@ -478,7 +478,7 @@ layers:
             name: ${project}/users/secrets
             attributes:
               optional_keys: [IPGEOLOCATION_API_KEY]
-              keys: [API_KEY, DATABASE_URL, TOKEN_SIGNING_KEY, IPGEOLOCATION_API_KEY, CHATS_API_KEY, INFERENCE_API_KEY, PADDLE_API_KEY, NEW_RELIC_LICENSE_KEY]
+              keys: [API_KEY, DATABASE_URL, IPGEOLOCATION_API_KEY, CHATS_API_KEY, INFERENCE_API_KEY, PADDLE_API_KEY, NEW_RELIC_LICENSE_KEY]
           - type: ssm_parameters
             name: /${project}/users/
             attributes:
@@ -488,8 +488,6 @@ layers:
                 - PORT
                 - DRAIN_TIMEOUT
                 - REDIS_ENDPOINT
-                - ACCESS_TOKEN_TTL
-                - REFRESH_TOKEN_TTL
                 - QUERY_TIMEOUT
                 - LOCK_TTL
                 - RATE_LIMIT_READ_MAX
@@ -507,7 +505,6 @@ layers:
         rules:
           - {kind: min_length, key: API_KEY, value: 16}
           - {kind: min_length, key: DATABASE_URL, value: 16}
-          - {kind: min_length, key: TOKEN_SIGNING_KEY, value: 43}
           - {kind: min_length, key: CHATS_API_KEY, value: 16}
           - {kind: min_length, key: INFERENCE_API_KEY, value: 16}
           - {kind: min_length, key: PADDLE_API_KEY, value: 16}

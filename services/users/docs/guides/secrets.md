@@ -6,14 +6,13 @@ The split is declared in repo-root `orbit.yaml`, component `users-secrets` (stac
 
 | Store | Keys (as declared in `orbit.yaml`) | Rule |
 |-------|------------------------------------|------|
-| Secrets Manager blob `detectai/users/secrets` | `API_KEY`, `DATABASE_URL`, `TOKEN_SIGNING_KEY`, `IPGEOLOCATION_API_KEY`, `CHATS_API_KEY`, `INFERENCE_API_KEY`, `PADDLE_API_KEY`, `NEW_RELIC_LICENSE_KEY` | each ≥ 16 chars (`TOKEN_SIGNING_KEY` ≥ 43); `IPGEOLOCATION_API_KEY` is the one optional key; never echoed |
-| SSM `/detectai/users/` | `GOOGLE_CLIENT_ID`, `PORT`, `DRAIN_TIMEOUT`, `REDIS_ENDPOINT`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `QUERY_TIMEOUT`, `LOCK_TTL`, `RATE_LIMIT_READ_MAX`, `RATE_LIMIT_WRITE_MAX`, `GEO_TRACKING_ENABLED`, `CHATS_URL`, `INFERENCE_URL`, `CHATS_TIMEOUT`, `INFERENCE_TIMEOUT`, `USAGE_DAILY_LIMIT`, plus the four `OTEL_*` keys | plain `String` only; `SecureString` is refused at boot |
+| Secrets Manager blob `detectai/users/secrets` | `API_KEY`, `DATABASE_URL`, `IPGEOLOCATION_API_KEY`, `CHATS_API_KEY`, `INFERENCE_API_KEY`, `PADDLE_API_KEY`, `NEW_RELIC_LICENSE_KEY` | each ≥ 16 chars; `IPGEOLOCATION_API_KEY` is the one optional key; never echoed |
+| SSM `/detectai/users/` | `GOOGLE_CLIENT_ID`, `PORT`, `DRAIN_TIMEOUT`, `REDIS_ENDPOINT`, `QUERY_TIMEOUT`, `LOCK_TTL`, `RATE_LIMIT_READ_MAX`, `RATE_LIMIT_WRITE_MAX`, `GEO_TRACKING_ENABLED`, `CHATS_URL`, `INFERENCE_URL`, `CHATS_TIMEOUT`, `INFERENCE_TIMEOUT`, `USAGE_DAILY_LIMIT`, plus the four `OTEL_*` keys | plain `String` only; `SecureString` is refused at boot |
 
 Where the code's error messages point matches this split: `DATABASE_URL` and `API_KEY` say "secrets plane", `REDIS_ENDPOINT` and `GOOGLE_CLIENT_ID` say "SSM plane".
 
-Two declared/code mismatches to know (orbit.yaml is outside this service's tree; flagged, not fixed here):
+One declared/code mismatch to know (orbit.yaml is outside this service's tree; flagged, not fixed here):
 
-- **Declared but never read by the code:** `TOKEN_SIGNING_KEY` (blob), `ACCESS_TOKEN_TTL` and `REFRESH_TOKEN_TTL` (SSM). Sessions are Postgres rows — there is no token signing or refresh TTL in the service.
 - **Read by the code but not in the declared SSM list:** `SESSION_TTL`, `SESSION_MAX_LIFETIME`, `PADDLE_ENVIRONMENT`, `PADDLE_TIMEOUT`. Unseeded, they take code defaults (168h/336h sessions, `sandbox`, 10s) — so a prod premium environment cannot be selected through this component today.
 
 `OTEL_EXPORTER_OTLP_ENDPOINT` lives in SSM but requires the license key: set it without a ≥16-char `NEW_RELIC_LICENSE_KEY` and the boot fails.
