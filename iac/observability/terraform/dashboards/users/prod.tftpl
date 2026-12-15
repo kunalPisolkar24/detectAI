@@ -5,7 +5,7 @@
   "pages": [
     {
       "name": "Users",
-      "description": "Golden signals, refusal and dependency gauges, per-procedure throughput and latency, cache/datastore results, downstream latency and the usage gate",
+      "description": "Golden signals, cache/datastore read-write latency and ops gauges, per-domain RPC throughput, per-procedure latency and errors, cache/datastore results, downstream latency and the usage gate",
       "widgets": [
         {
           "title": "RPC/min",
@@ -100,10 +100,136 @@
           }
         },
         {
-          "title": "Auth refusals/min",
+          "title": "Avg cache read latency",
           "layout": {
             "column": 1,
             "row": 2,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT average(users_cache_operation_duration_seconds) * 1000 AS `avg ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('user_get', 'user_pointer', 'user_negative', 'session_get', 'session_epoch', 'session_negative', 'geo_get', 'subscription_get')"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Avg cache write latency",
+          "layout": {
+            "column": 4,
+            "row": 2,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT average(users_cache_operation_duration_seconds) * 1000 AS `avg ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('user_put', 'user_invalidate', 'session_put', 'session_invalidate', 'geo_put', 'subscription_put', 'subscription_invalidate')"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Avg DB read latency",
+          "layout": {
+            "column": 7,
+            "row": 2,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT average(users_datastore_operation_duration_seconds) * 1000 AS `avg ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('CountPaymentTransactionsForUser', 'GetAuthIdentity', 'GetCredentialsByEmail', 'GetPaymentAddress', 'GetPaymentCustomer', 'GetPaymentEvent', 'GetPaymentMethod', 'GetPaymentSubscription', 'GetPaymentTransaction', 'GetSessionByID', 'GetUsage', 'GetUserByEmail', 'GetUserByID', 'ListAuthIdentitiesForUser', 'ListDuePaymentSubscriptions', 'ListPaymentMethodsForUser', 'ListPaymentSubscriptionsForUser', 'ListPaymentTransactionsForUser', 'ListSessionsForUser')"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Avg DB write latency",
+          "layout": {
+            "column": 10,
+            "row": 2,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT average(users_datastore_operation_duration_seconds) * 1000 AS `avg ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('ClaimPaymentEvents', 'CleanupExpiredSessions', 'CleanupPaymentEvents', 'ConsumeUsage', 'CreateAuthIdentity', 'CreatePaymentEvent', 'CreateSession', 'MarkPaymentEventApplied', 'MarkPaymentEventFailed', 'RegisterOAuthUser', 'RegisterUser', 'ReleasePaymentEvent', 'RevokeAllSessionsForUser', 'RevokeSession', 'SetEmailVerified', 'SetPaymentEventStatus', 'SweepCancelPaymentSubscription', 'TouchSession', 'UpdateUserProfile', 'UpsertPaymentAddress', 'UpsertPaymentCustomer', 'UpsertPaymentMethod', 'UpsertPaymentSubscription', 'UpsertPaymentTransaction')"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "DB read ops/min",
+          "layout": {
+            "column": 1,
+            "row": 3,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_datastore_operations_total), 1 minute) AS `ops/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('CountPaymentTransactionsForUser', 'GetAuthIdentity', 'GetCredentialsByEmail', 'GetPaymentAddress', 'GetPaymentCustomer', 'GetPaymentEvent', 'GetPaymentMethod', 'GetPaymentSubscription', 'GetPaymentTransaction', 'GetSessionByID', 'GetUsage', 'GetUserByEmail', 'GetUserByID', 'ListAuthIdentitiesForUser', 'ListDuePaymentSubscriptions', 'ListPaymentMethodsForUser', 'ListPaymentSubscriptionsForUser', 'ListPaymentTransactionsForUser', 'ListSessionsForUser')"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "DB write ops/min",
+          "layout": {
+            "column": 4,
+            "row": 3,
+            "height": 3,
+            "width": 3
+          },
+          "visualization": {
+            "id": "viz.gauge"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_datastore_operations_total), 1 minute) AS `ops/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('ClaimPaymentEvents', 'CleanupExpiredSessions', 'CleanupPaymentEvents', 'ConsumeUsage', 'CreateAuthIdentity', 'CreatePaymentEvent', 'CreateSession', 'MarkPaymentEventApplied', 'MarkPaymentEventFailed', 'RegisterOAuthUser', 'RegisterUser', 'ReleasePaymentEvent', 'RevokeAllSessionsForUser', 'RevokeSession', 'SetEmailVerified', 'SetPaymentEventStatus', 'SweepCancelPaymentSubscription', 'TouchSession', 'UpdateUserProfile', 'UpsertPaymentAddress', 'UpsertPaymentCustomer', 'UpsertPaymentMethod', 'UpsertPaymentSubscription', 'UpsertPaymentTransaction')"
+              }
+            ],
+            "limit": 500
+          }
+        },
+        {
+          "title": "Auth refusals/min",
+          "layout": {
+            "column": 7,
+            "row": 3,
             "height": 3,
             "width": 3
           },
@@ -123,8 +249,8 @@
         {
           "title": "Rate-limit refusals/min",
           "layout": {
-            "column": 4,
-            "row": 2,
+            "column": 10,
+            "row": 3,
             "height": 3,
             "width": 3
           },
@@ -142,52 +268,10 @@
           }
         },
         {
-          "title": "Cache errors/min",
-          "layout": {
-            "column": 7,
-            "row": 2,
-            "height": 3,
-            "width": 3
-          },
-          "visualization": {
-            "id": "viz.gauge"
-          },
-          "rawConfiguration": {
-            "nrqlQueries": [
-              {
-                "accountId": ${account_id},
-                "query": "FROM Metric SELECT rate(sum(users_cache_operations_total), 1 minute) AS `errors/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND result = 'error'"
-              }
-            ],
-            "limit": 500
-          }
-        },
-        {
-          "title": "Datastore unavailable/min",
-          "layout": {
-            "column": 10,
-            "row": 2,
-            "height": 3,
-            "width": 3
-          },
-          "visualization": {
-            "id": "viz.gauge"
-          },
-          "rawConfiguration": {
-            "nrqlQueries": [
-              {
-                "accountId": ${account_id},
-                "query": "FROM Metric SELECT rate(sum(users_datastore_operations_total), 1 minute) AS `unavailable/min` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND result = 'unavailable'"
-              }
-            ],
-            "limit": 500
-          }
-        },
-        {
-          "title": "RPC throughput by procedure",
+          "title": "RPC throughput - auth",
           "layout": {
             "column": 1,
-            "row": 3,
+            "row": 4,
             "height": 3,
             "width": 6
           },
@@ -201,7 +285,135 @@
             "nrqlQueries": [
               {
                 "accountId": ${account_id},
-                "query": "FROM Metric SELECT rate(sum(users_rpc_requests_total), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'users' FACET procedure TIMESERIES AUTO LIMIT 12"
+                "query": "FROM Metric SELECT rate(sum(users_rpc_requests_total), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND procedure IN ('Register', 'Login', 'OAuthSignIn', 'Logout', 'LogoutAll', 'RevokeSession') FACET procedure TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "RPC throughput - session and usage",
+          "layout": {
+            "column": 7,
+            "row": 4,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_rpc_requests_total), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND procedure IN ('GetMe', 'GetUsage', 'ListSessions', 'UpdateProfile', 'ListLinkedAccounts', 'LinkOAuthAccount') FACET procedure TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "RPC throughput - worker",
+          "layout": {
+            "column": 1,
+            "row": 5,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_rpc_requests_total), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND procedure IN ('IngestEvent', 'ProcessBatch', 'Sweep', 'Cleanup') FACET procedure TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "RPC throughput - payments",
+          "layout": {
+            "column": 7,
+            "row": 5,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_rpc_requests_total), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND procedure IN ('GetSubscription', 'ListTransactions', 'ListPaymentMethods', 'GetTransactionInvoiceURL', 'CancelSubscription', 'PauseSubscription', 'ResumeSubscription', 'RemoveScheduledChange') FACET procedure TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "RPC throughput - facades",
+          "layout": {
+            "column": 1,
+            "row": 6,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT rate(sum(users_rpc_requests_total), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND procedure IN ('CreateChat', 'GetChat', 'ListChats', 'RenameChat', 'DeleteChat', 'SaveUserMessage', 'SaveAnalysisMessage', 'GetChatHistory', 'Detect', 'AnalyzeDocument') FACET procedure TIMESERIES AUTO LIMIT 12"
               }
             ],
             "yAxisLeft": {
@@ -219,7 +431,7 @@
           "title": "RPC latency p50/p95/p99",
           "layout": {
             "column": 7,
-            "row": 3,
+            "row": 6,
             "height": 3,
             "width": 6
           },
@@ -248,10 +460,82 @@
           }
         },
         {
+          "title": "Cache latency read vs write",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT average(users_cache_operation_duration_seconds) * 1000 AS `read ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('user_get', 'user_pointer', 'user_negative', 'session_get', 'session_epoch', 'session_negative', 'geo_get', 'subscription_get') TIMESERIES AUTO"
+              },
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT average(users_cache_operation_duration_seconds) * 1000 AS `write ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('user_put', 'user_invalidate', 'session_put', 'session_invalidate', 'geo_put', 'subscription_put', 'subscription_invalidate') TIMESERIES AUTO"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Datastore latency read vs write",
+          "layout": {
+            "column": 7,
+            "row": 7,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT average(users_datastore_operation_duration_seconds) * 1000 AS `read ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('CountPaymentTransactionsForUser', 'GetAuthIdentity', 'GetCredentialsByEmail', 'GetPaymentAddress', 'GetPaymentCustomer', 'GetPaymentEvent', 'GetPaymentMethod', 'GetPaymentSubscription', 'GetPaymentTransaction', 'GetSessionByID', 'GetUsage', 'GetUserByEmail', 'GetUserByID', 'ListAuthIdentitiesForUser', 'ListDuePaymentSubscriptions', 'ListPaymentMethodsForUser', 'ListPaymentSubscriptionsForUser', 'ListPaymentTransactionsForUser', 'ListSessionsForUser') TIMESERIES AUTO"
+              },
+              {
+                "accountId": ${account_id},
+                "query": "FROM Metric SELECT average(users_datastore_operation_duration_seconds) * 1000 AS `write ms` WHERE deployment.environment = '${environment}' AND service.name = 'users' AND operation IN ('ClaimPaymentEvents', 'CleanupExpiredSessions', 'CleanupPaymentEvents', 'ConsumeUsage', 'CreateAuthIdentity', 'CreatePaymentEvent', 'CreateSession', 'MarkPaymentEventApplied', 'MarkPaymentEventFailed', 'RegisterOAuthUser', 'RegisterUser', 'ReleasePaymentEvent', 'RevokeAllSessionsForUser', 'RevokeSession', 'SetEmailVerified', 'SetPaymentEventStatus', 'SweepCancelPaymentSubscription', 'TouchSession', 'UpdateUserProfile', 'UpsertPaymentAddress', 'UpsertPaymentCustomer', 'UpsertPaymentMethod', 'UpsertPaymentSubscription', 'UpsertPaymentTransaction') TIMESERIES AUTO"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
           "title": "RPC errors by code",
           "layout": {
             "column": 1,
-            "row": 4,
+            "row": 8,
             "height": 3,
             "width": 6
           },
@@ -286,7 +570,7 @@
           "title": "Cache operations by result",
           "layout": {
             "column": 7,
-            "row": 4,
+            "row": 8,
             "height": 3,
             "width": 6
           },
@@ -318,7 +602,7 @@
           "title": "Datastore operations by result",
           "layout": {
             "column": 1,
-            "row": 5,
+            "row": 9,
             "height": 3,
             "width": 6
           },
@@ -350,7 +634,7 @@
           "title": "Downstream duration p50/p95/p99 by service",
           "layout": {
             "column": 7,
-            "row": 5,
+            "row": 9,
             "height": 3,
             "width": 6
           },
@@ -382,7 +666,7 @@
           "title": "Auth and rate-limit refusals by reason and scope",
           "layout": {
             "column": 1,
-            "row": 6,
+            "row": 10,
             "height": 3,
             "width": 6
           },
@@ -418,7 +702,7 @@
           "title": "Usage charges and limit refusals",
           "layout": {
             "column": 7,
-            "row": 6,
+            "row": 10,
             "height": 3,
             "width": 6
           },
@@ -454,7 +738,7 @@
           "title": "Slowest RPCs",
           "layout": {
             "column": 1,
-            "row": 7,
+            "row": 11,
             "height": 3,
             "width": 12
           },
@@ -474,7 +758,7 @@
           "title": "Service versions reporting",
           "layout": {
             "column": 1,
-            "row": 8,
+            "row": 12,
             "height": 3,
             "width": 12
           },

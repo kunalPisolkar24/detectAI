@@ -22,10 +22,11 @@ A panel only has data when the users process boots with `OTEL_EXPORTER_OTLP_ENDP
 |-------|-------------------|
 | RPC/min · Error share | Load and failure share. Both come from ConnectRPC spans (`rpc.system = 'connect_rpc'`); procedure spans are internal spans, so they are **not** filtered on `span.kind`. |
 | RPC p95 / p99 all ops | User latency, from span `duration.ms` |
+| Avg cache read / write latency · Avg DB read / write latency · DB read / write ops/min | Dependency cost split by read vs write operations: the 15 cache operations (`*_get`/`*_pointer`/`*_negative`/`*_epoch` reads vs `*_put`/`*_invalidate` writes) and the 43 sqlc datastore queries (19 reads — `Get*`/`List*`/`Count*` — vs 24 writes). Fault counts are not gauged here: absorbed Redis faults and Postgres `unavailable` results live in the by-result charts below and the datastore-unavailable alert |
 | Auth refusals/min · Rate-limit refusals/min | Counted refusals by the auth interceptors (`reason` = `api_key`/`session`) and the limiter (`scope` = `read`/`write`) |
-| Cache errors/min · Datastore unavailable/min | Absorbed Redis faults (`result = 'error'`) and Postgres unavailable-class failures (`result = 'unavailable'`) — the two dependency fault counts |
-| RPC throughput by procedure | Which method owns the traffic — `users_rpc_requests_total` faceted by the bare `procedure` label |
+| RPC throughput - auth / session and usage / worker / payments / facades | Throughput per domain — `users_rpc_requests_total` faceted by bare `procedure`, filtered per chart. The worker chart's `Cleanup` series merges `UserService.Cleanup` with `PaymentWorkerService.Cleanup` (one metric label); the Payments-page worker panels use spans and do not |
 | RPC latency p50/p95/p99 | Full RPC latency shape from span `duration.ms` |
+| Cache latency read vs write · Datastore latency read vs write | Average operation latency split by read vs write — the chart form of the latency gauges |
 | RPC errors by code | Which Connect code is failing (`not_found`, `unauthenticated`, `internal`, …) |
 | Cache / datastore operations by result | Hit/miss/ok/error split for Redis; ok/not_found/conflict/unavailable/error for Postgres |
 | Downstream duration p50/p95/p99 by service | Cost of the chats, inference, Paddle and geo-IP calls the facades and payment reads make |
