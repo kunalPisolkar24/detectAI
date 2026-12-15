@@ -36,7 +36,7 @@ sequenceDiagram
     M-->>S: committed
     S-->>H: AuthSession { session_id, user }
     H-->>C: session_id is the credential from here on
-    note over S,M: OAuth sign-in branch - identity found: user; email found: link identity; neither: register_oauth_user
+    note over S,M: OAuth sign-in branch - identity found: user, email found: link identity, neither: register_oauth_user
 ```
 
 ## Session lifecycle
