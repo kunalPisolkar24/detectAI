@@ -5,9 +5,15 @@ from typing import cast
 
 import pytest
 
-from app.inference.engine import Engine, OnnxEngine
-from app.inference.preprocessing import DocumentPreprocessor, FastTokenizer
-from app.inference.runtime import ModelRuntime, build_runtime
+from app.inference.engine import Engine, OnnxEngine, OnnxEngineDependencies
+from app.inference.inputs import BuildRuntimeInput
+from app.inference.preprocessing import (
+    DocumentPreprocessor,
+    FastTokenizer,
+    PreprocessingDependencies,
+)
+from app.inference.runtime import build_runtime
+from app.inference.types import ModelRuntime
 
 # The pinned artifact identity the runtime carries into the span.
 _REVISION = "b0ab87257cc240d66622c2482270ec726e16c553"
@@ -27,24 +33,30 @@ class StubTokenizer:
 def _runtime() -> ModelRuntime:
     tokenizer = FastTokenizer(StubTokenizer())
     preprocessor = DocumentPreprocessor(
-        tokenizer=tokenizer,
-        chunk_token_limit=512,
-        model_max_sequence_length=8192,
-        max_text_chars=1_000_000,
+        PreprocessingDependencies(
+            tokenizer=tokenizer,
+            chunk_token_limit=512,
+            model_max_sequence_length=8192,
+            max_text_chars=1_000_000,
+        )
     )
     engine = OnnxEngine(
-        session=object(),
-        pad_token_id=tokenizer.pad_token_id,
-        max_sequence_length=8192,
-        batch_size=8,
+        OnnxEngineDependencies(
+            session=object(),
+            pad_token_id=tokenizer.pad_token_id,
+            max_sequence_length=8192,
+            batch_size=8,
+        )
     )
     return build_runtime(
-        key="spark",
-        preprocessor=preprocessor,
-        engine=engine,
-        batch_size=8,
-        revision=_REVISION,
-        providers=("CUDAExecutionProvider", "CPUExecutionProvider"),
+        BuildRuntimeInput(
+            key="spark",
+            preprocessor=preprocessor,
+            engine=engine,
+            batch_size=8,
+            revision=_REVISION,
+            providers=("CUDAExecutionProvider", "CPUExecutionProvider"),
+        )
     )
 
 
@@ -91,10 +103,12 @@ def test_the_bundle_carries_the_identity_the_span_reports() -> None:
 
 def test_a_runtime_without_providers_reports_no_provider() -> None:
     runtime = build_runtime(
-        key="spark",
-        preprocessor=cast(DocumentPreprocessor, object()),
-        engine=cast(Engine, object()),
-        batch_size=8,
+        BuildRuntimeInput(
+            key="spark",
+            preprocessor=cast(DocumentPreprocessor, object()),
+            engine=cast(Engine, object()),
+            batch_size=8,
+        )
     )
 
     assert runtime.provider == ""

@@ -2,52 +2,42 @@
 
 from bisect import bisect_left
 
-from .chunk import Chunk, PreparedDocument
+from .constants import (
+    BLANK_CHARS,
+    MIN_SEQUENCE_LENGTH,
+    SENTENCE_END_CHARS,
+    SPECIAL_TOKEN_COUNT,
+)
 from .errors import InvalidDocument
-from .tokenizer import Encoding, Tokenizer
-
-MIN_SEQUENCE_LENGTH = 64
-
-# The chunk shape the models were trained on: [CLS] ... [SEP]. The chunk is
-# built by hand so a context prefix can sit between the two, which means the
-# tokenizer has to add exactly these two.
-_SPECIAL_TOKENS = 2
-
-# The characters that end a sentence: the span that ends on one is a cut point.
-_SENTENCE_END = ".!?"
-
-# Whitespace and control characters: a submission of nothing else carries no signal.
-_BLANK_CHARS = " " + "".join(chr(code) for code in range(0x20)) + "\x7f"
+from .inputs import PreprocessingDependencies
+from .types import Chunk, Encoding, PreparedDocument
 
 
 class DocumentPreprocessor:
     """Admission, tokenization and windowing for one model."""
 
-    def __init__(
-        self,
-        tokenizer: Tokenizer,
-        chunk_token_limit: int,
-        model_max_sequence_length: int,
-        max_text_chars: int,
-        chunk_token_overlap: int = 0,
-    ) -> None:
+    def __init__(self, deps: PreprocessingDependencies) -> None:
+        tokenizer = deps.tokenizer
+        chunk_token_overlap = deps.chunk_token_overlap
         self._tokenizer = tokenizer
-        self._chunk_token_limit = chunk_token_limit
-        self._model_max_sequence_length = model_max_sequence_length
-        self._max_text_chars = max_text_chars
+        self._chunk_token_limit = deps.chunk_token_limit
+        self._model_max_sequence_length = deps.model_max_sequence_length
+        self._max_text_chars = deps.max_text_chars
         self._chunk_token_overlap = chunk_token_overlap
-        if tokenizer.special_token_count != _SPECIAL_TOKENS:
+        if tokenizer.special_token_count != SPECIAL_TOKEN_COUNT:
             raise ValueError(
                 f"the tokenizer adds {tokenizer.special_token_count} special tokens; "
-                f"a chunk is [CLS] ... [SEP], so exactly {_SPECIAL_TOKENS} are needed"
+                f"a chunk is [CLS] ... [SEP], so exactly {SPECIAL_TOKEN_COUNT} are needed"
             )
-        window = min(chunk_token_limit, model_max_sequence_length)
+        window = min(deps.chunk_token_limit, deps.model_max_sequence_length)
         if window < MIN_SEQUENCE_LENGTH:
             raise ValueError(
                 f"the chunk window is {window} tokens; at least {MIN_SEQUENCE_LENGTH} are needed"
             )
         self._window_tokens = window
-        self._content_tokens = window - tokenizer.special_token_count - chunk_token_overlap
+        self._content_tokens = (
+            window - tokenizer.special_token_count - chunk_token_overlap
+        )
         if self._content_tokens < 1:
             raise ValueError(
                 f"the chunk window is {window} tokens and the tokenizer adds "
@@ -111,7 +101,7 @@ class DocumentPreprocessor:
         """Reject what cannot be analysed; the text itself is never rewritten."""
         if not isinstance(text, str):
             raise InvalidDocument("the submission is not text")
-        if not text.strip() or not text.strip(_BLANK_CHARS):
+        if not text.strip() or not text.strip(BLANK_CHARS):
             raise InvalidDocument("the submission carries no analysable text")
         if len(text) > self._max_text_chars:
             raise InvalidDocument(
@@ -125,7 +115,7 @@ class DocumentPreprocessor:
         """The token indices a cut may follow: a sentence end, or the line break before the next token."""
         cuts: list[int] = []
         for index, (start, end) in enumerate(offsets):
-            if end > start and text[end - 1] in _SENTENCE_END:
+            if end > start and text[end - 1] in SENTENCE_END_CHARS:
                 cuts.append(index)
             elif index + 1 < len(offsets):
                 following = offsets[index + 1][0]

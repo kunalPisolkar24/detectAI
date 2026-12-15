@@ -10,11 +10,15 @@ import pytest
 
 from app.boot.assembly import wiring
 from app.config import Settings
-from app.config.provider import ConfigProvider
-from app.inference.analysis import DocumentAnalysis
+from app.config.types import DeploymentEnvironment
 from app.inference.engine import Engine, EngineError, OnnxEngine
-from app.inference.preprocessing import DocumentPreprocessor, Tokenizer
-from app.inference.runtime import ModelRuntime
+from app.inference.preprocessing import (
+    DocumentPreprocessor,
+    PreprocessingDependencies,
+    Tokenizer,
+)
+from app.inference.service import DocumentAnalysis
+from app.inference.types import ModelRuntime
 from app.models import LoadedModel
 
 
@@ -44,7 +48,7 @@ class FailingEngine:
         raise EngineError("the session run failed: the graph is broken")
 
 
-class StubProvider(ConfigProvider):
+class StubProvider:
     """The config plane: the seeded values, read by name."""
 
     def __init__(self, values: dict[str, str]) -> None:
@@ -56,10 +60,12 @@ class StubProvider(ConfigProvider):
 
 def _runtime(engine: object, chunk_token_limit: int = 512) -> ModelRuntime:
     preprocessor = DocumentPreprocessor(
-        tokenizer=cast(Tokenizer, cast(object, StubTokenizer())),
-        chunk_token_limit=chunk_token_limit,
-        model_max_sequence_length=8192,
-        max_text_chars=1_000_000,
+        PreprocessingDependencies(
+            tokenizer=cast(Tokenizer, cast(object, StubTokenizer())),
+            chunk_token_limit=chunk_token_limit,
+            model_max_sequence_length=8192,
+            max_text_chars=1_000_000,
+        )
     )
     return ModelRuntime(
         key="spark",
@@ -93,19 +99,23 @@ def test_a_model_that_cannot_score_kills_the_boot() -> None:
         wiring.warm_runtimes({"spark": _runtime(FailingEngine())})
 
 
-def test_the_settings_come_from_the_config_plane(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_settings_come_from_the_config_plane(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("ENV_TYPE", "dev")
     monkeypatch.setattr(
         wiring,
         "ConfigFactory",
         SimpleNamespace(
-            create=lambda flick: StubProvider({"API_KEY": "0123456789abcdef", "GRPC_PORT": "50051"})
+            create=lambda flick: StubProvider(
+                {"API_KEY": "0123456789abcdef", "GRPC_PORT": "50051"}
+            )
         ),
     )
     root = logging.getLogger()
     original = root.level
     try:
-        settings = wiring.resolve_settings("dev")
+        settings = wiring.resolve_settings(DeploymentEnvironment.DEV)
     finally:
         root.setLevel(original)
 
@@ -113,7 +123,9 @@ def test_the_settings_come_from_the_config_plane(monkeypatch: pytest.MonkeyPatch
     assert settings.api_key == "0123456789abcdef"
 
 
-def test_the_plane_is_prod_only_for_an_exact_prod(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_plane_is_prod_only_for_an_exact_prod(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("ENV_TYPE", "prod")
     assert wiring.resolve_plane() == "prod"
 
@@ -160,8 +172,8 @@ def test_artifacts_are_pulled_from_the_settings_cache_root(
             calls.append(("store", (root, token)))
 
     class Manager:
-        def __init__(self, specs: object, store: object) -> None:
-            calls.append(("manager", (specs, store)))
+        def __init__(self, deps: Any) -> None:
+            calls.append(("manager", (deps.specs, deps.store)))
 
         def ensure_all(self) -> dict[str, Path]:
             calls.append(("ensure_all", None))
@@ -189,14 +201,18 @@ def test_artifacts_are_pulled_from_the_settings_cache_root(
     assert calls[-1] == ("ensure_all", None)
 
 
-def test_models_are_loaded_with_the_settings_plane(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_models_are_loaded_with_the_settings_plane(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     settings = _settings()
     calls: list[tuple[str, Any]] = []
     artifacts = {"spark": Path("/cache/spark")}
 
     class Loader:
-        def __init__(self, providers: object, ceilings: object, intra_op_threads: int) -> None:
-            calls.append(("loader", (providers, ceilings, intra_op_threads)))
+        def __init__(self, deps: Any) -> None:
+            calls.append(
+                ("loader", (deps.providers, deps.ceilings, deps.intra_op_threads))
+            )
 
         def load_all(self, received: object) -> dict[str, LoadedModel]:
             calls.append(("load_all", received))
@@ -241,9 +257,9 @@ def _patch_build(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> dict[st
     runtimes = {"spark": SimpleNamespace(max_inflight=2, close=lambda: None)}
     obs = SimpleNamespace(shutdown=lambda: None)
     wiring_obs = SimpleNamespace(observability=obs, server_interceptor=None)
-    monkeypatch.setattr(wiring, "resolve_plane", lambda: "dev")
+    monkeypatch.setattr(wiring, "resolve_plane", lambda: DeploymentEnvironment.DEV)
     monkeypatch.setattr(wiring, "resolve_settings", lambda flick: settings)
-    monkeypatch.setattr(wiring, "build_observability_service", lambda s, f: wiring_obs)
+    monkeypatch.setattr(wiring, "build_observability_service", lambda build: wiring_obs)
     monkeypatch.setattr(wiring, "ensure_model_artifacts", lambda s: artifacts)
     monkeypatch.setattr(wiring, "load_models", lambda s, a: loaded)
     monkeypatch.setattr(wiring, "build_runtimes", lambda s, l: runtimes)
@@ -258,7 +274,7 @@ def test_build_assembles_a_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     runtime = wiring.build()
 
     assert runtime.settings is settings
-    assert runtime.plane == "dev"
+    assert runtime.plane is DeploymentEnvironment.DEV
     assert runtime.runtimes is parts["runtimes"]
     assert isinstance(runtime.analysis, DocumentAnalysis)
 
@@ -290,13 +306,15 @@ def test_the_plane_is_announced_after_the_log_level_lands(
     monkeypatch.setattr(
         wiring,
         "ConfigFactory",
-        SimpleNamespace(create=lambda flick: StubProvider({"API_KEY": "0123456789abcdef"})),
+        SimpleNamespace(
+            create=lambda flick: StubProvider({"API_KEY": "0123456789abcdef"})
+        ),
     )
     root = logging.getLogger()
     original = root.level
     try:
         with caplog.at_level(logging.INFO):
-            wiring.resolve_settings("dev")
+            wiring.resolve_settings(DeploymentEnvironment.DEV)
     finally:
         root.setLevel(original)
 

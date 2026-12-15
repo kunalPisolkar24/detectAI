@@ -2,7 +2,7 @@
 
 from .aggregation import VerdictAggregator
 from .errors import PostprocessingError
-from .results import DocumentVerdict, HighlightSpan, ScoredRegion
+from .types import DocumentVerdict, HighlightSpan, ScoredRegion
 
 __all__ = [
     "DocumentVerdict",

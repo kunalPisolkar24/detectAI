@@ -1,35 +1,22 @@
 """The ONNX Runtime adapter: the engine's only route to a forward pass."""
 
 from collections.abc import Sequence
-from typing import Any
 
 import numpy as np
 
 from ..errors import EngineError
-
-# The shape the artifacts' logits come back in, and the column that holds the AI class.
-_LOGIT_COLUMNS = 2
-_AI_COLUMN = 1
-
-# The probe length: a valid vocabulary entry per position, so the graph runs
-# end to end in milliseconds and a corrupt artifact fails the boot fast.
-_PROBE_TOKENS = 8
+from ..inputs import OnnxEngineDependencies
+from .constants import AI_COLUMN, LOGIT_COLUMNS, PROBE_TOKENS
 
 
 class OnnxEngine:
     """Satisfies Engine structurally; the only module in this package that talks to ONNX Runtime."""
 
-    def __init__(
-        self,
-        session: Any,
-        pad_token_id: int,
-        max_sequence_length: int,
-        batch_size: int,
-    ) -> None:
-        self._session = session
-        self._pad_token_id = pad_token_id
-        self._max_sequence_length = max_sequence_length
-        self._batch_size = batch_size
+    def __init__(self, deps: OnnxEngineDependencies) -> None:
+        self._session = deps.session
+        self._pad_token_id = deps.pad_token_id
+        self._max_sequence_length = deps.max_sequence_length
+        self._batch_size = deps.batch_size
 
     def score(self, sequences: Sequence[Sequence[int]]) -> tuple[float, ...]:
         """One AI probability per token-id sequence, in the same order."""
@@ -39,7 +26,7 @@ class OnnxEngine:
         input_ids, attention_mask = self._pad(sequences)
         logits = self._logits(input_ids, attention_mask, len(sequences))
         probabilities = self._probability(logits)
-        return tuple(float(value) for value in probabilities[:, _AI_COLUMN])
+        return tuple(float(value) for value in probabilities[:, AI_COLUMN])
 
     def warmup(self, sequence_length: int) -> None:
         """Prove the session executes: a cheap probe, then the production shape."""
@@ -52,7 +39,7 @@ class OnnxEngine:
                 f"the warmup length is {sequence_length}; the model's ceiling is "
                 f"{self._max_sequence_length}"
             )
-        self.score([(self._pad_token_id,) * _PROBE_TOKENS])
+        self.score([(self._pad_token_id,) * PROBE_TOKENS])
         self.score([(self._pad_token_id,) * sequence_length] * self._batch_size)
 
     def _guard(self, sequences: Sequence[Sequence[int]]) -> None:
@@ -96,11 +83,13 @@ class OnnxEngine:
         try:
             logits = np.asarray(outputs[0], dtype=np.float32)
         except (TypeError, ValueError) as error:
-            raise EngineError(f"the session returned a non-numeric output: {error}") from error
-        if logits.shape != (batch, _LOGIT_COLUMNS):
+            raise EngineError(
+                f"the session returned a non-numeric output: {error}"
+            ) from error
+        if logits.shape != (batch, LOGIT_COLUMNS):
             raise EngineError(
                 f"the session returned logits of shape {logits.shape}; the contract is "
-                f"({batch}, {_LOGIT_COLUMNS})"
+                f"({batch}, {LOGIT_COLUMNS})"
             )
         if not np.isfinite(logits).all():
             raise EngineError("the session returned non-finite logits")

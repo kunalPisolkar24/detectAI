@@ -1,9 +1,9 @@
-"""The results of one aggregation: the region in, the span out, and the verdict."""
+"""The aggregation vocabulary: the region in, the span out, and the verdict."""
 
 from dataclasses import dataclass
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ScoredRegion:
     """One scored region of a document, and the AI probability the engine gave it."""
 
@@ -13,7 +13,7 @@ class ScoredRegion:
     ai_probability: float
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class HighlightSpan:
     """One region's place in the request text, and its own AI probability."""
 
@@ -22,7 +22,7 @@ class HighlightSpan:
     ai_probability: float
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class DocumentVerdict:
     """One document's verdict: the flag, both sides, and the regions that produced them."""
 

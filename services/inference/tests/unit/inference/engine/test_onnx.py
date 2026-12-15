@@ -5,7 +5,7 @@ from typing import Any, cast
 import numpy as np
 import pytest
 
-from app.inference.engine import EngineError, OnnxEngine
+from app.inference.engine import EngineError, OnnxEngine, OnnxEngineDependencies
 
 _PAD_TOKEN_ID = 50283
 _MAX_SEQUENCE_LENGTH = 512
@@ -47,7 +47,7 @@ def _engine(session: FakeSession | None = None, **overrides: object) -> OnnxEngi
         "batch_size": _BATCH_SIZE,
     }
     kwargs.update(overrides)
-    return OnnxEngine(**cast(dict[str, Any], kwargs))
+    return OnnxEngine(OnnxEngineDependencies(**cast(dict[str, Any], kwargs)))
 
 
 def test_the_adapter_holds_its_explicit_contract() -> None:
@@ -93,7 +93,9 @@ def test_the_ai_probability_is_the_softmax_column_one() -> None:
     assert probabilities[0] == pytest.approx(_AI_PROBABILITY)
 
 
-def test_the_probabilities_come_back_in_the_order_the_sequences_were_handed_over() -> None:
+def test_the_probabilities_come_back_in_the_order_the_sequences_were_handed_over() -> (
+    None
+):
     session = FakeSession(
         logits=np.array([[0.0, 1.0], [0.0, 0.0]], dtype=np.float32),
     )
@@ -185,7 +187,10 @@ def test_the_warmup_probes_then_runs_the_production_shape() -> None:
 
     _engine(session).warmup(512)
 
-    assert session.shapes == [((1, 8), (1, 8)), ((_BATCH_SIZE, 512), (_BATCH_SIZE, 512))]
+    assert session.shapes == [
+        ((1, 8), (1, 8)),
+        ((_BATCH_SIZE, 512), (_BATCH_SIZE, 512)),
+    ]
 
 
 def test_a_warmup_that_cannot_score_is_an_engine_error() -> None:

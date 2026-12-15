@@ -3,7 +3,7 @@
 import json
 import logging
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -11,26 +11,20 @@ import onnxruntime as ort
 from transformers import AutoTokenizer
 
 from ...errors import ModelLoadError
-from ..loader import LoadedModel
+from ..inputs import OnnxModelLoaderDependencies
+from ..types import LoadedModel
+from .constants import ONNX_MODEL_FILENAME, TOKENIZER_CONFIG_FILENAME
 
 logger = logging.getLogger(__name__)
-
-_ONNX_MODEL_FILENAME = "model.onnx"
-_TOKENIZER_CONFIG_FILENAME = "tokenizer_config.json"
 
 
 class OnnxModelLoader:
     """Satisfies ModelLoader structurally; the only module that imports onnxruntime and transformers."""
 
-    def __init__(
-        self,
-        providers: Sequence[str],
-        ceilings: Mapping[str, int],
-        intra_op_threads: int = 0,
-    ) -> None:
-        self._providers = list(providers)
-        self._ceilings = dict(ceilings)
-        self._intra_op_threads = intra_op_threads
+    def __init__(self, deps: OnnxModelLoaderDependencies) -> None:
+        self._providers = list(deps.providers)
+        self._ceilings = dict(deps.ceilings)
+        self._intra_op_threads = deps.intra_op_threads
 
     def load_all(self, artifacts: Mapping[str, Path]) -> Mapping[str, LoadedModel]:
         """Every key resolved to a runtime pair, walked sorted; the first failure aborts."""
@@ -82,15 +76,17 @@ class OnnxModelLoader:
         The position-embedding ceiling is not this: it says how long the model
         could go, not how long it was built to score.
         """
-        config_path = path / _TOKENIZER_CONFIG_FILENAME
+        config_path = path / TOKENIZER_CONFIG_FILENAME
         try:
             config = json.loads(config_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
             raise ModelLoadError(
-                f"{key}: unreadable {_TOKENIZER_CONFIG_FILENAME} in {path}: {error}"
+                f"{key}: unreadable {TOKENIZER_CONFIG_FILENAME} in {path}: {error}"
             ) from error
         if not isinstance(config, dict):
-            raise ModelLoadError(f"{key}: {_TOKENIZER_CONFIG_FILENAME} in {path} is not an object")
+            raise ModelLoadError(
+                f"{key}: {TOKENIZER_CONFIG_FILENAME} in {path} is not an object"
+            )
         declared = config.get("max_length")
         if isinstance(declared, bool) or not isinstance(declared, int) or declared <= 0:
             return None
@@ -102,7 +98,7 @@ class OnnxModelLoader:
         if self._intra_op_threads > 0:
             options.intra_op_num_threads = self._intra_op_threads
         return ort.InferenceSession(
-            str(path / _ONNX_MODEL_FILENAME),
+            str(path / ONNX_MODEL_FILENAME),
             sess_options=options,
             providers=self._providers,
         )

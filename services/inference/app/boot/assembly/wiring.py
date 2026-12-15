@@ -4,18 +4,25 @@ import logging
 import time
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Literal
 
 from ...config import ConfigFactory, Settings, deployment_flick
-from ...inference.analysis import DocumentAnalysis
+from ...config.types import DeploymentEnvironment
 from ...inference.engine import OnnxEngine
+from ...inference.engine.inputs import OnnxEngineDependencies
+from ...inference.inputs import AnalysisDependencies, BuildRuntimeInput
 from ...inference.preprocessing import DocumentPreprocessor, FastTokenizer
-from ...inference.runtime import ModelRuntime, build_runtime
+from ...inference.preprocessing.inputs import PreprocessingDependencies
+from ...inference.runtime import build_runtime
+from ...inference.service import DocumentAnalysis
+from ...inference.types import ModelRuntime
 from ...models import LoadedModel, ModelArtifactManager, ModelSpecs
 from ...models.loading import OnnxModelLoader
+from ...models.loading.inputs import OnnxModelLoaderDependencies
 from ...models.pulling import HuggingFaceStore
+from ...models.pulling.inputs import ModelArtifactManagerDependencies
 from ...observability import build_observability_service
-from .runtime import Runtime, close
+from ...observability.inputs import BuildObservabilityInput
+from .types import Runtime, close
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +32,9 @@ def build() -> Runtime:
     plane = resolve_plane()
     settings = resolve_settings(plane)
 
-    wiring = build_observability_service(settings, plane)
+    wiring = build_observability_service(
+        BuildObservabilityInput(settings=settings, flick=plane)
+    )
     logger.info("observability: %s", type(wiring.observability).__name__)
 
     runtimes: Mapping[str, ModelRuntime] = {}
@@ -35,9 +44,11 @@ def build() -> Runtime:
         runtimes = build_runtimes(settings, loaded)
         warm_runtimes(runtimes)
         analysis = DocumentAnalysis(
-            runtimes,
-            threshold=settings.ai_detection_threshold,
-            observability=wiring.observability,
+            AnalysisDependencies(
+                runtimes=runtimes,
+                threshold=settings.ai_detection_threshold,
+                observability=wiring.observability,
+            )
         )
         return Runtime(settings, plane, analysis, wiring, runtimes)
     except Exception:
@@ -45,11 +56,11 @@ def build() -> Runtime:
         raise
 
 
-def resolve_plane() -> Literal["dev", "prod"]:
+def resolve_plane() -> DeploymentEnvironment:
     return deployment_flick()
 
 
-def resolve_settings(flick: Literal["dev", "prod"]) -> Settings:
+def resolve_settings(flick: DeploymentEnvironment) -> Settings:
     provider = ConfigFactory.create(flick)
     settings = Settings.from_provider(provider)
     logging.getLogger().setLevel(settings.log_level)
@@ -58,15 +69,24 @@ def resolve_settings(flick: Literal["dev", "prod"]) -> Settings:
 
 
 def ensure_model_artifacts(settings: Settings) -> Mapping[str, Path]:
-    store = HuggingFaceStore(root=Path(settings.model_cache_dir), token=settings.hf_token)
-    return ModelArtifactManager(ModelSpecs.from_settings(settings), store).ensure_all()
+    store = HuggingFaceStore(
+        root=Path(settings.model_cache_dir), token=settings.hf_token
+    )
+    deps = ModelArtifactManagerDependencies(
+        specs=ModelSpecs.from_settings(settings), store=store
+    )
+    return ModelArtifactManager(deps).ensure_all()
 
 
-def load_models(settings: Settings, artifacts: Mapping[str, Path]) -> Mapping[str, LoadedModel]:
+def load_models(
+    settings: Settings, artifacts: Mapping[str, Path]
+) -> Mapping[str, LoadedModel]:
     loader = OnnxModelLoader(
-        providers=settings.inference_providers,
-        ceilings=settings.max_sequence_lengths(),
-        intra_op_threads=settings.ort_intra_op_threads,
+        OnnxModelLoaderDependencies(
+            providers=settings.inference_providers,
+            ceilings=settings.max_sequence_lengths(),
+            intra_op_threads=settings.ort_intra_op_threads,
+        )
     )
     return loader.load_all(artifacts)
 
@@ -79,26 +99,32 @@ def build_runtimes(
         tokenizer = FastTokenizer(model.tokenizer)
         batch_size = settings.batch_size_for(key)
         preprocessor = DocumentPreprocessor(
-            tokenizer=tokenizer,
-            chunk_token_limit=settings.chunk_token_limit,
-            model_max_sequence_length=model.max_sequence_length,
-            max_text_chars=settings.max_text_chars,
-            chunk_token_overlap=settings.chunk_token_overlap,
+            PreprocessingDependencies(
+                tokenizer=tokenizer,
+                chunk_token_limit=settings.chunk_token_limit,
+                model_max_sequence_length=model.max_sequence_length,
+                max_text_chars=settings.max_text_chars,
+                chunk_token_overlap=settings.chunk_token_overlap,
+            )
         )
         engine = OnnxEngine(
-            session=model.session,
-            pad_token_id=tokenizer.pad_token_id,
-            max_sequence_length=model.max_sequence_length,
-            batch_size=batch_size,
+            OnnxEngineDependencies(
+                session=model.session,
+                pad_token_id=tokenizer.pad_token_id,
+                max_sequence_length=model.max_sequence_length,
+                batch_size=batch_size,
+            )
         )
         runtimes[key] = build_runtime(
-            key=key,
-            preprocessor=preprocessor,
-            engine=engine,
-            batch_size=batch_size,
-            max_inflight=settings.max_concurrent_batches,
-            revision=settings.model_settings(key).revision,
-            providers=model.providers,
+            BuildRuntimeInput(
+                key=key,
+                preprocessor=preprocessor,
+                engine=engine,
+                batch_size=batch_size,
+                max_inflight=settings.max_concurrent_batches,
+                revision=settings.model_settings(key).revision,
+                providers=model.providers,
+            )
         )
     logger.info(
         "model runtimes: %s",

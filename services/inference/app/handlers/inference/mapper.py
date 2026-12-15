@@ -3,14 +3,9 @@
 from proto.inference import detection_pb2
 from proto.inference import inference_service_pb2 as pb
 
-from ...inference.analysis import AnalysisFinished, AnalysisProgress, AnalysisStarted
 from ...inference.postprocessing import DocumentVerdict
-
-# The model the contract serves when a request names none.
-DEFAULT_MODEL_ID = "spark"
-
-# The progress events a document may carry: one per this many completed chunks.
-MAX_PROGRESS_EVENTS = 20
+from ...inference.types import AnalysisFinished, AnalysisProgress, AnalysisStarted
+from .constants import DEFAULT_MODEL_ID, MAX_PROGRESS_EVENTS
 
 
 def normalize_model_id(raw: str) -> str:
@@ -22,7 +17,9 @@ def normalize_model_id(raw: str) -> str:
     return (raw or "").strip().lower() or DEFAULT_MODEL_ID
 
 
-def to_detection_result(model_id: str, verdict: DocumentVerdict) -> detection_pb2.DetectionResult:
+def to_detection_result(
+    model_id: str, verdict: DocumentVerdict
+) -> detection_pb2.DetectionResult:
     """The verdict on the wire: percentages, and the confidence mirrors the winner."""
     ai_confidence = _percentage(verdict.ai_probability)
     human_confidence = _percentage(verdict.human_probability)

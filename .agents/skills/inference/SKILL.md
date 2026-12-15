@@ -25,7 +25,7 @@ services/inference/
 │   ├── config/             typed Settings, dev/prod planes, AWS adapters
 │   ├── serving/            gRPC server, x-api-key interceptor, servicer, wire mapper
 │   ├── inference/          the use case: analysis, preprocessing, engine, aggregation
-│   │   ├── analysis.py     admit → prepare → score in batches → aggregate
+│   │   ├── service.py      admit → prepare → score in batches → aggregate
 │   │   ├── preprocessing/  admission, tokenizer port, boundary cuts, overlap
 │   │   ├── engine/         Engine port, ONNX adapter, guards, warmup
 │   │   ├── postprocessing/ regions, verdict, weighted aggregator

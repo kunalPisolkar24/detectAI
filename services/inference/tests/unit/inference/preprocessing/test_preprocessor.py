@@ -9,6 +9,7 @@ from app.inference.preprocessing import (
     DocumentPreprocessor,
     Encoding,
     InvalidDocument,
+    PreprocessingDependencies,
     PreprocessingError,
 )
 
@@ -50,7 +51,9 @@ def _preprocessor(**overrides: object) -> DocumentPreprocessor:
         "max_text_chars": 1_000_000,
     }
     kwargs.update(overrides)
-    return DocumentPreprocessor(**cast(dict[str, Any], kwargs))
+    return DocumentPreprocessor(
+        PreprocessingDependencies(**cast(dict[str, Any], kwargs))
+    )
 
 
 class EmptyTokenizer(StubTokenizer):
@@ -431,7 +434,10 @@ def test_the_scored_tokens_exclude_the_context_prefix() -> None:
 
     chunks = preprocessor.split(" ".join(words), encoding)
 
-    assert chunks[1].scored_tokens == len(chunks[1].token_ids) - chunks[1].context_tokens - 2
+    assert (
+        chunks[1].scored_tokens
+        == len(chunks[1].token_ids) - chunks[1].context_tokens - 2
+    )
 
 
 def test_the_chunk_accounts_for_every_token_it_carries() -> None:

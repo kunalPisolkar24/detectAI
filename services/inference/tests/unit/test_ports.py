@@ -5,7 +5,10 @@ so a drift in one side of a seam fails here instead of at boot.
 from typing import cast
 
 from app.config import ConfigProvider, DevConfig, ProdConfig
+from app.inference.engine import Engine, OnnxEngine
+from app.inference.interfaces import DocumentAnalyzer
 from app.inference.preprocessing import FastTokenizer, Tokenizer
+from app.inference.service import DocumentAnalysis
 from app.models import ArtifactStore, LoadedModel, ModelLoader, OnnxModelLoader
 from app.models.pulling import HuggingFaceStore
 from app.observability import NullObservability, Observability, ObservabilityService
@@ -16,9 +19,21 @@ def _attrs(protocol: type) -> frozenset[str]:
 
 
 def test_the_config_provider_is_one_method_wide() -> None:
-    assert ConfigProvider.__abstractmethods__ == frozenset({"get"})
+    assert _attrs(ConfigProvider) == {"get"}
     assert callable(DevConfig.get)
     assert callable(ProdConfig.get)
+
+
+def test_the_engine_port_scores_and_warms() -> None:
+    assert _attrs(Engine) == {"score", "warmup"}
+    assert callable(OnnxEngine.score)
+    assert callable(OnnxEngine.warmup)
+
+
+def test_the_analysis_port_is_wide_enough_for_both_rpcs() -> None:
+    assert _attrs(DocumentAnalyzer) == {"analyze", "stream", "begin_draining"}
+    for method in ("analyze", "stream", "begin_draining"):
+        assert callable(getattr(DocumentAnalysis, method))
 
 
 def test_the_tokenizer_port_carries_ids_and_offsets() -> None:

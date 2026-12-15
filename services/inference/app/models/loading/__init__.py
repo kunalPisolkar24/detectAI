@@ -1,10 +1,13 @@
-"""The loading subpackage: load port, result, ONNX Runtime adapter."""
+"""The loading subpackage: load port, result types, ONNX Runtime adapter."""
 
 from .adapters.onnx import OnnxModelLoader
-from .loader import LoadedModel, ModelLoader
+from .inputs import OnnxModelLoaderDependencies
+from .interfaces import ModelLoader
+from .types import LoadedModel
 
 __all__ = [
     "LoadedModel",
     "ModelLoader",
     "OnnxModelLoader",
+    "OnnxModelLoaderDependencies",
 ]

@@ -8,13 +8,25 @@ import grpc
 import pytest
 from grpc import aio
 
+from app.handlers.inference.inputs import InferenceServiceDependencies
 from app.handlers.inference.servicer import InferenceServiceServicer
-from app.inference.analysis import AnalysisStarted, DocumentAnalysis
 from app.inference.engine import Engine
-from app.inference.preprocessing import DocumentPreprocessor, Encoding
+from app.inference.inputs import (
+    AnalysisDependencies,
+    AnalyzeDocumentInput,
+    BuildRuntimeInput,
+)
+from app.inference.interfaces import DocumentAnalyzer
+from app.inference.preprocessing import (
+    DocumentPreprocessor,
+    Encoding,
+    PreprocessingDependencies,
+)
 from app.inference.runtime import build_runtime
+from app.inference.service import DocumentAnalysis
+from app.inference.types import AnalysisStarted
 from app.observability import NullObservability
-from app.observability.contract import Observability
+from app.observability.interfaces import Observability
 from proto.inference import inference_service_pb2 as pb
 from tests.support.observability import RecordingObservability
 
@@ -106,25 +118,35 @@ def _servicer(
     if engine is None:
         engine = FailingEngine() if failing else StubEngine(probability=probability)
     preprocessor = DocumentPreprocessor(
-        tokenizer=StubTokenizer(),
-        chunk_token_limit=64,
-        model_max_sequence_length=512,
-        max_text_chars=1_000_000,
+        PreprocessingDependencies(
+            tokenizer=StubTokenizer(),
+            chunk_token_limit=64,
+            model_max_sequence_length=512,
+            max_text_chars=1_000_000,
+        )
     )
     runtimes = {
         key: build_runtime(
-            key=key,
-            preprocessor=preprocessor,
-            engine=cast(Engine, cast(object, engine)),
-            batch_size=8,
-            max_inflight=max_inflight,
+            BuildRuntimeInput(
+                key=key,
+                preprocessor=preprocessor,
+                engine=cast(Engine, cast(object, engine)),
+                batch_size=8,
+                max_inflight=max_inflight,
+            )
         )
         for key in models
     }
     seam = observability or NullObservability()
     return InferenceServiceServicer(
-        DocumentAnalysis(runtimes, threshold=0.5, observability=seam),
-        seam,
+        InferenceServiceDependencies(
+            analysis=DocumentAnalysis(
+                AnalysisDependencies(
+                    runtimes=runtimes, threshold=0.5, observability=seam
+                )
+            ),
+            observability=seam,
+        )
     )
 
 
@@ -155,7 +177,9 @@ def test_detect_answers_the_verdict() -> None:
     async def scenario() -> None:
         servicer = _servicer(probability=0.75)
 
-        result = await servicer.Detect(pb.DetectRequest(text=_text(10)), _ctx(FakeContext()))
+        result = await servicer.Detect(
+            pb.DetectRequest(text=_text(10)), _ctx(FakeContext())
+        )
 
         assert result.model_id == "spark"
         assert result.is_ai_generated is True
@@ -277,7 +301,10 @@ def test_analyze_document_streams_started_progress_and_the_result() -> None:
         assert events[-1].WhichOneof("event") == "result"
         assert events[-1].result.model_id == "spark"
         assert events[-1].result.ai_confidence == 75.0
-        assert all(event.WhichOneof("event") in ("started", "progress", "result") for event in events)
+        assert all(
+            event.WhichOneof("event") in ("started", "progress", "result")
+            for event in events
+        )
 
     asyncio.run(scenario())
 
@@ -293,9 +320,13 @@ def test_the_progress_events_stay_under_the_contract_ceiling() -> None:
             )
         ]
 
-        progress = [event for event in events if event.WhichOneof("event") == "progress"]
+        progress = [
+            event for event in events if event.WhichOneof("event") == "progress"
+        ]
         assert 0 < len(progress) <= 20
-        assert progress[-1].progress.processed_chunks == progress[-1].progress.total_chunks
+        assert (
+            progress[-1].progress.processed_chunks == progress[-1].progress.total_chunks
+        )
 
     asyncio.run(scenario())
 
@@ -307,7 +338,8 @@ def test_analyze_document_refuses_an_unknown_model() -> None:
 
         with pytest.raises(Aborted):
             async for _ in servicer.AnalyzeDocument(
-                pb.AnalyzeDocumentRequest(text=_text(10), model_id="nope"), _ctx(context)
+                pb.AnalyzeDocumentRequest(text=_text(10), model_id="nope"),
+                _ctx(context),
             ):
                 pass
 
@@ -319,29 +351,37 @@ def test_analyze_document_refuses_an_unknown_model() -> None:
 class CancellingAnalysis:
     """A client that walked away mid-request."""
 
-    async def analyze(self, text: str, model_id: str) -> None:
+    async def analyze(self, analyze_input: AnalyzeDocumentInput) -> None:
         raise asyncio.CancelledError
 
-    async def stream(self, text: str, model_id: str):
-        yield AnalysisStarted(total_chars=len(text), total_chunks=1)
+    async def stream(self, analyze_input: AnalyzeDocumentInput):
+        yield AnalysisStarted(total_chars=len(analyze_input.text), total_chunks=1)
         raise asyncio.CancelledError
 
 
 def test_a_disconnect_on_detect_is_marked_failed_and_propagates() -> None:
     seam = RecordingObservability()
-    servicer = InferenceServiceServicer(cast(DocumentAnalysis, cast(object, CancellingAnalysis())), seam)
+    servicer = InferenceServiceServicer(
+        InferenceServiceDependencies(
+            analysis=cast(DocumentAnalyzer, cast(object, CancellingAnalysis())),
+            observability=seam,
+        )
+    )
 
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(
-            servicer.Detect(pb.DetectRequest(text="x"), _ctx(FakeContext()))
-        )
+        asyncio.run(servicer.Detect(pb.DetectRequest(text="x"), _ctx(FakeContext())))
 
     assert seam.failures == ["CANCELLED"]
 
 
 def test_a_disconnect_on_the_stream_is_marked_failed_and_propagates() -> None:
     seam = RecordingObservability()
-    servicer = InferenceServiceServicer(cast(DocumentAnalysis, cast(object, CancellingAnalysis())), seam)
+    servicer = InferenceServiceServicer(
+        InferenceServiceDependencies(
+            analysis=cast(DocumentAnalyzer, cast(object, CancellingAnalysis())),
+            observability=seam,
+        )
+    )
 
     async def scenario() -> None:
         events = servicer.AnalyzeDocument(

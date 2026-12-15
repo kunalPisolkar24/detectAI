@@ -10,16 +10,12 @@ from proto.inference import detection_pb2
 from proto.inference import inference_service_pb2 as pb
 from proto.inference import inference_service_pb2_grpc as pb_grpc
 
-from ...inference.analysis import (
-    AnalysisFinished,
-    AnalysisProgress,
-    AnalysisStarted,
-    DocumentAnalysis,
-)
 from ...inference.errors import InferenceError
-from ...observability.contract import Observability
+from ...inference.inputs import AnalyzeDocumentInput
+from ...inference.types import AnalysisFinished, AnalysisProgress, AnalysisStarted
 from . import inference_service
 from .errors import abort
+from .inputs import InferenceServiceDependencies
 from .mapper import (
     normalize_model_id,
     should_send_progress,
@@ -31,9 +27,8 @@ from .mapper import (
 
 
 class InferenceServiceServicer(pb_grpc.InferenceServiceServicer):
-    def __init__(self, analysis: DocumentAnalysis, observability: Observability) -> None:
-        self._analysis = analysis
-        self._observability = observability
+    def __init__(self, deps: InferenceServiceDependencies) -> None:
+        self._deps = deps
 
     async def Detect(
         self,
@@ -43,24 +38,26 @@ class InferenceServiceServicer(pb_grpc.InferenceServiceServicer):
         model_id = normalize_model_id(request.model_id)
         try:
             verdict = await inference_service.detect(
-                self._analysis, self._observability, request.text, model_id
+                self._deps, AnalyzeDocumentInput(text=request.text, model_id=model_id)
             )
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - every failure has a contract status
-            await abort(context, self._observability, error)
+            await abort(context, self._deps.observability, error)
         return to_detection_result(model_id, verdict)
 
     async def AnalyzeDocument(
         self,
         request: pb.AnalyzeDocumentRequest,
-        context: aio.ServicerContext[pb.AnalyzeDocumentRequest, pb.AnalyzeDocumentEvent],
+        context: aio.ServicerContext[
+            pb.AnalyzeDocumentRequest, pb.AnalyzeDocumentEvent
+        ],
     ):
         model_id = normalize_model_id(request.model_id)
         last_sent = 0
         try:
             events = inference_service.analyze_document(
-                self._analysis, self._observability, request.text, model_id
+                self._deps, AnalyzeDocumentInput(text=request.text, model_id=model_id)
             )
             async for event in events:
                 if isinstance(event, AnalysisStarted):
@@ -72,8 +69,10 @@ class InferenceServiceServicer(pb_grpc.InferenceServiceServicer):
                 elif isinstance(event, AnalysisFinished):
                     yield to_result_event(model_id, event)
                 else:
-                    raise InferenceError(f"unknown analysis event: {type(event).__name__}")
+                    raise InferenceError(
+                        f"unknown analysis event: {type(event).__name__}"
+                    )
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - every failure has a contract status
-            await abort(context, self._observability, error)
+            await abort(context, self._deps.observability, error)

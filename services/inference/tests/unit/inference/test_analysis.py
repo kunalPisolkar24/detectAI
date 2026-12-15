@@ -8,16 +8,27 @@ from typing import cast
 
 import pytest
 
-from app.inference.analysis import (
+from app.inference.engine import Engine
+from app.inference.errors import OverloadedError, UnknownModelError
+from app.inference.inputs import (
+    AnalysisDependencies,
+    AnalyzeDocumentInput,
+    BuildRuntimeInput,
+)
+from app.inference.preprocessing import (
+    DocumentPreprocessor,
+    Encoding,
+    InvalidDocument,
+    PreprocessingDependencies,
+)
+from app.inference.runtime import build_runtime
+from app.inference.service import DocumentAnalysis
+from app.inference.types import (
     AnalysisFinished,
     AnalysisProgress,
     AnalysisStarted,
-    DocumentAnalysis,
+    ModelRuntime,
 )
-from app.inference.engine import Engine
-from app.inference.errors import OverloadedError, UnknownModelError
-from app.inference.preprocessing import DocumentPreprocessor, Encoding, InvalidDocument
-from app.inference.runtime import ModelRuntime, build_runtime
 from app.observability import NullObservability
 from tests.support.observability import RecordingObservability
 
@@ -77,29 +88,43 @@ class BlockingEngine(StubEngine):
         return super().score(sequences)
 
 
-def _runtime(engine: StubEngine, batch_size: int = 4, max_inflight: int = 2) -> ModelRuntime:
+def _runtime(
+    engine: StubEngine, batch_size: int = 4, max_inflight: int = 2
+) -> ModelRuntime:
     preprocessor = DocumentPreprocessor(
-        tokenizer=StubTokenizer(),
-        chunk_token_limit=64,
-        model_max_sequence_length=512,
-        max_text_chars=1_000_000,
+        PreprocessingDependencies(
+            tokenizer=StubTokenizer(),
+            chunk_token_limit=64,
+            model_max_sequence_length=512,
+            max_text_chars=1_000_000,
+        )
     )
     return build_runtime(
-        key="spark",
-        preprocessor=preprocessor,
-        engine=cast(Engine, cast(object, engine)),
-        batch_size=batch_size,
-        max_inflight=max_inflight,
-        revision=_REVISION,
-        providers=("CUDAExecutionProvider", "CPUExecutionProvider"),
+        BuildRuntimeInput(
+            key="spark",
+            preprocessor=preprocessor,
+            engine=cast(Engine, cast(object, engine)),
+            batch_size=batch_size,
+            max_inflight=max_inflight,
+            revision=_REVISION,
+            providers=("CUDAExecutionProvider", "CPUExecutionProvider"),
+        )
     )
 
 
-def _analysis(engine: StubEngine, batch_size: int = 4, max_inflight: int = 2) -> DocumentAnalysis:
+def _analysis(
+    engine: StubEngine, batch_size: int = 4, max_inflight: int = 2
+) -> DocumentAnalysis:
     return DocumentAnalysis(
-        {"spark": _runtime(engine, batch_size=batch_size, max_inflight=max_inflight)},
-        threshold=0.5,
-        observability=NullObservability(),
+        AnalysisDependencies(
+            runtimes={
+                "spark": _runtime(
+                    engine, batch_size=batch_size, max_inflight=max_inflight
+                )
+            },
+            threshold=0.5,
+            observability=NullObservability(),
+        )
     )
 
 
@@ -125,7 +150,9 @@ def test_analyze_returns_the_aggregated_verdict() -> None:
     async def scenario() -> None:
         analysis = _analysis(StubEngine(probability=0.75))
 
-        verdict = await analysis.analyze(_text(10), "spark")
+        verdict = await analysis.analyze(
+            AnalyzeDocumentInput(text=_text(10), model_id="spark")
+        )
 
         assert verdict.is_ai_generated is True
         assert verdict.ai_probability == 0.75
@@ -139,7 +166,12 @@ def test_the_stream_reports_started_progress_and_the_verdict() -> None:
     async def scenario() -> None:
         analysis = _analysis(StubEngine(), batch_size=2)
 
-        events = [event async for event in analysis.stream(_LONG, "spark")]
+        events = [
+            event
+            async for event in analysis.stream(
+                AnalyzeDocumentInput(text=_LONG, model_id="spark")
+            )
+        ]
 
         assert isinstance(events[0], AnalysisStarted)
         assert isinstance(events[-1], AnalysisFinished)
@@ -154,7 +186,12 @@ def test_the_started_event_carries_the_document_shape() -> None:
     async def scenario() -> None:
         analysis = _analysis(StubEngine())
 
-        events = [event async for event in analysis.stream(_LONG, "spark")]
+        events = [
+            event
+            async for event in analysis.stream(
+                AnalyzeDocumentInput(text=_LONG, model_id="spark")
+            )
+        ]
 
         started = events[0]
         assert isinstance(started, AnalysisStarted)
@@ -168,8 +205,15 @@ def test_the_unary_and_the_streamed_verdict_are_the_same() -> None:
     async def scenario() -> None:
         analysis = _analysis(StubEngine(probability=0.42))
 
-        unary = await analysis.analyze(_LONG, "spark")
-        streamed = [event async for event in analysis.stream(_LONG, "spark")]
+        unary = await analysis.analyze(
+            AnalyzeDocumentInput(text=_LONG, model_id="spark")
+        )
+        streamed = [
+            event
+            async for event in analysis.stream(
+                AnalyzeDocumentInput(text=_LONG, model_id="spark")
+            )
+        ]
 
         assert isinstance(streamed[-1], AnalysisFinished)
         assert streamed[-1].verdict == unary
@@ -182,7 +226,7 @@ def test_the_chunks_are_handed_to_the_engine_in_batches() -> None:
         engine = StubEngine()
         analysis = _analysis(engine, batch_size=2)
 
-        await analysis.analyze(_LONG, "spark")
+        await analysis.analyze(AnalyzeDocumentInput(text=_LONG, model_id="spark"))
 
         assert [len(batch) for batch in engine.batches] == [2, 1]
 
@@ -194,7 +238,7 @@ def test_the_engine_never_runs_on_the_event_loop() -> None:
         engine = StubEngine()
         analysis = _analysis(engine)
 
-        await analysis.analyze(_text(10), "spark")
+        await analysis.analyze(AnalyzeDocumentInput(text=_text(10), model_id="spark"))
 
         assert engine.threads and all(
             name != threading.current_thread().name for name in engine.threads
@@ -208,7 +252,9 @@ def test_an_unknown_model_is_refused() -> None:
         analysis = _analysis(StubEngine())
 
         with pytest.raises(UnknownModelError):
-            await analysis.analyze(_text(10), "nope")
+            await analysis.analyze(
+                AnalyzeDocumentInput(text=_text(10), model_id="nope")
+            )
 
     asyncio.run(scenario())
 
@@ -218,7 +264,7 @@ def test_an_unanalysable_submission_is_refused() -> None:
         analysis = _analysis(StubEngine())
 
         with pytest.raises(InvalidDocument):
-            await analysis.analyze("   ", "spark")
+            await analysis.analyze(AnalyzeDocumentInput(text="   ", model_id="spark"))
 
     asyncio.run(scenario())
 
@@ -227,14 +273,18 @@ def test_a_saturated_model_sheds_the_request() -> None:
     async def scenario() -> None:
         engine = BlockingEngine()
         analysis = _analysis(engine, max_inflight=1)
-        first = asyncio.create_task(analysis.analyze(_text(10), "spark"))
+        first = asyncio.create_task(
+            analysis.analyze(AnalyzeDocumentInput(text=_text(10), model_id="spark"))
+        )
         for _ in range(200):
             if engine.entered.is_set():
                 break
             await asyncio.sleep(0.01)
 
         with pytest.raises(OverloadedError):
-            await analysis.analyze(_text(10), "spark")
+            await analysis.analyze(
+                AnalyzeDocumentInput(text=_text(10), model_id="spark")
+            )
 
         engine.release.set()
         await first
@@ -246,8 +296,8 @@ def test_the_permit_is_released_when_the_request_is_done() -> None:
     async def scenario() -> None:
         analysis = _analysis(StubEngine(), max_inflight=1)
 
-        await analysis.analyze(_text(10), "spark")
-        await analysis.analyze(_text(10), "spark")
+        await analysis.analyze(AnalyzeDocumentInput(text=_text(10), model_id="spark"))
+        await analysis.analyze(AnalyzeDocumentInput(text=_text(10), model_id="spark"))
 
     asyncio.run(scenario())
 
@@ -259,7 +309,9 @@ def test_a_draining_service_sheds_the_request() -> None:
         analysis.begin_draining()
 
         with pytest.raises(OverloadedError):
-            await analysis.analyze(_text(10), "spark")
+            await analysis.analyze(
+                AnalyzeDocumentInput(text=_text(10), model_id="spark")
+            )
 
     asyncio.run(scenario())
 
@@ -269,9 +321,15 @@ def _recorded_analysis(
 ) -> tuple[DocumentAnalysis, RecordingObservability]:
     recorder = RecordingObservability()
     analysis = DocumentAnalysis(
-        {"spark": _runtime(engine, batch_size=batch_size, max_inflight=max_inflight)},
-        threshold=0.5,
-        observability=recorder,
+        AnalysisDependencies(
+            runtimes={
+                "spark": _runtime(
+                    engine, batch_size=batch_size, max_inflight=max_inflight
+                )
+            },
+            threshold=0.5,
+            observability=recorder,
+        )
     )
     return analysis, recorder
 
@@ -280,7 +338,7 @@ def test_the_serving_model_is_folded_onto_the_span() -> None:
     async def scenario() -> None:
         analysis, recorder = _recorded_analysis(StubEngine())
 
-        await analysis.analyze(_text(10), "spark")
+        await analysis.analyze(AnalyzeDocumentInput(text=_text(10), model_id="spark"))
 
         assert recorder.models == [
             ("spark", _REVISION, "CUDAExecutionProvider"),
@@ -293,7 +351,7 @@ def test_the_document_bracket_opens_and_closes_around_the_request() -> None:
     async def scenario() -> None:
         analysis, recorder = _recorded_analysis(StubEngine())
 
-        await analysis.analyze(_text(10), "spark")
+        await analysis.analyze(AnalyzeDocumentInput(text=_text(10), model_id="spark"))
 
         assert recorder.document_brackets == 1
         assert recorder.open_document_brackets == 0
@@ -305,7 +363,7 @@ def test_every_batch_is_measured_and_reported() -> None:
     async def scenario() -> None:
         analysis, recorder = _recorded_analysis(StubEngine(), batch_size=2)
 
-        await analysis.analyze(_LONG, "spark")
+        await analysis.analyze(AnalyzeDocumentInput(text=_LONG, model_id="spark"))
 
         assert recorder.batches == [2, 1]
         assert recorder.open_batches == 0
@@ -323,14 +381,18 @@ def test_a_shed_request_says_so_in_a_way_the_alert_can_read(
     async def scenario() -> None:
         engine = BlockingEngine()
         analysis = _analysis(engine, max_inflight=1)
-        first = asyncio.create_task(analysis.analyze(_text(10), "spark"))
+        first = asyncio.create_task(
+            analysis.analyze(AnalyzeDocumentInput(text=_text(10), model_id="spark"))
+        )
         for _ in range(200):
             if engine.entered.is_set():
                 break
             await asyncio.sleep(0.01)
 
         with pytest.raises(OverloadedError):
-            await analysis.analyze(_text(10), "spark")
+            await analysis.analyze(
+                AnalyzeDocumentInput(text=_text(10), model_id="spark")
+            )
 
         engine.release.set()
         await first

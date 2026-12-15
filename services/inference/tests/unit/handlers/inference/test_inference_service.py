@@ -6,17 +6,26 @@ from typing import cast
 import pytest
 
 from app.handlers.inference import inference_service
-from app.inference.analysis import (
-    AnalysisFinished,
-    AnalysisStarted,
-    DocumentAnalysis,
-)
+from app.handlers.inference.inputs import InferenceServiceDependencies
 from app.inference.engine import Engine
 from app.inference.errors import UnknownModelError
-from app.inference.preprocessing import DocumentPreprocessor, Encoding, Tokenizer
+from app.inference.inputs import (
+    AnalysisDependencies,
+    AnalyzeDocumentInput,
+    BuildRuntimeInput,
+)
+from app.inference.interfaces import DocumentAnalyzer
+from app.inference.preprocessing import (
+    DocumentPreprocessor,
+    Encoding,
+    PreprocessingDependencies,
+    Tokenizer,
+)
 from app.inference.runtime import build_runtime
+from app.inference.service import DocumentAnalysis
+from app.inference.types import AnalysisFinished, AnalysisStarted
 from app.observability import NullObservability
-from app.observability.contract import Observability
+from app.observability.interfaces import Observability
 from tests.support.observability import RecordingObservability
 
 
@@ -68,22 +77,38 @@ def _analysis(
 ) -> DocumentAnalysis:
     engine = FailingEngine() if failing else StubEngine(probability=probability)
     preprocessor = DocumentPreprocessor(
-        tokenizer=cast(Tokenizer, cast(object, StubTokenizer())),
-        chunk_token_limit=64,
-        model_max_sequence_length=512,
-        max_text_chars=1_000_000,
+        PreprocessingDependencies(
+            tokenizer=cast(Tokenizer, cast(object, StubTokenizer())),
+            chunk_token_limit=64,
+            model_max_sequence_length=512,
+            max_text_chars=1_000_000,
+        )
     )
     runtimes = {
         "spark": build_runtime(
-            key="spark",
-            preprocessor=preprocessor,
-            engine=cast(Engine, cast(object, engine)),
-            batch_size=8,
-            max_inflight=2,
+            BuildRuntimeInput(
+                key="spark",
+                preprocessor=preprocessor,
+                engine=cast(Engine, cast(object, engine)),
+                batch_size=8,
+                max_inflight=2,
+            )
         )
     }
     return DocumentAnalysis(
-        runtimes, threshold=0.5, observability=observability or NullObservability()
+        AnalysisDependencies(
+            runtimes=runtimes,
+            threshold=0.5,
+            observability=observability or NullObservability(),
+        )
+    )
+
+
+def _deps(
+    analysis: DocumentAnalyzer, observability: Observability | None = None
+) -> InferenceServiceDependencies:
+    return InferenceServiceDependencies(
+        analysis=analysis, observability=observability or NullObservability()
     )
 
 
@@ -93,7 +118,9 @@ def _text(words: int) -> str:
 
 def test_detect_returns_the_verdict() -> None:
     async def scenario() -> None:
-        verdict = await inference_service.detect(_analysis(), NullObservability(), _text(10), "spark")
+        verdict = await inference_service.detect(
+            _deps(_analysis()), AnalyzeDocumentInput(text=_text(10), model_id="spark")
+        )
 
         assert verdict.is_ai_generated is True
         assert verdict.ai_probability == 0.75
@@ -105,7 +132,10 @@ def test_detect_returns_the_verdict() -> None:
 def test_an_unknown_model_raises() -> None:
     async def scenario() -> None:
         with pytest.raises(UnknownModelError, match="nope is not served"):
-            await inference_service.detect(_analysis(), NullObservability(), _text(10), "nope")
+            await inference_service.detect(
+                _deps(_analysis()),
+                AnalyzeDocumentInput(text=_text(10), model_id="nope"),
+            )
 
     asyncio.run(scenario())
 
@@ -113,7 +143,10 @@ def test_an_unknown_model_raises() -> None:
 def test_a_broken_engine_propagates() -> None:
     async def scenario() -> None:
         with pytest.raises(RuntimeError, match="the graph is broken"):
-            await inference_service.detect(_analysis(failing=True), NullObservability(), _text(10), "spark")
+            await inference_service.detect(
+                _deps(_analysis(failing=True)),
+                AnalyzeDocumentInput(text=_text(10), model_id="spark"),
+            )
 
     asyncio.run(scenario())
 
@@ -123,7 +156,8 @@ def test_analyze_yields_the_domain_events() -> None:
         events = [
             event
             async for event in inference_service.analyze_document(
-                _analysis(), NullObservability(), _text(130), "spark"
+                _deps(_analysis()),
+                AnalyzeDocumentInput(text=_text(130), model_id="spark"),
             )
         ]
 
@@ -137,30 +171,36 @@ def test_analyze_yields_the_domain_events() -> None:
 class CancellingAnalysis:
     """A client that walked away mid-request."""
 
-    async def analyze(self, text: str, model_id: str) -> None:
+    async def analyze(self, analyze_input: AnalyzeDocumentInput) -> None:
         raise asyncio.CancelledError
 
-    async def stream(self, text: str, model_id: str):
-        yield AnalysisStarted(total_chars=len(text), total_chunks=1)
+    async def stream(self, analyze_input: AnalyzeDocumentInput):
+        yield AnalysisStarted(total_chars=len(analyze_input.text), total_chunks=1)
         raise asyncio.CancelledError
 
 
 def test_a_disconnect_on_detect_is_marked_failed_and_propagates() -> None:
     seam = RecordingObservability()
-    analysis = cast(DocumentAnalysis, cast(object, CancellingAnalysis()))
+    analysis = cast(DocumentAnalyzer, cast(object, CancellingAnalysis()))
 
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(inference_service.detect(analysis, seam, "x", "spark"))
+        asyncio.run(
+            inference_service.detect(
+                _deps(analysis, seam), AnalyzeDocumentInput(text="x", model_id="spark")
+            )
+        )
 
     assert seam.failures == ["CANCELLED"]
 
 
 def test_a_disconnect_on_the_stream_is_marked_failed_and_propagates() -> None:
     seam = RecordingObservability()
-    analysis = cast(DocumentAnalysis, cast(object, CancellingAnalysis()))
+    analysis = cast(DocumentAnalyzer, cast(object, CancellingAnalysis()))
 
     async def scenario() -> None:
-        events = inference_service.analyze_document(analysis, seam, "x", "spark")
+        events = inference_service.analyze_document(
+            _deps(analysis, seam), AnalyzeDocumentInput(text="x", model_id="spark")
+        )
         await events.__anext__()
         with pytest.raises(asyncio.CancelledError):
             await events.__anext__()

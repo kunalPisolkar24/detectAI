@@ -8,24 +8,24 @@ from grpc import aio
 
 from ...inference.errors import OverloadedError, UnknownModelError
 from ...inference.preprocessing import InvalidDocument
-from ...observability.contract import Observability
+from ...observability.interfaces import Observability
+from .constants import INTERNAL_DETAIL, MAX_DETAIL_CHARS
 
 logger = logging.getLogger(__name__)
-
-_INTERNAL_DETAIL = "Internal Inference Error"
-_MAX_DETAIL_CHARS = 500
 
 
 def status_for(error: Exception) -> tuple[grpc.StatusCode, str]:
     if isinstance(error, (InvalidDocument, UnknownModelError)):
-        return grpc.StatusCode.INVALID_ARGUMENT, str(error)[:_MAX_DETAIL_CHARS]
+        return grpc.StatusCode.INVALID_ARGUMENT, str(error)[:MAX_DETAIL_CHARS]
     if isinstance(error, OverloadedError):
-        return grpc.StatusCode.RESOURCE_EXHAUSTED, str(error)[:_MAX_DETAIL_CHARS]
-    return grpc.StatusCode.INTERNAL, _INTERNAL_DETAIL
+        return grpc.StatusCode.RESOURCE_EXHAUSTED, str(error)[:MAX_DETAIL_CHARS]
+    return grpc.StatusCode.INTERNAL, INTERNAL_DETAIL
 
 
 async def abort(
-    context: aio.ServicerContext[Any, Any], observability: Observability, error: Exception
+    context: aio.ServicerContext[Any, Any],
+    observability: Observability,
+    error: Exception,
 ) -> NoReturn:
     code, detail = status_for(error)
     if code is grpc.StatusCode.INTERNAL:

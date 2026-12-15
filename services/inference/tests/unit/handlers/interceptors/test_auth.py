@@ -10,7 +10,9 @@ from typing import Any, cast
 import grpc
 import pytest
 
-from app.handlers.interceptors.auth import HEALTH_METHODS, ApiKeyAuthInterceptor
+from app.handlers.interceptors.auth import ApiKeyAuthInterceptor
+from app.handlers.interceptors.constants import HEALTH_METHODS
+from app.handlers.interceptors.inputs import ApiKeyAuthInterceptorDependencies
 
 _API_KEY = "unit-test-key-16chars"
 _HEALTH_CHECK = "/grpc.health.v1.Health/Check"
@@ -69,9 +71,9 @@ def _intercept(
     return cast(
         "grpc.RpcMethodHandler[Any, Any]",
         asyncio.run(
-            ApiKeyAuthInterceptor(_API_KEY).intercept_service(
-                _continuation(sentinel), _details(method, metadata)
-            )
+            ApiKeyAuthInterceptor(
+                ApiKeyAuthInterceptorDependencies(api_key=_API_KEY)
+            ).intercept_service(_continuation(sentinel), _details(method, metadata))
         ),
     )
 
@@ -110,9 +112,11 @@ def test_the_reflection_method_passes_open_when_the_server_opens_it() -> None:
     sentinel = _unary_handler()
 
     handler = asyncio.run(
-        ApiKeyAuthInterceptor(_API_KEY, HEALTH_METHODS | {_REFLECTION}).intercept_service(
-            _continuation(sentinel), _details(_REFLECTION)
-        )
+        ApiKeyAuthInterceptor(
+            ApiKeyAuthInterceptorDependencies(
+                api_key=_API_KEY, open_methods=HEALTH_METHODS | {_REFLECTION}
+            )
+        ).intercept_service(_continuation(sentinel), _details(_REFLECTION))
     )
 
     assert handler is sentinel
@@ -169,7 +173,9 @@ def test_the_deny_preserves_a_streaming_shape() -> None:
 
 def test_an_unknown_method_still_denies() -> None:
     handler = asyncio.run(
-        ApiKeyAuthInterceptor(_API_KEY).intercept_service(_continuation(None), _details(_DETECT))
+        ApiKeyAuthInterceptor(
+            ApiKeyAuthInterceptorDependencies(api_key=_API_KEY)
+        ).intercept_service(_continuation(None), _details(_DETECT))
     )
 
     assert handler is not None

@@ -4,10 +4,11 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from ...config import Settings
-from ...inference.analysis import DocumentAnalysis
-from ...inference.runtime import ModelRuntime
-from ...observability import ObservabilityWiring
+from ...config.settings import Settings
+from ...config.types import DeploymentEnvironment
+from ...inference.interfaces import DocumentAnalyzer
+from ...inference.types import ModelRuntime
+from ...observability.types import ObservabilityWiring
 
 logger = logging.getLogger(__name__)
 
@@ -21,11 +22,11 @@ def close(runtimes: Mapping[str, ModelRuntime], wiring: ObservabilityWiring) -> 
     wiring.observability.shutdown()
 
 
-@dataclass
+@dataclass(slots=True)
 class Runtime:
     settings: Settings
-    plane: str
-    analysis: DocumentAnalysis
+    plane: DeploymentEnvironment
+    analysis: DocumentAnalyzer
     wiring: ObservabilityWiring
     runtimes: Mapping[str, ModelRuntime]
 

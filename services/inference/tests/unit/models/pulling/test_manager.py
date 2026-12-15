@@ -11,6 +11,7 @@ from app.models import (
     ArtifactPullError,
     MissingArtifact,
     ModelArtifactManager,
+    ModelArtifactManagerDependencies,
     ModelSpec,
 )
 
@@ -28,7 +29,9 @@ def _spec(key: str) -> ModelSpec:
 class StubStore:
     """locate answers from a hit set; pull answers with a path or raises."""
 
-    def __init__(self, hits: frozenset[str] = frozenset(), fail_on: str | None = None) -> None:
+    def __init__(
+        self, hits: frozenset[str] = frozenset(), fail_on: str | None = None
+    ) -> None:
         self._hits = hits
         self._fail_on = fail_on
         self.located: list[str] = []
@@ -49,7 +52,11 @@ class StubStore:
 
 def test_a_cache_hit_never_pulls() -> None:
     store = StubStore(hits=frozenset({"flare", "spark"}))
-    manager = ModelArtifactManager([_spec("flare"), _spec("spark")], store)
+    manager = ModelArtifactManager(
+        ModelArtifactManagerDependencies(
+            specs=[_spec("flare"), _spec("spark")], store=store
+        )
+    )
 
     artifacts = manager.ensure_all()
 
@@ -60,7 +67,11 @@ def test_a_cache_hit_never_pulls() -> None:
 
 def test_a_miss_pulls_and_returns_its_local_path() -> None:
     store = StubStore(hits=frozenset({"flare"}))
-    manager = ModelArtifactManager([_spec("flare"), _spec("spark")], store)
+    manager = ModelArtifactManager(
+        ModelArtifactManagerDependencies(
+            specs=[_spec("flare"), _spec("spark")], store=store
+        )
+    )
 
     artifacts = manager.ensure_all()
 
@@ -70,7 +81,11 @@ def test_a_miss_pulls_and_returns_its_local_path() -> None:
 
 def test_the_first_failure_aborts_the_ensure() -> None:
     store = StubStore(hits=frozenset({"flare"}), fail_on="spark")
-    manager = ModelArtifactManager([_spec("flare"), _spec("spark")], store)
+    manager = ModelArtifactManager(
+        ModelArtifactManagerDependencies(
+            specs=[_spec("flare"), _spec("spark")], store=store
+        )
+    )
 
     with pytest.raises(ArtifactError):
         manager.ensure_all()
@@ -97,7 +112,11 @@ def test_a_failure_aborts_without_waiting_out_the_sibling() -> None:
             return Path(f"/models/{spec.key}")
 
     store = SlowStore()
-    manager = ModelArtifactManager([_spec("bad"), _spec("slow")], store)
+    manager = ModelArtifactManager(
+        ModelArtifactManagerDependencies(
+            specs=[_spec("bad"), _spec("slow")], store=store
+        )
+    )
 
     with pytest.raises(ArtifactError):
         manager.ensure_all()
@@ -107,7 +126,11 @@ def test_a_failure_aborts_without_waiting_out_the_sibling() -> None:
 
 def test_every_miss_pulls_and_returns_its_local_path() -> None:
     store = StubStore()
-    manager = ModelArtifactManager([_spec("flare"), _spec("spark")], store)
+    manager = ModelArtifactManager(
+        ModelArtifactManagerDependencies(
+            specs=[_spec("flare"), _spec("spark")], store=store
+        )
+    )
 
     artifacts = manager.ensure_all()
 

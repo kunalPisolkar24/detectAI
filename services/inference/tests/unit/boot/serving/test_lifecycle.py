@@ -10,8 +10,9 @@ from grpc import aio
 from grpc_health.v1 import health_pb2
 
 from app.boot.serving import lifecycle as serving
-from app.boot.serving.grpc import SERVICE_NAME
-from app.inference.analysis import DocumentAnalysis
+from app.boot.serving.constants import SERVICE_NAME
+from app.boot.serving.inputs import ServeInput
+from app.inference.interfaces import DocumentAnalyzer
 
 
 class _Server:
@@ -55,11 +56,21 @@ def test_serve_drains_in_order(grace: float | None, expected: float) -> None:
 
     aio_server = cast(aio.Server, cast(object, server))
     health_servicer = cast(health_aio.HealthServicer, cast(object, health))
-    use_case = cast(DocumentAnalysis, cast(object, analysis))
-    if grace is None:
-        asyncio.run(serving.serve(aio_server, health_servicer, stop, use_case))
-    else:
-        asyncio.run(serving.serve(aio_server, health_servicer, stop, use_case, grace=grace))
+    use_case = cast(DocumentAnalyzer, cast(object, analysis))
+    serve_kwargs: dict[str, Any] = {}
+    if grace is not None:
+        serve_kwargs["grace"] = grace
+    asyncio.run(
+        serving.serve(
+            ServeInput(
+                server=aio_server,
+                health_servicer=health_servicer,
+                stop=stop,
+                analysis=use_case,
+                **serve_kwargs,
+            )
+        )
+    )
 
     assert server.started is True
     assert server.grace == expected
@@ -71,7 +82,9 @@ def test_serve_drains_in_order(grace: float | None, expected: float) -> None:
     ]
 
 
-def test_both_termination_signals_set_the_stop_event(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_both_termination_signals_set_the_stop_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     registered: dict[signal.Signals, Any] = {}
 
     class Loop:

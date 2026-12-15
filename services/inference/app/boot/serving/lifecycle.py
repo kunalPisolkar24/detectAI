@@ -4,36 +4,27 @@ import asyncio
 import logging
 import signal
 
-import grpc_health.v1._async as health_aio
-from grpc import aio
 from grpc_health.v1 import health_pb2
 
-from ...inference.analysis import DocumentAnalysis
-from .grpc import SERVICE_NAME
-
-# How long the server waits for the documents in flight when it stops.
-_SHUTDOWN_GRACE_SECONDS = 120
+from .constants import SERVICE_NAME
+from .inputs import ServeInput
 
 logger = logging.getLogger(__name__)
 
 
-async def serve(
-    server: aio.Server,
-    health_servicer: health_aio.HealthServicer,
-    stop: asyncio.Event,
-    analysis: DocumentAnalysis,
-    grace: float = _SHUTDOWN_GRACE_SECONDS,
-) -> None:
+async def serve(serve_input: ServeInput) -> None:
     """Serve until stopped, then drain the documents in flight."""
+    server = serve_input.server
+    health_servicer = serve_input.health_servicer
     await health_servicer.set("", health_pb2.HealthCheckResponse.SERVING)
     await health_servicer.set(SERVICE_NAME, health_pb2.HealthCheckResponse.SERVING)
     await server.start()
     logger.info("grpc server listening")
 
-    await stop.wait()
-    analysis.begin_draining()
+    await serve_input.stop.wait()
+    serve_input.analysis.begin_draining()
     await health_servicer.enter_graceful_shutdown()
-    await server.stop(grace=grace)
+    await server.stop(grace=serve_input.grace)
     logger.info("grpc server stopped")
 
 

@@ -24,7 +24,11 @@ from app.boot.assembly.wiring import (
     resolve_plane,
     resolve_settings,
 )
-from app.inference.preprocessing import DocumentPreprocessor, FastTokenizer
+from app.inference.preprocessing import (
+    DocumentPreprocessor,
+    FastTokenizer,
+    PreprocessingDependencies,
+)
 
 DATASET = "kpisolkar24/detectai-dataset"
 CONFIG = "lite"
@@ -108,11 +112,13 @@ def _build_preprocessor() -> tuple[DocumentPreprocessor, dict[str, object]]:
     fast = FastTokenizer(tokenizer)
     ceiling = settings.max_sequence_lengths()[model_key]
     preprocessor = DocumentPreprocessor(
-        tokenizer=fast,
-        chunk_token_limit=settings.chunk_token_limit,
-        model_max_sequence_length=ceiling,
-        max_text_chars=settings.max_text_chars,
-        chunk_token_overlap=settings.chunk_token_overlap,
+        PreprocessingDependencies(
+            tokenizer=fast,
+            chunk_token_limit=settings.chunk_token_limit,
+            model_max_sequence_length=ceiling,
+            max_text_chars=settings.max_text_chars,
+            chunk_token_overlap=settings.chunk_token_overlap,
+        )
     )
     contract: dict[str, object] = {
         "model": model_key,
@@ -159,7 +165,10 @@ def build() -> tuple[list[dict[str, object]], dict[str, object]]:
             )
 
     documents.sort(
-        key=lambda document: (BUCKET_ORDER[cast(str, document["bucket"])], cast(str, document["id"]))
+        key=lambda document: (
+            BUCKET_ORDER[cast(str, document["bucket"])],
+            cast(str, document["id"]),
+        )
     )
 
     bucket_stats: dict[str, dict[str, object]] = {}

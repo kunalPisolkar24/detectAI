@@ -1,9 +1,7 @@
 """The typed boot contract, resolved once from a config plane."""
 
 import os
-import re
-from dataclasses import dataclass
-from typing import Literal, cast
+from typing import cast
 
 from pydantic import (
     BaseModel,
@@ -14,75 +12,37 @@ from pydantic import (
     model_validator,
 )
 
-from .provider import ConfigProvider
-
-# Mirrors the Orbit declaration's floor: boot and seeding demand the same pair or none.
-NEW_RELIC_LICENSE_KEY_MIN_LENGTH = 16
-
-# The pull defaults: public repos, pinned to the reviewed artifact builds.
-FLARE_MODEL_REPO = "kpisolkar24/detect-ai-flare"
-FLARE_MODEL_REVISION = "27f289bbd45063a28be75450863c784574fad76f"
-FLARE_MODEL_DIR = "onnx/fp32"
-SPARK_MODEL_REPO = "kpisolkar24/detect-ai-spark"
-SPARK_MODEL_REVISION = "b0ab87257cc240d66622c2482270ec726e16c553"
-SPARK_MODEL_DIR = "onnx/fp16"
-
-# The model keys the service serves. One list, owned here, so the pull specs
-# and the per-model knobs cannot drift apart.
-MODEL_KEYS = ("flare", "spark")
-
-# The sequence ceiling per model: the length the artifact's build was trained
-# and numerically validated at. Both pinned artifacts declare 512 - one in its
-# tokenizer config, one only in its export metadata - so the ceiling is
-# configured rather than guessed out of a file that may not say.
-MODEL_MAX_SEQUENCE_LENGTH_DEFAULT = 512
-
-# The submission bound default: the document-parser cap's scale (~1M chars).
-MAX_TEXT_CHARS_DEFAULT = 1_000_000
-
-# The chunk window default: the total sequence length per chunk, special
-# tokens included; the model ceiling clamps it down.
-CHUNK_TOKEN_LIMIT_DEFAULT = 512
-
-# The chunk overlap default: tokens of preceding context carried in a
-# chunk's model input; 0 is no overlap.
-CHUNK_TOKEN_OVERLAP_DEFAULT = 0
-
-# The batch width default: the widest call the engine accepts. The CPU-safe
-# value until the GPU sweep measures the real one.
-INFERENCE_BATCH_SIZE_DEFAULT = 8
-
-# The engine pool's width per model: how many forward passes a model may run
-# at once. It is the model's admission too - a permit wider than the pool
-# would queue documents instead of shedding them.
-MAX_CONCURRENT_BATCHES_DEFAULT = 2
-
-# The requests the server services at once, across every model. It is the
-# outer bound: the per-model permit sheds first, and this one keeps the
-# server's own handlers from piling up behind it.
-MAX_INFLIGHT_REQUESTS_DEFAULT = 8
-
-# The verdict threshold default: the AI probability at which a document reads
-# as AI. The house cutoff, not a measurement - the artifacts score everything
-# above 0.9875, so nothing calibrates it yet.
-AI_DETECTION_THRESHOLD_DEFAULT = 0.5
-
-_GIT_SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
-
-_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
-
-# Pure strings so Settings never imports onnxruntime; the loader consumes the names.
-_EXECUTION_PROVIDERS = frozenset({
-    "CPUExecutionProvider",
-    "CUDAExecutionProvider",
-    "TensorrtExecutionProvider",
-    "ROCMExecutionProvider",
-})
+from .constants import (
+    AI_DETECTION_THRESHOLD_DEFAULT,
+    API_KEY_MIN_LENGTH,
+    CHUNK_TOKEN_LIMIT_DEFAULT,
+    CHUNK_TOKEN_OVERLAP_DEFAULT,
+    EXECUTION_PROVIDERS,
+    FLARE_MODEL_DIR,
+    FLARE_MODEL_REPO,
+    FLARE_MODEL_REVISION,
+    GIT_SHA_PATTERN,
+    INFERENCE_BATCH_SIZE_DEFAULT,
+    LOG_LEVELS,
+    MAX_CONCURRENT_BATCHES_DEFAULT,
+    MAX_INFLIGHT_REQUESTS_DEFAULT,
+    MAX_TEXT_CHARS_DEFAULT,
+    MODEL_KEYS,
+    MODEL_MAX_SEQUENCE_LENGTH_DEFAULT,
+    NEW_RELIC_LICENSE_KEY_MIN_LENGTH,
+    SPARK_MODEL_DIR,
+    SPARK_MODEL_REPO,
+    SPARK_MODEL_REVISION,
+)
+from .interfaces import ConfigProvider
+from .types import DeploymentEnvironment, ModelSettings
 
 
-def deployment_flick() -> Literal["dev", "prod"]:
+def deployment_flick() -> DeploymentEnvironment:
     """Fail closed: only an exact prod in ENV_TYPE is prod; never read from a file or AWS."""
-    return "prod" if os.environ.get("ENV_TYPE", "").strip().lower() == "prod" else "dev"
+    if os.environ.get("ENV_TYPE", "").strip().lower() == "prod":
+        return DeploymentEnvironment.PROD
+    return DeploymentEnvironment.DEV
 
 
 def _positive_int_or_default(value: object, default: int) -> int:
@@ -131,24 +91,12 @@ def _unit_interval_or_default(value: object, default: float) -> float:
     return default
 
 
-@dataclass(frozen=True)
-class ModelSettings:
-    """One model's knobs: the pull identity, the batch width, the sequence ceiling."""
-
-    key: str
-    repo: str
-    revision: str
-    artifact_dir: str
-    max_sequence_length: int
-    batch_size: int | None
-
-
 class Settings(BaseModel):
     model_config = ConfigDict(validate_default=True)
 
     # Empty default + default validation: missing and bad keys share one
     # min_length failure path instead of "field required".
-    api_key: str = Field(default="", min_length=16)
+    api_key: str = Field(default="", min_length=API_KEY_MIN_LENGTH)
 
     # A public-repo pull needs no token; a blank seed is an unset one.
     hf_token: str | None = None
@@ -226,23 +174,33 @@ class Settings(BaseModel):
     @field_validator("grpc_port", mode="before")
     @classmethod
     def _fail_closed_port(cls, value: object) -> int:
-        return _positive_int_or_default(value, default=cls.model_fields["grpc_port"].default)
+        return _positive_int_or_default(
+            value, default=cls.model_fields["grpc_port"].default
+        )
 
     @field_validator("log_level", mode="before")
     @classmethod
     def _fail_closed_log_level(cls, value: object) -> str:
         normalized = value.strip().upper() if isinstance(value, str) else None
-        return normalized if normalized in _LOG_LEVELS else cls.model_fields["log_level"].default
+        return (
+            normalized
+            if normalized in LOG_LEVELS
+            else cls.model_fields["log_level"].default
+        )
 
     @field_validator("max_text_chars", mode="before")
     @classmethod
     def _fail_closed_text_limit(cls, value: object) -> int:
-        return _positive_int_or_default(value, default=cls.model_fields["max_text_chars"].default)
+        return _positive_int_or_default(
+            value, default=cls.model_fields["max_text_chars"].default
+        )
 
     @field_validator("chunk_token_limit", mode="before")
     @classmethod
     def _fail_closed_chunk_limit(cls, value: object) -> int:
-        return _positive_int_or_default(value, default=cls.model_fields["chunk_token_limit"].default)
+        return _positive_int_or_default(
+            value, default=cls.model_fields["chunk_token_limit"].default
+        )
 
     @field_validator("chunk_token_overlap", mode="before")
     @classmethod
@@ -266,10 +224,14 @@ class Settings(BaseModel):
             return None
         return _positive_int_or_default(value, default=0) or None
 
-    @field_validator("flare_max_sequence_length", "spark_max_sequence_length", mode="before")
+    @field_validator(
+        "flare_max_sequence_length", "spark_max_sequence_length", mode="before"
+    )
     @classmethod
     def _fail_closed_model_sequence_length(cls, value: object) -> int:
-        return _positive_int_or_default(value, default=MODEL_MAX_SEQUENCE_LENGTH_DEFAULT)
+        return _positive_int_or_default(
+            value, default=MODEL_MAX_SEQUENCE_LENGTH_DEFAULT
+        )
 
     @field_validator("enabled_models", mode="before")
     @classmethod
@@ -280,7 +242,9 @@ class Settings(BaseModel):
         elif isinstance(value, (list, tuple)):
             items = list(value)
         else:
-            raise TypeError("enabled_models must be a CSV string or a sequence of names")
+            raise TypeError(
+                "enabled_models must be a CSV string or a sequence of names"
+            )
         names: list[str] = []
         for item in items:
             if not isinstance(item, str):
@@ -302,7 +266,9 @@ class Settings(BaseModel):
     @classmethod
     def _fail_closed_concurrency_knobs(cls, value: object, info: ValidationInfo) -> int:
         field_name = cast(str, info.field_name)
-        return _positive_int_or_default(value, default=cls.model_fields[field_name].default)
+        return _positive_int_or_default(
+            value, default=cls.model_fields[field_name].default
+        )
 
     @field_validator("ai_detection_threshold", mode="before")
     @classmethod
@@ -322,8 +288,10 @@ class Settings(BaseModel):
     @field_validator("flare_model_revision", "spark_model_revision")
     @classmethod
     def _revisions_are_full_pinned_shas(cls, value: str) -> str:
-        if not _GIT_SHA_PATTERN.fullmatch(value):
-            raise ValueError("model revisions must be full 40-character lowercase git SHAs")
+        if not GIT_SHA_PATTERN.fullmatch(value):
+            raise ValueError(
+                "model revisions must be full 40-character lowercase git SHAs"
+            )
         return value
 
     @field_validator("inference_providers", mode="before")
@@ -334,7 +302,9 @@ class Settings(BaseModel):
         elif isinstance(value, (list, tuple)):
             items = list(value)
         else:
-            raise TypeError("inference_providers must be a CSV string or a sequence of names")
+            raise TypeError(
+                "inference_providers must be a CSV string or a sequence of names"
+            )
         names: list[str] = []
         for item in items:
             if not isinstance(item, str):
@@ -344,11 +314,11 @@ class Settings(BaseModel):
                 names.append(name)
         if not names:
             raise ValueError("at least one inference provider is required")
-        unknown = [name for name in names if name not in _EXECUTION_PROVIDERS]
+        unknown = [name for name in names if name not in EXECUTION_PROVIDERS]
         if unknown:
             raise ValueError(
                 f"unknown inference provider(s): {', '.join(unknown)}; "
-                f"known: {', '.join(sorted(_EXECUTION_PROVIDERS))}"
+                f"known: {', '.join(sorted(EXECUTION_PROVIDERS))}"
             )
         return tuple(names)
 
@@ -429,7 +399,9 @@ class Settings(BaseModel):
 
     def max_sequence_lengths(self) -> dict[str, int]:
         """Each model's sequence ceiling, keyed by model key."""
-        return {model.key: model.max_sequence_length for model in self.model_settings_all()}
+        return {
+            model.key: model.max_sequence_length for model in self.model_settings_all()
+        }
 
     def batch_size_for(self, model_key: str) -> int:
         """The widest call one model accepts: its own override, else the global knob."""

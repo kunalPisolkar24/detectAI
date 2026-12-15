@@ -5,8 +5,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 
-# Per-flush cap: the three drain flushes must fit the shutdown window.
-_FLUSH_TIMEOUT_MILLIS = 5_000
+from .constants import FLUSH_TIMEOUT_MILLIS
 
 
 class TracesAdapter:
@@ -27,7 +26,7 @@ class TracesAdapter:
             sampler=ParentBased(TraceIdRatioBased(self._sample_ratio)),
         )
         processor = BatchSpanProcessor(
-            self._span_exporter, export_timeout_millis=_FLUSH_TIMEOUT_MILLIS
+            self._span_exporter, export_timeout_millis=FLUSH_TIMEOUT_MILLIS
         )
         provider.add_span_processor(processor)
         self._processor = processor
@@ -48,7 +47,7 @@ class TracesAdapter:
         self._provider = None
         self._processor = None
         try:
-            provider.force_flush(timeout_millis=_FLUSH_TIMEOUT_MILLIS)
+            provider.force_flush(timeout_millis=FLUSH_TIMEOUT_MILLIS)
         finally:
             # A flush failure must not skip the stop — the worker would keep retrying.
             if processor is not None:

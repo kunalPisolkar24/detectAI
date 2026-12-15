@@ -5,41 +5,31 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 
-from ...inference.analysis import (
-    AnalysisFinished,
-    AnalysisProgress,
-    AnalysisStarted,
-    DocumentAnalysis,
-)
+from ...inference.inputs import AnalyzeDocumentInput
 from ...inference.postprocessing import DocumentVerdict
-from ...observability.contract import Observability
-
-AnalysisEvent = AnalysisStarted | AnalysisProgress | AnalysisFinished
+from ...inference.types import AnalysisEvent
+from .inputs import InferenceServiceDependencies
 
 
 async def detect(
-    analysis: DocumentAnalysis,
-    observability: Observability,
-    text: str,
-    model_id: str,
+    deps: InferenceServiceDependencies,
+    analyze_input: AnalyzeDocumentInput,
 ) -> DocumentVerdict:
     try:
-        return await analysis.analyze(text, model_id)
+        return await deps.analysis.analyze(analyze_input)
     except asyncio.CancelledError:
-        observability.mark_failed("CANCELLED")
+        deps.observability.mark_failed("CANCELLED")
         raise
 
 
 async def analyze_document(
-    analysis: DocumentAnalysis,
-    observability: Observability,
-    text: str,
-    model_id: str,
+    deps: InferenceServiceDependencies,
+    analyze_input: AnalyzeDocumentInput,
 ) -> AsyncIterator[AnalysisEvent]:
     try:
-        async for event in analysis.stream(text, model_id):
+        async for event in deps.analysis.stream(analyze_input):
             yield event
     except asyncio.CancelledError:
         # A disconnect is not an Exception; the span would otherwise end OK.
-        observability.mark_failed("CANCELLED")
+        deps.observability.mark_failed("CANCELLED")
         raise

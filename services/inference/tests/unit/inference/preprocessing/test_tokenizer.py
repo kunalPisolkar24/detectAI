@@ -6,7 +6,12 @@ from typing import Any
 
 import pytest
 
-from app.inference.preprocessing import DocumentPreprocessor, Encoding, FastTokenizer
+from app.inference.preprocessing import (
+    DocumentPreprocessor,
+    Encoding,
+    FastTokenizer,
+    PreprocessingDependencies,
+)
 
 _SERVICE = Path(__file__).resolve().parents[4]
 _FLARE = _SERVICE / "models" / "flare" / "onnx" / "fp32"
@@ -104,10 +109,12 @@ def test_every_chunk_decodes_back_to_the_text_it_came_from() -> None:
 
     tokenizer = AutoTokenizer.from_pretrained(str(_FLARE), local_files_only=True)
     preprocessor = DocumentPreprocessor(
-        FastTokenizer(tokenizer),
-        chunk_token_limit=64,
-        model_max_sequence_length=8192,
-        max_text_chars=1_000_000,
+        PreprocessingDependencies(
+            tokenizer=FastTokenizer(tokenizer),
+            chunk_token_limit=64,
+            model_max_sequence_length=8192,
+            max_text_chars=1_000_000,
+        )
     )
     text = (
         "The first sentence carries a little more than the second one does. "
@@ -131,11 +138,13 @@ def test_the_context_prefix_decodes_back_to_the_text_before_the_chunk() -> None:
 
     tokenizer = AutoTokenizer.from_pretrained(str(_FLARE), local_files_only=True)
     preprocessor = DocumentPreprocessor(
-        FastTokenizer(tokenizer),
-        chunk_token_limit=64,
-        model_max_sequence_length=8192,
-        max_text_chars=1_000_000,
-        chunk_token_overlap=16,
+        PreprocessingDependencies(
+            tokenizer=FastTokenizer(tokenizer),
+            chunk_token_limit=64,
+            model_max_sequence_length=8192,
+            max_text_chars=1_000_000,
+            chunk_token_overlap=16,
+        )
     )
     text = (
         "The first sentence carries a little more than the second one does. "

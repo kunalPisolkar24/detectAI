@@ -27,11 +27,13 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
 )
 
-from app.boot.assembly.runtime import Runtime
+from app.boot.assembly.types import Runtime
 from app.boot.serving.grpc import build_server
+from app.boot.serving.inputs import ServeInput
 from app.boot.serving.lifecycle import serve
 from app.config import Settings
-from app.observability import build_observability_service
+from app.config.types import DeploymentEnvironment
+from app.observability import BuildObservabilityInput, build_observability_service
 from proto.inference import inference_service_pb2 as pb
 from proto.inference import inference_service_pb2_grpc
 
@@ -116,7 +118,9 @@ def _log_bodies() -> list[str]:
 
 
 def _attributes(span) -> dict[str, object]:
-    return {attribute.key: attribute.value.string_value for attribute in span.attributes}
+    return {
+        attribute.key: attribute.value.string_value for attribute in span.attributes
+    }
 
 
 def _status_code(span) -> int:
@@ -135,12 +139,21 @@ async def _serve(wiring, analysis):
     )
     runtime = SimpleNamespace(
         settings=settings,
-        plane="prod",
+        plane=DeploymentEnvironment.PROD,
         analysis=analysis,
         wiring=wiring,
     )
     bundle = build_server(cast(Runtime, cast(object, runtime)))
-    serving = asyncio.create_task(serve(bundle.server, bundle.health, stop, analysis))
+    serving = asyncio.create_task(
+        serve(
+            ServeInput(
+                server=bundle.server,
+                health_servicer=bundle.health,
+                stop=stop,
+                analysis=analysis,
+            )
+        )
+    )
     try:
         yield bundle.port
     finally:
@@ -163,7 +176,11 @@ def test_the_wired_build_traces_the_rpc_and_leaves_the_probes_out(
     receiver: str,
 ) -> None:
     _RECEIVED.clear()
-    wiring = build_observability_service(_settings(receiver), "dev")
+    wiring = build_observability_service(
+        BuildObservabilityInput(
+            settings=_settings(receiver), flick=DeploymentEnvironment.DEV
+        )
+    )
     analysis = build_analysis(StubEngine(), observability=wiring.observability)
 
     async def scenario() -> None:
@@ -187,7 +204,11 @@ def test_the_wired_build_traces_the_rpc_and_leaves_the_probes_out(
 
 def test_a_rejected_call_is_traced_as_a_failure(receiver: str) -> None:
     _RECEIVED.clear()
-    wiring = build_observability_service(_settings(receiver), "dev")
+    wiring = build_observability_service(
+        BuildObservabilityInput(
+            settings=_settings(receiver), flick=DeploymentEnvironment.DEV
+        )
+    )
     analysis = build_analysis(StubEngine(), observability=wiring.observability)
 
     async def scenario() -> None:
@@ -211,7 +232,11 @@ def test_a_rejected_call_is_traced_as_a_failure(receiver: str) -> None:
 
 def test_the_wired_build_exports_metrics_and_logs(receiver: str) -> None:
     _RECEIVED.clear()
-    wiring = build_observability_service(_settings(receiver), "dev")
+    wiring = build_observability_service(
+        BuildObservabilityInput(
+            settings=_settings(receiver), flick=DeploymentEnvironment.DEV
+        )
+    )
     analysis = build_analysis(StubEngine(), observability=wiring.observability)
 
     async def scenario() -> None:
@@ -239,14 +264,20 @@ def test_the_wired_build_exports_metrics_and_logs(receiver: str) -> None:
 
 def test_a_disconnected_stream_is_traced_as_cancelled(receiver: str) -> None:
     _RECEIVED.clear()
-    wiring = build_observability_service(_settings(receiver), "dev")
+    wiring = build_observability_service(
+        BuildObservabilityInput(
+            settings=_settings(receiver), flick=DeploymentEnvironment.DEV
+        )
+    )
     engine = BlockingEngine()
     analysis = build_analysis(engine, observability=wiring.observability)
 
     async def scenario() -> None:
         async for port in _serve(wiring, analysis):
             async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-                call = inference_service_pb2_grpc.InferenceServiceStub(channel).AnalyzeDocument(
+                call = inference_service_pb2_grpc.InferenceServiceStub(
+                    channel
+                ).AnalyzeDocument(
                     pb.AnalyzeDocumentRequest(text="a handful of words to analyse"),
                     metadata=(("x-api-key", _BOOT_KEY),),
                 )
@@ -267,6 +298,8 @@ def test_a_disconnected_stream_is_traced_as_cancelled(receiver: str) -> None:
         wiring.observability.shutdown()
 
     spans = _spans()
-    assert [span.name for span in spans] == ["/inference.v1.InferenceService/AnalyzeDocument"]
+    assert [span.name for span in spans] == [
+        "/inference.v1.InferenceService/AnalyzeDocument"
+    ]
     assert spans[0].status.code == 2
     assert spans[0].status.message == "CANCELLED"

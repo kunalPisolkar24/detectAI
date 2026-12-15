@@ -13,13 +13,17 @@ from opentelemetry.sdk.metrics import Histogram
 from opentelemetry.sdk.metrics.export import AggregationTemporality
 
 from app.config import Settings
+from app.config.types import DeploymentEnvironment
 from app.observability import (
+    BuildObservabilityInput,
     NullObservability,
     ObservabilityService,
     build_observability_service,
 )
 
-_FLICK = "dev"  # the boot's plane rides in as the parameter the factory builds from
+_FLICK = (
+    DeploymentEnvironment.DEV
+)  # the boot's plane rides in as the parameter the factory builds from
 
 
 class _Details:
@@ -66,7 +70,9 @@ def _settings(**overrides: object) -> Settings:
 
 def test_an_endpoint_less_boot_installs_nothing() -> None:
     null_build = build_observability_service(
-        _settings(otel_exporter_otlp_endpoint=""), _FLICK
+        BuildObservabilityInput(
+            settings=_settings(otel_exporter_otlp_endpoint=""), flick=_FLICK
+        )
     )
 
     assert isinstance(null_build.observability, NullObservability)
@@ -76,13 +82,17 @@ def test_an_endpoint_less_boot_installs_nothing() -> None:
 
 def test_the_wired_build_is_ready_and_carries_the_interceptor(receiver: str) -> None:
     wired = build_observability_service(
-        _settings(otel_exporter_otlp_endpoint=receiver), _FLICK
+        BuildObservabilityInput(
+            settings=_settings(otel_exporter_otlp_endpoint=receiver), flick=_FLICK
+        )
     )
     try:
         assert isinstance(wired.observability, ObservabilityService)
         assert wired.server_interceptor is not None
         # one resource feeds every provider; the flick names the environment
-        attributes = cast(Any, wired.observability)._traces.provider().resource.attributes
+        attributes = (
+            cast(Any, wired.observability)._traces.provider().resource.attributes
+        )
         assert attributes["deployment.environment.name"] == "dev"
         assert attributes["service.name"] == "inference"
     finally:
@@ -91,13 +101,22 @@ def test_the_wired_build_is_ready_and_carries_the_interceptor(receiver: str) -> 
 
 def test_the_probe_services_are_kept_out_of_the_traffic(receiver: str) -> None:
     wired = build_observability_service(
-        _settings(otel_exporter_otlp_endpoint=receiver), _FLICK
+        BuildObservabilityInput(
+            settings=_settings(otel_exporter_otlp_endpoint=receiver), flick=_FLICK
+        )
     )
     try:
         filter_ = cast(Any, wired.server_interceptor)._filter
         assert filter_ is not None
         assert filter_(_Details("/grpc.health.v1.Health/Check")) is False
-        assert filter_(_Details("/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo")) is False
+        assert (
+            filter_(
+                _Details(
+                    "/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo"
+                )
+            )
+            is False
+        )
         assert filter_(_Details("/inference.v1.InferenceService/Detect")) is True
     finally:
         wired.observability.shutdown()
@@ -109,10 +128,14 @@ def test_the_wired_exporter_declares_delta_temporality(receiver: str) -> None:
     exporter's preferred temporality — this pins that linkage where an SDK
     upgrade could silently regenerate CUMULATIVE buckets."""
     wired = build_observability_service(
-        _settings(otel_exporter_otlp_endpoint=receiver), _FLICK
+        BuildObservabilityInput(
+            settings=_settings(otel_exporter_otlp_endpoint=receiver), flick=_FLICK
+        )
     )
     try:
-        binding = cast(Any, wired.observability)._metrics._metric_exporter._preferred_temporality
+        binding = cast(
+            Any, wired.observability
+        )._metrics._metric_exporter._preferred_temporality
         assert binding[Histogram] == AggregationTemporality.DELTA
     finally:
         wired.observability.shutdown()
@@ -120,10 +143,14 @@ def test_the_wired_exporter_declares_delta_temporality(receiver: str) -> None:
 
 def test_the_version_falls_back_to_dev_via_the_factory(receiver: str) -> None:
     wired = build_observability_service(
-        _settings(otel_exporter_otlp_endpoint=receiver), _FLICK
+        BuildObservabilityInput(
+            settings=_settings(otel_exporter_otlp_endpoint=receiver), flick=_FLICK
+        )
     )
     try:
-        attributes = cast(Any, wired.observability)._traces.provider().resource.attributes
+        attributes = (
+            cast(Any, wired.observability)._traces.provider().resource.attributes
+        )
         assert attributes["service.version"] == "dev"
     finally:
         wired.observability.shutdown()
@@ -131,11 +158,17 @@ def test_the_version_falls_back_to_dev_via_the_factory(receiver: str) -> None:
 
 def test_an_explicit_version_rides_the_resource(receiver: str) -> None:
     wired = build_observability_service(
-        _settings(otel_exporter_otlp_endpoint=receiver, otel_service_version="1.2.3"),
-        _FLICK,
+        BuildObservabilityInput(
+            settings=_settings(
+                otel_exporter_otlp_endpoint=receiver, otel_service_version="1.2.3"
+            ),
+            flick=_FLICK,
+        )
     )
     try:
-        attributes = cast(Any, wired.observability)._traces.provider().resource.attributes
+        attributes = (
+            cast(Any, wired.observability)._traces.provider().resource.attributes
+        )
         assert attributes["service.version"] == "1.2.3"
     finally:
         wired.observability.shutdown()

@@ -10,8 +10,7 @@ from opentelemetry.sdk._logs.export import (
 )
 from opentelemetry.sdk.resources import Resource
 
-# Per-flush cap: the three drain flushes must fit the shutdown window.
-_FLUSH_TIMEOUT_MILLIS = 5_000
+from .constants import FLUSH_TIMEOUT_MILLIS
 
 
 class LogsAdapter:
@@ -29,7 +28,7 @@ class LogsAdapter:
             raise RuntimeError("LogsAdapter already started")
         provider = LoggerProvider(resource=resource)
         processor = BatchLogRecordProcessor(
-            self._log_exporter, export_timeout_millis=_FLUSH_TIMEOUT_MILLIS
+            self._log_exporter, export_timeout_millis=FLUSH_TIMEOUT_MILLIS
         )
         provider.add_log_record_processor(processor)
         handler = LoggingHandler(logger_provider=provider, log_code_attributes=True)
@@ -51,7 +50,7 @@ class LogsAdapter:
         if handler is not None:
             logging.getLogger().removeHandler(handler)
         try:
-            provider.force_flush(timeout_millis=_FLUSH_TIMEOUT_MILLIS)
+            provider.force_flush(timeout_millis=FLUSH_TIMEOUT_MILLIS)
         finally:
             if processor is not None:
                 processor.shutdown()

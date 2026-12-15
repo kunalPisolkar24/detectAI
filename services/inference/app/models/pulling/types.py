@@ -3,27 +3,7 @@
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from ...config.settings import Settings
-
-# The file names inference needs per model; the dir comes from Settings so a
-# different build directory keeps working without touching these lists.
-_FLARE_FILE_NAMES = (
-    "model.onnx",
-    "model.onnx.data",
-    "tokenizer.json",
-    "tokenizer_config.json",
-    "special_tokens_map.json",
-)
-_SPARK_FILE_NAMES = (
-    "config.json",
-    "model.onnx",
-    "model.onnx.data",
-    "tokenizer.json",
-    "tokenizer_config.json",
-    "special_tokens_map.json",
-)
-
-# The file set per model: the two pinned artifacts ship different files.
-_MODEL_FILE_NAMES = {"flare": _FLARE_FILE_NAMES, "spark": _SPARK_FILE_NAMES}
+from .constants import MODEL_FILE_NAMES
 
 
 def _spec_files(artifact_dir: str, names: tuple[str, ...]) -> tuple[str, ...]:
@@ -62,7 +42,7 @@ class ModelSpecs:
                 repo=model.repo,
                 revision=model.revision,
                 artifact_dir=model.artifact_dir,
-                files=_spec_files(model.artifact_dir, _MODEL_FILE_NAMES[model.key]),
+                files=_spec_files(model.artifact_dir, MODEL_FILE_NAMES[model.key]),
             )
             for model in settings.model_settings_all()
             if model.key in settings.enabled_models

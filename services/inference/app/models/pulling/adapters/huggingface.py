@@ -1,6 +1,5 @@
 """The hub-backed artifact store: per-file pulls with progress logs and typed failures."""
 
-import errno
 import logging
 import time
 from pathlib import Path
@@ -16,23 +15,10 @@ from huggingface_hub.file_download import read_download_metadata
 from huggingface_hub.utils import disable_progress_bars
 
 from ...errors import ArtifactPullError, MissingArtifact
-from ..spec import ModelSpec
+from ..types import ModelSpec
+from .constants import PERMANENT_ERRNOS, PULL_ATTEMPTS, TRANSIENT_WORDS
 
 logger = logging.getLogger(__name__)
-
-_PULL_ATTEMPTS = 3
-
-_TRANSIENT_WORDS = ("timeout", "connect", "network", "protocol", "temporarily", "429", "503")
-
-# The filesystem faults a retry cannot fix: the disk is full, the path is not
-# writable, the mount is read-only, the file is gone.
-_PERMANENT_ERRNOS = frozenset({
-    errno.ENOSPC,
-    errno.EACCES,
-    errno.EPERM,
-    errno.EROFS,
-    errno.ENOENT,
-})
 
 
 class HuggingFaceStore:
@@ -75,31 +61,48 @@ class HuggingFaceStore:
         disable_progress_bars()
         started = time.perf_counter()
         logger.info(
-            "%s: pulling %d files from %s@%s", spec.key, len(spec.files), spec.repo, spec.revision
+            "%s: pulling %d files from %s@%s",
+            spec.key,
+            len(spec.files),
+            spec.repo,
+            spec.revision,
         )
         self._root.mkdir(parents=True, exist_ok=True)
         for index, filename in enumerate(spec.files, start=1):
             self._pull_file(spec, filename, index)
-        logger.info("%s: pull complete in %.1fs", spec.key, time.perf_counter() - started)
+        logger.info(
+            "%s: pull complete in %.1fs", spec.key, time.perf_counter() - started
+        )
         return self._artifact_dir(spec)
 
     def _pull_file(self, spec: ModelSpec, filename: str, index: int) -> None:
-        for attempt in range(1, _PULL_ATTEMPTS + 1):
+        for attempt in range(1, PULL_ATTEMPTS + 1):
             try:
                 self._download(spec, filename, local_files_only=False)
             except Exception as error:
-                if not self._is_transient(error) or attempt == _PULL_ATTEMPTS:
+                if not self._is_transient(error) or attempt == PULL_ATTEMPTS:
                     raise ArtifactPullError(
                         f"{spec.key}: {filename} failed after {attempt} attempt(s): {error}"
                     ) from error
                 backoff = attempt
                 logger.warning(
                     "%s: retry %s in %ds (attempt %d/%d): %s",
-                    spec.key, filename, backoff, attempt, _PULL_ATTEMPTS, error,
+                    spec.key,
+                    filename,
+                    backoff,
+                    attempt,
+                    PULL_ATTEMPTS,
+                    error,
                 )
                 time.sleep(backoff)
             else:
-                logger.info("%s: file %d/%d done: %s", spec.key, index, len(spec.files), filename)
+                logger.info(
+                    "%s: file %d/%d done: %s",
+                    spec.key,
+                    index,
+                    len(spec.files),
+                    filename,
+                )
                 return
 
     def _download(self, spec: ModelSpec, filename: str, local_files_only: bool) -> str:
@@ -124,8 +127,8 @@ class HuggingFaceStore:
             status = getattr(getattr(error, "response", None), "status_code", None)
             return status is not None and status not in (401, 403, 404)
         name = type(error).__name__.lower()
-        if any(word in name for word in _TRANSIENT_WORDS):
+        if any(word in name for word in TRANSIENT_WORDS):
             return True
         if isinstance(error, OSError):
-            return error.errno not in _PERMANENT_ERRNOS
-        return any(word in str(error).lower() for word in _TRANSIENT_WORDS)
+            return error.errno not in PERMANENT_ERRNOS
+        return any(word in str(error).lower() for word in TRANSIENT_WORDS)

@@ -7,7 +7,7 @@ fail-closed.
 import pytest
 from pydantic import ValidationError
 
-from app.config import ConfigProvider, Settings, deployment_flick
+from app.config import Settings, deployment_flick
 from app.config.adapters import dotenv as dotenv_module
 from app.config.adapters.dotenv import DotEnvAdapter
 from app.config.provider import DevConfig
@@ -28,9 +28,10 @@ from app.config.settings import (
     SPARK_MODEL_REPO,
     SPARK_MODEL_REVISION,
 )
+from app.config.types import DeploymentEnvironment
 
 
-class StubProvider(ConfigProvider):
+class StubProvider:
     """Stands in for a plane in the composed chain: a plain dict lookup."""
 
     def __init__(self, values: dict[str, str]) -> None:
@@ -40,7 +41,9 @@ class StubProvider(ConfigProvider):
         return self._values.get(key, default)
 
 
-def test_provider_values_win_over_a_poisoned_process_env(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_provider_values_win_over_a_poisoned_process_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("API_KEY", "a" * 20)
 
     settings = Settings.from_provider(StubProvider({"API_KEY": "b" * 20}))
@@ -54,7 +57,9 @@ def test_a_dev_plane_off_the_process_env_fills_the_required_key(
     # The fileless container shape: the dotenv default is absent, composition
     # injected the values as env vars, and they flow provider -> Settings.
     monkeypatch.delenv(dotenv_module.DOTENV_PATH_VAR, raising=False)
-    monkeypatch.setattr(dotenv_module, "_DEFAULT_DOTENV_PATH", tmp_path / "absent" / ".env")
+    monkeypatch.setattr(
+        dotenv_module, "_DEFAULT_DOTENV_PATH", tmp_path / "absent" / ".env"
+    )
     monkeypatch.setenv("API_KEY", "a" * 20)
 
     settings = Settings.from_provider(DevConfig(DotEnvAdapter()))
@@ -93,18 +98,21 @@ def test_the_server_knobs_hold_their_defaults_without_seeds() -> None:
     for field, default in _SERVER_KNOBS.items():
         assert getattr(settings, field) == default
 
+
 def test_the_server_knobs_read_plain_seeds_from_the_string_plane() -> None:
     settings = Settings.from_provider(
-        StubProvider({
-            "API_KEY": "a" * 20,
-            "GRPC_PORT": "50052",
-            "LOG_LEVEL": "debug",
-            "MAX_TEXT_CHARS": "2000000",
-            "CHUNK_TOKEN_LIMIT": "256",
-            "CHUNK_TOKEN_OVERLAP": "64",
-            "INFERENCE_BATCH_SIZE": "16",
-            "AI_DETECTION_THRESHOLD": "0.75",
-        })
+        StubProvider(
+            {
+                "API_KEY": "a" * 20,
+                "GRPC_PORT": "50052",
+                "LOG_LEVEL": "debug",
+                "MAX_TEXT_CHARS": "2000000",
+                "CHUNK_TOKEN_LIMIT": "256",
+                "CHUNK_TOKEN_OVERLAP": "64",
+                "INFERENCE_BATCH_SIZE": "16",
+                "AI_DETECTION_THRESHOLD": "0.75",
+            }
+        )
     )
 
     assert settings.grpc_port == 50052
@@ -155,8 +163,12 @@ def test_the_server_knobs_read_plain_seeds_from_the_string_plane() -> None:
         ("ai_detection_threshold", "inf"),
     ],
 )
-def test_an_invalid_server_knob_falls_back_to_its_safe_default(field: str, seeded: str) -> None:
-    settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20, field.upper(): seeded}))
+def test_an_invalid_server_knob_falls_back_to_its_safe_default(
+    field: str, seeded: str
+) -> None:
+    settings = Settings.from_provider(
+        StubProvider({"API_KEY": "a" * 20, field.upper(): seeded})
+    )
 
     assert getattr(settings, field) == _SERVER_KNOBS[field]
 
@@ -182,11 +194,13 @@ def test_the_per_model_batch_overrides_are_unset_without_seeds() -> None:
 
 def test_a_per_model_override_wins_over_the_global_width() -> None:
     settings = Settings.from_provider(
-        StubProvider({
-            "API_KEY": "a" * 20,
-            "INFERENCE_BATCH_SIZE": "16",
-            "FLARE_BATCH_SIZE": "32",
-        })
+        StubProvider(
+            {
+                "API_KEY": "a" * 20,
+                "INFERENCE_BATCH_SIZE": "16",
+                "FLARE_BATCH_SIZE": "32",
+            }
+        )
     )
 
     assert settings.batch_size_for("flare") == 32
@@ -194,13 +208,17 @@ def test_a_per_model_override_wins_over_the_global_width() -> None:
 
 
 @pytest.mark.parametrize("seeded", ["", "not a number", "-1", "0", "1.5"])
-def test_an_unusable_per_model_override_falls_back_to_the_global_width(seeded: str) -> None:
+def test_an_unusable_per_model_override_falls_back_to_the_global_width(
+    seeded: str,
+) -> None:
     settings = Settings.from_provider(
-        StubProvider({
-            "API_KEY": "a" * 20,
-            "INFERENCE_BATCH_SIZE": "16",
-            "FLARE_BATCH_SIZE": seeded,
-        })
+        StubProvider(
+            {
+                "API_KEY": "a" * 20,
+                "INFERENCE_BATCH_SIZE": "16",
+                "FLARE_BATCH_SIZE": seeded,
+            }
+        )
     )
 
     assert settings.flare_batch_size is None
@@ -215,6 +233,7 @@ def test_an_unknown_model_resolves_to_the_global_width() -> None:
 
 # The sequence ceilings: one per model, configured rather than guessed out of
 # an artifact that may not declare one.
+
 
 def test_the_per_model_sequence_ceilings_hold_their_defaults() -> None:
     settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20}))
@@ -274,6 +293,7 @@ def test_an_unknown_model_key_has_no_settings() -> None:
 
 # The served set: which models this process pulls, loads and answers for.
 
+
 def test_the_served_set_holds_its_default() -> None:
     settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20}))
 
@@ -282,7 +302,9 @@ def test_the_served_set_holds_its_default() -> None:
 
 def test_a_csv_served_set_splits_trims_and_dedupes() -> None:
     settings = Settings.from_provider(
-        StubProvider({"API_KEY": "a" * 20, "ENABLED_MODELS": " flare , spark , flare , "})
+        StubProvider(
+            {"API_KEY": "a" * 20, "ENABLED_MODELS": " flare , spark , flare , "}
+        )
     )
 
     assert settings.enabled_models == ("flare", "spark")
@@ -296,7 +318,9 @@ def test_the_served_set_comes_out_in_the_canonical_order() -> None:
     assert settings.enabled_models == ("flare", "spark")
 
 
-@pytest.mark.parametrize("seeded", ["", "  ", "unknown", "flare,unknown", "flare,bogus"])
+@pytest.mark.parametrize(
+    "seeded", ["", "  ", "unknown", "flare,unknown", "flare,bogus"]
+)
 def test_an_unusable_served_set_fails_the_boot(seeded: str) -> None:
     with pytest.raises(ValidationError):
         Settings.from_provider(
@@ -323,11 +347,13 @@ def test_an_overlap_no_window_could_honour_fails_the_boot(seeded: str) -> None:
 def test_the_overlap_is_bounded_by_the_chunk_limit() -> None:
     with pytest.raises(ValidationError):
         Settings.from_provider(
-            StubProvider({
-                "API_KEY": "a" * 20,
-                "CHUNK_TOKEN_LIMIT": "256",
-                "CHUNK_TOKEN_OVERLAP": "300",
-            })
+            StubProvider(
+                {
+                    "API_KEY": "a" * 20,
+                    "CHUNK_TOKEN_LIMIT": "256",
+                    "CHUNK_TOKEN_OVERLAP": "300",
+                }
+            )
         )
 
 
@@ -352,7 +378,9 @@ def test_the_model_knobs_hold_their_pinned_defaults() -> None:
 
 def test_the_model_knobs_coerce_the_string_plane() -> None:
     settings = Settings.from_provider(
-        StubProvider({"API_KEY": "a" * 20, "MODEL_CACHE_DIR": "/var/cache/inference-models"})
+        StubProvider(
+            {"API_KEY": "a" * 20, "MODEL_CACHE_DIR": "/var/cache/inference-models"}
+        )
     )
 
     assert settings.model_cache_dir == "/var/cache/inference-models"
@@ -373,28 +401,36 @@ def test_a_replacement_revision_pins_through_the_string_plane() -> None:
 )
 def test_a_malformed_revision_fails_the_boot(seeded: str) -> None:
     with pytest.raises(ValidationError):
-        Settings.from_provider(StubProvider({"API_KEY": "a" * 20, "FLARE_MODEL_REVISION": seeded}))
+        Settings.from_provider(
+            StubProvider({"API_KEY": "a" * 20, "FLARE_MODEL_REVISION": seeded})
+        )
 
 
 def test_a_blank_hf_token_is_an_unset_one() -> None:
-    settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20, "HF_TOKEN": "   "}))
+    settings = Settings.from_provider(
+        StubProvider({"API_KEY": "a" * 20, "HF_TOKEN": "   "})
+    )
 
     assert settings.hf_token is None
 
 
 def test_a_seeded_hf_token_is_trimmed() -> None:
-    settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20, "HF_TOKEN": " hf_token_value "}))
+    settings = Settings.from_provider(
+        StubProvider({"API_KEY": "a" * 20, "HF_TOKEN": " hf_token_value "})
+    )
 
     assert settings.hf_token == "hf_token_value"
 
 
 def test_undeclared_plane_keys_ride_and_drop() -> None:
     settings = Settings.from_provider(
-        StubProvider({
-            "API_KEY": "a" * 20,
-            "WORKER_THREADS": "4",
-            "ENV_TYPE": "prod",  # the flick stays off the model
-        })
+        StubProvider(
+            {
+                "API_KEY": "a" * 20,
+                "WORKER_THREADS": "4",
+                "ENV_TYPE": "prod",  # the flick stays off the model
+            }
+        )
     )
 
     assert settings.api_key == "a" * 20
@@ -407,14 +443,14 @@ def test_undeclared_plane_keys_ride_and_drop() -> None:
     [
         ("prod", "prod"),
         ("PROD", "prod"),
-        (" prod ", "prod"),
-        ("dev", "dev"),
-        ("production", "dev"),
-        ("", "dev"),
+        (" prod ", DeploymentEnvironment.PROD),
+        ("dev", DeploymentEnvironment.DEV),
+        ("production", DeploymentEnvironment.DEV),
+        ("", DeploymentEnvironment.DEV),
     ],
 )
 def test_deployment_flick_is_fail_closed(
-    monkeypatch: pytest.MonkeyPatch, raw: str, expected: str
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: DeploymentEnvironment
 ) -> None:
     monkeypatch.setenv("ENV_TYPE", raw)
     assert deployment_flick() == expected
@@ -433,29 +469,40 @@ def test_the_load_knobs_hold_their_defaults() -> None:
 
 def test_a_csv_provider_seed_splits_trims_and_dedupes_in_order() -> None:
     settings = Settings.from_provider(
-        StubProvider({
-            "API_KEY": "a" * 20,
-            "INFERENCE_PROVIDERS": " CUDAExecutionProvider , CPUExecutionProvider , CUDAExecutionProvider , ",
-        })
+        StubProvider(
+            {
+                "API_KEY": "a" * 20,
+                "INFERENCE_PROVIDERS": " CUDAExecutionProvider , CPUExecutionProvider , CUDAExecutionProvider , ",
+            }
+        )
     )
 
-    assert settings.inference_providers == ("CUDAExecutionProvider", "CPUExecutionProvider")
+    assert settings.inference_providers == (
+        "CUDAExecutionProvider",
+        "CPUExecutionProvider",
+    )
 
 
 def test_an_unknown_provider_fails_the_boot() -> None:
     with pytest.raises(ValidationError):
         Settings.from_provider(
-            StubProvider({"API_KEY": "a" * 20, "INFERENCE_PROVIDERS": "CudaExecutionProvider"})
+            StubProvider(
+                {"API_KEY": "a" * 20, "INFERENCE_PROVIDERS": "CudaExecutionProvider"}
+            )
         )
 
 
 def test_a_blank_provider_seed_fails_the_boot() -> None:
     with pytest.raises(ValidationError):
-        Settings.from_provider(StubProvider({"API_KEY": "a" * 20, "INFERENCE_PROVIDERS": " , "}))
+        Settings.from_provider(
+            StubProvider({"API_KEY": "a" * 20, "INFERENCE_PROVIDERS": " , "})
+        )
 
 
 @pytest.mark.parametrize("seeded", ["not a number", "-1", "0", "1.5"])
-def test_an_invalid_thread_budget_falls_back_to_the_runtime_default(seeded: str) -> None:
+def test_an_invalid_thread_budget_falls_back_to_the_runtime_default(
+    seeded: str,
+) -> None:
     settings = Settings.from_provider(
         StubProvider({"API_KEY": "a" * 20, "ORT_INTRA_OP_THREADS": seeded})
     )
@@ -478,31 +525,37 @@ def test_a_seeded_thread_budget_passes_through() -> None:
 def test_an_endpoint_without_a_license_key_fails_the_boot() -> None:
     with pytest.raises(ValidationError):
         Settings.from_provider(
-            StubProvider({
-                "API_KEY": "a" * 20,
-                "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
-            })
+            StubProvider(
+                {
+                    "API_KEY": "a" * 20,
+                    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+                }
+            )
         )
 
 
 def test_an_endpoint_with_a_short_license_key_fails_the_boot() -> None:
     with pytest.raises(ValidationError):
         Settings.from_provider(
-            StubProvider({
-                "API_KEY": "a" * 20,
-                "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
-                "NEW_RELIC_LICENSE_KEY": "d" * 8,  # the floor is 16
-            })
+            StubProvider(
+                {
+                    "API_KEY": "a" * 20,
+                    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+                    "NEW_RELIC_LICENSE_KEY": "d" * 8,  # the floor is 16
+                }
+            )
         )
 
 
 def test_an_endpoint_with_a_key_over_the_floor_passes() -> None:
     settings = Settings.from_provider(
-        StubProvider({
-            "API_KEY": "a" * 20,
-            "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
-            "NEW_RELIC_LICENSE_KEY": "d" * 16,
-        })
+        StubProvider(
+            {
+                "API_KEY": "a" * 20,
+                "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+                "NEW_RELIC_LICENSE_KEY": "d" * 16,
+            }
+        )
     )
 
     assert settings.otel_exporter_otlp_endpoint == "http://localhost:4318"
@@ -511,11 +564,13 @@ def test_an_endpoint_with_a_key_over_the_floor_passes() -> None:
 
 def test_the_endpoint_planes_trim_their_whitespace() -> None:
     settings = Settings.from_provider(
-        StubProvider({
-            "API_KEY": "a" * 20,
-            "OTEL_EXPORTER_OTLP_ENDPOINT": " http://localhost:4318 ",
-            "NEW_RELIC_LICENSE_KEY": "d" * 16,
-        })
+        StubProvider(
+            {
+                "API_KEY": "a" * 20,
+                "OTEL_EXPORTER_OTLP_ENDPOINT": " http://localhost:4318 ",
+                "NEW_RELIC_LICENSE_KEY": "d" * 16,
+            }
+        )
     )
 
     assert settings.otel_exporter_otlp_endpoint == "http://localhost:4318"

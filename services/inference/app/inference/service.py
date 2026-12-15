@@ -3,42 +3,26 @@
 import asyncio
 import logging
 import time
-from collections.abc import AsyncGenerator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import AsyncGenerator, Sequence
 
-from ..observability.contract import Observability
+from ..observability.inputs import (
+    AnnotateModelInput,
+    RecordEngineDurationInput,
+    TrackBatchInput,
+)
 from .errors import InferenceError, OverloadedError, UnknownModelError
+from .inputs import AnalysisDependencies, AnalyzeDocumentInput
 from .postprocessing import DocumentVerdict, ScoredRegion, VerdictAggregator
 from .preprocessing import Chunk, PreparedDocument
-from .runtime import ModelRuntime
+from .types import (
+    AnalysisEvent,
+    AnalysisFinished,
+    AnalysisProgress,
+    AnalysisStarted,
+    ModelRuntime,
+)
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class AnalysisStarted:
-    """The document is admitted and windowed: its shape is known."""
-
-    total_chars: int
-    total_chunks: int
-
-
-@dataclass(frozen=True)
-class AnalysisProgress:
-    """The chunks scored so far."""
-
-    processed_chunks: int
-    total_chunks: int
-
-
-@dataclass(frozen=True)
-class AnalysisFinished:
-    """The document's verdict."""
-
-    verdict: DocumentVerdict
-
-
-AnalysisEvent = AnalysisStarted | AnalysisProgress | AnalysisFinished
 
 
 class DocumentAnalysis:
@@ -49,25 +33,20 @@ class DocumentAnalysis:
     rather than queueing work that would take minutes to drain.
     """
 
-    def __init__(
-        self,
-        runtimes: Mapping[str, ModelRuntime],
-        threshold: float,
-        observability: Observability,
-    ) -> None:
-        self._runtimes = dict(runtimes)
-        self._aggregator = VerdictAggregator(threshold)
+    def __init__(self, deps: AnalysisDependencies) -> None:
+        self._runtimes = dict(deps.runtimes)
+        self._aggregator = VerdictAggregator(deps.threshold)
         self._permits = {
             key: asyncio.Semaphore(runtime.max_inflight)
             for key, runtime in self._runtimes.items()
         }
-        self._observability = observability
+        self._observability = deps.observability
         self._draining = False
 
-    async def analyze(self, text: str, model_id: str) -> DocumentVerdict:
+    async def analyze(self, analyze_input: AnalyzeDocumentInput) -> DocumentVerdict:
         """One verdict for one document: the same work the stream reports."""
         verdict: DocumentVerdict | None = None
-        events = self.stream(text, model_id)
+        events = self.stream(analyze_input)
         try:
             async for event in events:
                 if isinstance(event, AnalysisFinished):
@@ -81,13 +60,21 @@ class DocumentAnalysis:
             raise InferenceError("the analysis ended without a verdict")
         return verdict
 
-    async def stream(self, text: str, model_id: str) -> AsyncGenerator[AnalysisEvent, None]:
+    async def stream(
+        self, analyze_input: AnalyzeDocumentInput
+    ) -> AsyncGenerator[AnalysisEvent, None]:
         """The document's events: started, progress as the chunks land, then the verdict."""
-        runtime = self._runtime_for(model_id)
+        runtime = self._runtime_for(analyze_input.model_id)
         permit = self._permits[runtime.key]
         # The serving model is folded onto the live span first: a shed request
         # still belongs to the model that shed it.
-        self._observability.annotate_model(runtime.key, runtime.revision, runtime.provider)
+        self._observability.annotate_model(
+            AnnotateModelInput(
+                model_id=runtime.key,
+                revision=runtime.revision,
+                provider=runtime.provider,
+            )
+        )
         if self._draining:
             raise OverloadedError("the service is draining")
         if permit.locked():
@@ -99,7 +86,7 @@ class DocumentAnalysis:
         await permit.acquire()
         with self._observability.track_document():
             try:
-                prepared = await self._prepare(runtime, text)
+                prepared = await self._prepare(runtime, analyze_input.text)
                 total = len(prepared.chunks)
                 logger.info(
                     "%s: %d chunks over %d tokens",
@@ -107,17 +94,24 @@ class DocumentAnalysis:
                     total,
                     prepared.total_tokens,
                 )
-                yield AnalysisStarted(total_chars=prepared.total_chars, total_chunks=total)
+                yield AnalysisStarted(
+                    total_chars=prepared.total_chars, total_chunks=total
+                )
                 regions: list[ScoredRegion] = []
                 for offset in range(0, total, runtime.batch_size):
                     batch = prepared.chunks[offset : offset + runtime.batch_size]
-                    with self._observability.track_batch(len(batch)):
+                    with self._observability.track_batch(
+                        TrackBatchInput(size=len(batch))
+                    ):
                         started = time.perf_counter()
                         try:
                             probabilities = await self._score(runtime, batch)
                         finally:
                             self._observability.record_engine_duration(
-                                runtime.key, time.perf_counter() - started
+                                RecordEngineDurationInput(
+                                    model_id=runtime.key,
+                                    seconds=time.perf_counter() - started,
+                                )
                             )
                     regions.extend(
                         ScoredRegion(
@@ -152,7 +146,9 @@ class DocumentAnalysis:
             runtime.preparation_executor, runtime.preprocessor.prepare, text
         )
 
-    async def _score(self, runtime: ModelRuntime, batch: Sequence[Chunk]) -> tuple[float, ...]:
+    async def _score(
+        self, runtime: ModelRuntime, batch: Sequence[Chunk]
+    ) -> tuple[float, ...]:
         """One batch of chunks through the engine, off the event loop."""
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(

@@ -1,8 +1,19 @@
 """The model artifact plane: pulling and loading subpackages over a shared error vocabulary."""
 
 from .errors import ArtifactError, ArtifactPullError, MissingArtifact, ModelLoadError
-from .loading import LoadedModel, ModelLoader, OnnxModelLoader
-from .pulling import ArtifactStore, ModelArtifactManager, ModelSpec, ModelSpecs
+from .loading import (
+    LoadedModel,
+    ModelLoader,
+    OnnxModelLoader,
+    OnnxModelLoaderDependencies,
+)
+from .pulling import (
+    ArtifactStore,
+    ModelArtifactManager,
+    ModelArtifactManagerDependencies,
+    ModelSpec,
+    ModelSpecs,
+)
 
 __all__ = [
     "ArtifactError",
@@ -11,9 +22,11 @@ __all__ = [
     "LoadedModel",
     "MissingArtifact",
     "ModelArtifactManager",
+    "ModelArtifactManagerDependencies",
     "ModelLoadError",
     "ModelLoader",
     "ModelSpec",
     "ModelSpecs",
     "OnnxModelLoader",
+    "OnnxModelLoaderDependencies",
 ]

@@ -94,7 +94,8 @@ ceiling, cross-checked against what the artifact declares.
 | File | Role |
 |------|------|
 | `app/config/settings.py` | the typed `Settings` and every validator |
-| `app/config/provider.py` | the `ConfigProvider` port |
+| `app/config/interfaces.py` | the `ConfigProvider` port |
+| `app/config/provider.py` | the dev/prod plane realizations |
 | `app/config/factories/` | dev/prod provider construction and AWS client |
 | `app/config/adapters/` | dotenv, Secrets Manager, SSM reads |
 | `orbit.yaml` (`inference-secrets`) | the Orbit declaration |

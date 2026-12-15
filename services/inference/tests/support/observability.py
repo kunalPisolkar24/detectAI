@@ -4,6 +4,12 @@ what the service reported without an SDK in the room."""
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from app.observability.inputs import (
+    AnnotateModelInput,
+    RecordEngineDurationInput,
+    TrackBatchInput,
+)
+
 
 class RecordingObservability:
     """Records every seam call; the shape mirrors the contract exactly."""
@@ -18,8 +24,8 @@ class RecordingObservability:
         self.engine_durations: list[tuple[str, float]] = []
         self.shutdowns = 0
 
-    def annotate_model(self, model_id: str, revision: str, provider: str) -> None:
-        self.models.append((model_id, revision, provider))
+    def annotate_model(self, annotate: AnnotateModelInput) -> None:
+        self.models.append((annotate.model_id, annotate.revision, annotate.provider))
 
     def mark_failed(self, reason: str) -> None:
         self.failures.append(reason)
@@ -34,16 +40,16 @@ class RecordingObservability:
             self.open_document_brackets -= 1
 
     @contextmanager
-    def track_batch(self, size: int) -> Iterator[None]:
-        self.batches.append(size)
+    def track_batch(self, track: TrackBatchInput) -> Iterator[None]:
+        self.batches.append(track.size)
         self.open_batches += 1
         try:
             yield
         finally:
             self.open_batches -= 1
 
-    def record_engine_duration(self, model_id: str, seconds: float) -> None:
-        self.engine_durations.append((model_id, seconds))
+    def record_engine_duration(self, record: RecordEngineDurationInput) -> None:
+        self.engine_durations.append((record.model_id, record.seconds))
 
     def shutdown(self) -> None:
         self.shutdowns += 1

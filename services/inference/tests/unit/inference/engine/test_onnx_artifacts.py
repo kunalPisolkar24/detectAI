@@ -13,8 +13,8 @@ import pytest
 from transformers import AutoTokenizer
 
 from app.config.settings import Settings
-from app.inference.engine import OnnxEngine
-from app.models.pulling.spec import ModelSpecs
+from app.inference.engine import OnnxEngine, OnnxEngineDependencies
+from app.models.pulling.types import ModelSpecs
 
 _SERVICE_ROOT = Path(__file__).resolve().parents[4]
 _ARTIFACT_ROOT = _SERVICE_ROOT / "models"
@@ -36,10 +36,12 @@ def _engine_for(key: str) -> OnnxEngine:
         str(directory / "model.onnx"), providers=["CPUExecutionProvider"]
     )
     return OnnxEngine(
-        session=session,
-        pad_token_id=tokenizer.pad_token_id,
-        max_sequence_length=512,
-        batch_size=2,
+        OnnxEngineDependencies(
+            session=session,
+            pad_token_id=tokenizer.pad_token_id,
+            max_sequence_length=512,
+            batch_size=2,
+        )
     )
 
 

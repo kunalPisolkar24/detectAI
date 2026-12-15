@@ -9,11 +9,10 @@ import pytest
 
 from app.models import ModelLoadError, OnnxModelLoader
 from app.models.loading.adapters import onnx
+from app.models.loading.inputs import OnnxModelLoaderDependencies
 
 
-def _artifact(
-    root: Path, key: str, config: dict[str, Any] | None = None
-) -> Path:
+def _artifact(root: Path, key: str, config: dict[str, Any] | None = None) -> Path:
     """A pulled artifact dir: the loader reads the tokenizer config from it."""
     path = root / key / "onnx" / "fp32"
     path.mkdir(parents=True, exist_ok=True)
@@ -45,11 +44,13 @@ def _wiring(
         ) -> None:
             if model_path == session_fail:
                 raise RuntimeError("malformed build")
-            recorder.setdefault("sessions", []).append({
-                "model_path": model_path,
-                "sess_options": sess_options,
-                "providers": providers,
-            })
+            recorder.setdefault("sessions", []).append(
+                {
+                    "model_path": model_path,
+                    "sess_options": sess_options,
+                    "providers": providers,
+                }
+            )
             self._effective = effective or ["CPUExecutionProvider"]
 
         def get_providers(self) -> list[str]:
@@ -58,16 +59,24 @@ def _wiring(
     def from_pretrained(path: str, local_files_only: bool) -> str:
         if path == tokenizer_fail:
             raise RuntimeError("no tokenizer here")
-        recorder.setdefault("tokenizers", []).append({
-            "path": path,
-            "local_files_only": local_files_only,
-        })
+        recorder.setdefault("tokenizers", []).append(
+            {
+                "path": path,
+                "local_files_only": local_files_only,
+            }
+        )
         return f"tokenizer:{path}"
 
     monkeypatch.setattr(
-        onnx, "ort", SimpleNamespace(SessionOptions=SessionOptions, InferenceSession=InferenceSession)
+        onnx,
+        "ort",
+        SimpleNamespace(
+            SessionOptions=SessionOptions, InferenceSession=InferenceSession
+        ),
     )
-    monkeypatch.setattr(onnx, "AutoTokenizer", SimpleNamespace(from_pretrained=from_pretrained))
+    monkeypatch.setattr(
+        onnx, "AutoTokenizer", SimpleNamespace(from_pretrained=from_pretrained)
+    )
 
 
 def _loader(
@@ -76,9 +85,11 @@ def _loader(
     intra_op_threads: int = 0,
 ) -> OnnxModelLoader:
     return OnnxModelLoader(
-        providers=providers,
-        ceilings=ceilings if ceilings is not None else {"flare": 512, "spark": 512},
-        intra_op_threads=intra_op_threads,
+        OnnxModelLoaderDependencies(
+            providers=providers,
+            ceilings=ceilings if ceilings is not None else {"flare": 512, "spark": 512},
+            intra_op_threads=intra_op_threads,
+        )
     )
 
 
@@ -120,7 +131,11 @@ def test_the_providers_reach_the_session_as_a_list(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     recorder: dict[str, list[Any]] = {}
-    _wiring(monkeypatch, recorder, effective=["CUDAExecutionProvider", "CPUExecutionProvider"])
+    _wiring(
+        monkeypatch,
+        recorder,
+        effective=["CUDAExecutionProvider", "CPUExecutionProvider"],
+    )
     flare = _artifact(tmp_path, "flare")
     requested = ("CUDAExecutionProvider", "CPUExecutionProvider")
 
@@ -159,7 +174,11 @@ def test_a_session_failure_dies_typed_and_ends_the_walk(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     recorder: dict[str, list[Any]] = {}
-    _wiring(monkeypatch, recorder, session_fail=str(_artifact(tmp_path, "spark") / "model.onnx"))
+    _wiring(
+        monkeypatch,
+        recorder,
+        session_fail=str(_artifact(tmp_path, "spark") / "model.onnx"),
+    )
     loader = _loader()
     flare = _artifact(tmp_path, "flare")
     spark = _artifact(tmp_path, "spark")

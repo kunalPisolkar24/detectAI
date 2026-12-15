@@ -17,7 +17,9 @@ class _Boom(RuntimeError):
 @pytest.fixture
 def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     log: dict[str, Any] = {"order": [], "serve": []}
-    runtime = SimpleNamespace(analysis=object(), close=lambda: log["order"].append("close"))
+    runtime = SimpleNamespace(
+        analysis=object(), close=lambda: log["order"].append("close")
+    )
     bundle = SimpleNamespace(server=object(), health=object())
     log["runtime"] = runtime
     log["bundle"] = bundle
@@ -52,11 +54,11 @@ def test_the_server_gets_the_built_runtime(calls: dict[str, Any]) -> None:
     asyncio.run(boot.run())
 
     assert calls["serve"][0] is calls["runtime"]
-    args = calls["serve"][1]
-    assert args[0] is calls["bundle"].server
-    assert args[1] is calls["bundle"].health
-    assert args[2] == "stop"
-    assert args[3] is calls["runtime"].analysis
+    serve_input = calls["serve"][1][0]
+    assert serve_input.server is calls["bundle"].server
+    assert serve_input.health_servicer is calls["bundle"].health
+    assert serve_input.stop == "stop"
+    assert serve_input.analysis is calls["runtime"].analysis
 
 
 def test_the_runtime_closes_when_serving_fails(

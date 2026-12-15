@@ -7,24 +7,24 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from ..errors import MissingArtifact
-from .spec import ModelSpec
-from .store import ArtifactStore
+from .constants import POLL_SECONDS
+from .inputs import ModelArtifactManagerDependencies
+from .types import ModelSpec
 
 logger = logging.getLogger(__name__)
 
-# How often the abort checks for a sibling's failure while a pull is in flight.
-_POLL_SECONDS = 0.1
-
 
 class ModelArtifactManager:
-    def __init__(self, specs: Sequence[ModelSpec], store: ArtifactStore) -> None:
-        self._specs = tuple(specs)
-        self._store = store
+    def __init__(self, deps: ModelArtifactManagerDependencies) -> None:
+        self._specs = tuple(deps.specs)
+        self._store = deps.store
 
     def ensure_all(self) -> Mapping[str, Path]:
         """Every spec resolved locally: cache hits skip, misses pull in parallel; a failure aborts."""
         started = time.perf_counter()
-        logger.info("model artifacts: ensuring %s", ", ".join(spec.key for spec in self._specs))
+        logger.info(
+            "model artifacts: ensuring %s", ", ".join(spec.key for spec in self._specs)
+        )
 
         artifacts: dict[str, Path] = {}
         misses: list[ModelSpec] = []
@@ -77,7 +77,7 @@ class ModelArtifactManager:
             worker.start()
         for worker in workers:
             while worker.is_alive() and not aborted.is_set():
-                worker.join(timeout=_POLL_SECONDS)
+                worker.join(timeout=POLL_SECONDS)
         if failure:
             raise failure[0]
         return pulled

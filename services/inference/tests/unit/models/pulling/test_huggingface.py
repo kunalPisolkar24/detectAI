@@ -12,7 +12,7 @@ from huggingface_hub.file_download import write_download_metadata
 import app.models.pulling.adapters.huggingface as hf
 from app.models import ArtifactPullError, MissingArtifact
 from app.models.pulling.adapters.huggingface import HuggingFaceStore
-from app.models.pulling.spec import ModelSpec
+from app.models.pulling.types import ModelSpec
 
 _REVISION = "a" * 40
 
@@ -46,7 +46,9 @@ def _store(root: Path, token: str | None = None) -> HuggingFaceStore:
     return HuggingFaceStore(root=root, token=token)
 
 
-def _hub(monkeypatch: pytest.MonkeyPatch, outcomes: Sequence[Exception | str]) -> HubStub:
+def _hub(
+    monkeypatch: pytest.MonkeyPatch, outcomes: Sequence[Exception | str]
+) -> HubStub:
     stub = HubStub(outcomes)
     monkeypatch.setattr(hf, "hf_hub_download", stub)
     return stub
@@ -67,7 +69,10 @@ def _http_error(status: int) -> HfHubHTTPError:
 def test_a_transient_timeout_retries_then_succeeds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    hub = _hub(monkeypatch, [TimeoutError("read timed out"), TimeoutError("read timed out"), "x"])
+    hub = _hub(
+        monkeypatch,
+        [TimeoutError("read timed out"), TimeoutError("read timed out"), "x"],
+    )
     sleeps = _sleeps(monkeypatch)
     store = _store(tmp_path)
 

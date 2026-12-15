@@ -8,20 +8,17 @@ from opentelemetry.sdk.metrics.export import (
 )
 from opentelemetry.sdk.resources import Resource
 
-# Per-flush cap: the three drain flushes must fit the shutdown window.
-_FLUSH_TIMEOUT_MILLIS = 5_000
+from .constants import DEFAULT_EXPORT_INTERVAL_MILLIS, FLUSH_TIMEOUT_MILLIS
 
 
 class MetricsAdapter:
     """Starts once — the provider installs are global singletons, so a double
     start is a wiring bug and fails the boot loudly."""
 
-    _DEFAULT_INTERVAL_MILLIS = 15_000
-
     def __init__(
         self,
         metric_exporter: MetricExporter,
-        export_interval_millis: int = _DEFAULT_INTERVAL_MILLIS,
+        export_interval_millis: int = DEFAULT_EXPORT_INTERVAL_MILLIS,
     ) -> None:
         self._metric_exporter = metric_exporter
         self._export_interval_millis = export_interval_millis
@@ -33,7 +30,7 @@ class MetricsAdapter:
         reader = PeriodicExportingMetricReader(
             self._metric_exporter,
             export_interval_millis=self._export_interval_millis,
-            export_timeout_millis=_FLUSH_TIMEOUT_MILLIS,
+            export_timeout_millis=FLUSH_TIMEOUT_MILLIS,
         )
         self._provider = MeterProvider(resource=resource, metric_readers=[reader])
 
@@ -49,4 +46,4 @@ class MetricsAdapter:
             return
         provider = self._provider
         self._provider = None
-        provider.shutdown(timeout_millis=_FLUSH_TIMEOUT_MILLIS)
+        provider.shutdown(timeout_millis=FLUSH_TIMEOUT_MILLIS)

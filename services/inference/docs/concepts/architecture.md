@@ -159,12 +159,12 @@ sequenceDiagram
 - `app/main.py` — the process entry point.
 - `app/boot/run.py` — the sequence above: build, serve, close.
 - `app/boot/assembly/wiring.py` — one `build()` over the fail-closed stages.
-- `app/boot/assembly/runtime.py` — the built service and its teardown order.
+- `app/boot/assembly/types.py` — the built service and its teardown order.
 - `app/boot/serving/grpc.py` — server assembly, registration, and the port bind.
 - `app/boot/serving/lifecycle.py` — stop signals, health transition, graceful drain.
 - `app/handlers/inference/` — the InferenceService servicer, primitive RPC handlers, wire mapper, and error mapping.
 - `app/handlers/interceptors/` — the auth interceptor.
-- `app/inference/analysis.py` — the use case behind both RPCs.
+- `app/inference/service.py` — the use case behind both RPCs.
 - `proto/inference/inference_service.proto` — the contract; `make proto` generates its stubs beside it.
 
 ## Next

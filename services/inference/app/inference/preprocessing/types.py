@@ -1,9 +1,17 @@
-"""The results of one prepared submission: the chunk and the document that carries them."""
+"""The preparation vocabulary: the encoding, the chunk, and the prepared document."""
 
 from dataclasses import dataclass
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
+class Encoding:
+    """A tokenized document: the content tokens and where each one sits in the text."""
+
+    ids: tuple[int, ...]
+    offsets: tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Chunk:
     """One analysable window: the token IDs to feed the model and the text span they came from."""
 
@@ -20,7 +28,7 @@ class Chunk:
         return len(self.token_ids)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PreparedDocument:
     """One prepared submission: the document's totals, plus the chunks it was windowed into."""
 

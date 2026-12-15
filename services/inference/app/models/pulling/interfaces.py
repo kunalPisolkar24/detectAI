@@ -1,9 +1,9 @@
-"""The artifact store port: the manager's entire view of pulling."""
+"""The artifact store port: the pull service's entire view of pulling."""
 
 from pathlib import Path
 from typing import Protocol
 
-from .spec import ModelSpec
+from .types import ModelSpec
 
 
 class ArtifactStore(Protocol):

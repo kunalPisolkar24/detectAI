@@ -11,8 +11,8 @@ from app.handlers.inference.mapper import (
     to_result_event,
     to_started_event,
 )
-from app.inference.analysis import AnalysisFinished, AnalysisProgress, AnalysisStarted
 from app.inference.postprocessing import DocumentVerdict, HighlightSpan
+from app.inference.types import AnalysisFinished, AnalysisProgress, AnalysisStarted
 
 
 def _verdict(ai: float, is_ai: bool = True) -> DocumentVerdict:

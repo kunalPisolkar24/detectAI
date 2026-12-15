@@ -2,16 +2,18 @@
 
 from typing import cast
 
-from app.inference.engine import Engine, EngineError, OnnxEngine
+from app.inference.engine import Engine, EngineError, OnnxEngine, OnnxEngineDependencies
 from app.inference.errors import InferenceError
 
 
 def _engine() -> OnnxEngine:
     return OnnxEngine(
-        session=object(),
-        pad_token_id=50283,
-        max_sequence_length=512,
-        batch_size=8,
+        OnnxEngineDependencies(
+            session=object(),
+            pad_token_id=50283,
+            max_sequence_length=512,
+            batch_size=8,
+        )
     )
 
 

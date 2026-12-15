@@ -6,9 +6,10 @@ from typing import Any, cast
 import pytest
 from grpc import aio
 
-from app.boot.assembly.runtime import Runtime
+from app.boot.assembly.types import Runtime
 from app.boot.serving import grpc as router
 from app.config import Settings
+from app.config.types import DeploymentEnvironment
 from app.handlers.interceptors.auth import ApiKeyAuthInterceptor
 
 
@@ -24,8 +25,10 @@ class _FakeServer:
         return self.bound
 
 
-def _runtime(plane: str, interceptor: Any = None) -> Runtime:
-    settings = Settings.model_validate({"api_key": "a" * 20, "max_inflight_requests": 4})
+def _runtime(plane: DeploymentEnvironment, interceptor: Any = None) -> Runtime:
+    settings = Settings.model_validate(
+        {"api_key": "a" * 20, "max_inflight_requests": 4}
+    )
     bundle = SimpleNamespace(
         settings=settings,
         plane=plane,
@@ -35,7 +38,9 @@ def _runtime(plane: str, interceptor: Any = None) -> Runtime:
     return cast(Runtime, cast(object, bundle))
 
 
-def _spy(monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple[str, object]]) -> _FakeServer:
+def _spy(
+    monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple[str, object]]
+) -> _FakeServer:
     fake = _FakeServer(bound)
 
     def server(**kwargs: Any) -> _FakeServer:
@@ -51,18 +56,28 @@ def _spy(monkeypatch: pytest.MonkeyPatch, bound: int, calls: list[tuple[str, obj
         return record
 
     monkeypatch.setattr(router.aio, "server", server)
-    monkeypatch.setattr(router.health_pb2_grpc, "add_HealthServicer_to_server", register("health"))
-    monkeypatch.setattr(router.pb_grpc, "add_InferenceServiceServicer_to_server", register("inference"))
-    monkeypatch.setattr(router.reflection, "enable_server_reflection", lambda *a: calls.append(("reflection", a[0])))
+    monkeypatch.setattr(
+        router.health_pb2_grpc, "add_HealthServicer_to_server", register("health")
+    )
+    monkeypatch.setattr(
+        router.pb_grpc, "add_InferenceServiceServicer_to_server", register("inference")
+    )
+    monkeypatch.setattr(
+        router.reflection,
+        "enable_server_reflection",
+        lambda *a: calls.append(("reflection", a[0])),
+    )
     return fake
 
 
-def test_build_server_registers_the_contract_and_binds(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_build_server_registers_the_contract_and_binds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     calls: list[tuple[str, object]] = []
     fake = _spy(monkeypatch, 50051, calls)
     interceptor = cast(aio.ServerInterceptor, cast(object, object()))
 
-    bundle = router.build_server(_runtime("dev", interceptor))
+    bundle = router.build_server(_runtime(DeploymentEnvironment.DEV, interceptor))
 
     assert bundle.server is fake
     assert bundle.health is calls[1][1]
@@ -79,13 +94,15 @@ def test_reflection_stays_closed_outside_dev(monkeypatch: pytest.MonkeyPatch) ->
     calls: list[tuple[str, object]] = []
     _spy(monkeypatch, 50052, calls)
 
-    router.build_server(_runtime("prod"))
+    router.build_server(_runtime(DeploymentEnvironment.PROD))
 
     assert [name for name, _ in calls] == ["server", "health", "inference"]
 
 
-def test_a_port_that_cannot_bind_kills_the_boot(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_port_that_cannot_bind_kills_the_boot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     _spy(monkeypatch, 0, [])
 
     with pytest.raises(RuntimeError, match="failed to bind port 50051"):
-        router.build_server(_runtime("dev"))
+        router.build_server(_runtime(DeploymentEnvironment.DEV))

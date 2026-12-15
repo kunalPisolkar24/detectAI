@@ -1,15 +1,8 @@
-"""The tokenizer port and the encoding it produces."""
+"""The tokenizer port the preparation plane codes against."""
 
-from dataclasses import dataclass
 from typing import Protocol
 
-
-@dataclass(frozen=True)
-class Encoding:
-    """A tokenized document: the content tokens and where each one sits in the text."""
-
-    ids: tuple[int, ...]
-    offsets: tuple[tuple[int, int], ...]
+from .types import Encoding
 
 
 class Tokenizer(Protocol):

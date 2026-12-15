@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import pytest
 
-from app.boot.assembly import runtime as module
+from app.boot.assembly import types as module
 
 
 def test_close_walks_runtimes_then_drains(caplog: pytest.LogCaptureFixture) -> None:
@@ -15,7 +15,9 @@ def test_close_walks_runtimes_then_drains(caplog: pytest.LogCaptureFixture) -> N
         key: SimpleNamespace(close=lambda key=key: calls.append(key))
         for key in ("spark", "flare")
     }
-    wiring = SimpleNamespace(observability=SimpleNamespace(shutdown=lambda: calls.append("shutdown")))
+    wiring = SimpleNamespace(
+        observability=SimpleNamespace(shutdown=lambda: calls.append("shutdown"))
+    )
 
     with caplog.at_level(logging.INFO):
         module.close(cast(Any, runtimes), cast(Any, wiring))
@@ -29,7 +31,7 @@ def test_the_bundle_delegates_its_close(monkeypatch: Any) -> None:
     monkeypatch.setattr(module, "close", lambda runtimes, wiring: calls.append("close"))
     bundle = module.Runtime(
         settings=cast(Any, object()),
-        plane="dev",
+        plane=module.DeploymentEnvironment.DEV,
         analysis=cast(Any, object()),
         wiring=cast(Any, object()),
         runtimes=cast(Any, {}),

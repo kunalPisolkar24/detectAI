@@ -4,7 +4,7 @@ import math
 from collections.abc import Sequence
 
 from .errors import PostprocessingError
-from .results import DocumentVerdict, HighlightSpan, ScoredRegion
+from .types import DocumentVerdict, HighlightSpan, ScoredRegion
 
 
 class VerdictAggregator:

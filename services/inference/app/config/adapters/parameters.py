@@ -1,18 +1,14 @@
 """The SSM plane: one paginated path fetch at construction, plain String entries only."""
 
-from typing import Any
-
 from ..errors import ConfigFetchError
-
-SSM_PREFIX = "/detectai/inference/"
-
-_FETCH_FIX = "apply the plane it reads (make secrets-apply) and check the runtime role"
+from .constants import PLANE_FETCH_FIX, SSM_PREFIX
+from .interfaces import SSMClient
 
 
 class ParameterStoreAdapter:
     """One fetch at construction (injected client); plain non-secret parameters only."""
 
-    def __init__(self, client: Any, *, ssm_prefix: str = SSM_PREFIX) -> None:
+    def __init__(self, client: SSMClient, *, ssm_prefix: str = SSM_PREFIX) -> None:
         self._client = client
         self._ssm_prefix = ssm_prefix
         self._values = self._fetch()
@@ -29,11 +25,15 @@ class ParameterStoreAdapter:
 
         try:
             paginator = self._client.get_paginator("get_parameters_by_path")
-            pages = paginator.paginate(Path=self._ssm_prefix, Recursive=True, WithDecryption=False)
-            parameters = [entry for page in pages for entry in page.get("Parameters", [])]
+            pages = paginator.paginate(
+                Path=self._ssm_prefix, Recursive=True, WithDecryption=False
+            )
+            parameters = [
+                entry for page in pages for entry in page.get("Parameters", [])
+            ]
         except (BotoCoreError, ClientError) as error:
             raise ConfigFetchError(
-                f'could not read the SSM path "{self._ssm_prefix}": {error}; {_FETCH_FIX}'
+                f'could not read the SSM path "{self._ssm_prefix}": {error}; {PLANE_FETCH_FIX}'
             ) from error
         values: dict[str, str] = {}
         for parameter in parameters:

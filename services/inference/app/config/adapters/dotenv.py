@@ -6,20 +6,13 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from ..errors import ConfigError
+from ..errors import DotEnvError
+from .constants import DOTENV_FETCH_FIX, DOTENV_PATH_VAR
 
 logger = logging.getLogger(__name__)
 
-DOTENV_PATH_VAR = "DOTENV_PATH"
-
 # Anchored to the package, never the CWD, so pytest and the runtime find the same plane.
 _DEFAULT_DOTENV_PATH = Path(__file__).resolve().parents[3] / "infra" / ".env"
-
-_FETCH_FIX = "create it with make env (copies infra/environments/.env.example) or point the path at the right plane"
-
-
-class DotEnvError(ConfigError):
-    """The .env plane could not be read; the message names the path and the fix."""
 
 
 class DotEnvAdapter:
@@ -44,7 +37,7 @@ class DotEnvAdapter:
             if self._explicit:
                 raise DotEnvError(
                     f'could not read the dotenv plane "{self._path}": '
-                    f"missing or not a file; {_FETCH_FIX}"
+                    f"missing or not a file; {DOTENV_FETCH_FIX}"
                 )
             logger.info(
                 "no dev dotenv plane at %s; values come from the process environment",
@@ -55,6 +48,6 @@ class DotEnvAdapter:
             parsed = dotenv_values(self._path)
         except (OSError, ValueError) as error:
             raise DotEnvError(
-                f'could not read the dotenv plane "{self._path}": {error}; {_FETCH_FIX}'
+                f'could not read the dotenv plane "{self._path}": {error}; {DOTENV_FETCH_FIX}'
             ) from error
         return {key: value for key, value in parsed.items() if value is not None}

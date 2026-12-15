@@ -7,12 +7,20 @@ from typing import cast
 
 import pytest
 
-from app.inference.analysis import DocumentAnalysis
 from app.inference.engine import Engine
-from app.inference.preprocessing import DocumentPreprocessor, Encoding
+from app.inference.inputs import (
+    AnalysisDependencies,
+    BuildRuntimeInput,
+)
+from app.inference.preprocessing import (
+    DocumentPreprocessor,
+    Encoding,
+    PreprocessingDependencies,
+)
 from app.inference.runtime import build_runtime
+from app.inference.service import DocumentAnalysis
 from app.observability import NullObservability
-from app.observability.contract import Observability
+from app.observability.interfaces import Observability
 
 _SCORE = 0.9
 
@@ -72,24 +80,30 @@ def build_analysis(
 ) -> DocumentAnalysis:
     """The use case over a fake model: the service's own wiring, no weights."""
     preprocessor = DocumentPreprocessor(
-        tokenizer=StubTokenizer(),
-        chunk_token_limit=512,
-        model_max_sequence_length=512,
-        max_text_chars=max_text_chars,
+        PreprocessingDependencies(
+            tokenizer=StubTokenizer(),
+            chunk_token_limit=512,
+            model_max_sequence_length=512,
+            max_text_chars=max_text_chars,
+        )
     )
     runtime = build_runtime(
-        key="spark",
-        preprocessor=preprocessor,
-        engine=cast(Engine, cast(object, engine)),
-        batch_size=8,
-        max_inflight=max_inflight,
-        revision=_REVISION,
-        providers=("CPUExecutionProvider",),
+        BuildRuntimeInput(
+            key="spark",
+            preprocessor=preprocessor,
+            engine=cast(Engine, cast(object, engine)),
+            batch_size=8,
+            max_inflight=max_inflight,
+            revision=_REVISION,
+            providers=("CPUExecutionProvider",),
+        )
     )
     return DocumentAnalysis(
-        {"spark": runtime},
-        threshold=0.5,
-        observability=observability or NullObservability(),
+        AnalysisDependencies(
+            runtimes={"spark": runtime},
+            threshold=0.5,
+            observability=observability or NullObservability(),
+        )
     )
 
 

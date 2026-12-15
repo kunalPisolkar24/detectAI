@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from ..tokenizer import Encoding
+from ..types import Encoding
 
 
 class FastTokenizer:

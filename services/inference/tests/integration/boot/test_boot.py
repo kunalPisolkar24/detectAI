@@ -16,11 +16,13 @@ from grpc import aio
 from grpc_health.v1 import health_pb2, health_pb2_grpc
 from grpc_reflection.v1alpha import reflection, reflection_pb2
 
-from app.boot.assembly.runtime import Runtime
+from app.boot.assembly.types import Runtime
 from app.boot.serving.grpc import build_server
+from app.boot.serving.inputs import ServeInput
 from app.boot.serving.lifecycle import serve
 from app.config import Settings
-from app.inference.analysis import DocumentAnalysis
+from app.config.types import DeploymentEnvironment
+from app.inference.service import DocumentAnalysis
 from app.observability import NullObservability
 from proto.inference import inference_service_pb2 as pb
 from proto.inference import inference_service_pb2_grpc
@@ -43,7 +45,9 @@ def _runtime(
     wiring = SimpleNamespace(observability=NullObservability(), server_interceptor=None)
     bundle = SimpleNamespace(
         settings=settings,
-        plane="dev" if enable_reflection else "prod",
+        plane=DeploymentEnvironment.DEV
+        if enable_reflection
+        else DeploymentEnvironment.PROD,
         analysis=analysis,
         wiring=wiring,
     )
@@ -58,7 +62,16 @@ async def _booted(
     """The server on an ephemeral port, stopped whatever the probe does."""
     stop = asyncio.Event()
     bundle = build_server(_runtime(analysis, max_inflight_requests, enable_reflection))
-    serving = asyncio.create_task(serve(bundle.server, bundle.health, stop, analysis))
+    serving = asyncio.create_task(
+        serve(
+            ServeInput(
+                server=bundle.server,
+                health_servicer=bundle.health,
+                stop=stop,
+                analysis=analysis,
+            )
+        )
+    )
     try:
         yield bundle.port, serving, bundle.health
     finally:
@@ -107,7 +120,9 @@ async def _probe_the_text_limit() -> None:
     analysis = build_analysis(StubEngine(), max_text_chars=8)
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            detect = cast(Any, inference_service_pb2_grpc.InferenceServiceStub(channel).Detect)
+            detect = cast(
+                Any, inference_service_pb2_grpc.InferenceServiceStub(channel).Detect
+            )
             overlong = await _detect_code(
                 detect,
                 pb.DetectRequest(text="more than eight characters"),
@@ -126,7 +141,9 @@ def test_the_gate_rejects_unkeyed_calls_and_admits_keyed_ones(
 async def _probe_the_gate(analysis: DocumentAnalysis) -> None:
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            detect = cast(Any, inference_service_pb2_grpc.InferenceServiceStub(channel).Detect)
+            detect = cast(
+                Any, inference_service_pb2_grpc.InferenceServiceStub(channel).Detect
+            )
 
             unkeyed = await _detect_code(detect, pb.DetectRequest(text="x"))
             assert unkeyed == grpc.StatusCode.UNAUTHENTICATED
@@ -136,7 +153,9 @@ async def _probe_the_gate(analysis: DocumentAnalysis) -> None:
             )
             assert wrong == grpc.StatusCode.UNAUTHENTICATED
 
-            keyed = await _detect_code(detect, pb.DetectRequest(text="x"), api_key=_BOOT_KEY)
+            keyed = await _detect_code(
+                detect, pb.DetectRequest(text="x"), api_key=_BOOT_KEY
+            )
             assert keyed is None
 
 
@@ -157,14 +176,19 @@ def test_the_streaming_rpc_answers_started_progress_and_the_result(
 ) -> None:
     asyncio.run(_stream_a_document(analysis))
 
+
 async def _stream_a_document(analysis: DocumentAnalysis) -> None:
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            analyze = inference_service_pb2_grpc.InferenceServiceStub(channel).AnalyzeDocument
+            analyze = inference_service_pb2_grpc.InferenceServiceStub(
+                channel
+            ).AnalyzeDocument
             request = pb.AnalyzeDocumentRequest(text="a handful of words to analyse")
             events = [
                 event
-                async for event in analyze(request, metadata=(("x-api-key", _BOOT_KEY),))
+                async for event in analyze(
+                    request, metadata=(("x-api-key", _BOOT_KEY),)
+                )
             ]
 
             assert [event.WhichOneof("event") for event in events] == [
@@ -186,7 +210,9 @@ async def _probe_the_disconnect() -> None:
     analysis = build_analysis(engine)
     async for port, _serve, _health in _booted(analysis):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            analyze = inference_service_pb2_grpc.InferenceServiceStub(channel).AnalyzeDocument
+            analyze = inference_service_pb2_grpc.InferenceServiceStub(
+                channel
+            ).AnalyzeDocument
             request = pb.AnalyzeDocumentRequest(text="a handful of words to analyse")
             call = analyze(request, metadata=(("x-api-key", _BOOT_KEY),))
             try:
@@ -226,7 +252,9 @@ async def _probe_reflection(analysis: DocumentAnalysis) -> None:
             responses = await _reflection_responses(channel)
 
             services = responses[0].list_services_response.service
-            assert [service.name for service in services] == ["inference.v1.InferenceService"]
+            assert [service.name for service in services] == [
+                "inference.v1.InferenceService"
+            ]
 
 
 def test_a_plane_without_reflection_keeps_the_schema_closed(
@@ -246,13 +274,17 @@ async def _probe_the_closed_schema(analysis: DocumentAnalysis) -> None:
             request = reflection_pb2.ServerReflectionRequest(list_services="")
 
             with pytest.raises(aio.AioRpcError) as failure:
-                async for _ in call(iter([request]), metadata=(("x-api-key", _BOOT_KEY),)):
+                async for _ in call(
+                    iter([request]), metadata=(("x-api-key", _BOOT_KEY),)
+                ):
                     pass
 
             assert failure.value.code() == grpc.StatusCode.UNIMPLEMENTED
 
 
-async def _reflection_responses(channel: aio.Channel) -> list[reflection_pb2.ServerReflectionResponse]:
+async def _reflection_responses(
+    channel: aio.Channel,
+) -> list[reflection_pb2.ServerReflectionResponse]:
     call = channel.stream_stream(
         _REFLECTION_METHOD,
         request_serializer=reflection_pb2.ServerReflectionRequest.SerializeToString,
@@ -267,7 +299,9 @@ async def _probe_the_limit() -> None:
     analysis = build_analysis(engine)
     async for port, _serve, _health in _booted(analysis, max_inflight_requests=1):
         async with aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-            detect = cast(Any, inference_service_pb2_grpc.InferenceServiceStub(channel).Detect)
+            detect = cast(
+                Any, inference_service_pb2_grpc.InferenceServiceStub(channel).Detect
+            )
             metadata = (("x-api-key", _BOOT_KEY),)
 
             async def first_call(
@@ -280,7 +314,9 @@ async def _probe_the_limit() -> None:
             try:
                 assert await asyncio.to_thread(engine.entered.wait, 5.0)
 
-                second = await _detect_code(detect, pb.DetectRequest(text="x"), api_key=_BOOT_KEY)
+                second = await _detect_code(
+                    detect, pb.DetectRequest(text="x"), api_key=_BOOT_KEY
+                )
 
                 assert second == grpc.StatusCode.RESOURCE_EXHAUSTED
             finally:
