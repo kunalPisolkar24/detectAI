@@ -1,92 +1,63 @@
-# Running the service
+# Running: local loop, Docker, probes, and refused boots
 
-Everything here runs from `services/payment-webhook`; `make help` prints the
-raw index and `docs/reference/make.md` annotates every row.
+Use this file to run the service and diagnose a refused boot. Run every command from `services/payment-webhook/`. Restart after every env edit. Config resolves once per boot.
 
-## The local loop
+## Local loop
 
-```sh
-make env         # infra/environments/.env from the template — only if missing, never overwrites
-make queue-up    # ElasticMQ: SQS on :9324, UI on :3001
-make run         # sources infra/environments/.env, repaints QUEUE_URL to localhost, runs the API
-```
+- `make env` creates `infra/environments/.env` from `infra/environments/.env.example` only when the file is missing. It never overwrites an existing file.
+- Set a real `PADDLE_WEBHOOK_SECRET` of at least 16 characters in `infra/environments/.env` after `make env`. The example placeholder passes the floor and signs nothing real.
+- `make queue-up` starts the shared ElasticMQ emulator from `iac/infra/docker/elasticmq/compose.yml`. A running emulator stays untouched; recreating it drops its in-memory queue state.
+- `make run` sources `infra/environments/.env` into the shell, repaints `QUEUE_URL` and `AWS_ENDPOINT_URL_SQS` from `host.docker.internal` to `localhost`, and runs `go run ./cmd/api`. The repaint lets one env file serve host runs and containers.
+- Read no dotenv file on a direct `go run ./cmd/api` unless `infra/.env` exists in the working directory. See [config](config.md) for the default path rule.
 
-Then edit `infra/environments/.env` and set a real `PADDLE_WEBHOOK_SECRET` — the boot
-enforces a 16-character floor (the example placeholder legally passes it,
-which is exactly why it pays to replace it). In Paddle's dashboard this is
-the value the webhook destination pairs with.
+## First checks
 
-Verify with the open probes:
+- `GET /api/v1/health` returns `{"status":"ok"}` with no signature.
+- `GET /api/v1/ready` returns `{"status":"ready"}` with no signature. Neither probe checks the queue, the config plane, or telemetry.
+- `POST /api/v1/webhook/paddle` requires a valid `Paddle-Signature` header over the raw body. A valid signed delivery returns `{"status":"queued"}` only after the SQS send succeeds.
 
-```sh
-curl http://localhost:8080/api/v1/health   # {"status":"ok"}
-curl http://localhost:8080/api/v1/ready    # {"status":"ready"}
-```
+## Docker
 
-## A signed webhook
+- `make build` builds image `detectai-payment-webhook` from the service `Dockerfile`.
+- `make up` runs `queue-up` first, then compose up detached, then prints `ps`.
+- Compose reads `infra/environments/.env` as the service env file when present and the example file otherwise. The same file seeds local runs, containers, and Orbit seeding.
+- Compose pins the in-container `PORT` to 8080 and maps `${PORT:-8080}` on the host to container port 8080. Changing env `PORT` moves the host port only.
+- `make logs` follows the `payment-webhook` service. `make down` stops the service stack and leaves the emulator running. `make clean` removes both stacks with their volumes.
 
-Sign `<ts>:<raw body>` with the secret and send:
+## Probes at runtime
 
-```sh
-SECRET=paddle-change-me-16-chars
-TS=$(date +%s)
-BODY='{"event_id":"evt_001","event_type":"subscription.created","occurred_at":"2026-01-01T00:00:00Z","data":{"subscription_id":"sub_001"}}'
-SIG=$(printf '%s:%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $NF}')
+- Compose healthcheck runs `/app/healthcheck`: a TCP dial to `127.0.0.1` on `AWS_LWA_PORT` (default 8080) with a 2-second timeout, exit 1 on failure. The binary sends no HTTP request. A passing compose healthcheck proves a listening socket only.
+- The image sets `AWS_LWA_PORT=8080` and `AWS_LWA_READINESS_CHECK_PATH=/api/v1/ready` for the Lambda Web Adapter. The adapter binary stays inert outside Lambda; the same image runs the app directly under compose.
+- Treat the HTTP probes and the TCP healthcheck as different signals. The HTTP ready probe proves the router serves. The TCP dial proves the socket accepts.
 
-curl -X POST http://localhost:8080/api/v1/webhook/paddle \
-  -H "Paddle-Signature: ts=$TS;h1=$SIG" \
-  -H "Content-Type: application/json" \
-  -d "$BODY"
-# {"status":"queued"}
-```
+## Deployment front door
 
-The message now sits in `payment_events.fifo` (emulator UI on `localhost:3001`),
-grouped under `subscription:sub_001`. Per Paddle's own schema, `canceled`
-takes a single `l`, exactly as Paddle's lifecycle events spell it.
+- Deploy the same image behind the Lambda Web Adapter when the target is Lambda. Boot, config planes, and routes stay identical across runtimes.
+- Read `docs/concepts/architecture.md` for the deployment front-door discussion. This skill asserts no memory, function-timeout, or gateway-timeout numbers for that target.
 
-## Docker instead
+## Refused boots
 
-```sh
-make build
-make up     # queue-up, then compose up detached
-curl http://localhost:8080/api/v1/health
-make down
-```
+| Refusal | Cause | Fix |
+|---|---|---|
+| Flick error naming `ENV_TYPE` | Value is neither unset, `dev`, nor `prod` | Set `ENV_TYPE=dev` or `ENV_TYPE=prod`; restart |
+| `PORT` error | Present `PORT` blank, non-numeric, or outside 1–65535 | Set a valid port or remove the key; restart |
+| Secret error naming `PADDLE_WEBHOOK_SECRET` | Missing, blank, or under 16 characters after trim | Seed a value of 16 or more characters; restart |
+| `QUEUE_URL` error | Missing, wrong scheme, no host, or fewer than two path segments | Seed a full SQS queue URL; restart |
+| Endpoint gate error | OTel endpoint set, license key missing or under 16 characters | Seed `NEW_RELIC_LICENSE_KEY`, or blank the endpoint; restart |
+| Sample ratio error | Ratio outside `(0, 1]`, including `NaN` | Set a ratio in the interval; restart |
+| Region error on prod | No region resolves through the SDK default chain | Set `AWS_REGION` in the environment; restart |
+| Dotenv malformed error | A line without `=` in `infra/.env` | Fix the named line; restart |
+| Overlap error on prod | One key seeded in both prod planes | Remove the duplicate seed, re-apply through Orbit, restart |
+| Secrets or SSM fetch error on prod | Plane read failed at construction | Fix the plane or the runtime role through Orbit, restart |
 
-The compose stack reads `infra/environments/.env` wholesale, so the same config drives
-both ways of running — and the container reaches the emulator over
-`host.docker.internal` without any repainting.
+## Configuration locations
 
-## The emulator
+| Target | File |
+|---|---|
+| Local app shell | `infra/environments/.env`, from `.env.example`, via `make run` |
+| Direct `go run` dotenv plane | `infra/.env` in the working directory, when present |
+| Docker app | `infra/environments/.env` through compose `env_file` |
+| Load rig and e2e rig | `infra/environments/.env.load`, from `.env.load.example` |
+| AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac` skill |
 
-- `make queue-up` starts ElasticMQ and **leaves a running emulator untouched,
-  never recreated** — its state is in-memory and a recreate would drop it.
-- `make queue-down` tears the emulator down; `make clean` takes down the
-  service stack and the emulator together (networks and volumes included)
-  for odd failures with nothing obviously changed.
-- `make logs` / `make ps` for a running stack misbehaving or "is it even up?"
-
-## The make-target index
-
-| Target | What it does |
-|--------|--------------|
-| `make run` | sources `infra/environments/.env`, repaints `QUEUE_URL` from `host.docker.internal` to `localhost`, runs the API |
-| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` **if missing** |
-| `make tidy` | resolves and updates `go.mod`/`go.sum` |
-| `make vet` | `go vet ./...` — before pushing anything |
-| `make build` / `make up` / `make down` | the docker lifecycle (image `detectai-payment-webhook`) |
-| `make queue-up` / `make queue-down` | the ElasticMQ emulator |
-| `make logs` / `make ps` / `make clean` | compose diagnostics and full cleanup |
-| `make test` / `test-unit` / `test-integration` | the test suites — [references/testing.md](testing.md) |
-| `make load-env` / `load-test` / `load-e2e` / `load-down` | the k6 rig — [references/testing.md](testing.md) |
-| Orbit (`tools/orbit`) | the secrets plane — [references/config.md](config.md) |
-
-## Deployment shape
-
-AWS Lambda behind API Gateway (synchronous proxy integration) runs the same
-container image as local compose, fronted by the Lambda Web Adapter — the
-app, its config planes, and its tests stay unmodified across runtimes. The
-door shapes the numbers: 512 MB memory, 10 s function timeout (above the 5 s
-publish budget, so the shaped 503 wins the race), API GW integration timeout
-≤ 29 s. Lambda has no probes — the platform owns availability; the probe
-routes stay in the contract for local parity.
+[Back to the briefing](../SKILL.md)

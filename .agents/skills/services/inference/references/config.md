@@ -1,107 +1,85 @@
-# Config, planes, and the secrets verbs
+# Config: planes, Settings, and boot gates
 
-Config is resolved once at boot and frozen. Changing a knob means a restart.
+Use this file for config changes and boot refusals. Config resolves once at boot. A running process never re-reads config.
 
-## Plane selection
+## The flick
 
-Only an exact `ENV_TYPE=prod` selects prod — anything else, including a value
-from a file, is dev. The choice comes from the process environment, never from
-AWS or a file.
+- Read `ENV_TYPE` from the process environment only. `deployment_flick` returns prod only for the exact value `prod` after trimming whitespace and lowering case. Every other value returns dev.
+- Never read the flick from the dotenv file or from AWS. A file value must not flip the plane selection.
+- `ConfigFactory.create` logs a warning and boots dev for a raw value that is neither `dev` nor `prod`.
+## Dev plane
 
-| Plane | Source | Notes |
-|-------|--------|-------|
-| dev | process env over `infra/environments/.env` | `DOTENV_PATH` overrides the file path; a missing file is an empty plane |
-| prod | Secrets Manager `detectai/inference/secrets` + SSM `/detectai/inference/` | requires `AWS_REGION`; a key seeded into both planes fails the boot |
+- Merge in this order: dotenv file values first, process environment second. The process environment wins per key.
+- The default dotenv path is package-anchored: `Path(__file__).parents[3] / "infra" / ".env"` in `app/config/adapters/dotenv.py`. The code default reads `infra/.env`. The file `make env` creates at `infra/environments/.env` is not the file the default dev plane reads.
+- `DOTENV_PATH` in the process environment overrides the default path. A constructor path argument overrides `DOTENV_PATH`.
+- A missing explicit dotenv path fails the boot with `DotEnvError`. The message names the path and the remedy.
+- A missing default dotenv path is an empty plane. The adapter logs the absence at info level and boot continues on process environment values.
+- The adapter parses once at construction. `fetch()` returns a copy of the parsed dict. Parsing writes nothing to `os.environ`. Entries with no value are dropped.
 
-`ConfigFactory.create(plane)` builds the provider; `Settings.from_provider`
-reads and validates every field once. Nothing reads the environment afterwards.
+## Prod plane
 
-## Fail-closed rules
+- Fetch the Secrets Manager blob first. Fetch the SSM parameter prefix second. A secrets failure lands before the SSM client exists.
+- Treat the planes as disjoint. Compute the case-insensitive key overlap of the two fetches. Raise `ConfigError` on any overlap. Name the overlapping keys in the message.
+- Merge blob values and SSM values into one dict after the overlap check.
+- Fetch each plane once, at adapter construction. A key seeded after boot stays invisible until restart. `fetch()` returns a copy of the cached dict.
+- Read `AWS_REGION` from the process environment. A missing region fails the boot with `ConfigFetchError` before any client exists. Credentials ride the boto3 default chain.
+- Plane coordinates live in `app/config/adapters/constants.py`: SSM prefix, secret name, and `DOTENV_PATH`. Read the literals there.
+## SSM and secrets adapter rules
 
-| Input | Behavior |
-|-------|----------|
-| Bad `GRPC_PORT`, log level, text limit, chunk limit | fall back to the default |
-| Bad batch width, concurrency knobs, threshold, threads | fall back to the default |
-| Negative or unparseable `CHUNK_TOKEN_OVERLAP` | fall back to 0 |
-| `ENABLED_MODELS` unknown, empty, or duplicated | boot failure; canonical order enforced |
-| Unknown `INFERENCE_PROVIDERS` name | boot failure; at least one required |
-| Model revision not a 40-char lowercase SHA | boot failure |
-| `API_KEY` shorter than 16 characters | boot failure |
-| OTLP endpoint set without `NEW_RELIC_LICENSE_KEY` | boot failure |
-| A key seeded into both planes | boot failure |
+- Read SSM with the paginator for `get_parameters_by_path`, recursive, decryption off. Strip the prefix from each parameter name to form the key. Skip an empty key.
+- Reject any `SecureString` entry. Secrets belong in the blob. Plain entries only.
+- Read the secrets blob as one JSON object of env-named keys. A missing `SecretString`, a non-JSON blob, or a non-object JSON value fails the fetch with the remedy in the message.
+- Coerce blob keys and values with `str()` at fetch time. Import `boto3` inside `create_client`. Import `botocore` exceptions inside each fetch method. A dev boot pays no AWS import cost.
 
-The rule is simple: a knob that can be safely ignored falls back; an identity
-or credential that cannot be guessed fails the boot.
+## Settings consumption
 
-## Knob groups
+`Settings.from_provider` reads `provider.get(field.upper())` for each model field and validates the collected dict through `model_validate`. A seeded key with no matching field is ignored. String plane values enter through validation, where the before-validators own coercion.
 
-| Group | Keys |
-|-------|------|
-| Transport | `API_KEY`, `GRPC_PORT`, `LOG_LEVEL` |
-| Admission | `MAX_TEXT_CHARS`, `MAX_INFLIGHT_REQUESTS` |
-| Chunking | `CHUNK_TOKEN_LIMIT`, `CHUNK_TOKEN_OVERLAP` |
-| Batching | `INFERENCE_BATCH_SIZE`, `FLARE_BATCH_SIZE`, `SPARK_BATCH_SIZE`, `MAX_CONCURRENT_BATCHES` |
-| Models | `ENABLED_MODELS`, `MODEL_CACHE_DIR`, per-model `*_MODEL_REPO`, `*_MODEL_REVISION`, `*_MODEL_DIR`, `*_MAX_SEQUENCE_LENGTH` |
-| Execution | `INFERENCE_PROVIDERS`, `ORT_INTRA_OP_THREADS` |
-| Verdict | `AI_DETECTION_THRESHOLD` |
-| Telemetry | `OTEL_EXPORTER_OTLP_ENDPOINT`, `NEW_RELIC_LICENSE_KEY`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`, `OTEL_TRACE_SAMPLE_RATIO` |
+## Boot-stop failures
 
-Useful relationships: the per-model batch size overrides the global one;
-`MAX_CONCURRENT_BATCHES` is both the engine pool width and the per-model
-admission permit; the text bound rejects rather than truncates.
+- `api_key` missing or shorter than 16 characters. The empty default plus `min_length=16` gives one failure path for missing and short values.
+- A model revision that is not a full 40-character lowercase hex SHA. `GIT_SHA_PATTERN` in `app/config/constants.py` is the gate.
+- `enabled_models` empty, or naming a key outside `MODEL_KEYS`. The validator deduplicates, then returns names in canonical order.
+- `inference_providers` empty, or naming a provider outside the allowed set in `app/config/constants.py`.
+- `chunk_token_overlap` greater than or equal to `chunk_token_limit`. The model validator fails the boot before any pull.
+- `OTEL_EXPORTER_OTLP_ENDPOINT` set with `NEW_RELIC_LICENSE_KEY` missing or shorter than 16 characters. A blank endpoint normalizes to unset and counts as unset.
+- `otel_trace_sample_ratio` outside `(0, 1]`.
 
-## Secrets and Orbit
+## Fail-closed-to-default behavior
 
-The `inference-secrets` component in repo-root `orbit.yaml` is the committed
-declaration: `API_KEY`, `HF_TOKEN`, and
-`NEW_RELIC_LICENSE_KEY` in Secrets Manager; the remaining knobs as SSM
-parameters. Only `infra/environments/.env.example` and `.env.load.example` enter git —
-never the filled-in `.env` files.
+- An unreadable, non-positive, boolean, or unparseable positive-int value falls back to the field default. Knobs: gRPC port, max text chars, chunk token limit, batch size, per-model sequence lengths, concurrency knobs. The fallback helpers live at the top of `app/config/settings.py`.
+- `chunk_token_overlap` falls back to 0 on a negative, boolean, or unparseable value.
+- `ort_intra_op_threads` falls back to 0 on an unusable value. Zero leaves the ONNX Runtime default in force.
+- `ai_detection_threshold` falls back to its default outside `[0, 1]`, on a boolean, and on an unparseable value.
+- A per-model batch override that is unusable falls back to no override. The global batch knob then governs.
+- `log_level` falls back to `INFO` outside the allowed level set in `app/config/constants.py`. Valid values normalize by strip and upper-case.
+- A blank `hf_token` normalizes to unset. A public-repo pull needs no token passage.
+- Only the boot-stop list stops the boot for a bad value. Every other knob degrades to the listed default.
 
-```sh
-cd tools/orbit
-go run ./cmd/orbit check --plane floci                          # validate the values files, preview the plane (no terraform)
-go run ./cmd/orbit plan --plane floci inference-secrets         # terraform plan
-go run ./cmd/orbit apply --plane floci inference-secrets        # apply + verify; --yes required on AWS
-go run ./cmd/orbit verify --plane floci inference-secrets       # compare the live plane against infra/environments/.env by fingerprint
-```
+Defaults, single-sourced in `app/config/constants.py` and `app/config/settings.py`:
 
-Every verb goes through Orbit; never run bare `terraform init` against
-the secrets stack. Real-AWS verbs assume the MFA-gated seeder role and cache
-the session under `~/.local/share/orbit/detectai/sessions/` — a plan → apply
-stretch prompts once. `orbit session clear --plane <plane> inference-secrets`
-drops the cached session. Teardown:
-`orbit destroy --yes inference-secrets` keeps state, adding `--purge-state`
-(and `--drop-seeder`) removes everything including the seeder role. The driver
-lives in `tools/orbit` (manifest: repo-root `orbit.yaml`).
+| Knob | Default |
+|---|---|
+| gRPC port | 50051 |
+| `MAX_TEXT_CHARS` | 1000000 |
+| `CHUNK_TOKEN_LIMIT` | 512 |
+| `CHUNK_TOKEN_OVERLAP` | 0 |
+| `INFERENCE_BATCH_SIZE` | 8 |
+| `MAX_CONCURRENT_BATCHES` | 2 |
+| `MAX_INFLIGHT_REQUESTS` | 8 |
+| Per-model sequence ceiling | 512 |
+| `AI_DETECTION_THRESHOLD` | 0.5 |
+| `ENABLED_MODELS` | `spark` only |
+| `INFERENCE_PROVIDERS` | `CPUExecutionProvider` only |
+| `ORT_INTRA_OP_THREADS` | 0 |
+| Trace sample ratio | 1.0 |
 
-## CPU and GPU
+Model repos, pinned revisions, and artifact directories live in `app/config/constants.py` and the per-model `Settings` fields. Read the literals there. Apply the 40-hex revision gate to any change.
+## Secrets stack operations
 
-| | CPU (default) | GPU |
-|---|---------------|-----|
-| Image target | `cpu` | `gpu` |
-| Runtime | `onnxruntime` | `onnxruntime-gpu` |
-| Providers | `CPUExecutionProvider` | CUDA-first list from `compose.gpu.yml` |
-| Reservation | none | NVIDIA device via Compose |
+- Edit `infra/environments/.env` first. The file is the single input to the stack. Drive seeding through Orbit, via the `iac` skill: `check`, `plan`, `apply`, `verify`. Error strings in this service that name a make target for applying planes are stale. The Orbit verbs are the path.
+- Restart the service after any seeding change. The prod plane fetches once at boot.
 
-`INFERENCE_PROVIDERS` is an ordered preference list; the loader verifies every
-requested provider is effective, so a missing device fails the boot instead of
-silently degrading. Both pinned artifacts are configured at a 512-token
-ceiling, cross-checked against what the artifact declares.
-
-## Key files
-
-| File | Role |
-|------|------|
-| `app/config/settings.py` | the typed `Settings` and every validator |
-| `app/config/interfaces.py` | the `ConfigProvider` port |
-| `app/config/provider.py` | the dev/prod plane realizations |
-| `app/config/factories/` | dev/prod provider construction and AWS client |
-| `app/config/adapters/` | dotenv, Secrets Manager, SSM reads |
-| `orbit.yaml` (`inference-secrets`) | the Orbit declaration |
-
-For the full resolution rules see
-`services/inference/specification/references/config.md`; for the user-facing
-table see `services/inference/docs/getting-started/configuration.md`.
+The seeding mechanism itself belongs to the `iac` skill. This file owns the inference keys, floors, and boot semantics.
 
 [Back to the briefing](../SKILL.md)

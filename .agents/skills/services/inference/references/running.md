@@ -1,91 +1,81 @@
-# Running the service — local and docker
+# Running: local and Docker decisions
 
-From `services/inference` always; every verb is a make target.
+Use this file to run the service and to diagnose a refused boot. Run every command from `services/inference/`.
 
-## The local loop
+## Local loop
 
-```sh
-make install    # poetry dependencies (Python 3.14)
-make env        # copies infra/environments/.env.example → infra/environments/.env if missing (never overwrites)
-make run        # python -m app.main — gRPC on :50051
-```
+- `make install` installs Poetry dependencies.
+- `make env` creates `infra/environments/.env` from `infra/environments/.env.example` when the file is missing. `make env` never overwrites an existing file.
+- Set a real `API_KEY` of at least 16 characters where the running plane reads it. Read [config](config.md) for the dev-plane path rule before debugging a missing key.
+- `make run` starts `python -m app.main`. The server binds the configured gRPC port, default 50051.
+- Restart after every env edit. Config resolves once per boot.
+- An exported environment variable wins over the env file in the dev plane. Test the file value with the variable unset.
+- Treat `.env.example` values as template values, not as code defaults. Example batch sizes and the example wired OTLP endpoint differ from the defaults in [config](config.md). An example-copy boot runs with example values.
 
-Edit `infra/environments/.env` after `make env`: replace the `API_KEY` placeholder with a
-real value (≥ 16 characters — the boot enforces the floor). The dev plane puts
-the process environment over the file, so an exported `API_KEY` wins over
-`infra/environments/.env`. Config is resolved once per boot; restart after any edit.
+## First requests
 
-The first boot on a cold cache pulls and loads model artifacts, so allow time.
-`make proto` regenerates the gitignored stubs in `app/serving/generated/` when
-running outside a container.
-
-## Probes and first RPCs
-
-Health is open — no key:
+- Health `Check` for the empty service name returns `SERVING` with no API key after boot.
+- A cold first boot pulls model artifacts before serving. Allow the pull and load time before judging a missing port.
+- One unary verdict:
 
 ```sh
-grpcurl -plaintext localhost:50051 grpc.health.v1.Health/Check
-# '' and inference.v1.AIService report SERVING
+grpcurl -plaintext \
+  -H "x-api-key: $API_KEY" \
+  -d '{"text":"The report was drafted by a language model.","model_id":"spark"}' \
+  localhost:50051 inference.v1.InferenceService/Detect
 ```
 
-Dev also registers reflection, open and advertising only
-`inference.v1.AIService`:
+- One streamed analysis. The stream returns started, progress, and result events:
 
 ```sh
-grpcurl -plaintext localhost:50051 list
+grpcurl -plaintext \
+  -H "x-api-key: $API_KEY" \
+  -d '{"text":"A longer document goes here.","model_id":"spark"}' \
+  localhost:50051 inference.v1.InferenceService/AnalyzeDocument
 ```
-
-Both RPCs need the key. Load it from the dev plane first:
-
-```sh
-set -a; . infra/environments/.env; set +a
-grpcurl -plaintext -H "x-api-key: $API_KEY" \
-  -d '{"text":"A short document.","model_id":"spark"}' \
-  localhost:50051 inference.v1.AIService/Detect
-grpcurl -plaintext -H "x-api-key: $API_KEY" \
-  -d '{"text":"A longer document with several sentences.","model_id":"spark"}' \
-  localhost:50051 inference.v1.AIService/AnalyzeDocument
-```
-
-`Detect` answers one `DetectionResult`; `AnalyzeDocument` emits `started`,
-up to 20 coalesced `progress` events, then `result` with the same verdict.
-Confidences are 0–100 percentages; an empty `model_id` selects `spark`.
 
 ## Docker
 
-```sh
-make build            # cpu image by default
-make up               # compose up detached; reads infra/environments/.env
-make down
-make build IMAGE=gpu && make up IMAGE=gpu   # GPU image + device reservation
-```
+- `IMAGE=cpu` is the default. `IMAGE=gpu` selects the GPU target. Any other `IMAGE` value fails make immediately.
+- `make build` builds image `detectai-inference:<target>`. The GPU build swaps in `onnxruntime-gpu` and asserts CUDA provider availability at image build time.
+- `make up` runs compose with the selected overlay. Compose maps host port 50051 to container port 50051. The mapping is fixed in `infra/compose/compose.yml`; a changed `GRPC_PORT` does not move the host mapping.
+- Compose sets container `MODEL_CACHE_DIR` to `/models` and mounts the repo `models/` directory there. Pulls survive container restarts on that mount.
+- Compose sets a 130-second stop grace period. The server drain grace is 120 seconds. The container grace covers the server drain plus shutdown work.
+- `infra/compose/compose.ci.yml` overrides the image name and sets `pull_policy: never`.
+- `make down` stops the selected compose stack.
+- The image runs as uid 1000. Container config enters through the compose env file and process environment, never through a baked `.env` file.
 
-The GPU image swaps in `onnxruntime-gpu` and `compose.gpu.yml` requests an
-NVIDIA device. If the requested provider is not effective, the boot fails —
-there is no quiet fallback to CPU.
+## Proto codegen
 
-## Fail-fast answers
+- `make proto` generates Python stubs and type stubs into `proto/inference/`. The target then rewrites the generated package import to a relative import.
+- `_pb2.py` and `_pb2_grpc.py` files are generated and gitignored. The `.pyi` files are tracked.
+- The Docker build regenerates the Python stubs in the image. The image build applies the same relative-import rewrite.
+- A missing-stub import error before serving means codegen has not run. Run `make proto` outside a container. Build the image inside Docker.
 
-| Boot refuses | Because | Fix |
-|--------------|---------|-----|
-| short or missing `API_KEY` | the credential is validated at boot | set a real ≥ 16-char value in `infra/environments/.env` |
-| unknown `ENABLED_MODELS` name | a process only serves models it can pull and load | use `spark`, `flare`, or both |
-| model revision is not a 40-char SHA | the pin is the artifact's identity | restore the pinned value from the template |
-| unknown `INFERENCE_PROVIDERS` name | the loader would silently ignore it | use a valid ORT provider name |
-| OTLP endpoint set without a license key | telemetry must never boot half-wired | provide `NEW_RELIC_LICENSE_KEY` or unset the endpoint |
-| artifact missing or wrong revision on disk | a stale volume must not serve an old build | let the pull complete, or clear `MODEL_CACHE_DIR` |
-| requested provider not effective | a silent CPU fallback would look healthy | supply the device or drop the provider from the list |
+## Refused boots
 
-A `RESOURCE_EXHAUSTED` at runtime is not a boot problem: the model is at
-capacity and the service is shedding by design. See
-[testing the service](testing.md).
+| Boot refusal | Cause | Fix |
+|---|---|---|
+| Settings validation error on `api_key` | `API_KEY` missing or under 16 characters in the resolved plane | Set a real value in the plane the process reads; restart |
+| Settings validation error on a model revision | Revision is not a full 40-character lowercase hex SHA | Set the pinned revision from `app/config/constants.py`; restart |
+| Settings validation error on `enabled_models` | Empty value, or a name outside the canonical model keys | Name one or more canonical keys; restart |
+| Settings validation error on `inference_providers` | Empty value, or a name outside the allowed provider set | Name allowed providers in preference order; restart |
+| Settings validation error on chunk overlap | Overlap is not below the chunk token limit | Lower `CHUNK_TOKEN_OVERLAP` below `CHUNK_TOKEN_LIMIT`; restart |
+| Settings validation error on the OTel gate | Endpoint set, license key missing or under 16 characters | Set `NEW_RELIC_LICENSE_KEY`, or unset the endpoint for a null boot |
+| `ConfigFetchError` naming `AWS_REGION` | Prod plane selected without `AWS_REGION` in the process environment | Set `AWS_REGION` in the process environment; restart |
+| `DotEnvError` naming a path | Explicit dotenv path missing or not a file | Create the file or correct `DOTENV_PATH`; restart |
+| `ConfigError` naming overlapping keys | One key seeded in both the secrets blob and SSM | Remove the duplicate seed; re-apply the plane through Orbit; restart |
+| `ModelLoadError` naming a provider | A requested provider is not effective on the loaded session | Fix `INFERENCE_PROVIDERS` for the host hardware; restart |
+| `ModelLoadError` naming the ceiling | Configured ceiling exceeds the artifact declared length | Lower the per-model ceiling to the declared length; restart |
+| Runtime error naming the port | Port bind returned zero | Free the configured port or change `GRPC_PORT`; restart |
 
-## Where everything is configured
+## Configuration locations
 
-| Target | Config file |
-|--------|-------------|
-| the service (`run`, `up`) | `infra/environments/.env` — from `.env.example` |
-| the load/e2e rig | `infra/environments/.env.load` — from `.env.load.example` |
-| the AWS secrets slice | `infra/environments/.env` again (Orbit reads it) |
+| Target | File |
+|---|---|
+| Local app | process environment, then `DOTENV_PATH`, then the code-default dotenv path in [config](config.md) |
+| Docker app | `infra/environments/.env` through compose `env_file`, plus compose `environment` overrides |
+| Load rig and e2e rig | `infra/environments/.env.load`, from `.env.load.example` |
+| AWS secrets stack | `infra/environments/.env`, consumed via Orbit and the `iac` skill |
 
 [Back to the briefing](../SKILL.md)

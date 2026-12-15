@@ -1,89 +1,54 @@
-# Testing the service
+# Testing: suite decisions
 
-Three layers, each answering a different question: **unit tests hold pure logic
-with fakes; integration tests boot the real server; the load rig sends real
-traffic** — three trees with a hard boundary between them.
+Use this file to pick a suite and to place a new test. Pick the suite by the question under test.
 
-| Question | Layer | Command |
-|----------|-------|---------|
-| Does this function do the right math? | unit | `make test-unit` |
-| Does the real gRPC boot wire correctly? | integration | `make test-integration` |
-| Do the config planes read what seeding writes? | integration | `make test-integration` |
-| Does the service behave under traffic? | load | `make load-test` / `make load-e2e` |
-| Is the 95% gate green? | all | `make test-cov` |
+## Suite selection
 
-## Unit — fast and faked
+| Question | Suite | Command |
+|---|---|---|
+| Is the logic correct? | Unit: fakes in, no app boot | `make test-unit` |
+| Does the wired boot behave? | Integration: real `build()` and gRPC serving | `make test-integration` |
+| Does the service hold under load shape? | k6 rig | `make load-test` / `make load-e2e` |
 
-`tests/unit/` mirrors `app/` with fake tokenizers, ONNX sessions, and artifact
-stores — no model files and no network:
+## Tree boundary
 
-| Folder | Covers |
-|--------|--------|
-| `tests/unit/config/` | settings validators, dotenv, factories, AWS adapters, plane selection |
-| `tests/unit/inference/` | preprocessing, engine guards, aggregation, analysis, runtime |
-| `tests/unit/models/` | pull specs, artifact store, parallel manager, offline loader |
-| `tests/unit/observability/` | null vs wired boot, resource identity, instruments |
-| `tests/unit/serving/` | auth, contract pins, mapper, server, servicer |
-| root files | boot wiring and `main` |
+- `tests/unit/` holds pure logic tests with fakes. A unit test boots no production app, opens no serving lifecycle, and binds no port.
+- `tests/integration/` drives the production boot path with stub models. An integration test asserts on wired behaviour: serving, auth, reflection, shedding, tracing, and config planes.
+- Enforce the boundary in both directions. A test that needs the booted server belongs in integration. A test with injected fakes belongs in unit.
+- Mirror the `app/` package layout inside `tests/unit/`. Place the test beside the corresponding unit area.
+- Every test and typecheck make target depends on `proto` first. The wire tests import the generated stubs.
 
-`tests/unit/serving/test_contract.py` pins the descriptor: package name, both
-RPCs' message types, request/result field sets, and the `started → progress →
-result` oneof order. A proto change that is not reflected in the docs fails
-here.
+## Fakes
 
-## Integration — real boot, stub models
+- Substitute the observability seam with `RecordingObservability` from `tests/support/observability.py` for use-case assertions. Assert recorded calls on the fake. Assert exported signals in the observability unit tests with the in-memory exporters in `tests/unit/observability/memory.py`.
+- Fake AWS clients with plain objects against the client Protocols in `app/config/adapters/interfaces.py`. No test mocks boto3 internals.
+- Build integration analysis through `tests/integration/boot/conftest.py`. The stub tokenizer, stub engine, and blocking engine exercise the real wiring without a session or a downloaded artifact.
+- Keep the port shapes pinned. `tests/unit/test_ports.py` asserts the exact protocol attribute sets. A port drift fails there before boot.
 
-`tests/integration/` boots the server on a real in-process gRPC channel. Config
-cases exercise the dev plane and the prod plane through the floci emulator
-(they skip when the emulator is down). Serving cases assert auth, health,
-dev-only reflection, load shedding, and graceful shutdown with a stub engine
-and tokenizer. Observability cases assert both the null seam and the wired
-one. No real model artifacts are needed.
+## Integration pins and skips
 
-## Coverage
+- `tests/integration/conftest.py` pins `ENV_TYPE=dev`, a fixed test `API_KEY`, and a blank OTLP endpoint for every integration test. The blank endpoint normalizes to unset. Host telemetry settings never leak into the integration tier.
+- The prod-plane integration test reaches the floci emulator on its fixed local address. An unreachable emulator skips the round-trip test. A reachable emulator with no seeded plane skips the round-trip test. A seeded-value mismatch fails the test.
+- A dead prod endpoint fails loudly in the hermetic test. The typed error names the secret coordinate and the remedy string.
+- Secret values never echo in assertions. Failures name the key.
 
-`make test-cov` runs unit + integration with a **95% gate** over `app/`
-(generated stubs omitted), with a term-missing report. `make test-cov-unit`
-gives a unit-only report with no gate; `make test-cov-html` writes `htmlcov/`.
-CI runs Ruff (`F,E`, ignoring `E501`) and `make test-cov`, then a containerised
-k6 smoke — run both locally before opening a PR.
+## Gates
 
-## Load + e2e — traffic, not tests
+- `make test-cov` runs the full suite with coverage. The coverage gate is 95% (`fail_under` in `pyproject.toml`). A change that drops coverage below 95% fails the gate.
+- `make test` is an alias for `make test-cov`.
+- `make test-cov-unit` runs unit tests with coverage and `--cov-fail-under=0`. Use the unit coverage target for logic iteration. Use `make test-cov` before handoff.
+- `make typecheck` runs basedpyright after stub generation.
+- Run `ruff check` on changed Python files. Generated proto stubs stay excluded from ruff and basedpyright by `pyproject.toml`.
 
-The k6 rig lives in `tests/load/`. One file — `infra/environments/.env.load` (copy the
-template) — configures everything, `SCENARIO` included.
+## Load rig
 
-```sh
-make load-env        # create infra/environments/.env.load from the example
-make load-fixtures   # generate the corpus once (gitignored)
-make load-test       # inference + k6 on an isolated network (IMAGE=cpu|gpu)
-make load-e2e        # k6 alone, against GRPC_ADDR
-make load-down       # remove the rig and leftovers
-```
-
-`make load-fixtures` pulls a pinned dataset revision and writes a corpus plus
-a manifest recording the chunk counts produced by the **real** preprocessor —
-so a chunking config change means regenerating the corpus. `load-check` is a
-prerequisite of `load-test` and `load-e2e`: it rejects a missing env file, an
-unknown `SCENARIO`, or a missing corpus before compose runs.
-
-| Scenario | Shape | Pass criteria |
-|----------|-------|---------------|
-| `smoke` | one unary `Detect` per model, one full stream per length bucket, plus the rejection matrix | every request asserts its exact answer |
-| `load` | `ramping-arrival-rate` over `AnalyzeDocument` | loose dev thresholds on success rate, stream p95/p99, time-to-first-event p95 |
-
-`RESOURCE_EXHAUSTED` is reported through a dedicated backpressure counter and
-does **not** count as a failure: it is the service shedding load as designed.
-Selection is deterministic — the bucket cycles by iteration and the row by a
-prime stride over VU and iteration — and each request carries `sample_id`,
-`profile`, `label`, `domain`, and `split` tags so a failure can be traced to
-one corpus row.
-
-## The knobs
-
-`infra/environments/.env.load` carries `SCENARIO`, `GRPC_ADDR`, the profile stages, and the
-thresholds. Service config stays in `infra/environments/.env`, which the load-rig service
-reads like any other run; Compose passes `API_KEY` to k6 without duplicating
-it. The full rig manual is `services/inference/tests/load/README.md`.
+- Configure the rig from `infra/environments/.env.load` only. The `SCENARIO` line selects `smoke` or `load`. No CLI flag and no shell variable overrides the scenario.
+- `make load-check` rejects an unknown scenario and a missing corpus before compose starts.
+- Generate the corpus once per fresh tree with `make load-fixtures`. The generator writes under `tests/load/assets/` and self-checks every row through the real preprocessor. The manifest records observed chunk counts from preparation. A config change means regenerating the corpus.
+- `make load-test` runs the service and k6 in compose on an isolated network with no host ports. `make load-e2e` runs k6 alone against the `GRPC_ADDR` in `.env.load`. `make load-down` removes the rig and the e2e leftovers.
+- Smoke scenario: one VU, one iteration. Assert one unary verdict per configured model, one full stream per profile including the longest bucket, and the rejection matrix at the exact status per case. `checks rate==1` is the threshold. Any unexpected answer fails the run.
+- Load scenario: `ramping-arrival-rate` shaped by the `INFERENCE_LOAD_STAGES` line. Thresholds come from `.env.load`: stream p95, stream p99, time-to-first-event p95, and minimum success rate.
+- Treat `RESOURCE_EXHAUSTED` in a load run as backpressure. The rig records the shed in a dedicated counter and passes the stream check. A shed never counts as a stream failure.
+- Service config for the rig container comes from `infra/environments/.env`. The k6 container receives `API_KEY` and `ENABLED_MODELS` through compose interpolation, not through a duplicated secret file.
 
 [Back to the briefing](../SKILL.md)

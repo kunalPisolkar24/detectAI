@@ -1,134 +1,84 @@
-# The config planes — Secrets Manager, SSM, and the Orbit carrier
+# Config: flick, planes, Resolve contract, and bootstrap variables
 
-The service keeps secrets deliberately small: **one credential guards every
-webhook** — `PADDLE_WEBHOOK_SECRET` — plus the observability license key when
-telemetry is on. This page covers where each value lives per plane, how the
-plane is provisioned and verified, and the carrier machinery (MFA, sessions)
-every verb rides. The driver behind it all is Orbit (`tools/orbit`, manifest in
-repo-root `orbit.yaml`) — here is what a service operator actually touches.
+Use this file for config changes and refused-boot diagnosis. Config resolves once at boot. A running process never re-reads a plane.
 
-## Where each value lives
+## The flick
 
-| Value | Dev plane | Prod plane | Load/e2e rig |
-|-------|-----------|------------|--------------|
-| `PADDLE_WEBHOOK_SECRET` | process env, or `infra/environments/.env` (env wins) | Secrets Manager blob (`detectai/payment-webhook/secrets`) | `infra/environments/.env.load` (must match the service's value) |
-| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/environments/.env` | Secrets Manager blob — same JSON object | not needed |
+- Read `ENV_TYPE` from the process environment only. Unset or empty returns `dev`. Only the exact values `dev` and `prod` serve. Any other value fails the boot.
+- Apply no trimming and no case-folding to the flick. `DEV` and `prod ` fail.
+- Read no flick value from a dotenv file or from AWS. The process environment alone selects the plane.
 
-Files that hold real values (`infra/environments/.env`, `infra/environments/.env.load`) are gitignored;
-only their committed templates (`.env.example`, `.env.load.example`) ever
-enter the repository. The plane's *shape* — which keys are secret, which are
-plain config, the length floors — is the committed `payment-webhook-secrets`
-component in repo-root `orbit.yaml`; the values stay out of git entirely.
+## Dev plane
 
-## Two AWS sources, disjoint by contract
+- Merge in this order: dotenv file values first, process environment second. The process environment wins per key, including an exported empty value.
+- Read the default dotenv file from `infra/.env` relative to the working directory. A missing default file is an empty plane; boot continues on environment values alone. `make run` sources `infra/environments/.env` into the shell and compose injects that file through `env_file`; those injections mask the default path, and a direct `go run ./cmd/api` reads no env file.
 
-- **Secrets Manager** — one JSON blob, `detectai/payment-webhook/secrets`,
-  whose keys are env names; the prod boot fetches it whole, once.
-- **SSM parameters** — plain, non-secret settings under
-  `/detectai/payment-webhook/`, from the `ssm_parameters` keys on the
-  `payment-webhook-secrets` component
-  (`PORT`, `DRAIN_TIMEOUT`, `MAX_BODY_BYTES`, `QUEUE_URL`, `PUBLISH_BUDGET`).
+## Dotenv grammar
 
-A key seeded into **both** sources fails the boot loudly — the planes are
-disjoint by seeding contract, and the declaration refuses a key listed twice.
-A `.env` line outside the allowlists never reaches the plane: nothing is
-seeded implicitly.
+- Trim each line. Skip blank lines and lines starting with `#`.
+- Split on the first `=`. Trim the key and the value.
+- Drop blank keys and blank values. The last assignment wins.
+- Fail the boot on a line without `=`, naming the line number.
+- Strip no quotes, handle no `export` prefix, and strip no inline comment. The value is the raw text after the first `=`, trimmed.
 
-## The verbs
+## Prod plane
 
-Run from `tools/orbit`; every verb takes `--plane floci|aws`
-(default floci; auto-approved on the emulator plane, `--yes` on
-real AWS) and targets the `payment-webhook-secrets` component:
+- Fetch the Secrets Manager blob first. Fetch the SSM parameter tree second. Each fetch runs once, at construction.
+- Treat the planes as disjoint. Compare keys case-insensitively across the two fetches. Fail the boot on any overlap and name the colliding keys.
+- Merge blob and tree values by original-case key after the overlap check.
+- Read no process environment value into the prod plane except `ENV_TYPE` selection and AWS bootstrap resolution.
+- Read the secrets blob under `detectai/payment-webhook/secrets` as one JSON object of string values. A missing `SecretString`, non-JSON content, a non-object value, or a non-string entry fails the fetch.
+- Read SSM under prefix `/detectai/payment-webhook/`, recursive, with decryption off, following pagination to the end. Strip the prefix from each parameter name. Reject any `SecureString` entry; secrets belong in the blob.
 
-```sh
-go run ./cmd/orbit check --plane floci                            # validate the values files, preview the plane — no terraform, no AWS
-go run ./cmd/orbit plan --plane floci payment-webhook-secrets     # terraform plan against the selected plane
-go run ./cmd/orbit apply --plane floci payment-webhook-secrets    # apply + verify — auto on floci, --yes on real AWS
-go run ./cmd/orbit verify --plane floci payment-webhook-secrets   # read the live plane and match it against infra/environments/.env
-```
+## Bootstrap variables
 
-`apply` verifies the seeded keys as part of the run — onboarding a plane or
-seeding a values change end-to-end is that one verb. The driver suite is
-`go test ./...` in `tools/orbit`.
+- Resolve AWS region, endpoint overrides, and credentials through the SDK default chain. Plane code reads none of them directly.
+- Require a resolved region for a prod boot. An empty region fails with `AWS_REGION` named in the message. `QUEUE_URL` stays plane data; endpoint overrides stay bootstrap data.
 
-Supporting verbs: `verify` reports **fingerprints and lengths only**
-(first 12 hex of a SHA-256 per value) and exits 1 on drift; the teardown and
-session verbs are in the tables below. The state bucket and the seeder role
-are created on demand — nothing to bootstrap first.
+## Resolve defaults
 
-## The carrier: MFA, sessions, and what bites
+Defaults live in `internal/config/constants.go`. `Resolve` starts from them and overrides per key.
 
-Every plane-writing verb — on **both** planes — rides
-`detectai-payment-webhook-seeder`, a least-privilege IAM role the engine
-converges on demand (a service never authors IAM). The rules an operator
-needs:
+| Knob | Default |
+|---|---|
+| `PORT` | 8080 |
+| `DRAIN_TIMEOUT` | 10s |
+| `MAX_BODY_BYTES` | 1 MiB (1048576) |
+| `PUBLISH_BUDGET` | 5s |
+| `OTEL_SERVICE_NAME` | `payment-webhook` |
+| `OTEL_SERVICE_VERSION` | `dev` |
+| `OTEL_TRACE_SAMPLE_RATIO` | 1.0 |
 
-- **Sessions, cached.** On real AWS the assume asks for your MFA code
-  and the resulting triplet is cached under
-  `~/.local/share/orbit/detectai/sessions/` (owner-only). A still-valid cache
-  hit skips the assume — so a `plan` → `apply` stretch prompts for the code
-  **once**. Nothing is ever written to `~/.aws`; the triplet rides as env
-  credentials and outranks any profile.
-- **The session verbs:**
+## Fail-fast rules
 
-  | Verb | Acts on | What it does |
-  |------|---------|--------------|
-  | `orbit session clear --plane <plane> payment-webhook-secrets` | this service | delete the cached triplet; the next verb assumes again |
-  | `orbit session refresh --plane <plane> payment-webhook-secrets` | this service | re-mint the triplet (MFA prompt if needed) |
-- **Teardown of the role itself runs on your personal credentials** — a role
-  cannot assume itself — as does the trust resolution. An assumed-role caller
-  cannot derive an MFA device: ride your IAM user credentials instead.
+Stop the boot on:
 
-## Teardown verbs
+- A present `PORT` that is blank, non-numeric, or outside 1–65535.
+- `PADDLE_WEBHOOK_SECRET` missing, blank after trim, or under 16 characters after trim. Trim the credential before the length check and before use; a padded secret serves trimmed.
+- `QUEUE_URL` missing or malformed.
+- `OTEL_EXPORTER_OTLP_ENDPOINT` set with `NEW_RELIC_LICENSE_KEY` under 16 characters.
+- `OTEL_TRACE_SAMPLE_RATIO` outside `(0, 1]`, including `NaN` and infinities.
 
-| Verb | Removes | Keeps |
-|------|---------|-------|
-| `orbit destroy --yes payment-webhook-secrets` | the secret + versions, the SSM parameters (terraform destroy) | state bucket, ledger, seeder role |
-| `orbit destroy --yes --purge-state payment-webhook-secrets` | everything above, plus every object version and the state bucket (add `--drop-seeder` for the role) | nothing |
-| `orbit drop-seeder --yes payment-webhook-secrets` | the seeder policy and role only (personal creds) | state bucket, ledger, stack resources |
+## Fail-closed-to-default rules
 
-Destroy always needs `--yes`. Destroy schedules the secret into its recovery window
-(30 days on real AWS; the emulator always uses 0). Skipping an existing
-window needs `--force-delete` on the destroy call.
+Fall back to the default, with no boot error, for `DRAIN_TIMEOUT`, `MAX_BODY_BYTES`, and `PUBLISH_BUDGET` when the value is blank, unparsable, zero, or negative.
 
-## Rotation
+## Precedence and clamps
 
-1. Update the value in the plane it lives in (`orbit apply` for prod;
-   edit the file for dev).
-2. Restart the service. Config is resolved **once** per boot, so a rotated
-   key goes live exactly when a new instance starts — never mid-flight.
+- Resolve fields in this order: `PORT`, `DRAIN_TIMEOUT`, secret, `MAX_BODY_BYTES`, `QUEUE_URL`, `PUBLISH_BUDGET`, drain clamp, observability keys. Boot errors report the first failing field in that order.
+- Clamp the drain after parsing: `DRAIN_TIMEOUT` rises to at least `PUBLISH_BUDGET` + 5s. An explicit short drain never shortens the floor.
+- Require `QUEUE_URL` to parse with scheme `http` or `https`, a non-empty host, and at least two non-blank path segments, first and last. Any queue name passes. Boot checks no queue existence and no queue type.
+- Treat a blank OTel endpoint as unset and drop any license key. Treat blank `OTEL_SERVICE_NAME` and `OTEL_SERVICE_VERSION` as unset and keep the defaults.
+- Ignore plane keys with no `Config` field. Unknown keys never fail `Resolve`.
 
-For a real rotation, Paddle's dashboard and this secret must change together:
-the dashboard pairs its destination with one signing secret at a time.
+## Error rules
 
-## Gotchas
+- Wrap every config failure once in `*config.ConfigError` at `Load`. The process exits on that error.
+- Never echo a credential value in an error. Echo the offending raw value for `PORT`, `QUEUE_URL`, and sample ratio.
 
-- The state ledger is derived per (service, account) with separate keys per
-  plane — a change of region or account points terraform at a different,
-  empty ledger; `plan` offers to recreate everything, and nothing migrates.
-- The emulator's S3 and Secrets data is in-memory: a container restart can
-  drop it. Any terraform verb recreates the bucket, so a bare
-  `orbit apply` rebuilds the plane (Orbit snapshots ledgers under
-  `~/.local/share/orbit/detectai/state/` and restores them on the emulator plane).
-- Real AWS needs Terraform ≥ 1.10 for the `use_lockfile` backend flag.
-- The state file stores `secret_string` in plaintext — keep the prod bucket
-  versioned, encrypted, and access-restricted.
-- The emulator accepts every IAM call but never enforces IAM policies — a
-  green apply there proves structure only; enforcement bites on real AWS.
+## Provisioning
 
-## Hygiene checklist
+- Seed the prod planes through Orbit against the config stack. The `iac` skill owns the driver, the verbs, and key placement. This service enforces disjointness only.
+- Restart after any seeding change. Each plane fetch runs once at boot.
 
-- [ ] Real values only in gitignored files — never in templates, no matter
-      how harmless they look.
-- [ ] `PADDLE_WEBHOOK_SECRET` is ≥ 16 characters (the boot enforces it; make
-      it long anyway).
-- [ ] Nothing echoes the credential into logs — the service never does; keep
-      your own tooling equally quiet.
-- [ ] Do not add a second webhook credential ("the same key in an `x-api-key`
-      header too") — one secret, one header.
-- [ ] Rotate with only the documented apply + restart flow, so every
-      component reads the same version.
-
-The driver behind every verb above is Orbit in `tools/orbit` (manifest schema,
-the terraform lifecycle); this service's runtime view of the
-credential is `docs/guides/secrets.md`.
+[Back to the briefing](../SKILL.md)
