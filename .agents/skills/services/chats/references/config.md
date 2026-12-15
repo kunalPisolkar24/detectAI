@@ -1,97 +1,79 @@
-# The config planes — Secrets Manager, SSM, and the Orbit carrier
+# Config: flick, planes, Resolve contract, and bootstrap variables
 
-The service keeps four credentials and ten plain settings. This page covers where each lives per plane, how the plane is provisioned and verified, and the carrier machinery (MFA, sessions) every verb rides. The driver behind it all is Orbit (`tools/orbit`, manifest in repo-root `orbit.yaml`) — here is what a service operator actually touches.
+Use this file for config changes and refused-boot diagnosis. Config resolves once at boot. A running process never re-reads a plane.
 
-## Where each value lives
+## The flick
 
-| Value | Dev plane | Prod plane | Load/e2e rig |
-|-------|-----------|------------|--------------|
-| `API_KEY` | process env, or `infra/environments/.env` (env wins) | Secrets Manager blob (`detectai/chats/secrets`) | `infra/environments/.env.load` (must match the service's value) |
-| `MONGO_URI` | process env, or `infra/environments/.env` | Secrets Manager blob — same JSON object | `infra/environments/.env.load` |
-| `REDIS_AUTH_TOKEN` | process env, or `infra/environments/.env` | Secrets Manager blob — same JSON object | `infra/environments/.env.load` |
-| `NEW_RELIC_LICENSE_KEY` | process env, or `infra/environments/.env` | Secrets Manager blob — same JSON object | not needed unless telemetry is wired |
+- Read `ENV_TYPE` from the process environment only. Unset or empty returns `dev`. Only the exact values `dev` and `prod` serve, with no trimming and no case-folding. Any other value fails the boot.
+- Read no flick value from a dotenv file or from AWS. The process environment alone selects the plane.
 
-Plain settings — `PORT`, `DRAIN_TIMEOUT`, `MONGO_DATABASE`, `REDIS_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`, `OTEL_TRACE_SAMPLE_RATIO`, `RATE_LIMIT_CREATE_MAX`, `RATE_LIMIT_WRITE_MAX` — come from process env over `infra/environments/.env` in dev, and from the SSM tree in prod.
+## Dev plane
 
-Files that hold real values (`infra/environments/.env`, `infra/environments/.env.load`) are gitignored; only their committed templates ever enter the repository. The plane's *shape* — which keys are secret, which are plain config, the length floors — is the committed `chats-secrets` component in repo-root `orbit.yaml`. Setting `OTEL_EXPORTER_OTLP_ENDPOINT` additionally requires `NEW_RELIC_LICENSE_KEY` (≥ 16 chars); that dependency is declared as a `required_with` rule on the component.
+- Merge in this order: dotenv file values first, process environment second. The process environment wins per key, including an exported empty value.
+- Read the default dotenv file from `infra/.env` relative to the working directory. A missing default file is an empty plane; boot continues on environment values alone. `make run` sources `infra/environments/.env` into the shell and compose injects that file through `env_file`; those injections mask the default path, and a direct `go run ./cmd/api` reads no env file unless `infra/.env` exists.
 
-## Two AWS sources, disjoint by contract
+## Dotenv grammar
 
-- **Secrets Manager** — one JSON blob, `detectai/chats/secrets`, whose keys are env names; the prod boot fetches it whole, once.
-- **SSM parameters** — plain settings under `/detectai/chats/`, from the `ssm_parameters` keys on the `chats-secrets` component. `SecureString` parameters are refused.
+- Trim each line. Skip blank lines and lines starting with `#`.
+- Split on the first `=`. Trim the key and the value.
+- Drop blank keys and blank values. The last assignment wins.
+- Fail the boot on a line without `=`, naming the line number.
+- Strip no quotes, handle no `export` prefix, and strip no inline comment. The value is the raw text after the first `=`, trimmed.
 
-A key seeded into **both** sources fails the boot loudly — the planes are disjoint by seeding contract, and the declaration refuses a key listed twice. A `.env` line outside the allowlists never reaches the plane: nothing is seeded implicitly.
+## Prod plane
 
-## Fail-fast vs fail-closed
+- Fetch the Secrets Manager blob first. Fetch the SSM parameter tree second. Each fetch runs once, at construction.
+- Treat the planes as disjoint. Compare keys case-insensitively across the two fetches. Fail the boot on any overlap and name the colliding keys.
+- Merge blob and tree values by original-case key after the overlap check.
+- Read no process environment value into the prod plane except `ENV_TYPE` selection and AWS bootstrap resolution.
+- Read the secrets blob under `detectai/chats/secrets` as one JSON object of string values, holding `API_KEY`, `MONGO_URI`, and `NEW_RELIC_LICENSE_KEY`. A missing `SecretString`, non-JSON content, a non-object value, or a non-string entry fails the fetch.
+- Read SSM under prefix `/detectai/chats/`, recursive, with decryption off, following pagination to the end. Strip the prefix from each parameter name. Reject any `SecureString` entry; secrets belong in the blob. Plain keys include `REDIS_ENDPOINT`, `MONGO_DATABASE`, `PORT`, `DRAIN_TIMEOUT`, `LOCK_TTL`, and the rate-limit and OTel settings.
 
-The split that matters at boot:
+## Bootstrap variables
 
-- **Fails the boot:** a missing or short credential, a malformed `MONGO_URI` / `REDIS_ENDPOINT`, a `PORT` outside 1–65535, a rate-limit max that is non-positive or non-integer, a sample ratio outside `(0, 1]`, and a set OTel endpoint without a ≥ 16-char license key.
-- **Fails closed:** an unreadable `DRAIN_TIMEOUT`, database name, service name/version, or a missing rate-limit max — the safe default wins and the boot continues.
-- **Degrades, never fails:** an unreachable Redis. `cache.Setup` installs `NullCache` + `NullLimiter` with a warning; Mongo and the RPCs are unaffected.
+- Resolve AWS region, endpoint overrides, and credentials through the SDK default chain. Plane code reads none of them directly. Require a resolved region for a prod boot; an empty region fails with `AWS_REGION` named in the message.
 
-Changing any value means a restart — config is resolved once per boot.
+## Resolve defaults
 
-## The verbs
+Defaults live in `internal/config/constants.go`. `Resolve` starts from them and overrides per key.
 
-Run from `tools/orbit`; every verb takes `--plane floci|aws` (default floci; auto-approved on the emulator plane, `--yes` required on real AWS) and targets the `chats-secrets` component (the `chats` stack resolves to it):
+| Knob | Default |
+|---|---|
+| `PORT` / `DRAIN_TIMEOUT` | 8090 / 10s |
+| `MONGO_DATABASE` / `LOCK_TTL` | `chat_db` / 10s |
+| `RATE_LIMIT_READ_MAX` / `RATE_LIMIT_CREATE_MAX` / `RATE_LIMIT_WRITE_MAX` | 600 / 10 / 60 |
+| `OTEL_SERVICE_NAME` / `OTEL_SERVICE_VERSION` / `OTEL_TRACE_SAMPLE_RATIO` | `chats` / `dev` / 1.0 |
 
-```sh
-go run ./cmd/orbit check --plane floci                    # validate the values files, preview the plane — no terraform, no AWS
-go run ./cmd/orbit plan --plane floci chats-secrets       # terraform plan against the selected plane
-go run ./cmd/orbit apply --plane floci chats-secrets      # apply + verify — auto on floci, --yes on real AWS
-go run ./cmd/orbit verify --plane floci chats-secrets     # read the live plane and match it against infra/environments/.env
-```
+## Fail-fast rules
 
-`apply` verifies the seeded keys as part of the run, so onboarding a plane or seeding a values change end-to-end is one verb. The driver suite is `go test ./...` in `tools/orbit`.
+Stop the boot on:
 
-`verify` reports **fingerprints and lengths only** (a 12-hex SHA-256 prefix per value) and exits 1 on drift. The state bucket and the seeder role are created on demand — nothing to bootstrap first.
+- A present `PORT` that is blank, non-numeric, or outside 1–65535.
+- `API_KEY` missing, or under 16 characters after trim. The trimmed key is the credential.
+- `MONGO_URI` missing, or not shaped `mongodb://` or `mongodb+srv://`.
+- `REDIS_ENDPOINT` missing, or not shaped `redis://` or `rediss://`. A malformed URL beyond the prefix check fails later, in cache setup.
+- A rate-limit max that is present, non-blank, non-integer, or non-positive.
+- `LOCK_TTL` present and non-blank but unparsable or non-positive, or not exceeding the 5s driver selection timeout by at least 1s.
+- `OTEL_EXPORTER_OTLP_ENDPOINT` set with `NEW_RELIC_LICENSE_KEY` under 16 characters.
+- `OTEL_TRACE_SAMPLE_RATIO` present and outside `(0, 1]`, including `NaN` and infinities. A present blank ratio fails.
 
-## The carrier: MFA, sessions, and what bites
+## Fail-closed-to-default rules
 
-Every plane-writing verb — on **both** planes — rides `detectai-chats-seeder`, a least-privilege IAM role the engine converges on demand (a service never authors IAM). The rules an operator needs:
+Fall back to the default, with no boot error, when `DRAIN_TIMEOUT` is blank, unparsable, zero, or negative; when `MONGO_DATABASE`, `OTEL_SERVICE_NAME`, or `OTEL_SERVICE_VERSION` is missing or blank; when a rate-limit max is missing or blank; and when `LOCK_TTL` is missing or blank.
 
-- **Sessions, cached.** On real AWS the assume asks for your MFA code and the resulting triplet is cached under `~/.local/share/orbit/detectai/sessions/` (owner-only). A still-valid cache hit skips the assume — so a `plan` → `apply` stretch prompts for the code **once**. Nothing is ever written to `~/.aws`; the triplet rides as env credentials and outranks any profile.
-- **The session verbs:**
+An unreachable Redis is neither: `Resolve` accepts the shaped endpoint, cache setup logs the failed diagnostic ping, and the service boots on Mongo alone. See [data](data.md).
 
-  | Verb | Acts on | What it does |
-  |------|---------|--------------|
-  | `orbit session clear --plane <plane> chats-secrets` | this service | delete the cached triplet; the next verb assumes again |
-  | `orbit session refresh --plane <plane> chats-secrets` | this service | re-mint the triplet (MFA prompt if needed) |
-- **Teardown of the role itself runs on your personal credentials** — a role cannot assume itself — as does the trust resolution. An assumed-role caller cannot derive an MFA device: ride your IAM user credentials instead.
+## Precedence and error rules
 
-## Teardown verbs
+- Resolve fields in this order: `PORT`, `DRAIN_TIMEOUT`, observability, Mongo, Redis, `API_KEY`, rate limits, `LOCK_TTL`. Boot errors report the first failing field in that order.
+- Wrap every config failure once in `*config.ConfigError` at `Load`. The process exits on that error.
+- Never echo a credential value in an error. `API_KEY`, `MONGO_URI`, and `NEW_RELIC_LICENSE_KEY` failures name the key and the rule only. Raw values may be echoed for `PORT`, the sample ratio, and rate-limit maxes.
+- Ignore plane keys with no `Config` field. Unknown keys never fail `Resolve`.
+- Error text naming `make secrets-apply` is stale: no such target exists in `Makefile` or `mk/`. Re-apply through Orbit.
 
-| Verb | Removes | Keeps |
-|------|---------|-------|
-| `orbit destroy --yes chats-secrets` | the secret + versions, the SSM parameters (terraform destroy) | state bucket, ledger, seeder role |
-| `orbit destroy --yes --purge-state chats-secrets` | everything above, plus every object version and the state bucket (add `--drop-seeder` for the role) | nothing |
-| `orbit drop-seeder --yes chats-secrets` | the seeder policy and role only (personal creds) | state bucket, ledger, stack resources |
+## Provisioning
 
-Destroy always needs `--yes`. Destroy schedules the secret into its recovery window (30 days on real AWS; the emulator always uses 0). Skipping an existing window needs `--force-delete` on the destroy call.
-
-## Rotation
-
-1. Update the value in the plane it lives in (`orbit apply` for prod; edit the file for dev).
-2. Restart the service. Config is resolved **once** per boot, so a rotated key goes live exactly when a new instance starts — never mid-flight.
-
-## Gotchas
-
-- The state ledger is derived per (service, account) with separate keys per plane — a change of region or account points terraform at a different, empty ledger; `plan` offers to recreate everything, and nothing migrates.
-- The emulator's S3 and Secrets data is in-memory: a container restart can drop it. Any terraform verb recreates the bucket, so a bare `orbit apply` rebuilds the plane (Orbit snapshots ledgers under `~/.local/share/orbit/detectai/state/` and restores them on the emulator plane).
-- Real AWS needs Terraform ≥ 1.10 for the `use_lockfile` backend flag.
-- The state file stores `secret_string` in plaintext — keep the prod bucket versioned, encrypted, and access-restricted.
-- The emulator accepts every IAM call but never enforces IAM policies — a green apply there proves structure only; enforcement bites on real AWS.
-
-## Hygiene checklist
-
-- [ ] Real values only in gitignored files — never in templates, no matter how harmless they look.
-- [ ] `API_KEY` ≥ 16 chars, and `MONGO_URI` / `REDIS_ENDPOINT` well-formed (the boot enforces all three).
-- [ ] `REDIS_AUTH_TOKEN` ≥ 16 chars whenever `REDIS_ENDPOINT` is `rediss://`.
-- [ ] Nothing echoes a credential into logs — the service never does; keep your own tooling equally quiet.
-- [ ] Do not add a second credential carrier — one api key, plus the asserted user header it authenticates.
-- [ ] Rotate with only the documented apply + restart flow, so every component reads the same version.
-
-The driver behind every verb above is Orbit in `tools/orbit` (manifest schema, terraform lifecycle); this service's runtime view of the credential is `docs/guides/secrets.md`.
+- Seed the prod planes through Orbit against the `chats-secrets` component. The `iac` skill owns the driver and the verbs: `check` validates with no terraform, `plan` previews, `apply` seeds and verifies (auto-approved on floci, `--yes` on real AWS), and `verify` compares by fingerprint and length only.
+- Restart after any seeding change. Each plane fetch runs once at boot.
 
 [Back to the briefing](../SKILL.md)

@@ -1,87 +1,62 @@
-# Running the service — local and docker
+# Running: local loop, Docker, probes, and refused boots
 
-Everything here runs from `services/chats`; `make help` prints the raw index and `docs/reference/make.md` annotates every row.
+Use this file to run the service and diagnose a refused boot. Run every command from `services/chats/`. Restart after every env edit. Config resolves once per boot.
 
-## The local loop
+## Local loop
 
-```sh
-make env             # infra/environments/.env from the template — only if missing, never overwrites
-make db-up cache-up  # MongoDB + Redis; a running instance is left untouched
-make run             # sources infra/environments/.env, repaints host.docker.internal → localhost, gin on :8090
-```
+- `make env` creates `infra/environments/.env` from `infra/environments/.env.example` only when the file is missing. It never overwrites an existing file.
+- Set a real `API_KEY` of at least 16 characters in `infra/environments/.env` after `make env`. `MONGO_URI`, `REDIS_ENDPOINT`, and the AWS endpoint overrides in the template are container-shaped.
+- `make db-up` starts the shared local MongoDB stack and `make cache-up` starts the shared local Redis stack. A running instance stays untouched; `db-down` keeps the Mongo volume and `cache-down` drops the ephemeral cache.
+- `make run` sources `infra/environments/.env` into the shell, repaints `host.docker.internal` to `localhost` in `MONGO_URI`, `REDIS_ENDPOINT`, and both AWS endpoint overrides, and runs `go run ./cmd/api`. The repaint lets one env file serve host runs and containers.
+- Read no dotenv file on a direct `go run ./cmd/api` unless `infra/.env` exists in the working directory. See [config](config.md) for the default path rule.
 
-Then edit `infra/environments/.env` and set a real `API_KEY` (≥ 16 chars). `MONGO_URI` and `REDIS_ENDPOINT` in the template are container-shaped; `make run` repaints the host for you, so the same file drives host runs and containers.
+## First checks
 
-Verify with the open probes:
+- `GET /api/v1/health` returns `{"status":"ok"}` with no identity header.
+- `GET /api/v1/ready` returns `{"status":"ready"}` when MongoDB answers a ping within 2s, and 503 `{"status":"database unreachable"}` when it does not. Neither probe checks Redis or telemetry.
+- An RPC needs `x-api-key` and `x-user-id` headers. Reflection is mounted unauthenticated, so a gRPC client can list `chats.v1.ChatService` with no schema file. See [api](api.md) for the contract.
 
-```sh
-curl http://localhost:8090/api/v1/health   # {"status":"ok"}
-curl http://localhost:8090/api/v1/ready    # {"status":"ready"} — pings MongoDB
-```
+## Docker
 
-`ready` answers 503 `{"status":"database unreachable"}` if Mongo does not answer within 2 s.
+- `make build` builds image `detectai-chats` from the service `Dockerfile`: a static binary plus the healthcheck binary on a distroless nonroot base, serving on 8090.
+- `make up` runs `db-up` and `cache-up` first, then compose up detached, then prints `ps`.
+- Compose reads `infra/environments/.env` as the service env file when present and the example file otherwise. The same file seeds local runs, containers, and Orbit seeding.
+- Compose pins the in-container `PORT` to 8090 and maps `${PORT:-8090}` on the host to container port 8090. Changing env `PORT` moves the host port only.
+- `make logs` follows the `chats` service. `make down` stops the service stack and leaves the datastores running. `make clean` removes the service stack and both datastore stacks with the Mongo volume.
 
-## First RPC
+## Probes at runtime
 
-Reflection is mounted, so `grpcurl` needs no schema file:
+- The compose healthcheck runs `/app/healthcheck`: an HTTP GET to `127.0.0.1:$PORT/api/v1/ready` (`PORT` from the environment, default 8090) with a 3-second timeout, exit 1 on any non-200 or dial failure. The binary sends a real HTTP request; it is not a TCP dial.
+- Treat the HTTP probes and the healthcheck binary as one signal chain: the binary proves the ready handler answers, which proves the router serves and MongoDB answered.
+- The image carries no Lambda web-adapter front door. The same binary runs under compose and as the deployed container.
 
-```sh
-grpcurl -plaintext \
-  -H "x-api-key: local-dev-api-key-16-chars" \
-  -H "x-user-id: user-1" \
-  -d '{"initial_message":"hello"}' \
-  localhost:8090 chats.v1.ChatService/CreateChat
-```
+## Refused boots
 
-Or speak Connect over JSON on HTTP/1.1:
+| Refusal | Cause | Fix |
+|---|---|---|
+| Flick error naming `ENV_TYPE` | Value is neither unset, `dev`, nor `prod` | Set `ENV_TYPE=dev` or `ENV_TYPE=prod`; restart |
+| `PORT` error | Present `PORT` blank, non-numeric, or outside 1–65535 | Set a valid port or remove the key; restart |
+| `API_KEY` error | Missing, or under 16 characters after trim | Seed a value of 16 or more characters; restart |
+| `MONGO_URI` error | Missing, or not `mongodb://` / `mongodb+srv://` shaped | Seed a MongoDB URI; restart |
+| `REDIS_ENDPOINT` error | Missing, wrong scheme, or unparsable by the Redis client | Seed a `redis://` or `rediss://` endpoint; restart |
+| Rate-limit error | A max present but non-integer or non-positive | Set a positive integer or blank the key; restart |
+| `LOCK_TTL` error | Unparsable, non-positive, or not above the 5s selection timeout plus 1s | Set a duration above 6s; restart |
+| Endpoint gate error | OTel endpoint set, license key missing or under 16 characters | Seed `NEW_RELIC_LICENSE_KEY`, or blank the endpoint; restart |
+| Sample ratio error | Ratio outside `(0, 1]`, including `NaN` | Set a ratio in the interval; restart |
+| Mongo connect error | No answer inside the 10s boot budget, retrying every 500ms | Start MongoDB or fix `MONGO_URI`; restart |
+| Region error on prod | No region resolves through the SDK default chain | Set `AWS_REGION` in the environment; restart |
+| Dotenv malformed error | A line without `=` in `infra/.env` | Fix the named line; restart |
+| Overlap error on prod | One key seeded in both prod planes | Remove the duplicate seed, re-apply through Orbit, restart |
+| Secrets or SSM fetch error on prod | Plane read failed at construction, or a `SecureString` in the SSM tree | Fix the plane through Orbit; restart |
 
-```sh
-curl -X POST http://localhost:8090/chats.v1.ChatService/CreateChat \
-  -H "Content-Type: application/json" \
-  -H "Connect-Protocol-Version: 1" \
-  -H "x-api-key: local-dev-api-key-16-chars" \
-  -H "x-user-id: user-1" \
-  -d '{"initial_message":"hello"}'
-```
+## Configuration locations
 
-Both answer a `Chat` with a server-generated id and a title derived from the initial message. `x-user-id` is the owner every RPC speaks for; the api key is what makes it trustworthy. Reflection is HTTP/2-only — an HTTP/1.1 client gets `505`.
-
-## Docker instead
-
-```sh
-make build
-make up     # db-up, cache-up, then compose up detached
-curl http://localhost:8090/api/v1/health
-make down
-```
-
-The compose stack reads `infra/environments/.env` wholesale, so the same config drives both ways of running. The container's built-in healthcheck runs a separate `/app/healthcheck` binary against `/api/v1/ready` every 30 s.
-
-## The datastores
-
-- `make db-up` / `db-down` start/stop local MongoDB (port from `iac/infra/docker/mongo/.env`); a running instance is left untouched, and `down` keeps the data volume.
-- `make cache-up` / `cache-down` do the same for Redis; the cache is ephemeral and its contents go with it.
-- `make clean` takes down the service stack and both datastores, dropping the Mongo volume — for odd failures with nothing obviously changed.
-- `make logs` / `make ps` for a running stack misbehaving or "is it even up?"
-
-## The make-target index
-
-| Target | What it does |
-|--------|--------------|
-| `make run` | sources `infra/environments/.env`, repaints `host.docker.internal` → `localhost` for Mongo/Redis/AWS, runs the API |
-| `make env` | copies `infra/environments/.env.example` → `infra/environments/.env` **if missing** |
-| `make tidy` / `make vet` | `go mod tidy` / `go vet ./...` |
-| `make build` / `up` / `down` | the docker lifecycle (image `detectai-chats`) |
-| `make db-up` / `db-down` | local MongoDB |
-| `make cache-up` / `cache-down` | local Redis |
-| `make logs` / `make ps` / `make clean` | compose diagnostics and full cleanup |
-| `make test` / `test-unit` / `test-integration` | the test suites — [references/testing.md](testing.md) |
-| `make coverage` / `coverage-unit` / `coverage-html` / `coverage-check` | coverage of `./internal/...`, 95% gate |
-| `make load-env` / `load-test` / `load-e2e` / `load-down` | the k6 rig — [references/testing.md](testing.md) |
-| Orbit (`tools/orbit`) | the secrets plane — [references/config.md](config.md) |
-
-## Deployment shape
-
-No Lambda here — the deployed artifact is the same distroless container image local compose uses (static Go binary, nonroot), listening on `:8090` with HTTP/1.1 and unencrypted HTTP/2 enabled. H2C is why the load rig can drive native gRPC with reflection and the healthcheck can drive HTTP/1.1 on the same port. On SIGTERM the server stops accepting and drains in-flight RPCs within `DRAIN_TIMEOUT` (default 10 s); telemetry drains first (15 s), then Mongo and Redis (5 s), with teardown errors logged only. Probes and reflection stay in the contract; there is no platform front door to redefine them.
+| Target | File |
+|---|---|
+| Local app shell | `infra/environments/.env`, from `.env.example`, via `make run` |
+| Direct `go run` dotenv plane | `infra/.env` in the working directory, when present |
+| Docker app | `infra/environments/.env` through compose `env_file` |
+| Load rig and e2e rig | `infra/environments/.env.load`, from `.env.load.example` |
+| AWS secrets stack | `infra/environments/.env`, consumed by Orbit per the `iac` skill |
 
 [Back to the briefing](../SKILL.md)

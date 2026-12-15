@@ -1,109 +1,85 @@
 ---
 name: chats
-description: DetectAI's chats — the Go/ConnectRPC chat store over Gin, MongoDB, and Redis (services/chats). Use when working anywhere in that tree — the Connect handler and interceptors, the service use cases, the MongoDB repository or Redis cache plane, config planes or secrets tooling, the OTel facade, unit/integration tests or the k6 load rig, compose, or the proto contract — running, configuring, extending, or debugging the service.
+description: DetectAI's chats — the Go/ConnectRPC chat store over Gin, MongoDB, and Redis (services/chats). Use when working anywhere in that tree — the Connect handler and interceptors, the service use cases, the MongoDB repository or Redis cache plane, config planes or secrets tooling, the OTel facade, unit/integration tests or the k6 load rig, compose, or the proto contract. For dashboards, alerts, and the Orbit driver itself, use the iac skill or tools/orbit.
 ---
 
-# Chats — the ConnectRPC chat store
+# Chats
 
-A synchronous chat store: eight ConnectRPCs over Gin, MongoDB as the source of truth, Redis as a read-through overlay. There is no worker pool, no queue, and no streaming RPC — the BFF streams inference itself and calls this service for CRUD. Two headers on every call (`x-api-key` for the caller, `x-user-id` for the owner), one request path: telemetry → timeout → auth → rate limit → handler → validate → cache read-through → Mongo write → invalidate → answer. Current shape: eight RPCs, dev/prod config planes, the OTel facade with nine instruments, unit + integration suites, and a two-scenario k6 rig that speaks both Connect-over-JSON and native gRPC over H2C.
+Eight unary RPCs enter. A chat, a message page, or a typed refusal exits. MongoDB is the source of truth; Redis is a disposable overlay. The service runs no worker pool, no queue, and no streaming RPC.
+
+## Invariants
+
+- Interceptor order is contract: telemetry, timeout, auth, rate limit, handler. Telemetry is outermost, so refusals from the inner interceptors count too.
+- Identity rides headers, never the body: `x-api-key` authenticates the caller, `x-user-id` names the owner. Missing and wrong keys return the same `unauthenticated` code.
+- Ownership sits in the query and the cache key. A missing chat and another owner's chat return the one `not_found` code, on a cache hit as on a miss.
+- Mongo writes first. Redis invalidation follows, best-effort. A cache fault never fails an RPC: reads degrade to Mongo, the limiter fails open.
+- Writes replay instead of overwriting. A duplicate user-message id returns the stored message. A terminal analysis state accepts only an identical replay.
+- History pages by keyset on `(created_at, _id)` behind an opaque, chat-bound cursor. A malformed or foreign cursor is `invalid_argument`, never a fallback to the first page.
+- Config resolves once at boot and freezes. A config change requires a restart.
+- Instrument names live in `internal/platform/observability/otel/constants.go`. That file is the contract. Dashboards query the names.
+- `/api/v1/health` proves only that the process serves HTTP. `/api/v1/ready` additionally pings MongoDB within 2s.
 
 ## Map
 
 ```text
 services/chats/
-├── cmd/
-│   ├── api/main.go           the boot: flick → config → obs → Mongo → repo → cache → service → serve
-│   └── healthcheck/main.go   container probe against /api/v1/ready
-├── internal/
-│   ├── server/               serve until SIGTERM, drain in-flight requests
-│   ├── router/               gin engine: grpchealth, reflection, the Connect handler
-│   ├── handlers/             the Connect face: probes, four interceptors, 8 RPCs, mapping, error codes
-│   ├── services/             use cases, validation, cache-aside orchestration
-│   ├── repository/           MongoDB access, keyset cursor, index creation
-│   ├── cache/                Redis client, entries, key inventory, limiter, null builds
-│   ├── db/                   MongoDB connection + retry
-│   ├── config/               typed Config, dev/prod planes, fail-fast
-│   ├── models/               shared vocabulary: shapes, enums, errors, limits, cursor
-│   └── observability/        the OTel facade: the null build or push to New Relic
-├── proto/                    chat_service.proto + generated Go stubs
-├── infra/                    .env planes, compose files, the k6 load env
-├── mk/ + Makefile            make targets: local / docker / tests / load
-├── tests/                    unit + integration + load (k6) — a hard tree boundary
-├── specification/            design history for maintainers — history, not truth
-└── docs/                     the deep documentation tree
+├── cmd/api/              boot entry point
+├── cmd/healthcheck/      HTTP ready-probe binary for compose
+├── internal/app/         boot composition, HTTP server, drain
+├── internal/router/      gin engine, probes, grpchealth, reflection, interceptor wiring
+├── internal/handlers/    Connect face, interceptors, probes, error mapping
+├── internal/services/    use cases, validation recording, cache-aside orchestration
+├── internal/repository/  MongoDB access, keyset cursor, indexes
+├── internal/platform/    Mongo client, Redis cache plane, observability
+├── internal/config/      typed Config, Resolve, dev/prod planes
+├── internal/models/      shared vocabulary: shapes, enums, sentinels, limits, cursor codec
+├── proto/                the chats.v1 contract, eight RPCs
+├── tests/                unit, integration, load
+└── infra/                env templates and compose files
 ```
 
-The layering is inward-facing: `handlers` owns statuses, `services` owns the use cases, `repository`/`cache` own the two stores, and `models` is the vocabulary everyone shares. The handler faces the `Service` and `Telemetry` interfaces, never a driver or OTel type.
+## References
 
-## Run it
-
-```sh
-cd services/chats
-make env                 # infra/environments/.env from the template — only if missing, never overwrites
-make db-up cache-up      # local MongoDB + Redis; a running instance is left untouched
-make run                 # gin on :8090, H2C + HTTP/1.1
-curl http://localhost:8090/api/v1/health
-```
-
-Edit `infra/environments/.env` and set a real `API_KEY` (≥ 16 chars). `make run` repaints `host.docker.internal` to `localhost` for the host. Docker: `make build && make up`. Probes, the first RPC, and the make-target tour: [references/running.md](references/running.md)
-
-## Change the store without breaking it
-
-- Interceptor order **is** the contract: telemetry (outermost) → timeout 8 s → auth → rate limit → handler. Telemetry counts refusals from the inner two; an unauthenticated call never reaches a counter.
-- Identity comes from headers, never the body: `x-api-key` is constant-time compared, `x-user-id` is trusted only because the key authenticated its holder. Missing and wrong keys collapse into one `unauthenticated`.
-- Ownership is checked at the query, not after the fetch: any `chat_id` not owned answers `not_found` — one code for "missing" and "not yours". A cached chat rechecks the owner on a hit.
-- Redis is an **overlay**, never the source of truth. Writes go to Mongo first, then `DEL` the affected keys best-effort; a fault is logged and absorbed because the TTL bounds staleness. Reads degrade to Mongo; the limiter fails open. Redis down at boot keeps the real plane on a lazily reconnecting client (own 5 s diagnostic-ping budget; only a malformed endpoint fails boot) and the service still serves.
-- Writes are idempotent: duplicate user-message id = replay, analysis re-sends replay or advance the state machine, re-delete succeeds. Terminal analysis states accept only an identical replay — anything else is `failed_precondition`.
-- Pagination is keyset on `(created_at, _id)` with an opaque, chat-bound cursor. Cursor pages bypass the cache; the head page is served from `chats:chat:{id}:head`.
-- The 8 s RPC budget sits above the driver's 5 s server-selection timeout so an unreachable Mongo answers `unavailable` before the deadline.
-- Metric names are a contract — dashboards query them by name, so a rename is a migration, not an edit.
-- Finish every change with `make test` (unit + integration in one go).
-
-## Config and secrets rules
-
-- Config is resolved **once at boot** and frozen; changing a knob means a restart, never a mid-flight edit.
-- The split that matters: numeric bounds fail closed (an unreadable value falls back to the safe default), while credentials, store URIs, the port, and the OTel gate fail the boot — a half-configured instance never serves.
-- Four credentials: `API_KEY`, `MONGO_URI`, `REDIS_AUTH_TOKEN`, `NEW_RELIC_LICENSE_KEY`. The first three are required; the license key is demanded only when the OTel endpoint is set. `rediss://` requires an AUTH token of ≥ 16 chars. Rejections never echo the attempted key.
-- Dev plane = process env over `infra/environments/.env`. Prod plane = one Secrets Manager blob (`detectai/chats/secrets`) + one SSM prefix read (`/detectai/chats/`). Secrets and SSM config are disjoint planes — a key seeded into both is an operator error the boot refuses to paper over.
-- Reflection is unauthenticated and always mounted — it serves schema only, never data. The RPCs keep their own guard. Probes stay open.
-
-## Infra and testing — the short tours
-
-- **AWS slice:** `make env`, then Orbit from `tools/orbit`: `check` (always first) → `plan` → `apply` (verifies as it goes) → `verify` — fingerprints only, exit 1 on drift. Every verb takes `--plane floci|aws` (default floci; auto-approved on the emulator plane, `--yes` on real AWS) and targets the `chats-secrets` component. Real-AWS verbs ride the MFA-gated seeder role with the session cached under `~/.local/share/orbit/detectai/sessions/` — a plan → apply stretch prompts once; the whole plane is driven by Orbit against `iac/config/terraform`, and there is no hand-rolled terraform here.
-  Verbs, carrier/MFA behavior, rotation, gotchas: [references/config.md](references/config.md)
-- **Tests:** `make test` is the default gate; `make test-unit` for logic-only iteration, `make test-integration` for the container-backed tree and the prod config plane (skips, not fails, without Docker or floci); `make coverage-check` enforces 95%. The k6 rig is `make load-env` → `load-test` / `load-e2e`, with `PROTOCOL=http|grpc`. What each really runs: [references/testing.md](references/testing.md)
-
-## Observability
-
-The whole telemetry build is switched by one env var, `OTEL_EXPORTER_OTLP_ENDPOINT`: unset boots `NullTelemetry` (legitimate, zero SDK objects, one code path everywhere); set boots the full pipeline and additionally requires `NEW_RELIC_LICENSE_KEY` (≥ 16 chars) or the boot fails. Traces, metrics, and logs push over OTLP/HTTP direct to New Relic EU — no collector hop. Metric names: `chats_rpc_requests_total`, `chats_rpc_errors_total`, `chats_rpc_duration_seconds`, `chats_cache_operations_total`, `chats_cache_operation_duration_seconds`, `chats_datastore_operations_total`, `chats_datastore_operation_duration_seconds`, `chats_rate_limit_refusals_total`, `chats_validation_rejections_total`. The HTTP route span rides otelgin; the procedure span comes from the Connect interceptor.
-
-Boards, alerts, and the push pipeline they rely on belong to the `iac` skill — not this one.
+| Question | File |
+|---|---|
+| Where does new code belong? What must boot and shutdown do? | [architecture](references/architecture.md) |
+| How must the RPC edge accept, refuse, answer, and replay? | [api](references/api.md) |
+| How do Mongo truth, the Redis overlay, cursors, and the analysis machine interact? | [data](references/data.md) |
+| Where do constants, sentinels, inputs, interfaces, and factories belong? | [conventions](references/conventions.md) |
+| Which plane serves a boot? Which failures stop it? | [config](references/config.md) |
+| What do traces, metrics, and logs record? What must never fail a request? | [observability](references/observability.md) |
+| Which test suite answers which question? What actually skips? | [testing](references/testing.md) |
+| How do local, Docker, and load runs differ? Why did boot refuse? | [running](references/running.md) |
 
 ## Guardrails
 
-- Never commit real `infra/environments/.env` or `infra/environments/.env.load` values — only the committed templates (`.env.example`, `.env.load.example`) enter git.
-- No worker pool, no executor, no queue, no streaming RPC — the request path is strictly synchronous; concurrency lives outside the process (container replicas). The BFF streams inference directly.
-- No second credential carrier (`Authorization: Bearer` twins) — one secret, one header, plus the asserted user header it authenticates.
-- Redis never fails an RPC: reads degrade, invalidations are absorbed, the limiter fails open. Do not change a cache fault into a 5xx.
-- Secrets verbs go through Orbit — no ad-hoc terraform against the plane.
-- Do not cross service boundaries or share code between services (monorepo rule).
-- Write documentation under `docs/` in its established style; `specification/` records how decisions were made — cite it, don't extend it.
+- Commit templates only. Never commit a real `infra/environments/.env` or `infra/environments/.env.load` value.
+- Drive the AWS secrets stack through Orbit only, per the `iac` skill. Never run a bare `terraform init` against `iac/config/terraform`.
+- Do not share code across services. Do not import another service's package.
+- Treat `specification/` as decision history. Cite `specification/`; do not extend `specification/`. Code wins over `specification/` and `docs/` on conflict.
+- Never log a secret value, an API key, message content, or a raw owner id. Rate-limit logs carry a short owner hash only.
+- Do not add a second credential carrier. Do not add `Authorization: Bearer` handling.
+- Redis never fails an RPC. Do not turn a cache fault, a lock fault, or a limiter fault into a Connect error.
+- Keep ownership in every chat-scoped query and cache key. Never answer existence from a bare id lookup.
+- Add no worker pool, no queue, and no streaming RPC. The request path stays synchronous; scale means more instances.
 
-## When you need depth
+## Verification
+
+- Run `make vet` and `make test-unit` from `services/chats/` before handoff, and `make test` for the full suite. Integration tests skip without Docker, so a Dockerless green run proves unit paths only.
+- Run `make coverage-check` only with Docker available. The gate is 95% over unit plus integration.
+
+## Depth, in canonical docs
 
 | Need | Go to |
-|------|-------|
-| Components, boot and shutdown, runtime model | `services/chats/docs/concepts/architecture.md` |
+|---|---|
+| Module map, boot and shutdown lifecycle | `services/chats/docs/concepts/architecture.md` |
 | Interceptors, auth, validation, cache read-through | `services/chats/docs/concepts/request-flow.md` |
 | Cache keys, TTLs, invalidation, failure semantics | `services/chats/docs/concepts/cache.md` |
 | Collections, indexes, keyset cursor, analysis state machine | `services/chats/docs/concepts/data-model.md` |
-| The OTel gate, nine instruments, where records are taken | `services/chats/docs/concepts/observability.md` |
+| OTel gate, instruments, recording sites | `services/chats/docs/concepts/observability.md` |
 | Every env key and fail-fast rule | `services/chats/docs/getting-started/configuration.md` |
-| Eight RPCs, codes, pagination, rate limits, reflection | `services/chats/docs/reference/rpc-api.md` |
-| What each test suite runs | [references/testing.md](references/testing.md) |
-| Local + docker operations, first RPC | [references/running.md](references/running.md) |
-| The config planes, secrets verbs, carrier/MFA | [references/config.md](references/config.md) |
-| The driver behind the secrets verbs | Orbit in `tools/orbit` (manifest: repo-root `orbit.yaml`) |
+| RPCs, codes, pagination, rate limits, reflection | `services/chats/docs/reference/rpc-api.md` |
+| Every make target | `services/chats/docs/reference/make.md` |
+| Secrets placement and Orbit verbs | `services/chats/docs/guides/secrets.md` |
 | Dashboards and alerts | the `iac` skill |
-| Every make target, annotated | `services/chats/docs/reference/make.md` |
-| The credential's runtime story | `services/chats/docs/guides/secrets.md` |
+| The secrets driver | `tools/orbit`, manifest in repo-root `orbit.yaml` |
