@@ -8,7 +8,7 @@ export function PlanCard({ usage, onUpgrade }: PlanCardProps) {
     <div
       className={
         usage.premium
-          ? "rounded-xl border border-purple-500/20 bg-purple-500/5 p-6"
+          ? "rounded-xl border border-purple-500/20 bg-purple-500/[0.01] p-6"
           : "rounded-xl border bg-card p-6"
       }
     >
