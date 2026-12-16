@@ -13,9 +13,46 @@ import { useSubscription } from "@/features/upgrade/hooks/use-subscription"
 import { publicEnv } from "@/lib/config/public-env"
 import type { PaymentMethod } from "@/lib/users/types"
 
+const METHOD_LABELS: Record<string, string> = {
+  upi: "UPI",
+  paypal: "PayPal",
+  card: "Card",
+  apple_pay: "Apple Pay",
+  google_pay: "Google Pay",
+  wechat_pay: "WeChat Pay",
+  alipay: "Alipay",
+  pix: "Pix",
+  blik: "BLIK",
+  mb_way: "MB WAY",
+  kakao_pay: "Kakao Pay",
+  naver_pay: "Naver Pay",
+  payco: "Payco",
+  samsung_pay: "Samsung Pay",
+  ideal: "iDEAL",
+  wire_transfer: "Wire transfer",
+  south_korea_local_card: "Korean Card",
+  korea_local: "Korean Local",
+}
+
+function formatMethodType(type: string): string {
+  const label = METHOD_LABELS[type]
+  if (label) return label
+  return (
+    type
+      .split("_")
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ") || "Payment method"
+  )
+}
+
 function describeMethod(method: PaymentMethod): { title: string; subtitle: string | null } {
   if (method.type === "paypal" && method.paypalEmail) {
     return { title: "PayPal", subtitle: method.paypalEmail }
+  }
+
+  if (method.type === "upi") {
+    return { title: "UPI", subtitle: "UPI Autopay" }
   }
 
   if (method.type === "card" || method.last4) {
@@ -28,7 +65,10 @@ function describeMethod(method: PaymentMethod): { title: string; subtitle: strin
     return { title, subtitle }
   }
 
-  return { title: method.type || "Payment method", subtitle: method.paypalEmail || null }
+  return {
+    title: method.type ? formatMethodType(method.type) : "Payment method",
+    subtitle: method.paypalEmail || null,
+  }
 }
 
 export function PaymentMethodCard() {
