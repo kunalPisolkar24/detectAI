@@ -95,26 +95,21 @@ export function PaymentMethodCard() {
           </ErrorPill>
         </div>
       ) : (
-        <div className="mt-4 space-y-4">
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <CreditCard className="size-5" aria-hidden="true" />
+          </span>
           {details ? (
-            <div className="flex items-center gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                <CreditCard className="size-5" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-sm font-medium">{details.title}</p>
-                {details.subtitle ? (
-                  <p className="text-sm text-muted-foreground">{details.subtitle}</p>
-                ) : null}
-              </div>
+            <div className="min-w-0 flex-1 basis-48 space-y-1">
+              <p className="truncate text-sm font-medium">{details.title}</p>
+              {details.subtitle ? (
+                <p className="truncate text-sm text-muted-foreground">{details.subtitle}</p>
+              ) : null}
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-3 py-4 text-center">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                <CreditCard className="size-5" aria-hidden="true" />
-              </span>
-              <p className="max-w-sm text-sm text-muted-foreground">No payment method on file.</p>
-            </div>
+            <p className="min-w-0 flex-1 basis-48 text-sm text-muted-foreground">
+              No payment method on file.
+            </p>
           )}
           {canUpdate ? (
             <Button
@@ -124,7 +119,7 @@ export function PaymentMethodCard() {
               disabled={status !== "idle" || !publicEnv.paddle.isConfigured}
               onClick={() => void openUpdate()}
             >
-              {status === "idle" ? "Update payment method" : "Updating…"}
+              {status === "idle" ? "Update" : "Updating…"}
             </Button>
           ) : null}
         </div>
