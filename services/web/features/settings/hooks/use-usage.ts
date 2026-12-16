@@ -21,5 +21,6 @@ export function useUsage() {
     isPending: query.isPending,
     error: query.error,
     refetch: () => void query.refetch(),
+    isRefetching: query.isFetching,
   }
 }

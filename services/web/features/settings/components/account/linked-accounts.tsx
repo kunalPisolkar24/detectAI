@@ -1,12 +1,12 @@
 "use client"
 
-import { Button } from "@/components/ui/button"
+import { ErrorPill } from "@/components/ui/error-pill"
 import { PROVIDERS } from "@/features/settings/components/account/constants"
 import { LinkedAccountRow } from "@/features/settings/components/account/linked-account-row"
 import { useLinkedAccounts } from "@/features/settings/hooks/use-linked-accounts"
 
 export function LinkedAccounts() {
-  const { accounts, isPending, error, refetch, link } = useLinkedAccounts()
+  const { accounts, isPending, error, refetch, isRefetching, link } = useLinkedAccounts()
 
   if (isPending) {
     return <p className="text-sm text-muted-foreground">Loading linked accounts...</p>
@@ -14,12 +14,9 @@ export function LinkedAccounts() {
 
   if (error) {
     return (
-      <div className="space-y-3">
-        <p className="text-sm text-destructive">Unable to load linked accounts.</p>
-        <Button type="button" variant="outline" size="sm" onClick={refetch}>
-          Try again
-        </Button>
-      </div>
+      <ErrorPill onRetry={refetch} isRetrying={isRefetching}>
+        Unable to load linked accounts.
+      </ErrorPill>
     )
   }
 

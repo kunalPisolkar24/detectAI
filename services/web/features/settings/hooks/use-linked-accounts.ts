@@ -25,6 +25,7 @@ export function useLinkedAccounts() {
     refetch: () => {
       void query.refetch()
     },
+    isRefetching: query.isFetching,
     // Linking is a full-page OAuth redirect, not a fetch: navigation
     // leaves this page and returns to Settings when done.
     link: (provider: OAuthProvider) => {

@@ -3,6 +3,7 @@
 import { useState } from "react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { ErrorPill } from "@/components/ui/error-pill"
 import { ProfileForm } from "@/features/settings/components/profile/profile-form"
 import { ProfileSummary } from "@/features/settings/components/profile/profile-summary"
 import { SettingsSection } from "@/features/settings/components/layout/settings-section"
@@ -12,7 +13,7 @@ import type { ProfileFormValues } from "@/features/settings/schemas/types"
 import { initialsFor } from "@/features/settings/utils/initials-for"
 
 export function ProfileSection() {
-  const { data: user, isPending, error } = useMe()
+  const { data: user, isPending, error, refetch, isFetching } = useMe()
   const {
     updateProfile,
     isPending: isSaving,
@@ -32,7 +33,9 @@ export function ProfileSection() {
   if (error || !user) {
     return (
       <SettingsSection title="Profile" description="Your public account information.">
-        <p className="text-sm text-destructive">Unable to load profile.</p>
+        <ErrorPill onRetry={refetch} isRetrying={isFetching}>
+          Unable to load profile.
+        </ErrorPill>
       </SettingsSection>
     )
   }

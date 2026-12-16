@@ -1,12 +1,13 @@
 "use client"
 
-import { Button } from "@/components/ui/button"
+import { ErrorPill } from "@/components/ui/error-pill"
 import { SessionRow } from "@/features/settings/components/sessions/session-row"
 import { useLogout } from "@/features/settings/hooks/use-logout"
 import { useSessions } from "@/features/settings/hooks/use-sessions"
 
 export function SessionList() {
-  const { sessions, isPending, error, refetch, revoke, revokingId, revokeError } = useSessions()
+  const { sessions, isPending, error, refetch, isRefetching, revoke, revokingId, revokeError } =
+    useSessions()
   const logout = useLogout()
 
   if (isPending) {
@@ -15,12 +16,9 @@ export function SessionList() {
 
   if (error) {
     return (
-      <div className="space-y-3">
-        <p className="text-sm text-destructive">Unable to load sessions.</p>
-        <Button type="button" variant="outline" size="sm" onClick={refetch}>
-          Try again
-        </Button>
-      </div>
+      <ErrorPill onRetry={refetch} isRetrying={isRefetching}>
+        Unable to load sessions.
+      </ErrorPill>
     )
   }
 

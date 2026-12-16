@@ -40,6 +40,7 @@ export function useSessions() {
     refetch: () => {
       void query.refetch()
     },
+    isRefetching: query.isFetching,
     revoke: revokeMutation.mutate,
     revokingId: revokeMutation.isPending ? (revokeMutation.variables?.id ?? null) : null,
     revokeError: revokeMutation.error,

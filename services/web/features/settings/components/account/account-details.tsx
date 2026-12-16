@@ -4,11 +4,12 @@ import { BadgeCheck, CircleAlert } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { DetailCard } from "@/components/ui/detail-card"
+import { ErrorPill } from "@/components/ui/error-pill"
 import { useMe } from "@/features/settings/hooks/use-me"
 import { formatDate } from "@/features/settings/utils/format-date"
 
 export function AccountDetails() {
-  const { data: user, isPending, error } = useMe()
+  const { data: user, isPending, error, refetch, isFetching } = useMe()
 
   return (
     <div className="space-y-3">
@@ -16,7 +17,9 @@ export function AccountDetails() {
       {isPending ? (
         <p className="text-sm text-muted-foreground">Loading account details...</p>
       ) : error || !user ? (
-        <p className="text-sm text-destructive">Unable to load account details.</p>
+        <ErrorPill onRetry={refetch} isRetrying={isFetching}>
+          Unable to load account details.
+        </ErrorPill>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           <DetailCard label="Email">
