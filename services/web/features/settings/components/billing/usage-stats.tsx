@@ -18,8 +18,9 @@ export function UsageStats({ usage }: UsageStatsProps) {
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-sm font-medium text-muted-foreground">Daily usage</p>
           {usage.premium ? (
-            <span className="flex items-center gap-1.5 text-sm font-medium">
-              {usage.dailyCount.toLocaleString()} today
+            <span className="flex items-center gap-1.5 text-sm font-medium tabular-nums">
+              {usage.dailyCount.toLocaleString()}
+              <span className="text-muted-foreground">/</span>
               <InfinityIcon className="size-4 text-purple-500" aria-hidden="true" />
             </span>
           ) : (
