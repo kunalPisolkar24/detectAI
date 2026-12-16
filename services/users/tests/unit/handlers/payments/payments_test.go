@@ -291,6 +291,11 @@ func (f *fakeMutationPaddle) RemoveScheduledChange(context.Context, string, stri
 	return f.subscription, nil
 }
 
+func (f *fakeMutationPaddle) GetUpdatePaymentMethodTransaction(context.Context, string, string) (string, error) {
+	f.calls = append(f.calls, "update_payment_method")
+	return "txn_update_1", nil
+}
+
 func mutationSub(status, scheduledAction string, now time.Time) paymentmodels.PaymentSubscription {
 	sub := paymentmodels.PaymentSubscription{
 		Environment:        "production",
@@ -420,5 +425,36 @@ func TestPaymentMutationLockedAndRemoveHandlers(t *testing.T) {
 	}
 	if len(removeFake.calls) != 1 || removeFake.calls[0] != "remove" {
 		t.Fatalf("paddle calls = %v, want [remove]", removeFake.calls)
+	}
+}
+
+func TestGetUpdatePaymentMethodTransactionHandler(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	fake := &fakeMutationPaddle{}
+	client := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "", now)}, fake)
+	resp, err := client.GetUpdatePaymentMethodTransaction(ctx, mutationRequest(&paymentsv1.GetUpdatePaymentMethodTransactionRequest{}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("GetUpdatePaymentMethodTransaction: %v", err)
+	}
+	if resp.Msg.GetTransactionId() != "txn_update_1" {
+		t.Fatalf("transaction_id = %q, want txn_update_1", resp.Msg.GetTransactionId())
+	}
+	if len(fake.calls) != 1 || fake.calls[0] != "update_payment_method" {
+		t.Fatalf("paddle calls = %v, want [update_payment_method]", fake.calls)
+	}
+
+	if _, err := client.GetUpdatePaymentMethodTransaction(ctx, mutationRequest(&paymentsv1.GetUpdatePaymentMethodTransactionRequest{}, uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("missing session error = %v, want unauthenticated", err)
+	}
+
+	lockedFake := &fakeMutationPaddle{}
+	lockedClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("canceled", "", now)}, lockedFake)
+	if _, err := lockedClient.GetUpdatePaymentMethodTransaction(ctx, mutationRequest(&paymentsv1.GetUpdatePaymentMethodTransactionRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("canceled subscription error = %v, want failed_precondition", err)
+	}
+	if len(lockedFake.calls) != 0 {
+		t.Fatalf("paddle calls = %v, want none for canceled subscription", lockedFake.calls)
 	}
 }

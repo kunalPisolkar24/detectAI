@@ -57,7 +57,7 @@ func baseURL(environment string) (string, error) {
 	case "production":
 		return "https://api.paddle.com", nil
 	case "sandbox":
-		return "https://api.sandbox.paddle.com", nil
+		return "https://sandbox-api.paddle.com", nil
 	default:
 		return "", fmt.Errorf("paddle: unknown environment %q", environment)
 	}
@@ -104,6 +104,18 @@ func (c *client) GetPaymentMethod(ctx context.Context, environment, customerID, 
 		method.PaypalEmail = out.Data.Paypal.Email
 	}
 	return method, nil
+}
+
+func (c *client) GetUpdatePaymentMethodTransaction(ctx context.Context, environment, subscriptionID string) (string, error) {
+	path := "/subscriptions/" + url.PathEscape(subscriptionID) + "/update-payment-method-transaction"
+	var out transactionResponse
+	if _, err := c.do(ctx, "get_update_payment_method_transaction", environment, http.MethodGet, path, nil, 0, &out); err != nil {
+		return "", err
+	}
+	if out.Data.ID == "" {
+		return "", fmt.Errorf("paddle: update payment method transaction response missing id")
+	}
+	return out.Data.ID, nil
 }
 
 func (c *client) CancelSubscription(ctx context.Context, environment, subscriptionID, effectiveFrom string) (Subscription, error) {

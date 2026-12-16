@@ -10,7 +10,9 @@ import type {
   ClientInfo,
   LinkedAccount,
   ListLinkedAccountsResponse,
+  ListPaymentMethodsResponse,
   OAuthSignInInput,
+  PaymentMethod,
   SessionSummary,
   Subscription,
   SubscriptionResponse,
@@ -22,6 +24,7 @@ import { clientHeaders } from "./utils/client-headers"
 import { oauthBody } from "./utils/oauth-body"
 import { toCount } from "./utils/to-count"
 import { toLinkedAccounts } from "./utils/to-linked-accounts"
+import { toPaymentMethods } from "./utils/to-payment-methods"
 import { toSubscription } from "./utils/to-subscription"
 
 const client = createConnectClient({
@@ -127,6 +130,29 @@ export async function getSubscription(sessionId: string): Promise<Subscription |
   )
 
   return response.subscription ? toSubscription(response.subscription) : null
+}
+
+export async function listPaymentMethods(
+  sessionId: string,
+  environment?: string,
+): Promise<PaymentMethod[]> {
+  const response = await call<ListPaymentMethodsResponse>(
+    `${PAYMENT_PROCEDURES}/ListPaymentMethods`,
+    { environment: environment ?? "" },
+    { "X-Session-Id": sessionId },
+  )
+
+  return toPaymentMethods(response)
+}
+
+export async function getUpdatePaymentMethodTransaction(sessionId: string): Promise<string> {
+  const response = await call<{ transactionId?: string }>(
+    `${PAYMENT_PROCEDURES}/GetUpdatePaymentMethodTransaction`,
+    {},
+    { "X-Session-Id": sessionId },
+  )
+
+  return response.transactionId ?? ""
 }
 
 export function listSessions(

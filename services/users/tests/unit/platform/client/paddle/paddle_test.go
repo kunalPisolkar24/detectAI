@@ -144,6 +144,25 @@ func TestResumeAndRemoveScheduledChangeRequests(t *testing.T) {
 	}
 }
 
+func TestGetUpdatePaymentMethodTransactionRequestAndResponse(t *testing.T) {
+	var captured capturedRequest
+	client := newTestClient(t, 0, `{"data":{"id":"txn_1","status":"ready"}}`, &captured)
+
+	transactionID, err := client.GetUpdatePaymentMethodTransaction(context.Background(), "production", "sub_1")
+	if err != nil {
+		t.Fatalf("GetUpdatePaymentMethodTransaction: %v", err)
+	}
+	if transactionID != "txn_1" {
+		t.Fatalf("transaction id = %q, want txn_1", transactionID)
+	}
+	if captured.method != http.MethodGet || captured.path != "/subscriptions/sub_1/update-payment-method-transaction" {
+		t.Fatalf("request = %s %s, want GET /subscriptions/sub_1/update-payment-method-transaction", captured.method, captured.path)
+	}
+	if captured.auth != "Bearer test-key" {
+		t.Fatalf("authorization = %q, want bearer test-key", captured.auth)
+	}
+}
+
 func TestSubscriptionErrorMapping(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -180,5 +199,8 @@ func TestNullClientMutationsUnavailable(t *testing.T) {
 	}
 	if _, err := client.RemoveScheduledChange(ctx, "production", "sub_1"); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("RemoveScheduledChange error = %v, want unavailable", err)
+	}
+	if _, err := client.GetUpdatePaymentMethodTransaction(ctx, "production", "sub_1"); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("GetUpdatePaymentMethodTransaction error = %v, want unavailable", err)
 	}
 }

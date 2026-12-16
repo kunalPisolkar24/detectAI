@@ -266,7 +266,7 @@ func (s *PaymentService) processEvent(ctx context.Context, tx repository.Reposit
 		case isSubscriptionEvent(event.EventType):
 			outcome, err = s.applySubscription(ctx, sp, event, parsed, userID)
 		case strings.HasPrefix(event.EventType, "transaction."):
-			outcome, err = s.applyTransaction(ctx, sp, event, parsed, userID)
+			outcome, enrich, err = s.applyTransaction(ctx, sp, event, parsed, userID)
 		case strings.HasPrefix(event.EventType, "customer."):
 			outcome, err = s.applyCustomer(ctx, sp, event, parsed, userID)
 		default:
@@ -432,32 +432,58 @@ func (s *PaymentService) applySubscription(ctx context.Context, tx repository.Re
 	if err := tx.Subscriptions.UpsertPaymentSubscription(ctx, current); err != nil {
 		return "", err
 	}
+	if current.CustomerID.Valid && current.CustomerID.String != "" {
+		if err := s.linkSubscriptionCustomer(ctx, tx, event, parsed, userID, current.CustomerID.String); err != nil {
+			return "", err
+		}
+	}
 	return outcomeApplied, nil
 }
 
-func (s *PaymentService) applyTransaction(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, parsed paddleEvent, userID *uuid.UUID) (string, error) {
+func (s *PaymentService) linkSubscriptionCustomer(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, parsed paddleEvent, userID *uuid.UUID, customerID string) error {
+	existing, err := tx.Customers.GetPaymentCustomer(ctx, event.Environment, customerID)
+	found := err == nil
+	if err != nil && !errors.Is(err, models.ErrNotFound) {
+		return err
+	}
+	if found && existing.UserID != *userID {
+		return nil
+	}
+	customer := existing
+	customer.Environment = event.Environment
+	customer.CustomerID = customerID
+	customer.UserID = *userID
+	if parsed.Email != "" {
+		customer.Email = nullableStringValue(parsed.Email)
+	}
+	customer.LastEventID = event.EventID
+	customer.LastOccurredAt = event.OccurredAt
+	return tx.Customers.UpsertPaymentCustomer(ctx, customer)
+}
+
+func (s *PaymentService) applyTransaction(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, parsed paddleEvent, userID *uuid.UUID) (string, *paymentMethodEnrichment, error) {
 	transactionID := firstNonEmpty(parsed.TransactionID, event.TransactionID.String)
 	if transactionID == "" || parsed.Status == "" || parsed.CurrencyCode == "" {
 		outcome, _, _, err := s.retry(ctx, tx, event, "incomplete transaction event", outcomeRetried)
-		return outcome, err
+		return outcome, nil, err
 	}
 	existing, err := tx.Transactions.GetPaymentTransaction(ctx, event.Environment, transactionID)
 	found := err == nil
 	if err != nil && !errors.Is(err, models.ErrNotFound) {
-		return "", err
+		return "", nil, err
 	}
 	if found {
 		if isStaleOccurrence(event.OccurredAt, existing.LastOccurredAt) {
 			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusStale, reasonStaleOccurrence); err != nil {
-				return "", err
+				return "", nil, err
 			}
-			return outcomeStale, nil
+			return outcomeStale, nil, nil
 		}
 		if existing.UserID != nil && userID != nil && *existing.UserID != *userID {
 			if err := tx.Events.SetPaymentEventStatus(ctx, event.EventID, statusIgnored, reasonTransactionOwnerMismatch); err != nil {
-				return "", err
+				return "", nil, err
 			}
-			return outcomeIgnored, nil
+			return outcomeIgnored, nil, nil
 		}
 	}
 	transaction := paymentmodels.PaymentTransaction{
@@ -483,9 +509,82 @@ func (s *PaymentService) applyTransaction(ctx context.Context, tx repository.Rep
 		transaction.BilledAt = nullTimeValue(event.OccurredAt)
 	}
 	if err := tx.Transactions.UpsertPaymentTransaction(ctx, transaction); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return outcomeApplied, nil
+	enrich := s.upsertTransactionPaymentMethods(ctx, tx, event, parsed)
+	return outcomeApplied, enrich, nil
+}
+
+func (s *PaymentService) upsertTransactionPaymentMethods(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, parsed paddleEvent) *paymentMethodEnrichment {
+	if parsed.CustomerID == "" {
+		return nil
+	}
+	var enrich *paymentMethodEnrichment
+	for _, payment := range parsed.Payments {
+		if payment.PaymentMethodID == "" || payment.Type == "" {
+			continue
+		}
+		// Failed attempts can carry a declined card that was never saved on file.
+		if payment.Status == "error" || payment.Status == "failed" || payment.Status == "declined" {
+			continue
+		}
+		existing, err := tx.Methods.GetPaymentMethod(ctx, event.Environment, payment.PaymentMethodID)
+		found := err == nil
+		if err != nil && !errors.Is(err, models.ErrNotFound) {
+			slog.Warn("services: transaction payment method read failed", "error", err, "payment_method_id", payment.PaymentMethodID)
+			continue
+		}
+		if found && existing.CustomerID != parsed.CustomerID {
+			continue
+		}
+		occurredAt := event.OccurredAt
+		if found && isStaleOccurrence(occurredAt, existing.LastOccurredAt) {
+			continue
+		}
+		method := existing
+		method.Environment = event.Environment
+		method.PaymentMethodID = payment.PaymentMethodID
+		method.CustomerID = parsed.CustomerID
+		if parsed.AddressID != "" {
+			method.AddressID = nullableStringValue(parsed.AddressID)
+		}
+		method.Type = payment.Type
+		if payment.CardBrand != "" {
+			method.Brand = nullableStringValue(payment.CardBrand)
+		}
+		if payment.CardLast4 != "" {
+			method.Last4 = nullableStringValue(payment.CardLast4)
+		}
+		if payment.CardExpiryMonth != 0 {
+			method.ExpiryMonth = payment.CardExpiryMonth
+		}
+		if payment.CardExpiryYear != 0 {
+			method.ExpiryYear = payment.CardExpiryYear
+		}
+		if payment.PaypalEmail != "" {
+			method.PaypalEmail = nullableStringValue(payment.PaypalEmail)
+		}
+		method.Status = paymentmodels.PaymentMethodStatusActive
+		if !payment.CreatedAt.IsZero() {
+			method.SavedAt = nullTimeValue(payment.CreatedAt)
+		} else if !method.SavedAt.Valid {
+			method.SavedAt = nullTimeValue(event.OccurredAt)
+		}
+		method.LastEventID = event.EventID
+		method.LastOccurredAt = event.OccurredAt
+		if err := tx.Methods.UpsertPaymentMethod(ctx, method); err != nil {
+			slog.Warn("services: transaction payment method write failed", "error", err, "payment_method_id", payment.PaymentMethodID)
+			continue
+		}
+		if (method.Type == "card" && !method.Brand.Valid) || (method.Type == "paypal" && !method.PaypalEmail.Valid) {
+			enrich = &paymentMethodEnrichment{
+				environment:     event.Environment,
+				customerID:      parsed.CustomerID,
+				paymentMethodID: payment.PaymentMethodID,
+			}
+		}
+	}
+	return enrich
 }
 
 func (s *PaymentService) applyCustomer(ctx context.Context, tx repository.Repositories, event paymentmodels.PaymentEvent, parsed paddleEvent, userID *uuid.UUID) (string, error) {

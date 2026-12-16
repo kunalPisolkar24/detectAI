@@ -48,6 +48,19 @@ type paddleEvent struct {
 	CardExpiryMonth      int32
 	CardExpiryYear       int32
 	PaypalEmail          string
+	Payments             []paddlePayment
+}
+
+type paddlePayment struct {
+	PaymentMethodID string
+	Status          string
+	Type            string
+	CardBrand       string
+	CardLast4       string
+	CardExpiryMonth int32
+	CardExpiryYear  int32
+	PaypalEmail     string
+	CreatedAt       time.Time
 }
 
 type paddleItem struct {
@@ -115,5 +128,23 @@ type paddlePayload struct {
 		Paypal *struct {
 			Email string `json:"email"`
 		} `json:"paypal"`
+		Payments []struct {
+			PaymentMethodID string `json:"payment_method_id"`
+			Status          string `json:"status"`
+			CreatedAt       string `json:"created_at"`
+			MethodDetails   struct {
+				Type string `json:"type"`
+				Card *struct {
+					Type        string `json:"type"`
+					Last4       string `json:"last4"`
+					ExpiryMonth int32  `json:"expiry_month"`
+					ExpiryYear  int32  `json:"expiry_year"`
+				} `json:"card"`
+				Paypal *struct {
+					Email      string `json:"email"`
+					PayerEmail string `json:"payer_email"`
+				} `json:"paypal"`
+			} `json:"method_details"`
+		} `json:"payments"`
 	} `json:"data"`
 }

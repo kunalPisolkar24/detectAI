@@ -49,6 +49,7 @@ type PaymentService interface {
 	ListTransactions(ctx context.Context, userID uuid.UUID, filter paymentmodels.TransactionFilter) ([]paymentmodels.PaymentTransaction, int64, int, int, error)
 	ListPaymentMethods(ctx context.Context, userID uuid.UUID, environment string) ([]paymentmodels.PaymentMethod, error)
 	GetInvoiceURL(ctx context.Context, userID uuid.UUID, transactionID, environment string) (paddle.InvoiceURL, error)
+	GetUpdatePaymentMethodTransaction(ctx context.Context, userID uuid.UUID) (string, error)
 	CancelSubscription(ctx context.Context, userID uuid.UUID, effectiveFrom EffectiveFrom) (SubscriptionView, error)
 	PauseSubscription(ctx context.Context, userID uuid.UUID, opts PauseOptions) (SubscriptionView, error)
 	ResumeSubscription(ctx context.Context, userID uuid.UUID, opts ResumeOptions) (SubscriptionView, error)

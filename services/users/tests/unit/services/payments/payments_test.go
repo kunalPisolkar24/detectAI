@@ -861,6 +861,52 @@ func TestProcessBatchTransactionAndCustomer(t *testing.T) {
 	}
 }
 
+func TestTransactionPaymentMethodExtractionAndSubscriptionCustomerLink(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(repo, &fakeInvalidator{})
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	failed := eventWithPayload(&userID, "transaction.payment_failed",
+		`{"data":{"id":"txn_bad","status":"past_due","currency_code":"USD","customer_id":"ctm_1","subscription_id":"sub_1","payments":[{"payment_method_id":"paymtd_bad","status":"error","created_at":"2026-12-16T17:07:00Z","method_details":{"type":"card","card":{"type":"mastercard","last4":"9999","expiry_month":1,"expiry_year":2030}}}]}}`)
+	failed.OccurredAt = now
+	sub := eventWithPayload(&userID, "subscription.created",
+		`{"data":{"id":"sub_1","customer_id":"ctm_1","address_id":"add_1","status":"active","currency_code":"USD"}}`)
+	sub.OccurredAt = now.Add(time.Minute)
+	txn := eventWithPayload(&userID, "transaction.completed",
+		`{"data":{"id":"txn_1","status":"completed","currency_code":"USD","customer_id":"ctm_1","subscription_id":"sub_1","address_id":"add_1","payments":[{"payment_method_id":"paymtd_1","status":"captured","created_at":"2026-12-16T17:08:28Z","method_details":{"type":"card","card":{"type":"visa","last4":"5556","expiry_month":12,"expiry_year":2029}}}]}}`)
+	txn.OccurredAt = now.Add(2 * time.Minute)
+
+	for _, event := range []paymentmodels.PaymentEvent{failed, sub, txn} {
+		if _, err := svc.IngestEvent(ctx, event); err != nil {
+			t.Fatalf("ingest %s: %v", event.EventType, err)
+		}
+	}
+	result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 10, Lease: time.Minute})
+	if err != nil || result.Applied != 3 {
+		t.Fatalf("result = (%+v, %v), want 3 applied", result, err)
+	}
+
+	customer, ok := repo.customers["production|ctm_1"]
+	if !ok || customer.UserID != userID {
+		t.Fatalf("linked customer = %+v (present=%v), want user %s", customer, ok, userID)
+	}
+	if _, ok := repo.methods["production|paymtd_bad"]; ok {
+		t.Fatal("declined payment method was stored, want skipped")
+	}
+	method, ok := repo.methods["production|paymtd_1"]
+	if !ok {
+		t.Fatal("captured payment method was not stored")
+	}
+	wantSavedAt := time.Date(2026, 12, 16, 17, 8, 28, 0, time.UTC)
+	if method.Type != "card" || method.Brand.String != "visa" || method.Last4.String != "5556" ||
+		method.ExpiryMonth != 12 || method.ExpiryYear != 2029 || method.Status != "active" ||
+		!method.SavedAt.Valid || !method.SavedAt.Time.Equal(wantSavedAt) {
+		t.Fatalf("method = %+v, want visa 5556 12/2029 saved %s", method, wantSavedAt)
+	}
+}
+
 func TestProcessBatchTransactionAmountParsing(t *testing.T) {
 	ctx := context.Background()
 	userID := uuid.New()

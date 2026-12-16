@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -182,6 +183,28 @@ func (s *PaymentService) RemoveScheduledChange(ctx context.Context, userID uuid.
 	}
 	merged := mergePaddleSubscription(*sub, result)
 	return s.subscriptionView(ctx, &merged), nil
+}
+
+func (s *PaymentService) GetUpdatePaymentMethodTransaction(ctx context.Context, userID uuid.UUID) (string, error) {
+	const op = "get update payment method transaction"
+	sub, err := s.loadCurrentForMutation(ctx, userID, op)
+	if err != nil {
+		return "", err
+	}
+	switch sub.Status {
+	case paymentmodels.SubscriptionStatusActive, paymentmodels.SubscriptionStatusPastDue:
+	default:
+		return "", lockedErr(op)
+	}
+	if s.paddle == nil {
+		return "", paddleUnavailableErr(op)
+	}
+	transactionID, err := s.paddle.GetUpdatePaymentMethodTransaction(ctx, sub.Environment, sub.SubscriptionID)
+	if err != nil {
+		slog.Warn("services: get update payment method transaction failed", "environment", sub.Environment, "error", err)
+		return "", mapPaddleMutationError(op, err)
+	}
+	return transactionID, nil
 }
 
 func (s *PaymentService) loadCurrentForMutation(ctx context.Context, userID uuid.UUID, op string) (*paymentmodels.PaymentSubscription, error) {

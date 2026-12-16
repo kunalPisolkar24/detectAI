@@ -72,7 +72,7 @@ Mutations call Paddle, then **merge the Paddle response into the reply only — 
 
 ## Paddle client
 
-Base URLs by environment: `https://api.paddle.com` (production), `https://api.sandbox.paddle.com` (sandbox); bearer auth; JSON bodies capped at 1 MiB on read. Calls: `POST /subscriptions/{id}/cancel|pause|resume`, `PATCH /subscriptions/{id}` (`scheduled_change: null` removes a scheduled change), `GET /transactions/{id}/invoice?disposition=attachment` (expiry from the `Expires` header, else now + 1h), `GET /customers/{id}/payment-methods/{id}`.
+Base URLs by environment: `https://api.paddle.com` (production), `https://sandbox-api.paddle.com` (sandbox); bearer auth; JSON bodies capped at 1 MiB on read. Calls: `POST /subscriptions/{id}/cancel|pause|resume`, `PATCH /subscriptions/{id}` (`scheduled_change: null` removes a scheduled change), `GET /transactions/{id}/invoice?disposition=attachment` (expiry from the `Expires` header, else now + 1h), `GET /customers/{id}/payment-methods/{id}`.
 
 ## Usage accounting
 

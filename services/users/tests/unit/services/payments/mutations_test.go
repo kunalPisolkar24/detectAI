@@ -547,6 +547,43 @@ func TestRemoveScheduledChangeMutation(t *testing.T) {
 	})
 }
 
+func TestGetUpdatePaymentMethodTransaction(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	for _, status := range []string{"active", "past_due"} {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, status, now))
+		svc := newReadService(repo, fakePaddle{updateTransactionID: "txn_update_1"})
+		transactionID, err := svc.GetUpdatePaymentMethodTransaction(ctx, userID)
+		if err != nil || transactionID != "txn_update_1" {
+			t.Fatalf("%s: transaction = (%q, %v), want txn_update_1", status, transactionID, err)
+		}
+	}
+
+	for _, status := range []string{"paused", "canceled", "trialing"} {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, status, now))
+		svc := newReadService(repo, fakePaddle{updateTransactionID: "txn_update_1"})
+		if _, err := svc.GetUpdatePaymentMethodTransaction(ctx, userID); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+			t.Fatalf("%s: error = %v, want ErrSubscriptionLocked", status, err)
+		}
+	}
+
+	svc := newReadService(newFakeRepo(), fakePaddle{updateTransactionID: "txn_update_1"})
+	if _, err := svc.GetUpdatePaymentMethodTransaction(ctx, userID); !errors.Is(err, models.ErrNotFound) {
+		t.Fatalf("no subscription: error = %v, want ErrNotFound", err)
+	}
+
+	repo := newFakeRepo()
+	seedSub(repo, baseSub(userID, "active", now))
+	svc = newReadService(repo, fakePaddle{err: models.ErrUnavailable})
+	if _, err := svc.GetUpdatePaymentMethodTransaction(ctx, userID); !errors.Is(err, models.ErrUnavailable) {
+		t.Fatalf("paddle unavailable: error = %v, want ErrUnavailable", err)
+	}
+}
+
 func TestScheduledResumeMirror(t *testing.T) {
 	repo := newFakeRepo()
 	svc := newService(repo, &fakeInvalidator{})

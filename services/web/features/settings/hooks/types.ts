@@ -1,5 +1,5 @@
 import type { UserProfile } from "@/features/settings/types"
-import type { LinkedAccount, SessionSummary, Usage } from "@/lib/users/types"
+import type { LinkedAccount, PaymentMethod, SessionSummary, Usage } from "@/lib/users/types"
 
 export type MeResponse = {
   user: UserProfile
@@ -15,4 +15,8 @@ export type SessionsResponse = {
 
 export type LinkedAccountsResponse = {
   accounts: LinkedAccount[]
+}
+
+export type PaymentMethodsResponse = {
+  paymentMethods: PaymentMethod[]
 }

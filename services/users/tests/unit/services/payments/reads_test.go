@@ -18,10 +18,11 @@ import (
 )
 
 type fakePaddle struct {
-	invoiceURL   string
-	method       *paddle.PaymentMethod
-	err          error
-	subscription paddle.Subscription
+	invoiceURL          string
+	method              *paddle.PaymentMethod
+	err                 error
+	subscription        paddle.Subscription
+	updateTransactionID string
 }
 
 func (f fakePaddle) GetInvoiceURL(context.Context, string, string) (paddle.InvoiceURL, error) {
@@ -36,6 +37,13 @@ func (f fakePaddle) GetPaymentMethod(context.Context, string, string, string) (*
 		return nil, f.err
 	}
 	return f.method, nil
+}
+
+func (f fakePaddle) GetUpdatePaymentMethodTransaction(context.Context, string, string) (string, error) {
+	if f.err != nil {
+		return "", f.err
+	}
+	return f.updateTransactionID, nil
 }
 
 func (f fakePaddle) CancelSubscription(context.Context, string, string, string) (paddle.Subscription, error) {

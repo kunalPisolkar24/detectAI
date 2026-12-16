@@ -3,6 +3,11 @@ export interface CheckoutHandlers {
   onClosed: () => void
 }
 
+export interface OpenTransactionCheckoutInput {
+  transactionId: string
+  theme: "light" | "dark"
+}
+
 export interface OpenCheckoutInput {
   priceId: string
   email: string

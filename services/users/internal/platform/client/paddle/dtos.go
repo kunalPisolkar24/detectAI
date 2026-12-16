@@ -1,5 +1,11 @@
 package paddle
 
+type transactionResponse struct {
+	Data struct {
+		ID string `json:"id"`
+	} `json:"data"`
+}
+
 type invoiceURLResponse struct {
 	Data struct {
 		URL string `json:"url"`

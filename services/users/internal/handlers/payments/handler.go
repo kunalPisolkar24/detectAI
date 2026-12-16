@@ -119,6 +119,21 @@ func (p *PaymentHandler) GetTransactionInvoiceURL(ctx context.Context, req *Requ
 	}), nil
 }
 
+func (p *PaymentHandler) GetUpdatePaymentMethodTransaction(ctx context.Context, req *Request[GetUpdatePaymentMethodTransactionRequest]) (*Response[GetUpdatePaymentMethodTransactionResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	transactionID, err := p.payments.GetUpdatePaymentMethodTransaction(ctx, userID)
+	if err != nil {
+		return nil, mutationError(err)
+	}
+	return connect.NewResponse(&GetUpdatePaymentMethodTransactionResponse{TransactionId: transactionID}), nil
+}
+
 func (p *PaymentHandler) CancelSubscription(ctx context.Context, req *Request[CancelSubscriptionRequest]) (*Response[CancelSubscriptionResponse], error) {
 	if p.payments == nil {
 		return nil, apierrors.Unimplemented()

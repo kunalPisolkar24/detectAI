@@ -25,6 +25,10 @@ func (Null) GetPaymentMethod(context.Context, string, string, string) (*PaymentM
 	return nil, unavailable()
 }
 
+func (Null) GetUpdatePaymentMethodTransaction(context.Context, string, string) (string, error) {
+	return "", unavailable()
+}
+
 func (Null) CancelSubscription(context.Context, string, string, string) (Subscription, error) {
 	return Subscription{}, unavailable()
 }

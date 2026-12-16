@@ -42,6 +42,9 @@ const (
 	// PaymentServiceListPaymentMethodsProcedure is the fully-qualified name of the PaymentService's
 	// ListPaymentMethods RPC.
 	PaymentServiceListPaymentMethodsProcedure = "/users.v1.PaymentService/ListPaymentMethods"
+	// PaymentServiceGetUpdatePaymentMethodTransactionProcedure is the fully-qualified name of the
+	// PaymentService's GetUpdatePaymentMethodTransaction RPC.
+	PaymentServiceGetUpdatePaymentMethodTransactionProcedure = "/users.v1.PaymentService/GetUpdatePaymentMethodTransaction"
 	// PaymentServiceGetTransactionInvoiceURLProcedure is the fully-qualified name of the
 	// PaymentService's GetTransactionInvoiceURL RPC.
 	PaymentServiceGetTransactionInvoiceURLProcedure = "/users.v1.PaymentService/GetTransactionInvoiceURL"
@@ -64,6 +67,7 @@ type PaymentServiceClient interface {
 	GetSubscription(context.Context, *connect.Request[payments.GetSubscriptionRequest]) (*connect.Response[payments.GetSubscriptionResponse], error)
 	ListTransactions(context.Context, *connect.Request[payments.ListTransactionsRequest]) (*connect.Response[payments.ListTransactionsResponse], error)
 	ListPaymentMethods(context.Context, *connect.Request[payments.ListPaymentMethodsRequest]) (*connect.Response[payments.ListPaymentMethodsResponse], error)
+	GetUpdatePaymentMethodTransaction(context.Context, *connect.Request[payments.GetUpdatePaymentMethodTransactionRequest]) (*connect.Response[payments.GetUpdatePaymentMethodTransactionResponse], error)
 	GetTransactionInvoiceURL(context.Context, *connect.Request[payments.GetTransactionInvoiceURLRequest]) (*connect.Response[payments.GetTransactionInvoiceURLResponse], error)
 	CancelSubscription(context.Context, *connect.Request[payments.CancelSubscriptionRequest]) (*connect.Response[payments.CancelSubscriptionResponse], error)
 	PauseSubscription(context.Context, *connect.Request[payments.PauseSubscriptionRequest]) (*connect.Response[payments.PauseSubscriptionResponse], error)
@@ -98,6 +102,12 @@ func NewPaymentServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+PaymentServiceListPaymentMethodsProcedure,
 			connect.WithSchema(paymentServiceMethods.ByName("ListPaymentMethods")),
+			connect.WithClientOptions(opts...),
+		),
+		getUpdatePaymentMethodTransaction: connect.NewClient[payments.GetUpdatePaymentMethodTransactionRequest, payments.GetUpdatePaymentMethodTransactionResponse](
+			httpClient,
+			baseURL+PaymentServiceGetUpdatePaymentMethodTransactionProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("GetUpdatePaymentMethodTransaction")),
 			connect.WithClientOptions(opts...),
 		),
 		getTransactionInvoiceURL: connect.NewClient[payments.GetTransactionInvoiceURLRequest, payments.GetTransactionInvoiceURLResponse](
@@ -135,14 +145,15 @@ func NewPaymentServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // paymentServiceClient implements PaymentServiceClient.
 type paymentServiceClient struct {
-	getSubscription          *connect.Client[payments.GetSubscriptionRequest, payments.GetSubscriptionResponse]
-	listTransactions         *connect.Client[payments.ListTransactionsRequest, payments.ListTransactionsResponse]
-	listPaymentMethods       *connect.Client[payments.ListPaymentMethodsRequest, payments.ListPaymentMethodsResponse]
-	getTransactionInvoiceURL *connect.Client[payments.GetTransactionInvoiceURLRequest, payments.GetTransactionInvoiceURLResponse]
-	cancelSubscription       *connect.Client[payments.CancelSubscriptionRequest, payments.CancelSubscriptionResponse]
-	pauseSubscription        *connect.Client[payments.PauseSubscriptionRequest, payments.PauseSubscriptionResponse]
-	resumeSubscription       *connect.Client[payments.ResumeSubscriptionRequest, payments.ResumeSubscriptionResponse]
-	removeScheduledChange    *connect.Client[payments.RemoveScheduledChangeRequest, payments.RemoveScheduledChangeResponse]
+	getSubscription                   *connect.Client[payments.GetSubscriptionRequest, payments.GetSubscriptionResponse]
+	listTransactions                  *connect.Client[payments.ListTransactionsRequest, payments.ListTransactionsResponse]
+	listPaymentMethods                *connect.Client[payments.ListPaymentMethodsRequest, payments.ListPaymentMethodsResponse]
+	getUpdatePaymentMethodTransaction *connect.Client[payments.GetUpdatePaymentMethodTransactionRequest, payments.GetUpdatePaymentMethodTransactionResponse]
+	getTransactionInvoiceURL          *connect.Client[payments.GetTransactionInvoiceURLRequest, payments.GetTransactionInvoiceURLResponse]
+	cancelSubscription                *connect.Client[payments.CancelSubscriptionRequest, payments.CancelSubscriptionResponse]
+	pauseSubscription                 *connect.Client[payments.PauseSubscriptionRequest, payments.PauseSubscriptionResponse]
+	resumeSubscription                *connect.Client[payments.ResumeSubscriptionRequest, payments.ResumeSubscriptionResponse]
+	removeScheduledChange             *connect.Client[payments.RemoveScheduledChangeRequest, payments.RemoveScheduledChangeResponse]
 }
 
 // GetSubscription calls users.v1.PaymentService.GetSubscription.
@@ -158,6 +169,12 @@ func (c *paymentServiceClient) ListTransactions(ctx context.Context, req *connec
 // ListPaymentMethods calls users.v1.PaymentService.ListPaymentMethods.
 func (c *paymentServiceClient) ListPaymentMethods(ctx context.Context, req *connect.Request[payments.ListPaymentMethodsRequest]) (*connect.Response[payments.ListPaymentMethodsResponse], error) {
 	return c.listPaymentMethods.CallUnary(ctx, req)
+}
+
+// GetUpdatePaymentMethodTransaction calls
+// users.v1.PaymentService.GetUpdatePaymentMethodTransaction.
+func (c *paymentServiceClient) GetUpdatePaymentMethodTransaction(ctx context.Context, req *connect.Request[payments.GetUpdatePaymentMethodTransactionRequest]) (*connect.Response[payments.GetUpdatePaymentMethodTransactionResponse], error) {
+	return c.getUpdatePaymentMethodTransaction.CallUnary(ctx, req)
 }
 
 // GetTransactionInvoiceURL calls users.v1.PaymentService.GetTransactionInvoiceURL.
@@ -190,6 +207,7 @@ type PaymentServiceHandler interface {
 	GetSubscription(context.Context, *connect.Request[payments.GetSubscriptionRequest]) (*connect.Response[payments.GetSubscriptionResponse], error)
 	ListTransactions(context.Context, *connect.Request[payments.ListTransactionsRequest]) (*connect.Response[payments.ListTransactionsResponse], error)
 	ListPaymentMethods(context.Context, *connect.Request[payments.ListPaymentMethodsRequest]) (*connect.Response[payments.ListPaymentMethodsResponse], error)
+	GetUpdatePaymentMethodTransaction(context.Context, *connect.Request[payments.GetUpdatePaymentMethodTransactionRequest]) (*connect.Response[payments.GetUpdatePaymentMethodTransactionResponse], error)
 	GetTransactionInvoiceURL(context.Context, *connect.Request[payments.GetTransactionInvoiceURLRequest]) (*connect.Response[payments.GetTransactionInvoiceURLResponse], error)
 	CancelSubscription(context.Context, *connect.Request[payments.CancelSubscriptionRequest]) (*connect.Response[payments.CancelSubscriptionResponse], error)
 	PauseSubscription(context.Context, *connect.Request[payments.PauseSubscriptionRequest]) (*connect.Response[payments.PauseSubscriptionResponse], error)
@@ -220,6 +238,12 @@ func NewPaymentServiceHandler(svc PaymentServiceHandler, opts ...connect.Handler
 		PaymentServiceListPaymentMethodsProcedure,
 		svc.ListPaymentMethods,
 		connect.WithSchema(paymentServiceMethods.ByName("ListPaymentMethods")),
+		connect.WithHandlerOptions(opts...),
+	)
+	paymentServiceGetUpdatePaymentMethodTransactionHandler := connect.NewUnaryHandler(
+		PaymentServiceGetUpdatePaymentMethodTransactionProcedure,
+		svc.GetUpdatePaymentMethodTransaction,
+		connect.WithSchema(paymentServiceMethods.ByName("GetUpdatePaymentMethodTransaction")),
 		connect.WithHandlerOptions(opts...),
 	)
 	paymentServiceGetTransactionInvoiceURLHandler := connect.NewUnaryHandler(
@@ -260,6 +284,8 @@ func NewPaymentServiceHandler(svc PaymentServiceHandler, opts ...connect.Handler
 			paymentServiceListTransactionsHandler.ServeHTTP(w, r)
 		case PaymentServiceListPaymentMethodsProcedure:
 			paymentServiceListPaymentMethodsHandler.ServeHTTP(w, r)
+		case PaymentServiceGetUpdatePaymentMethodTransactionProcedure:
+			paymentServiceGetUpdatePaymentMethodTransactionHandler.ServeHTTP(w, r)
 		case PaymentServiceGetTransactionInvoiceURLProcedure:
 			paymentServiceGetTransactionInvoiceURLHandler.ServeHTTP(w, r)
 		case PaymentServiceCancelSubscriptionProcedure:
@@ -289,6 +315,10 @@ func (UnimplementedPaymentServiceHandler) ListTransactions(context.Context, *con
 
 func (UnimplementedPaymentServiceHandler) ListPaymentMethods(context.Context, *connect.Request[payments.ListPaymentMethodsRequest]) (*connect.Response[payments.ListPaymentMethodsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.ListPaymentMethods is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) GetUpdatePaymentMethodTransaction(context.Context, *connect.Request[payments.GetUpdatePaymentMethodTransactionRequest]) (*connect.Response[payments.GetUpdatePaymentMethodTransactionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.GetUpdatePaymentMethodTransaction is not implemented"))
 }
 
 func (UnimplementedPaymentServiceHandler) GetTransactionInvoiceURL(context.Context, *connect.Request[payments.GetTransactionInvoiceURLRequest]) (*connect.Response[payments.GetTransactionInvoiceURLResponse], error) {

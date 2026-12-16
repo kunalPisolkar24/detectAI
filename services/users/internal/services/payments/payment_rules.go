@@ -90,6 +90,27 @@ func parsePaddleEvent(payload []byte) (paddleEvent, error) {
 	if data.Paypal != nil {
 		event.PaypalEmail = strings.TrimSpace(data.Paypal.Email)
 	}
+	for _, payment := range data.Payments {
+		parsed := paddlePayment{
+			PaymentMethodID: strings.TrimSpace(payment.PaymentMethodID),
+			Status:          strings.ToLower(strings.TrimSpace(payment.Status)),
+			Type:            strings.ToLower(strings.TrimSpace(payment.MethodDetails.Type)),
+			CreatedAt:       parseTime(payment.CreatedAt),
+		}
+		if payment.MethodDetails.Card != nil {
+			parsed.CardBrand = strings.ToLower(strings.TrimSpace(payment.MethodDetails.Card.Type))
+			parsed.CardLast4 = strings.TrimSpace(payment.MethodDetails.Card.Last4)
+			parsed.CardExpiryMonth = payment.MethodDetails.Card.ExpiryMonth
+			parsed.CardExpiryYear = payment.MethodDetails.Card.ExpiryYear
+		}
+		if payment.MethodDetails.Paypal != nil {
+			parsed.PaypalEmail = firstNonEmpty(
+				strings.TrimSpace(payment.MethodDetails.Paypal.Email),
+				strings.TrimSpace(payment.MethodDetails.Paypal.PayerEmail),
+			)
+		}
+		event.Payments = append(event.Payments, parsed)
+	}
 	return event, nil
 }
 

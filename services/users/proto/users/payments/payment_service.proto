@@ -14,6 +14,7 @@ service PaymentService {
   rpc GetSubscription(GetSubscriptionRequest) returns (GetSubscriptionResponse);
   rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse);
   rpc ListPaymentMethods(ListPaymentMethodsRequest) returns (ListPaymentMethodsResponse);
+  rpc GetUpdatePaymentMethodTransaction(GetUpdatePaymentMethodTransactionRequest) returns (GetUpdatePaymentMethodTransactionResponse);
   rpc GetTransactionInvoiceURL(GetTransactionInvoiceURLRequest) returns (GetTransactionInvoiceURLResponse);
   rpc CancelSubscription(CancelSubscriptionRequest) returns (CancelSubscriptionResponse);
   rpc PauseSubscription(PauseSubscriptionRequest) returns (PauseSubscriptionResponse);
@@ -50,6 +51,12 @@ message ListPaymentMethodsRequest {
 
 message ListPaymentMethodsResponse {
   repeated PaymentMethod payment_methods = 1;
+}
+
+message GetUpdatePaymentMethodTransactionRequest {}
+
+message GetUpdatePaymentMethodTransactionResponse {
+  string transaction_id = 1;
 }
 
 message GetTransactionInvoiceURLRequest {

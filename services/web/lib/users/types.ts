@@ -72,6 +72,38 @@ export type SubscriptionResponse = {
   startedAt?: string
 }
 
+export type PaymentMethod = {
+  id: string
+  customerId: string
+  type: string
+  brand: string
+  last4: string
+  expiryMonth: number
+  expiryYear: number
+  paypalEmail: string
+  environment: string
+  savedAt: string | null
+}
+
+// proto3 JSON omits empty fields, so the wire shape has absent strings
+// and counts where PaymentMethod has "" or 0.
+export type PaymentMethodResponse = {
+  id?: string
+  customerId?: string
+  type?: string
+  brand?: string
+  last4?: string
+  expiryMonth?: number | string
+  expiryYear?: number | string
+  paypalEmail?: string
+  environment?: string
+  savedAt?: string
+}
+
+export type ListPaymentMethodsResponse = {
+  paymentMethods?: PaymentMethodResponse[]
+}
+
 export type SessionSummary = {
   id: string
   createdAt?: string
