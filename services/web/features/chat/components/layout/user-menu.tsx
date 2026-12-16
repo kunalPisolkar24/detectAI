@@ -25,9 +25,24 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useLogout } from "@/features/settings/hooks/use-logout"
+import { useUsage } from "@/features/settings/hooks/use-usage"
 
 type UserMenuProps = {
   collapsed?: boolean
+}
+
+function UpgradePlanMenuItem() {
+  const router = useRouter()
+  const { usage } = useUsage()
+
+  if (!usage || usage.premium) return null
+
+  return (
+    <DropdownMenuItem onSelect={() => router.push("/upgrade")}>
+      <CircleFadingArrowUp />
+      Upgrade Plan
+    </DropdownMenuItem>
+  )
 }
 
 function initialsFor(name: string | null | undefined): string {
@@ -123,10 +138,7 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
               <Settings />
               Settings
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => router.push("/upgrade")}>
-              <CircleFadingArrowUp />
-              Upgrade Plan
-            </DropdownMenuItem>
+            <UpgradePlanMenuItem />
           </>
         ) : (
           <DropdownMenuItem onSelect={() => router.push("/login")}>

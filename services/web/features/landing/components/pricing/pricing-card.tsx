@@ -1,20 +1,22 @@
-import Link from "next/link";
-
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { GlassPanel } from "@/components/ui/glass-panel";
 
 import { FeatureList } from "./feature-list";
 import type { PricingCardProps } from "./interfaces";
+import { PricingCardCta } from "./pricing-card-cta";
 import { PricingCardPrice } from "./pricing-card-price";
 
-export function PricingCard({ plan, billingCycle }: PricingCardProps) {
+export function PricingCard({ plan, billingCycle, isCurrentPlan, ctaLabel, isCtaDisabled, onSelect }: PricingCardProps) {
   return (
     <GlassPanel elevated={plan.featured} brand={plan.featured} className="flex h-full flex-col overflow-hidden">
       <div className="flex flex-1 flex-col p-6">
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-xl font-semibold sm:text-2xl">{plan.name}</h3>
-          {plan.featured && <Badge variant="secondary">Most Popular</Badge>}
+          {isCurrentPlan ? (
+            <Badge variant="brand">Current plan</Badge>
+          ) : plan.featured ? (
+            <Badge variant="secondary">Most Popular</Badge>
+          ) : null}
         </div>
 
         <p className="mt-2 text-sm text-muted-foreground">{plan.description}</p>
@@ -29,14 +31,14 @@ export function PricingCard({ plan, billingCycle }: PricingCardProps) {
       </div>
 
       <div className="p-6 pt-0">
-        <Button
-          asChild
-          variant={plan.featured ? "brand" : "outline"}
-          size="model"
-          className="w-full"
-        >
-          <Link href="/signup">{plan.cta}</Link>
-        </Button>
+        <PricingCardCta
+          plan={plan}
+          billingCycle={billingCycle}
+          isCurrentPlan={isCurrentPlan}
+          ctaLabel={ctaLabel}
+          isCtaDisabled={isCtaDisabled}
+          onSelect={onSelect}
+        />
       </div>
 
       {plan.featured && (

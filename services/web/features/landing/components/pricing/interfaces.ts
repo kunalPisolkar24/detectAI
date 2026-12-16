@@ -32,4 +32,32 @@ export interface PricingCardPriceProps {
 export interface PricingCardProps {
   plan: PricingPlan;
   billingCycle: BillingCycle;
+  isCurrentPlan?: boolean;
+  ctaLabel?: string;
+  isCtaDisabled?: boolean;
+  onSelect?: (planId: string, billingCycle: BillingCycle) => void;
+}
+
+export interface PricingCardCtaProps {
+  plan: PricingPlan;
+  billingCycle: BillingCycle;
+  isCurrentPlan?: boolean;
+  ctaLabel?: string;
+  isCtaDisabled?: boolean;
+  onSelect?: (planId: string, billingCycle: BillingCycle) => void;
+}
+
+export interface PricingPlansProps {
+  stackedUntilLg?: boolean;
+  currentPlanId?: string;
+  ctaLabelForPlan?: (plan: PricingPlan) => string;
+  isCtaDisabledForPlan?: (plan: PricingPlan) => boolean;
+  onPlanSelect?: (planId: string, billingCycle: BillingCycle) => void;
+}
+
+export interface PricingProps {
+  currentPlanId?: string;
+  ctaLabelForPlan?: (plan: PricingPlan) => string;
+  isCtaDisabledForPlan?: (plan: PricingPlan) => boolean;
+  onPlanSelect?: (planId: string, billingCycle: BillingCycle) => void;
 }

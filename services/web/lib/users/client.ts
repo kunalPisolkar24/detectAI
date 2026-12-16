@@ -2,7 +2,7 @@ import { env } from "@/lib/config/env"
 import { createConnectClient } from "@/lib/connect/client"
 import { ConnectError } from "@/lib/connect/errors"
 
-import { AUTH_PROCEDURES, USER_PROCEDURES } from "./constants"
+import { AUTH_PROCEDURES, PAYMENT_PROCEDURES, USER_PROCEDURES } from "./constants"
 import type { LoginInput, RegisterInput, UpdateProfileInput } from "./interfaces"
 import { UsersServiceError } from "./errors"
 import type {
@@ -12,6 +12,8 @@ import type {
   ListLinkedAccountsResponse,
   OAuthSignInInput,
   SessionSummary,
+  Subscription,
+  SubscriptionResponse,
   Usage,
   UsageResponse,
   UsersServiceUser,
@@ -20,6 +22,7 @@ import { clientHeaders } from "./utils/client-headers"
 import { oauthBody } from "./utils/oauth-body"
 import { toCount } from "./utils/to-count"
 import { toLinkedAccounts } from "./utils/to-linked-accounts"
+import { toSubscription } from "./utils/to-subscription"
 
 const client = createConnectClient({
   baseUrl: env.users.url,
@@ -114,6 +117,16 @@ export async function getUsage(sessionId: string): Promise<Usage> {
     dailyLimit: toCount(usage.dailyLimit),
     premium: usage.premium ?? false,
   }
+}
+
+export async function getSubscription(sessionId: string): Promise<Subscription | null> {
+  const response = await call<{ subscription?: SubscriptionResponse }>(
+    `${PAYMENT_PROCEDURES}/GetSubscription`,
+    {},
+    { "X-Session-Id": sessionId },
+  )
+
+  return response.subscription ? toSubscription(response.subscription) : null
 }
 
 export function listSessions(

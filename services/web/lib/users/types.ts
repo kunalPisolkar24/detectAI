@@ -32,6 +32,46 @@ export type UsageResponse = {
   premium?: boolean
 }
 
+export type Subscription = {
+  id: string
+  status: string
+  priceId: string
+  customerId: string
+  environment: string
+  currencyCode: string
+  currentPeriodStart: string | null
+  currentPeriodEnd: string | null
+  nextBilledAt: string | null
+  scheduledAction: string | null
+  scheduledEffectiveAt: string | null
+  scheduledResumeAt: string | null
+  cancelRequestedAt: string | null
+  canceledAt: string | null
+  pausedAt: string | null
+  startedAt: string | null
+}
+
+// proto3 JSON omits empty fields, so the wire shape has absent strings
+// where Subscription has "" or null.
+export type SubscriptionResponse = {
+  id?: string
+  status?: string
+  priceId?: string
+  customerId?: string
+  environment?: string
+  currencyCode?: string
+  currentPeriodStart?: string
+  currentPeriodEnd?: string
+  nextBilledAt?: string
+  scheduledAction?: string
+  scheduledEffectiveAt?: string
+  scheduledResumeAt?: string
+  cancelRequestedAt?: string
+  canceledAt?: string
+  pausedAt?: string
+  startedAt?: string
+}
+
 export type SessionSummary = {
   id: string
   createdAt?: string

@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
 
+import { UpgradeView } from "@/features/upgrade/components/upgrade-view"
+
 export const metadata: Metadata = {
   title: "Upgrade | Detect AI",
   description: "Upgrade your Detect AI plan",
@@ -7,8 +9,8 @@ export const metadata: Metadata = {
 
 export default function UpgradePage() {
   return (
-    <main className="flex flex-1 items-center justify-center">
-      <p className="text-sm text-muted-foreground">Upgrading is coming soon.</p>
+    <main className="flex-1 overflow-y-auto">
+      <UpgradeView />
     </main>
   )
 }
