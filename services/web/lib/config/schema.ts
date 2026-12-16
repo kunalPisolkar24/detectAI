@@ -9,6 +9,9 @@ export const envTypeSchema = z.enum(["dev", "prod"]).default("dev")
 export const publicSchema = z.object({
   envType: envTypeSchema,
   siteKey: z.string().min(1),
+  paddleClientToken: z.string().default(""),
+  paddleMonthlyPriceId: z.string().default(""),
+  paddleYearlyPriceId: z.string().default(""),
 })
 
 export const serverSchema = z.object({
@@ -27,7 +30,13 @@ export const serverSchema = z.object({
 export function parsePublicEnv(raw: RawPublicEnv): PublicConfig {
   const envType = envTypeSchema.parse(raw.envType)
 
-  return publicSchema.parse({ envType, siteKey: raw.siteKey })
+  return publicSchema.parse({
+    envType,
+    siteKey: raw.siteKey,
+    paddleClientToken: raw.paddleClientToken ?? "",
+    paddleMonthlyPriceId: raw.paddleMonthlyPriceId ?? "",
+    paddleYearlyPriceId: raw.paddleYearlyPriceId ?? "",
+  })
 }
 
 export function parseServerEnv(raw: RawServerEnv, vercelEnv?: string): ServerConfig {

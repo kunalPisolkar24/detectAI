@@ -9,12 +9,17 @@ import { useUsage } from "@/features/settings/hooks/use-usage"
 import { ComingSoonNote } from "@/features/upgrade/components/coming-soon-note"
 import { UpgradeHeader } from "@/features/upgrade/components/upgrade-header"
 import { FREE_PLAN_ID, UPGRADE_TEXT } from "@/features/upgrade/constants"
+import { usePaddleCheckout } from "@/features/upgrade/hooks/use-paddle-checkout"
+import { checkoutCtaState } from "@/features/upgrade/utils/checkout-cta"
 
 const SHELL_CLASS = "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
 
 export function UpgradeView() {
   const router = useRouter()
   const { usage, isPending, error, refetch } = useUsage()
+  const checkout = usePaddleCheckout({
+    onActivated: () => router.replace("/chat"),
+  })
 
   useEffect(() => {
     if (usage?.premium) router.replace("/chat")
@@ -49,10 +54,13 @@ export function UpgradeView() {
       <PricingPlans
         stackedUntilLg
         currentPlanId={FREE_PLAN_ID}
-        ctaLabelForPlan={() => UPGRADE_TEXT.comingSoon}
-        isCtaDisabledForPlan={() => true}
+        ctaLabelForPlan={(plan) => checkoutCtaState(plan, checkout.status).label}
+        isCtaDisabledForPlan={(plan) => checkoutCtaState(plan, checkout.status).disabled}
+        onPlanSelect={(planId, billingCycle) => {
+          void checkout.openCheckout(planId, billingCycle)
+        }}
       />
-      <ComingSoonNote />
+      {checkout.status === "unconfigured" ? <ComingSoonNote /> : null}
     </div>
   )
 }

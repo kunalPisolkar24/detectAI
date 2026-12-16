@@ -22,6 +22,6 @@ export function useSubscription() {
     subscription: query.data ?? null,
     isPending: query.isPending,
     error: query.error,
-    refetch: () => void query.refetch(),
+    refetch: query.refetch,
   }
 }

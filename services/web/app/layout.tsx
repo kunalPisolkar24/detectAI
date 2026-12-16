@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { inter, merriweather, teko } from "@/lib/fonts";
 import { MotionProvider } from "@/providers/motion-provider";
@@ -24,7 +25,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <MotionProvider>
             <QueryProvider>
               <SessionProvider>
-                <TooltipProvider>{children}</TooltipProvider>
+                <TooltipProvider>
+                  {children}
+                  <Toaster />
+                </TooltipProvider>
               </SessionProvider>
             </QueryProvider>
           </MotionProvider>
