@@ -58,7 +58,7 @@ export function PaymentMethodCard() {
         <div className="mt-4 space-y-4">
           {details ? (
             <div className="flex items-center gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
                 <CreditCard className="size-5" aria-hidden="true" />
               </span>
               <div>
@@ -70,7 +70,7 @@ export function PaymentMethodCard() {
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3 py-4 text-center">
-              <span className="flex size-10 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
                 <CreditCard className="size-5" aria-hidden="true" />
               </span>
               <p className="max-w-sm text-sm text-muted-foreground">No payment method on file.</p>
