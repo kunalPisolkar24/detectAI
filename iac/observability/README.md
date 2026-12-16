@@ -25,7 +25,7 @@ Publishing runs in the Orbit TUI from the repo root — plane `floci`, component
 and session actions live in the same UI):
 
 ```bash
-make -C tools/orbit run
+orbit
 ```
 
 CI runs the offline gate on every pull request to `main`/`staging` (`.github/workflows/observability.yaml`).

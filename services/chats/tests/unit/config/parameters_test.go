@@ -86,7 +86,7 @@ func TestParametersAdapterFailsLoudOnAPIErrors(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `could not read the SSM path "/detectai/chats/"`) {
 		t.Errorf("err = %v, want the SSM read failure naming the path", err)
 	}
-	if !strings.Contains(err.Error(), "go run ./cmd/orbit apply --plane <floci|aws> chats-secrets") {
+	if !strings.Contains(err.Error(), "orbit apply --plane <floci|aws> chats-secrets") {
 		t.Errorf("err = %v, want the apply fix hint", err)
 	}
 }

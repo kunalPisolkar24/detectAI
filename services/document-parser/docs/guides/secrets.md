@@ -49,12 +49,12 @@ graph LR
 
 ## Provisioning (prod)
 
-Seeded from `infra/environments/.env` via Orbit directly (no make wrapper). From repo-root `tools/orbit/`:
+Seeded from `infra/environments/.env` via Orbit directly (no make wrapper). From the repo root:
 
 ```sh
-go run ./cmd/orbit check --plane floci                          # validate .env, preview — no terraform, no AWS
-go run ./cmd/orbit plan --plane floci document-parser-secrets   # terraform plan
-go run ./cmd/orbit apply --plane floci document-parser-secrets  # apply (auto on emulator, --yes on real AWS)
+orbit check --plane floci                          # validate .env, preview — no terraform, no AWS
+orbit plan --plane floci document-parser-secrets   # terraform plan
+orbit apply --plane floci document-parser-secrets  # apply (auto on emulator, --yes on real AWS)
 ```
 
 The seeded payload is one JSON object: `{"API_KEY": "…", "NEW_RELIC_LICENSE_KEY": "…"}`. Prod boot reads the whole blob at once; blob and SSM planes must be disjoint — a key on both fails boot. Full flow: [Infrastructure](infrastructure.md).

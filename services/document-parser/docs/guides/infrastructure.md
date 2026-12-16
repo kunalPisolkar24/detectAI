@@ -1,6 +1,6 @@
 # Infrastructure
 
-Provisioning for what the app reads at boot: one Secrets Manager blob + SSM parameters. No IAM resources, no app deployment. Driver: Orbit (`tools/orbit/`, component `document-parser-secrets` in repo-root `orbit.yaml`) against the shared stack `iac/config/terraform/`. Runtime handling of the key: [Secrets](secrets.md).
+Provisioning for what the app reads at boot: one Secrets Manager blob + SSM parameters. No IAM resources, no app deployment. Driver: Orbit (the external stack driver, component `document-parser-secrets` in repo-root `orbit.yaml`) against the shared stack `iac/config/terraform/`. Runtime handling of the key: [Secrets](secrets.md).
 
 ## What the stack creates
 
@@ -27,7 +27,7 @@ Role `detectai-document-parser-seeder`, created on demand by carrier verbs (out-
 
 - `service_secrets` policy (`orbit.yaml`): state-bucket lifecycle, secret + SSM write/read.
 - Trust: your ambient caller, auto-detected (`aws sts get-caller-identity` under personal credentials; an assumed-role session reduces to its base role and cannot derive an MFA device — the verb dies asking for IAM-user credentials).
-- Carrier verbs assume it with your MFA code for a 12-hour session and inject the temporary credential triplet as env vars (outranks local profiles; nothing written to `~/.aws`). Cached under `~/.local/share/orbit/detectai/sessions/`; from `tools/orbit/`, `go run ./cmd/orbit session clear|refresh --plane <plane> document-parser-secrets` drops/re-mints it, so plan → apply prompts once.
+- Carrier verbs assume it with your MFA code for a 12-hour session and inject the temporary credential triplet as env vars (outranks local profiles; nothing written to `~/.aws`). Cached under `~/.local/share/orbit/detectai/sessions/`; from the repo root, `orbit session clear|refresh --plane <plane> document-parser-secrets` drops/re-mints it, so plan → apply prompts once.
 - Before every session resolve, the role is created if missing and reconciled (trust re-anchored, 12 h cap, policy re-attached on drift). A converged role passes silently.
 - Teardown of the role (`--drop-seeder`) runs on personal credentials — a role cannot assume itself.
 
@@ -71,13 +71,12 @@ Validation is layered on purpose: Orbit checks input (component length/`required
 
 ## First-time setup
 
-From repo-root `tools/orbit/`:
+From the repo root:
 
 ```sh
-cd tools/orbit   # from repo root; the .env lives at services/document-parser/infra/environments/.env
-go run ./cmd/orbit check --plane floci                          # validate .env, preview — no terraform, no AWS
-go run ./cmd/orbit plan --plane floci document-parser-secrets   # plan against the selected plane
-go run ./cmd/orbit apply --plane floci document-parser-secrets  # apply + verify (auto on emulator, --yes on real AWS)
+orbit check --plane floci                          # validate .env, preview — no terraform, no AWS
+orbit plan --plane floci document-parser-secrets   # plan against the selected plane
+orbit apply --plane floci document-parser-secrets  # apply + verify (auto on emulator, --yes on real AWS)
 ```
 
 Create the env file first, from `services/document-parser/`: `make env`, then set a real `API_KEY`.
@@ -87,7 +86,7 @@ No bootstrap step: the first carrier verb creates the state bucket (`detectai-do
 ## Verify after apply
 
 ```sh
-go run ./cmd/orbit verify --plane floci document-parser-secrets
+orbit verify --plane floci document-parser-secrets
 ```
 
 Reads the live plane (SSM prefix, paginated; secret status + blob) and matches it against `infra/environments/.env`. No values print — rows carry lengths and short SHA-256 fingerprints:
@@ -103,7 +102,7 @@ Unseeded extras are listed as notes; missing or fingerprint-different expected k
 
 ## Teardown
 
-Run from `tools/orbit/`:
+Run from the repo root:
 
 | Command | Removes | Keeps |
 |---------|---------|-------|
@@ -121,11 +120,11 @@ Run from `tools/orbit/`:
 - Emulator S3/Secrets data is in-memory and can vanish on container restart. Any terraform verb recreates the bucket, so a bare `orbit apply` rebuilds the plane (Orbit also snapshots ledgers under `~/.local/share/orbit/detectai/state/` and restores them on the emulator).
 - Real AWS needs Terraform ≥ 1.10 (`use_lockfile` backend flag).
 - Terraform state stores `secret_string` in plaintext — keep the prod bucket versioned, encrypted, access-restricted.
-- Full CLI: `go run ./cmd/orbit --help` from `tools/orbit` (`plan`/`apply`/`verify`/`destroy`/`state`/`session`/`drop-seeder`), used directly — no make wrapper.
+- Full CLI: `orbit --help` from the repo root (`plan`/`apply`/`verify`/`destroy`/`state`/`session`/`drop-seeder`), used directly — no make wrapper.
 
 ## Testing the stack
 
 - `terraform test` in `iac/config/terraform/` (mocked AWS provider): slug drives the secret name and `/detectai/<slug>/` SSM prefix; seeded parameters land on the service prefix; unset SSM map seeds nothing.
-- `go test ./...` in `tools/orbit`: driver suite, incl. manifest integration tests pinning stacks to `iac/`.
+- Driver suite: `go test ./...` in the [orbit repo](https://github.com/kunalPisolkar24/orbit); its repository integration tests validate the consuming project's manifest when run from such a checkout.
 
 Next: [Secrets](secrets.md) · [Make Commands](../reference/make.md) · [iac/config README](../../../../iac/config/README.md).

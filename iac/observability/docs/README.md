@@ -75,7 +75,7 @@ and the state popup covers backup/restore/recover plus session upkeep scoped
 to this stack.
 
 ```bash
-make -C tools/orbit run
+orbit
 ```
 
 ## Related Files

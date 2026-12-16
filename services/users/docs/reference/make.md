@@ -13,7 +13,7 @@ graph LR
     RUN --> TEST["make test"]
     TEST --> END(["end: verified locally"])
     TEST -.->|"stress a running stack"| LOAD["make load-env<br/>then load-test / load-e2e"] --> END
-    TEST -.->|"provision the secrets plane"| AWS["orbit check → plan → apply<br/>users-secrets (tools/orbit)"] --> END
+    TEST -.->|"provision the secrets plane"| AWS["orbit check → plan → apply<br/>users-secrets (orbit)"] --> END
 ```
 
 Main line step by step: [Quick Start](../getting-started/quickstart.md). Secrets are **not** make targets — Orbit only ([Secrets](../guides/secrets.md)).

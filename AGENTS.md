@@ -13,7 +13,7 @@ Monorepo. Stay inside the component you were asked to change.
 - `services/document-parser` — Python FastAPI text extraction (`app/`)
 - `services/workers` — TypeScript background workers (`src/modules`, `src/shared`)
 - `iac/infra/terraform` — AWS infrastructure as code (shared fabrics, observability and per-service config stacks live under `iac/`)
-- `tools/orbit` — the stack driver (manifest at repo-root `orbit.yaml`): drives the `iac/` stacks — shared fabrics, per-service config planes, and observability
+- `orbit.yaml` (repo root) — declarative stack manifest driven by the external Orbit binary (`github.com/kunalPisolkar24/orbit`; install with `go install github.com/kunalPisolkar24/orbit/cmd/orbit@v0.1.0`): drives the `iac/` stacks — shared fabrics, per-service config planes, and observability
 
 Do not cross service boundaries or share code between services except through explicit APIs or contracts.
 

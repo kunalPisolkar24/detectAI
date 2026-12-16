@@ -10,7 +10,7 @@ graph LR
     RUN --> TEST["make test"]
     TEST --> END(["end: verified locally"])
     TEST -.->|"stress a running stack"| LOAD["make load-test<br/>or load-e2e"] --> END
-    TEST -.->|"provision AWS reads"| AWS["orbit check → plan → apply<br/>(tools/orbit)"] --> END
+    TEST -.->|"provision AWS reads"| AWS["orbit check → plan → apply<br/>(orbit)"] --> END
 ```
 
 Main line step by step: [Quick Start](../getting-started/quickstart.md).

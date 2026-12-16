@@ -41,7 +41,7 @@ graph TB
 
 ## Provisioning (Orbit, never bare terraform)
 
-Driven from `tools/orbit` against the shared config stack in `iac/config/terraform`. `--plane floci|aws` selects the target (default `floci`); component `users-secrets` (stack `users`, layer `secrets` in `orbit.yaml`).
+Driven by the `orbit` binary from the repo root against the shared config stack in `iac/config/terraform`. `--plane floci|aws` selects the target (default `floci`); component `users-secrets` (stack `users`, layer `secrets` in `orbit.yaml`).
 
 | Verb | What it does |
 |------|--------------|
@@ -55,10 +55,9 @@ Driven from `tools/orbit` against the shared config stack in `iac/config/terrafo
 | `drop-seeder --yes` | detach the seeder policy, delete the role |
 
 ```sh
-cd tools/orbit
-go run ./cmd/orbit check --plane floci
-go run ./cmd/orbit apply --plane floci users-secrets
-go run ./cmd/orbit verify --plane floci users-secrets
+orbit check --plane floci
+orbit apply --plane floci users-secrets
+orbit verify --plane floci users-secrets
 ```
 
 There are no secrets make targets. The error hints in the prod config code name this Orbit command.

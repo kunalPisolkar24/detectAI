@@ -15,6 +15,7 @@ Repo-root `orbit.yaml` is the declaration. The CLI plans and applies it per plan
 - Receipts never print secret values — lengths and fingerprints only.
 - Real-AWS verbs ride the stack's `<project>-<stack>-seeder` role, created on demand, MFA-gated, session cached. State buckets are likewise created on demand. No bootstrap step exists in any IaC root.
 - `orbit.yaml` is in this repo; the driver code is not. Document and rely on the CLI surface only.
+- The `orbit` binary is external. If it is not found on `PATH`, install it with `go install github.com/kunalPisolkar24/orbit/cmd/orbit@v0.1.0` (requires `~/go/bin` on `PATH`); never build or run the driver from a source path inside this repo.
 
 ## Map
 

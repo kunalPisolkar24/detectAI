@@ -5,7 +5,7 @@ This guide deploys every New Relic dashboard and alert from a fresh checkout. It
 ## Prerequisites
 
 - **Terraform 1.9+** — `terraform -version`
-- **Orbit** (`make -C tools/orbit build`, or `make -C tools/orbit run`) — it drives every live command; publishing happens in its TUI from the repo root
+- **Orbit** (install: `go install github.com/kunalPisolkar24/orbit/cmd/orbit@v0.1.0`; run `orbit` from the repo root) — it drives every live command; publishing happens in its TUI from the repo root
 - **A New Relic User API key** (`NRAK-...`) — from New Relic under *API keys*. The ingest license key that apps send telemetry with is a different credential and will be rejected
 - **Floci running** (`make floci-up` in the repo root) — only if you apply against the emulator plane
 
@@ -37,7 +37,7 @@ All four targets are local: formatting, validation, and the mocked Terraform tes
 From the repo root:
 
 ```bash
-make -C tools/orbit run
+orbit
 ```
 
 In the TUI, pick plane `floci` and the `observability` component, then run **check**. Orbit validates `envs/.env` (the key must be a user `NRAK-...` key), resolves the account name over New Relic's GraphQL, and the state popup reports the state ledger plus available snapshots. A valid-looking key from the wrong account fails here instead of poisoning a plan. On real AWS, Orbit rides the stack's seeder role (`detectai-observability-seeder`, created on demand) so commands never use your personal keys to write state.

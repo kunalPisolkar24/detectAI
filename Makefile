@@ -222,8 +222,9 @@ prod-up: validate-env ensure-prod-env guard-prod network check-database-url
 	fi
 	@if [ "$(WITH_SEED)" = "1" ]; then \
 		if [ "$(ENV)" = "prod" ] && [ "$(CONFIRM_PROD)" != "1" ]; then echo "Refusing: ENV=prod WITH_SEED=1 needs CONFIRM_PROD=1"; exit 1; fi; \
+		if ! command -v orbit >/dev/null 2>&1; then echo "Refusing: orbit binary not found — install: go install github.com/kunalPisolkar24/orbit/cmd/orbit@v0.1.0"; exit 1; fi; \
 		orbit_plane=floci; [ "$(ENV)" = "prod" ] && orbit_plane=aws; \
-		(cd tools/orbit && go run ./cmd/orbit apply --plane $$orbit_plane --yes chats document-parser inference payment-webhook users scheduler workers) || exit $$?; \
+		orbit apply --plane $$orbit_plane --yes chats document-parser inference payment-webhook users scheduler workers || exit $$?; \
 	fi
 	@echo "ai-service mode: $(GPU_MODE) (GPU=1 force GPU, GPU=0 force CPU) ENV=$(ENV)"
 	@if [ "$(ENV)" = "floci" ]; then \
@@ -417,6 +418,6 @@ floci-verify:
 		if aws --endpoint-url "$$EP" --region "$$R" secretsmanager describe-secret --secret-id "$$s" >/dev/null 2>&1; then \
 			echo "  ok  $$s"; \
 		else \
-			echo "  MISSING $$s  (seed via Orbit — make -C tools/orbit run)"; \
+			echo "  MISSING $$s  (seed via Orbit — run orbit from the repo root)"; \
 		fi; \
 	done

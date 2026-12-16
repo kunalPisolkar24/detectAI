@@ -46,11 +46,10 @@ Never log a secret value or the `USERS_API_KEY`. Do not add a second carrier (`A
 The `scheduler-secrets` component (`orbit.yaml`) seeds the Secrets Manager blob + SSM tree from `services/scheduler/infra/environments/.env`, via `iac/config/terraform`. Drive it through Orbit only — never bare `terraform` against `iac/config`:
 
 ```sh
-cd tools/orbit
-go run ./cmd/orbit check --plane floci                            # validate values files, no terraform
-go run ./cmd/orbit plan --plane floci scheduler-secrets
-go run ./cmd/orbit apply --plane floci scheduler-secrets          # apply + verify (--yes on real AWS)
-go run ./cmd/orbit verify --plane floci scheduler-secrets         # live plane vs files (fingerprints only)
+orbit check --plane floci                            # validate values files, no terraform
+orbit plan --plane floci scheduler-secrets
+orbit apply --plane floci scheduler-secrets          # apply + verify (--yes on real AWS)
+orbit verify --plane floci scheduler-secrets         # live plane vs files (fingerprints only)
 ```
 
 `--plane floci|aws` (default floci). Seeded keys (env-named):

@@ -52,7 +52,7 @@ func TestProdSourceFailsOnCollisions(t *testing.T) {
 			&fakePlane{values: map[string]string{"new_relic_license_key": "ssm-copy"}},
 			&fakePlane{values: map[string]string{"NEW_RELIC_LICENSE_KEY": "blob-value"}},
 		)
-		want := "config: key(s) seeded on both planes: new_relic_license_key; the secrets blob and the SSM prefix are disjoint by contract — remove the duplicates and re-apply (from tools/orbit: go run ./cmd/orbit apply --plane <floci|aws> chats-secrets)"
+		want := "config: key(s) seeded on both planes: new_relic_license_key; the secrets blob and the SSM prefix are disjoint by contract — remove the duplicates and re-apply (from the repo root: orbit apply --plane <floci|aws> chats-secrets)"
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v, want the disjointness failure", err)
 		}

@@ -1,6 +1,6 @@
 # Secrets
 
-Prod never reads secrets from files in the image. The `inference-secrets` component in repo-root `orbit.yaml` declares what is seeded; Orbit (the stack driver in `tools/orbit`) provisions it; the running process resolves it through boto3 adapters at boot. SSM here is AWS Systems Manager Parameter Store.
+Prod never reads secrets from files in the image. The `inference-secrets` component in repo-root `orbit.yaml` declares what is seeded; Orbit (the external stack driver) provisions it; the running process resolves it through boto3 adapters at boot. SSM here is AWS Systems Manager Parameter Store.
 
 ## The declaration
 
@@ -24,15 +24,14 @@ At least 16 characters is required for `API_KEY` always, and for `NEW_RELIC_LICE
 
 ## Provisioning with Orbit
 
-All verbs go through Orbit from `tools/orbit`, against the shared config stack in `iac/config/terraform`:
+All verbs go through the `orbit` binary from the repo root, against the shared config stack in `iac/config/terraform`:
 
 ```sh
-cd tools/orbit
-go run ./cmd/orbit check --plane floci          # validate values and preview the plane (takes no target, runs no terraform)
-go run ./cmd/orbit plan --plane floci inference-secrets
-go run ./cmd/orbit apply --plane floci inference-secrets   # apply + verify; --yes required on the aws plane
-go run ./cmd/orbit verify --plane floci inference-secrets  # compare fingerprints
-go run ./cmd/orbit session clear --plane floci inference-secrets  # drop the cached carrier session
+orbit check --plane floci          # validate values and preview the plane (takes no target, runs no terraform)
+orbit plan --plane floci inference-secrets
+orbit apply --plane floci inference-secrets   # apply + verify; --yes required on the aws plane
+orbit verify --plane floci inference-secrets  # compare fingerprints
+orbit session clear --plane floci inference-secrets  # drop the cached carrier session
 ```
 
 `apply` verifies the seeded keys as part of the run. The seeder assumes a carrier role and prompts for MFA when needed. Never run a bare `terraform init/apply` against `iac/config/terraform` for this — Orbit owns that stack. Never commit `.env` files or credentials; the only declaration in git is the `inference-secrets` component in `orbit.yaml`.

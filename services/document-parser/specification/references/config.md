@@ -176,7 +176,7 @@ sequenceDiagram
 | `api_key` absent or shorter than 16 chars | **boot fails** at `Settings.from_provider` (requirements.md) |
 | Key in both the secrets blob and SSM | **boot fails** — planes are disjoint by seeding contract; remove the duplicate, re-apply |
 | SecureString under the SSM config prefix | **boot fails** — the config plane holds plain String entries only |
-| Secret missing / access denied / bad blob shape | `ConfigFetchError` naming the stack and the fix (from `tools/orbit`: `go run ./cmd/orbit apply --plane <floci\|aws> document-parser-secrets`) |
+| Secret missing / access denied / bad blob shape | `ConfigFetchError` naming the stack and the fix (from `orbit`: `orbit apply --plane <floci\|aws> document-parser-secrets`) |
 | `ENV_TYPE=prod`, `AWS_REGION` unset | `ConfigFetchError` naming the var — fail fast |
 | Extra seeded keys the model does not declare | ignored (the consume-first rule keeps adding fields a zero-source change) |
 | dev flick | process env over `infra/environments/.env`; values identical to the pre-plane behavior |

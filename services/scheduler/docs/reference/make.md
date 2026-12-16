@@ -11,7 +11,7 @@ graph LR
     RUN --> TEST["make test / make coverage-check"]
     TEST --> DOCKER["make docker-build + docker-up"]
     DOCKER --> END(["end"])
-    TEST -.->|"provision the prod planes"| AWS["orbit check → plan → apply<br/>scheduler-secrets (tools/orbit)"] --> END
+    TEST -.->|"provision the prod planes"| AWS["orbit check → plan → apply<br/>scheduler-secrets (orbit)"] --> END
 ```
 
 Secrets are **not** make targets — Orbit only ([Secrets](../guides/secrets.md)).

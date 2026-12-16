@@ -1,6 +1,6 @@
 """The prod plane through the seeded floci emulator, exactly as
-`go run ./cmd/orbit apply --plane floci document-parser-secrets` (from
-tools/orbit) seeds it: the round-trip proof that everything seeding
+`orbit apply --plane floci document-parser-secrets` (from the repo
+root) seeds it: the round-trip proof that everything seeding
 wrote comes back out of the real AWS-shaped planes — and skips (not fails)
 when the emulator is down. Secret values never echo; failures name the key.
 """

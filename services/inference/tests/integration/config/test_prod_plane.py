@@ -1,5 +1,5 @@
 """The prod plane through the seeded floci emulator, exactly as
-`go run ./cmd/orbit apply --plane floci inference-secrets` (from tools/orbit)
+`orbit apply --plane floci inference-secrets` (from the repo root)
 seeds it: the round-trip proof that everything seeding wrote comes back out
 of the real AWS-shaped planes — and skips (not fails) when the emulator is
 down. Secret values never echo; failures name the key.
@@ -89,8 +89,8 @@ def test_the_prod_plane_reads_the_seeded_floci_planes(
         # A running emulator with no seeded plane is the same prerequisite gap
         # as a down one: the test proves the plane round-trip, not the seeding.
         pytest.skip(
-            "floci plane not seeded (from tools/orbit: "
-            f"go run ./cmd/orbit apply --plane floci inference-secrets): {error}"
+            "floci plane not seeded (from the repo root: "
+            f"orbit apply --plane floci inference-secrets): {error}"
         )
 
     for name in _SECRET_NAMES:

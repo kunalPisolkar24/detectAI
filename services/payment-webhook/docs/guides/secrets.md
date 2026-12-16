@@ -42,11 +42,10 @@ Never log a secret, signature value, or request body. Do not add a second carrie
 The `payment-webhook-secrets` component (`orbit.yaml`) seeds the Secrets Manager blob + SSM tree from `services/payment-webhook/infra/environments/.env`, via `iac/config/terraform`. Drive it through Orbit only — never bare `terraform` against `iac/config`:
 
 ```sh
-cd tools/orbit
-go run ./cmd/orbit check --plane floci                                # validate values files, no terraform
-go run ./cmd/orbit plan --plane floci payment-webhook-secrets
-go run ./cmd/orbit apply --plane floci payment-webhook-secrets        # apply + verify (--yes on real AWS)
-go run ./cmd/orbit verify --plane floci payment-webhook-secrets       # live plane vs files (fingerprints only)
+orbit check --plane floci                                # validate values files, no terraform
+orbit plan --plane floci payment-webhook-secrets
+orbit apply --plane floci payment-webhook-secrets        # apply + verify (--yes on real AWS)
+orbit verify --plane floci payment-webhook-secrets       # live plane vs files (fingerprints only)
 ```
 
 `--plane floci|aws` (default floci). Seeded blob keys (env-named): `PADDLE_WEBHOOK_SECRET`, `NEW_RELIC_LICENSE_KEY`. SSM keys: `PORT`, `DRAIN_TIMEOUT`, `MAX_BODY_BYTES`, `QUEUE_URL`, `PUBLISH_BUDGET`, `OTEL_*` — the two planes are disjoint; a key in both fails boot (see [Configuration](../getting-started/configuration.md)). Optional `SECRET_RECOVERY_WINDOW` in the values file sets the AWS secret recovery window (Orbit-level, not service config). Full annotation: [config spec](../../specification/references/config.md).

@@ -36,6 +36,6 @@ class ProdConfig(_DictConfig):
             raise ConfigError(
                 f"key(s) seeded on both planes: {names}; the secrets blob and the SSM prefix "
                 "are disjoint by contract — remove the duplicates and re-apply "
-                "(from tools/orbit: go run ./cmd/orbit apply --plane <plane> inference-secrets)"
+                "(from the repo root: orbit apply --plane <plane> inference-secrets)"
             )
         super().__init__("prod", {**blob, **ssm})

@@ -10,7 +10,7 @@ graph LR
     ENV --> RUN["make run<br/>or make docker-build + docker-up"]
     RUN --> TEST["make test"]
     TEST --> END(["end: verified locally"])
-    TEST -.->|"provision the secrets plane"| AWS["orbit check → plan → apply<br/>workers-secrets (tools/orbit)"] --> END
+    TEST -.->|"provision the secrets plane"| AWS["orbit check → plan → apply<br/>workers-secrets (orbit)"] --> END
 ```
 
 Main line step by step: [Quick Start](../getting-started/quickstart.md). Secrets are **not** make targets — Orbit only ([Secrets](../guides/secrets.md)).
