@@ -3,15 +3,36 @@
 import dynamic from "next/dynamic"
 
 import { ErrorPill } from "@/components/ui/error-pill"
-import { PaymentMethodCard } from "@/features/settings/components/billing/payment-method-card"
-import { PlanCard } from "@/features/settings/components/billing/plan-card"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  PaymentMethodCard,
+  PaymentMethodCardSkeleton,
+} from "@/features/settings/components/billing/payment-method-card"
+import { PlanCard, PlanCardSkeleton } from "@/features/settings/components/billing/plan-card"
 import { SettingsSection } from "@/features/settings/components/layout/settings-section"
 import { useBillingSection } from "@/features/settings/hooks/use-billing-section"
 
 function TransactionHistoryPlaceholder() {
   return (
-    <div className="flex min-h-64 items-center justify-center rounded-xl border bg-card p-6">
-      <p className="text-sm text-muted-foreground">Loading transactions...</p>
+    <div aria-hidden="true" className="min-h-64 rounded-xl border bg-card p-4 lg:p-6">
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Skeleton className="h-5 w-44 max-w-full" />
+          <Skeleton className="h-4 w-60 max-w-full" />
+        </div>
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full lg:w-44" />
+        <div className="space-y-3 rounded-md border p-4">
+          {[1, 2, 3].map((row) => (
+            <div key={row} className="flex items-center gap-4">
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="size-8 shrink-0" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
@@ -40,7 +61,17 @@ export function BillingSection() {
     <SettingsSection title="Billing" description="Your current plan and usage.">
       <div className="space-y-6">
         {isPending ? (
-          <p className="text-sm text-muted-foreground">Loading billing...</p>
+          <>
+            <p role="status" className="sr-only">
+              Loading billing...
+            </p>
+            <div aria-hidden="true">
+              <PlanCardSkeleton />
+            </div>
+            <div aria-hidden="true">
+              <PaymentMethodCardSkeleton />
+            </div>
+          </>
         ) : error || !usage ? (
           <ErrorPill onRetry={refetch} isRetrying={isRefetching}>
             Unable to load billing details.

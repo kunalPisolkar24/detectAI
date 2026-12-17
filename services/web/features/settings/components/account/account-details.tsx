@@ -5,6 +5,7 @@ import { BadgeCheck, CircleAlert } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { DetailCard } from "@/components/ui/detail-card"
 import { ErrorPill } from "@/components/ui/error-pill"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useMe } from "@/features/settings/hooks/use-me"
 import { formatDate } from "@/features/settings/utils/format-date"
 
@@ -15,7 +16,19 @@ export function AccountDetails() {
     <div className="space-y-3">
       <h3 className="text-base font-semibold">Account details</h3>
       {isPending ? (
-        <p className="text-sm text-muted-foreground">Loading account details...</p>
+        <>
+          <p role="status" className="sr-only">
+            Loading account details...
+          </p>
+          <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2">
+            <DetailCard label="Email">
+              <Skeleton className="h-4 w-48 max-w-full" />
+            </DetailCard>
+            <DetailCard label="Member since">
+              <Skeleton className="h-4 w-28 max-w-full" />
+            </DetailCard>
+          </div>
+        </>
       ) : error || !user ? (
         <ErrorPill onRetry={refetch} isRetrying={isFetching}>
           Unable to load account details.

@@ -3,6 +3,7 @@
 import { Loader2 } from "lucide-react"
 
 import { ErrorPill } from "@/components/ui/error-pill"
+import { Skeleton } from "@/components/ui/skeleton"
 import { INVOICE_DOWNLOAD_ERROR } from "@/features/settings/hooks/constants"
 import { useTransactionHistory } from "@/features/settings/hooks/use-transaction-history"
 
@@ -10,6 +11,27 @@ import { TransactionEmptyState } from "./transaction-empty-state"
 import { TransactionFilters as TransactionFiltersBar } from "./transaction-filters"
 import { TransactionPagination } from "./transaction-pagination"
 import { TransactionsTable } from "./transactions-table"
+
+function TransactionsTableSkeleton() {
+  return (
+    <div aria-hidden="true" className="overflow-hidden rounded-md border">
+      <div className="flex items-center gap-4 border-b px-4 py-3">
+        <Skeleton className="h-3 flex-1" />
+        <Skeleton className="h-3 flex-1" />
+        <Skeleton className="h-3 flex-1" />
+        <Skeleton className="h-3 w-10 shrink-0" />
+      </div>
+      {[1, 2, 3, 4].map((row) => (
+        <div key={row} className="flex items-center gap-4 border-b px-4 py-3.5 last:border-b-0">
+          <Skeleton className="h-4 flex-1" />
+          <Skeleton className="h-5 flex-1" />
+          <Skeleton className="h-4 flex-1" />
+          <Skeleton className="size-8 shrink-0" />
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function TransactionHistory() {
   const {
@@ -81,7 +103,12 @@ export function TransactionHistory() {
             onAction={onResetFilters}
           />
         ) : isPending ? (
-          <p className="text-sm text-muted-foreground">Loading transactions...</p>
+          <>
+            <p role="status" className="sr-only">
+              Loading transactions...
+            </p>
+            <TransactionsTableSkeleton />
+          </>
         ) : error ? (
           <ErrorPill onRetry={refetch} isRetrying={isRefetching}>
             Unable to load transactions.

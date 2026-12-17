@@ -4,19 +4,47 @@ import { CreditCard } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { ErrorPill } from "@/components/ui/error-pill"
+import { Skeleton } from "@/components/ui/skeleton"
 import { usePaymentMethodCard } from "@/features/settings/hooks/use-payment-method-card"
 import { publicEnv } from "@/lib/config/public-env"
+
+export function PaymentMethodCardSkeleton() {
+  return (
+    <div className="rounded-xl border bg-card p-6">
+      <Skeleton className="h-5 w-36" />
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        <Skeleton className="size-10 shrink-0" />
+        <div className="min-w-0 flex-1 basis-48 space-y-2">
+          <Skeleton className="h-4 w-44 max-w-full" />
+          <Skeleton className="h-4 w-32 max-w-full" />
+        </div>
+        <Skeleton className="h-9 w-20" />
+      </div>
+    </div>
+  )
+}
 
 export function PaymentMethodCard() {
   const { details, isPending, error, refetch, isRefetching, canUpdate, status, openUpdate } =
     usePaymentMethodCard()
 
+  if (isPending) {
+    return (
+      <>
+        <p role="status" className="sr-only">
+          Loading payment method...
+        </p>
+        <div aria-hidden="true">
+          <PaymentMethodCardSkeleton />
+        </div>
+      </>
+    )
+  }
+
   return (
     <div className="rounded-xl border bg-card p-6">
       <h3 className="text-base font-semibold">Payment method</h3>
-      {isPending ? (
-        <p className="mt-4 text-sm text-muted-foreground">Loading payment method...</p>
-      ) : error ? (
+      {error ? (
         <div className="mt-4">
           <ErrorPill onRetry={refetch} isRetrying={isRefetching}>
             Unable to load payment method.
