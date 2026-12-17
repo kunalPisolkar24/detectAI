@@ -12,6 +12,8 @@ const raw: RawServerEnv = {
   turnstileSecretKey: process.env.TURNSTILE_SECRET_KEY,
   usersServiceUrl: process.env.USERS_SERVICE_URL,
   usersServiceApiKey: process.env.USERS_SERVICE_API_KEY,
+  documentParserUrl: process.env.DOCUMENT_PARSER_URL,
+  documentParserApiKey: process.env.DOCUMENT_PARSER_API_KEY,
 }
 
 const parsed = parseServerEnv(raw, process.env.VERCEL_ENV)
@@ -30,6 +32,10 @@ export const env = {
   users: {
     url: parsed.usersServiceUrl,
     apiKey: parsed.usersServiceApiKey,
+  },
+  documentParser: {
+    url: parsed.documentParserUrl,
+    apiKey: parsed.documentParserApiKey,
   },
 }
 

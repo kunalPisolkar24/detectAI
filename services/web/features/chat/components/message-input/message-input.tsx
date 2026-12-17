@@ -1,0 +1,63 @@
+"use client"
+
+import { MAX_TEXT_LENGTH } from "@/features/chat/constants"
+import { useMessageInput } from "@/features/chat/hooks/use-message-input"
+
+import { AttachmentButton } from "./attachment-button"
+import { SubmitButton } from "./submit-button"
+
+const ACCEPTED_FILE_TYPES = ".pdf,.docx,.txt"
+const PLACEHOLDER = "Paste your text here for AI detection..."
+
+export function MessageInput() {
+  const {
+    value,
+    canSubmit,
+    textareaRef,
+    fileInputRef,
+    isExtracting,
+    extractionError,
+    openFilePicker,
+    handleFileChange,
+    handleChange,
+    handleKeyDown,
+    handleSubmit,
+  } = useMessageInput()
+
+  return (
+    <div className="rounded-3xl border border-border bg-card shadow-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+      <textarea
+        ref={textareaRef}
+        value={value}
+        onChange={handleChange}
+        onKeyDown={handleKeyDown}
+        placeholder={PLACEHOLDER}
+        maxLength={MAX_TEXT_LENGTH}
+        rows={3}
+        aria-label="Text to analyze"
+        className="max-h-48 w-full resize-none overflow-y-auto bg-transparent px-5 pt-4 pb-2 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
+      />
+      <div className="flex items-center justify-between px-3 pb-3">
+        <AttachmentButton
+          isExtracting={isExtracting}
+          disabled={isExtracting}
+          onClick={openFilePicker}
+        />
+        <SubmitButton disabled={!canSubmit} onClick={handleSubmit} />
+      </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={ACCEPTED_FILE_TYPES}
+        onChange={handleFileChange}
+        className="hidden"
+        aria-label="Upload document"
+      />
+      {extractionError && (
+        <p role="alert" className="px-5 pb-4 text-sm text-destructive">
+          {extractionError}
+        </p>
+      )}
+    </div>
+  )
+}

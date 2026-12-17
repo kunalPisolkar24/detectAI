@@ -1,0 +1,3 @@
+export const MIN_TEXT_LENGTH = 300
+
+export const MAX_TEXT_LENGTH = 1_000_000

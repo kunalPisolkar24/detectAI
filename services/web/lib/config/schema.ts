@@ -25,6 +25,8 @@ export const serverSchema = z.object({
   turnstileSecretKey: z.string().min(1),
   usersServiceUrl: z.url(),
   usersServiceApiKey: z.string().min(1),
+  documentParserUrl: z.url(),
+  documentParserApiKey: z.string().min(1),
 })
 
 export function parsePublicEnv(raw: RawPublicEnv): PublicConfig {
@@ -54,6 +56,8 @@ export function parseServerEnv(raw: RawServerEnv, vercelEnv?: string): ServerCon
     turnstileSecretKey: raw.turnstileSecretKey,
     usersServiceUrl: raw.usersServiceUrl ?? defaults?.usersServiceUrl,
     usersServiceApiKey: raw.usersServiceApiKey ?? defaults?.usersServiceApiKey,
+    documentParserUrl: raw.documentParserUrl ?? defaults?.documentParserUrl,
+    documentParserApiKey: raw.documentParserApiKey ?? defaults?.documentParserApiKey,
   })
 
   assertDeploymentGuards(config, vercelEnv)
