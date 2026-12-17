@@ -1,7 +1,7 @@
 "use client"
 
 import { useLogout } from "@/features/settings/hooks/use-logout"
-import { useSessions } from "@/features/settings/hooks/use-sessions"
+import { useSessions } from "@/features/settings/hooks/sessions/use-sessions"
 
 export function useSessionList() {
   const { sessions, isPending, error, refetch, isRefetching, revoke, revokingId, revokeError } =

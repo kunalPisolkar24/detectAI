@@ -9,14 +9,6 @@ export interface UseTransactionsOptions {
   enabled?: boolean
 }
 
-export interface PaymentMethodUpdateActivationOptions {
-  previousSignature: string | null
-}
-
-export interface UseOpenPaymentMethodUpdateOptions {
-  isBusy: boolean
-}
-
 export interface UseTransactionFiltersOptions {
   onFiltersChanged: () => void
 }

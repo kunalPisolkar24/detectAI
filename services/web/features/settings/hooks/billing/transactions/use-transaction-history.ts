@@ -5,9 +5,9 @@ import { useCallback, useMemo, useState } from "react"
 import { transactionColumns } from "@/features/settings/components/billing/transactions/columns"
 import { DEFAULT_TRANSACTION_PAGE_SIZE } from "@/features/settings/components/billing/transactions/constants"
 import type { TransactionPaginationState } from "@/features/settings/components/billing/transactions/types"
-import { useInvoiceDownload } from "@/features/settings/hooks/use-invoice-download"
-import { useTransactionFilters } from "@/features/settings/hooks/use-transaction-filters"
-import { useTransactions } from "@/features/settings/hooks/use-transactions"
+import { useInvoiceDownload } from "@/features/settings/hooks/billing/transactions/use-invoice-download"
+import { useTransactionFilters } from "@/features/settings/hooks/billing/transactions/use-transaction-filters"
+import { useTransactions } from "@/features/settings/hooks/billing/transactions/use-transactions"
 
 export function useTransactionHistory() {
   const [pagination, setPagination] = useState<TransactionPaginationState>({

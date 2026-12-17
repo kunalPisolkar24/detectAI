@@ -3,7 +3,7 @@
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SessionRow } from "@/features/settings/components/sessions/session-row"
-import { useSessionList } from "@/features/settings/hooks/use-session-list"
+import { useSessionList } from "@/features/settings/hooks/sessions/use-session-list"
 
 export function SessionList() {
   const {

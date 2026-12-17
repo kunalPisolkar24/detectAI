@@ -6,9 +6,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ConfirmActionDialog } from "@/components/ui/confirm-action-dialog"
 import type { SessionRowProps } from "@/features/settings/components/sessions/interfaces"
-import { deviceLabel } from "@/features/settings/utils/device-label"
+import { deviceLabel } from "@/features/settings/utils/sessions/device-label"
 import { formatDateTime } from "@/features/settings/utils/format-date"
-import { locationLabel } from "@/features/settings/utils/location-label"
+import { locationLabel } from "@/features/settings/utils/sessions/location-label"
 
 export function SessionRow({ session, onRevoke, isRevoking, onSignOut, isSigningOut }: SessionRowProps) {
   const deviceType = session.deviceType.toLowerCase()

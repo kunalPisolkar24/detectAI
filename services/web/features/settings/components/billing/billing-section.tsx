@@ -10,7 +10,7 @@ import {
 } from "@/features/settings/components/billing/payment-method-card"
 import { PlanCard, PlanCardSkeleton } from "@/features/settings/components/billing/plan-card"
 import { SettingsSection } from "@/features/settings/components/layout/settings-section"
-import { useBillingSection } from "@/features/settings/hooks/use-billing-section"
+import { useBillingSection } from "@/features/settings/hooks/billing/use-billing-section"
 
 function TransactionHistoryPlaceholder() {
   return (

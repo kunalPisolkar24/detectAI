@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { UseTransactionsOptions } from "@/features/settings/hooks/interfaces"
+import type { UseTransactionsOptions } from "@/features/settings/hooks/billing/transactions/interfaces"
 import type { TransactionsResponse } from "@/features/settings/hooks/types"
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
 import { endOfDayExclusiveISO, startOfDayISO } from "@/features/settings/utils/date-key"

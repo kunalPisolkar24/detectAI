@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 import { ProfileFormSchema } from "@/features/settings/schemas/profile-form"
-import { toProfileView } from "@/features/settings/utils/to-profile-view"
+import { toProfileView } from "@/features/settings/utils/profile/to-profile-view"
 import { getMe, updateProfile } from "@/lib/users/client"
 import { withAuth } from "@/lib/users/session"
 

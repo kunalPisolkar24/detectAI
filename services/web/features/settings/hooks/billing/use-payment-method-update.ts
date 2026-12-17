@@ -2,10 +2,10 @@
 
 import { useCallback } from "react"
 
-import type { PaymentMethodUpdateStatus } from "@/features/settings/hooks/types"
-import { useOpenPaymentMethodUpdate } from "@/features/settings/hooks/use-open-payment-method-update"
-import { usePaymentMethodUpdateActivation } from "@/features/settings/hooks/use-payment-method-update-activation"
-import { useRegisterTransactionHandlers } from "@/features/settings/hooks/use-register-transaction-handlers"
+import type { PaymentMethodUpdateStatus } from "@/features/settings/hooks/billing/types"
+import { useOpenPaymentMethodUpdate } from "@/features/settings/hooks/billing/use-open-payment-method-update"
+import { usePaymentMethodUpdateActivation } from "@/features/settings/hooks/billing/use-payment-method-update-activation"
+import { useRegisterTransactionHandlers } from "@/features/settings/hooks/billing/use-register-transaction-handlers"
 
 export function usePaymentMethodUpdate(previousSignature: string | null) {
   const {

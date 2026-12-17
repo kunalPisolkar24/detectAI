@@ -33,5 +33,3 @@ export type TransactionInvoiceResponse = {
   url: string
   expiresAt: string | null
 }
-
-export type PaymentMethodUpdateStatus = "idle" | "opening" | "updating"

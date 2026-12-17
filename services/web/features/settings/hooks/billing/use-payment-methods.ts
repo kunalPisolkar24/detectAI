@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { fetchPaymentMethods } from "@/features/settings/services/payment-methods"
+import { fetchPaymentMethods } from "@/features/settings/services/billing/payment-methods"
 import type { PaymentMethod } from "@/lib/users/types"
 
 export function usePaymentMethods() {

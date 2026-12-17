@@ -4,8 +4,8 @@ import { createColumnHelper } from "@tanstack/react-table"
 
 import { Badge } from "@/components/ui/badge"
 import { formatShortDate } from "@/features/settings/utils/format-date"
-import { formatMoney } from "@/features/settings/utils/format-money"
-import { getTransactionStatusMeta } from "@/features/settings/utils/transaction-status"
+import { formatMoney } from "@/features/settings/utils/billing/transactions/format-money"
+import { getTransactionStatusMeta } from "@/features/settings/utils/billing/transactions/transaction-status"
 import type { PaymentTransaction } from "@/lib/users/types"
 
 import type { DataTableFeatures } from "./data-table-features"

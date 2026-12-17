@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { TRANSACTION_STATUSES } from "@/features/settings/components/billing/transactions/constants"
-import { useTransactionFilterMenu } from "@/features/settings/hooks/use-transaction-filter-menu"
-import { getTransactionStatusMeta } from "@/features/settings/utils/transaction-status"
+import { useTransactionFilterMenu } from "@/features/settings/hooks/billing/transactions/use-transaction-filter-menu"
+import { getTransactionStatusMeta } from "@/features/settings/utils/billing/transactions/transaction-status"
 
 import { TransactionDateRangePicker } from "./transaction-date-range-picker"
 import type {

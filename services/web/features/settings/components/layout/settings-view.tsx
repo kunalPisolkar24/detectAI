@@ -2,9 +2,9 @@
 
 import { AccountSection } from "@/features/settings/components/account/account-section"
 import { BillingSection } from "@/features/settings/components/billing/billing-section"
-import { SettingsNav } from "@/features/settings/components/layout/settings-sidebar"
+import { SettingsNav } from "@/features/settings/components/layout/settings-nav"
 import { ProfileSection } from "@/features/settings/components/profile/profile-section"
-import { useSettingsView } from "@/features/settings/hooks/use-settings-view"
+import { useSettingsView } from "@/features/settings/hooks/layout/use-settings-view"
 
 export function SettingsView() {
   const { activeSection, onSectionChange } = useSettingsView()

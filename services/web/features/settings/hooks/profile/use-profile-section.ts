@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react"
 
 import { useMe } from "@/features/settings/hooks/use-me"
-import { useUpdateProfile } from "@/features/settings/hooks/use-update-profile"
+import { useUpdateProfile } from "@/features/settings/hooks/profile/use-update-profile"
 import type { ProfileFormValues } from "@/features/settings/schemas/types"
 
 export function useProfileSection() {

@@ -5,7 +5,7 @@ import { CreditCard } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
-import { usePaymentMethodCard } from "@/features/settings/hooks/use-payment-method-card"
+import { usePaymentMethodCard } from "@/features/settings/hooks/billing/use-payment-method-card"
 import { publicEnv } from "@/lib/config/public-env"
 
 export function PaymentMethodCardSkeleton() {

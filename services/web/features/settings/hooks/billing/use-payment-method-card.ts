@@ -1,9 +1,9 @@
 "use client"
 
-import { usePaymentMethods } from "@/features/settings/hooks/use-payment-methods"
-import { usePaymentMethodUpdate } from "@/features/settings/hooks/use-payment-method-update"
-import { describeMethod } from "@/features/settings/utils/describe-payment-method"
-import { paymentMethodSignature } from "@/features/settings/utils/payment-method-signature"
+import { usePaymentMethods } from "@/features/settings/hooks/billing/use-payment-methods"
+import { usePaymentMethodUpdate } from "@/features/settings/hooks/billing/use-payment-method-update"
+import { describeMethod } from "@/features/settings/utils/billing/describe-payment-method"
+import { paymentMethodSignature } from "@/features/settings/utils/billing/payment-method-signature"
 import { useSubscription } from "@/features/upgrade/hooks/use-subscription"
 
 export function usePaymentMethodCard() {

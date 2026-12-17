@@ -4,7 +4,7 @@ import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PROVIDERS } from "@/features/settings/components/account/constants"
 import { LinkedAccountRow } from "@/features/settings/components/account/linked-account-row"
-import { useLinkedAccounts } from "@/features/settings/hooks/use-linked-accounts"
+import { useLinkedAccounts } from "@/features/settings/hooks/account/use-linked-accounts"
 
 export function LinkedAccounts() {
   const { accounts, isPending, error, refetch, isRefetching, link } = useLinkedAccounts()

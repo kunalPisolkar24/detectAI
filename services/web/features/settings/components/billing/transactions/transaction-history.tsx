@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
 import { INVOICE_DOWNLOAD_ERROR } from "@/features/settings/hooks/constants"
-import { useTransactionHistory } from "@/features/settings/hooks/use-transaction-history"
+import { useTransactionHistory } from "@/features/settings/hooks/billing/transactions/use-transaction-history"
 
 import { TransactionEmptyState } from "./transaction-empty-state"
 import { TransactionFilters as TransactionFiltersBar } from "./transaction-filters"

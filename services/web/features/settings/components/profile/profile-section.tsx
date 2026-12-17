@@ -6,8 +6,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ProfileForm } from "@/features/settings/components/profile/profile-form"
 import { ProfileSummary } from "@/features/settings/components/profile/profile-summary"
 import { SettingsSection } from "@/features/settings/components/layout/settings-section"
-import { useProfileSection } from "@/features/settings/hooks/use-profile-section"
-import { initialsFor } from "@/features/settings/utils/initials-for"
+import { useProfileSection } from "@/features/settings/hooks/profile/use-profile-section"
+import { initialsFor } from "@/features/settings/utils/profile/initials-for"
 
 function ProfileCardSkeleton() {
   return (

@@ -6,7 +6,7 @@ import { LinkedAccounts } from "@/features/settings/components/account/linked-ac
 import { SettingsSection } from "@/features/settings/components/layout/settings-section"
 import { SessionList } from "@/features/settings/components/sessions/session-list"
 import { SignOutControls } from "@/features/settings/components/sessions/sign-out-controls"
-import { useAccountSection } from "@/features/settings/hooks/use-account-section"
+import { useAccountSection } from "@/features/settings/hooks/account/use-account-section"
 
 export function AccountSection() {
   const { linkError } = useAccountSection()
