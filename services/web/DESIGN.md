@@ -103,6 +103,7 @@ These are the only raw color values allowed outside charts. They do not change b
 | Ambient cyan | `cyan-300` / `cyan-500` | Background gradient and progress sweeps only |
 | Success | `emerald-500` / `emerald-600` | Positive results, human-authored data |
 | Danger | `red-400` / `red-600` | Errors and destructive emphasis |
+| Tooltip | `tooltip` token (`hsl(240 5% 26%)`) | Tooltip surface with white text, both themes |
 
 The canonical brand gradient is `from-blue-600 to-purple-600`, with `hover:from-blue-700 hover:to-purple-700` and a `shadow-blue-500/20` glow. The extended ambient form is `from-purple-300/30 via-blue-300/30 to-cyan-300/30`, reduced to `/20` opacity in dark mode.
 
