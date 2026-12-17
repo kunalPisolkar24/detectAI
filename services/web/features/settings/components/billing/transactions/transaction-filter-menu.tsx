@@ -66,7 +66,7 @@ export function TransactionFilterMenu({
           type="button"
           variant="outline"
           disabled={disabled}
-          className="w-full justify-between sm:w-auto"
+          className="w-full justify-between lg:w-auto"
         >
           <span className="flex items-center gap-1.5">
             <ListFilter aria-hidden="true" />

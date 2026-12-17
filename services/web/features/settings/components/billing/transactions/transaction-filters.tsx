@@ -56,8 +56,8 @@ export function TransactionFilters({
   disabled,
 }: TransactionFiltersProps) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-      <div className="w-full sm:min-w-44 sm:flex-1">
+    <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
+      <div className="w-full lg:min-w-44 lg:flex-1">
         <SearchInput key={resetNonce} onSearchChange={onSearchChange} disabled={disabled} />
       </div>
       <TransactionFilterMenu

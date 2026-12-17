@@ -28,13 +28,13 @@ export function TransactionPagination({
   const canNextPage = pageIndex < pageCount - 1
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-center text-xs text-muted-foreground tabular-nums sm:text-left">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <p className="text-center text-xs text-muted-foreground tabular-nums lg:text-left">
         Showing {rangeStart} to {rangeEnd} of {totalCount}
       </p>
-      <div className="flex items-center justify-between gap-4 sm:justify-end">
+      <div className="flex items-center justify-between gap-4 lg:justify-end">
         <div className="flex items-center gap-2">
-          <span className="hidden text-xs text-muted-foreground md:inline">Rows per page</span>
+          <span className="hidden text-xs text-muted-foreground lg:inline">Rows per page</span>
           <Select
             value={String(pageSize)}
             onValueChange={(value) => onPageSizeChange(Number(value))}
@@ -60,7 +60,7 @@ export function TransactionPagination({
               type="button"
               variant="outline"
               size="icon"
-              className="hidden size-8 sm:inline-flex"
+              className="hidden size-8 lg:inline-flex"
               onClick={() => onPageIndexChange(0)}
               disabled={!canPreviousPage}
             >
@@ -93,7 +93,7 @@ export function TransactionPagination({
               type="button"
               variant="outline"
               size="icon"
-              className="hidden size-8 sm:inline-flex"
+              className="hidden size-8 lg:inline-flex"
               onClick={() => onPageIndexChange(pageCount - 1)}
               disabled={!canNextPage}
             >
