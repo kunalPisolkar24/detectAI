@@ -12,11 +12,14 @@ import { publicEnv } from "@/lib/config/public-env"
 
 export function useOpenPaddleCheckout() {
   const { resolvedTheme } = useTheme()
-  const { data: me } = useMe()
+  const { refetch: refetchMe } = useMe({ enabled: false })
 
   const openCheckout = useCallback(
     async (planId: string, billingCycle: BillingCycle) => {
-      if (planId !== PREMIUM_PLAN_ID || !me?.email || !me?.id) return
+      if (planId !== PREMIUM_PLAN_ID) return
+
+      const { data: me } = await refetchMe()
+      if (!me?.email || !me?.id) return
 
       const opened = await openPaddleCheckout({
         priceId: publicEnv.paddle.priceIds[billingCycle],
@@ -28,8 +31,8 @@ export function useOpenPaddleCheckout() {
         notifyCheckoutLoadError()
       }
     },
-    [me, resolvedTheme],
+    [refetchMe, resolvedTheme],
   )
 
-  return { openCheckout, isUserReady: Boolean(me) }
+  return { openCheckout }
 }

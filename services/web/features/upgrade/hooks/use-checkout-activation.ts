@@ -12,7 +12,7 @@ import { isEntitled } from "@/features/upgrade/utils/is-entitled"
 
 export function useCheckoutActivation({ onActivated }: UseCheckoutActivationOptions) {
   const queryClient = useQueryClient()
-  const { refetch: refetchSubscription } = useSubscription()
+  const { refetch: refetchSubscription } = useSubscription({ enabled: false })
   const [isActivating, setIsActivating] = useState(false)
   const activatingRef = useRef(false)
   const onActivatedRef = useRef(onActivated)
@@ -30,8 +30,10 @@ export function useCheckoutActivation({ onActivated }: UseCheckoutActivationOpti
     })
     if (!entitled) throw new Error("activation-timeout")
 
-    await queryClient.invalidateQueries({ queryKey: ["usage"] })
-    await queryClient.invalidateQueries({ queryKey: ["subscription"] })
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["usage"] }),
+      queryClient.invalidateQueries({ queryKey: ["subscription"] }),
+    ])
     onActivatedRef.current()
   }, [queryClient, refetchSubscription])
 

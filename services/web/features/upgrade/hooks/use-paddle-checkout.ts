@@ -7,18 +7,14 @@ import { usePaddleInitialization } from "@/features/upgrade/hooks/use-paddle-ini
 import { useRegisterPaddleHandlers } from "@/features/upgrade/hooks/use-register-paddle-handlers"
 import type { CheckoutStatus } from "@/features/upgrade/types"
 
-export function usePaddleCheckout({ onActivated }: UsePaddleCheckoutOptions) {
-  const initStatus = usePaddleInitialization()
+export function usePaddleCheckout({ onActivated, enabled }: UsePaddleCheckoutOptions) {
+  const initStatus = usePaddleInitialization(enabled)
   const activation = useCheckoutActivation({ onActivated })
-  const { openCheckout, isUserReady } = useOpenPaddleCheckout()
+  const { openCheckout } = useOpenPaddleCheckout()
 
   useRegisterPaddleHandlers(activation.handleCheckoutCompleted, activation.handleCheckoutClosed)
 
-  const status: CheckoutStatus = activation.isActivating
-    ? "activating"
-    : initStatus === "ready" && !isUserReady
-      ? "initializing"
-      : initStatus
+  const status: CheckoutStatus = activation.isActivating ? "activating" : initStatus
 
   return { status, openCheckout }
 }

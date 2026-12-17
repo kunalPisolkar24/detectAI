@@ -7,13 +7,13 @@ import { initPaddle } from "@/features/upgrade/services/paddle"
 import { notifyCheckoutLoadError } from "@/features/upgrade/utils/checkout-error-toast"
 import { publicEnv } from "@/lib/config/public-env"
 
-export function usePaddleInitialization(): PaddleInitStatus {
+export function usePaddleInitialization(enabled: boolean): PaddleInitStatus {
   const [status, setStatus] = useState<PaddleInitStatus>(() =>
     publicEnv.paddle.isConfigured ? "initializing" : "unconfigured",
   )
 
   useEffect(() => {
-    if (!publicEnv.paddle.isConfigured) return
+    if (!enabled || !publicEnv.paddle.isConfigured) return
 
     let cancelled = false
     initPaddle()
@@ -35,7 +35,7 @@ export function usePaddleInitialization(): PaddleInitStatus {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [enabled])
 
   return status
 }

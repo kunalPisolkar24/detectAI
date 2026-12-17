@@ -6,12 +6,13 @@ import { fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
 import type { MeResponse } from "@/features/settings/hooks/types"
 import type { UserProfile } from "@/features/settings/types"
 
-export function useMe() {
+export function useMe({ enabled = true }: { enabled?: boolean } = {}) {
   const queryClient = useQueryClient()
 
   return useQuery({
     queryKey: ["me"],
     staleTime: 60_000,
+    enabled,
     queryFn: (): Promise<UserProfile> =>
       fetchAuthedJson<MeResponse>("/api/me", queryClient).then((data) => data.user),
   })

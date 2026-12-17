@@ -18,7 +18,12 @@ export function useUpgradeView(): UseUpgradeViewReturn {
     router.replace(CHAT_ROUTE)
   }, [router])
 
-  const checkout = usePaddleCheckout({ onActivated: handleActivated })
+  const shouldInitCheckout = !isPending && !error && usage !== null && !usage.premium
+
+  const checkout = usePaddleCheckout({
+    onActivated: handleActivated,
+    enabled: shouldInitCheckout,
+  })
 
   useEffect(() => {
     if (usage?.premium) router.replace(CHAT_ROUTE)

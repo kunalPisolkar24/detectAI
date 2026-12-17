@@ -6,6 +6,7 @@ import type { Usage } from "@/lib/users/types"
 
 export interface UsePaddleCheckoutOptions {
   onActivated: () => void
+  enabled: boolean
 }
 
 export interface UseCheckoutActivationOptions {
