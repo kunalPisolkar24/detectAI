@@ -30,7 +30,7 @@ export function Sidebar() {
       initial={false}
       animate={{ width: isOpen ? 260 : 60 }}
       transition={{ type: "spring", stiffness: 300, damping: 30 }}
-      className="relative z-30 hidden h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex"
+      className="relative z-30 hidden h-full min-h-0 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex"
     >
       <SidebarHeader collapsed={!isOpen} onToggle={toggle} />
 

@@ -17,6 +17,15 @@ export interface UpdateProfileInput {
   lastName: string
 }
 
+export interface ListTransactionsInput {
+  offset: number
+  pageSize: number
+  statuses?: string[]
+  billedFrom?: string | null
+  billedTo?: string | null
+  invoiceContains?: string
+}
+
 export interface WithAuthOptions {
   onUsersError?: (error: UsersServiceError) => Response | null
 }

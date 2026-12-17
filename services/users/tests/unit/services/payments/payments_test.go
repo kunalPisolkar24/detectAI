@@ -841,7 +841,7 @@ func TestProcessBatchTransactionAndCustomer(t *testing.T) {
 	userID := uuid.New()
 
 	txn := eventWithPayload(&userID, "transaction.completed",
-		`{"data":{"id":"txn_1","status":"completed","currency_code":"usd","customer_id":"ctm_1","subscription_id":"sub_1","subtotal":"10.00","discount":"1.00","tax":"1.80","total":"11.80"}}`)
+		`{"data":{"id":"txn_1","status":"completed","currency_code":"usd","customer_id":"ctm_1","subscription_id":"sub_1","details":{"totals":{"subtotal":"1000","discount":"100","tax":"180","total":"1180"}}}}`)
 	_, _ = svc.IngestEvent(ctx, txn)
 
 	customer := eventWithPayload(&userID, "customer.created",
@@ -915,24 +915,18 @@ func TestProcessBatchTransactionAmountParsing(t *testing.T) {
 		raw  string
 		want int64
 	}{
-		{"0.29", 29},
-		{"0.57", 57},
-		{"1.15", 115},
-		{"1.16", 116},
-		{"2.01", 201},
-		{"8.70", 870},
-		{"19.99", 1999},
-		{"10", 1000},
-		{"10.5", 1050},
-		{"0.00", 0},
-		{"100.01", 10001},
-		{".99", 99},
+		{"0", 0},
+		{"29", 29},
+		{"1000", 1000},
+		{"1999", 1999},
+		{"-250", -250},
+		{"9223372036854775807", 9223372036854775807},
 	}
 	for _, tc := range exact {
 		t.Run("exact "+tc.raw, func(t *testing.T) {
 			repo := newFakeRepo()
 			svc := newService(repo, &fakeInvalidator{})
-			payload := fmt.Sprintf(`{"data":{"id":"txn_1","status":"completed","currency_code":"usd","customer_id":"ctm_1","total":%q}}`, tc.raw)
+			payload := fmt.Sprintf(`{"data":{"id":"txn_1","status":"completed","currency_code":"usd","customer_id":"ctm_1","details":{"totals":{"total":%q}}}}`, tc.raw)
 			event := eventWithPayload(&userID, "transaction.completed", payload)
 			_, _ = svc.IngestEvent(ctx, event)
 			result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
@@ -945,11 +939,11 @@ func TestProcessBatchTransactionAmountParsing(t *testing.T) {
 		})
 	}
 
-	for _, raw := range []string{"abc", "-5.00", "1e3", "19.999", "1,000.00", ".", "9999999999999999999999.99", "9223372036854775807.99"} {
+	for _, raw := range []string{"abc", "-5.00", "1e3", "19.999", "1,000.00", ".", "9999999999999999999999", "9223372036854775808"} {
 		t.Run("malformed "+raw, func(t *testing.T) {
 			repo := newFakeRepo()
 			svc := newService(repo, &fakeInvalidator{})
-			payload := fmt.Sprintf(`{"data":{"id":"txn_1","status":"completed","currency_code":"usd","customer_id":"ctm_1","total":%q}}`, raw)
+			payload := fmt.Sprintf(`{"data":{"id":"txn_1","status":"completed","currency_code":"usd","customer_id":"ctm_1","details":{"totals":{"total":%q}}}}`, raw)
 			event := eventWithPayload(&userID, "transaction.completed", payload)
 			if _, err := svc.IngestEvent(ctx, event); !errors.Is(err, services.ErrInvalidInput) {
 				t.Fatalf("ingest malformed amount %q err = %v, want ErrInvalidInput", raw, err)
@@ -1098,7 +1092,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		repo.upsertTxnErr = models.ErrConflict
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "transaction.completed",
-			`{"data":{"id":"txn_9","status":"completed","currency_code":"USD","total":"1.00"}}`)
+			`{"data":{"id":"txn_9","status":"completed","currency_code":"USD","details":{"totals":{"total":"100"}}}}`)
 		_, _ = svc.IngestEvent(ctx, event)
 		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 {
@@ -1110,7 +1104,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		repo := newFakeRepo()
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "transaction.completed",
-			`{"data":{"id":"txn_2","status":"completed","currency_code":"usd","subtotal":"abc","total":"5.00"}}`)
+			`{"data":{"id":"txn_2","status":"completed","currency_code":"usd","details":{"totals":{"subtotal":"abc","total":"500"}}}}`)
 		seedEvent(repo, event)
 		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Retried != 1 || result.Applied != 0 {
@@ -1125,7 +1119,7 @@ func TestProcessBatchResolveAndRetryBranches(t *testing.T) {
 		repo := newFakeRepo()
 		svc := newService(repo, &fakeInvalidator{})
 		event := eventWithPayload(&userID, "transaction.completed",
-			`{"data":{"id":"txn_2","status":"completed","currency_code":"usd","subtotal":"5.00","total":"5.00","billed_at":"not-a-time"}}`)
+			`{"data":{"id":"txn_2","status":"completed","currency_code":"usd","details":{"totals":{"subtotal":"500","total":"500"}},"billed_at":"not-a-time"}}`)
 		_, _ = svc.IngestEvent(ctx, event)
 		result, err := svc.ProcessBatch(ctx, services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
 		if err != nil || result.Applied != 1 {

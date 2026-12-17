@@ -142,6 +142,7 @@ RETURNS TABLE (
            t.last_event_id, t.last_occurred_at, t.created_at, t.updated_at
     FROM payment_transactions t
     WHERE t.user_id = p_user_id
+      AND (t.origin IS NULL OR t.origin <> 'subscription_payment_method_change')
       AND (p_environment IS NULL OR p_environment = '' OR t.environment = p_environment)
       AND (p_statuses IS NULL OR cardinality(p_statuses) = 0 OR t.status = ANY (p_statuses))
       AND (p_billed_from IS NULL OR t.billed_at >= p_billed_from)
@@ -164,6 +165,7 @@ CREATE OR REPLACE FUNCTION payment_transactions_count(
     SELECT count(*)::bigint
     FROM payment_transactions t
     WHERE t.user_id = p_user_id
+      AND (t.origin IS NULL OR t.origin <> 'subscription_payment_method_change')
       AND (p_environment IS NULL OR p_environment = '' OR t.environment = p_environment)
       AND (p_statuses IS NULL OR cardinality(p_statuses) = 0 OR t.status = ANY (p_statuses))
       AND (p_billed_from IS NULL OR t.billed_at >= p_billed_from)

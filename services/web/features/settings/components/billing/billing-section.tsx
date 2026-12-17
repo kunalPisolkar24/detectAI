@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 
 import { ErrorPill } from "@/components/ui/error-pill"
 import { PaymentMethodCard } from "@/features/settings/components/billing/payment-method-card"
+import { TransactionHistory } from "@/features/settings/components/billing/transactions/transaction-history"
 import { PlanCard } from "@/features/settings/components/billing/plan-card"
 import { SettingsSection } from "@/features/settings/components/layout/settings-section"
 import { useUsage } from "@/features/settings/hooks/use-usage"
@@ -27,6 +28,7 @@ export function BillingSection() {
             <PaymentMethodCard />
           </>
         )}
+        <TransactionHistory />
       </div>
     </SettingsSection>
   )

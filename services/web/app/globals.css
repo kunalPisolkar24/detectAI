@@ -219,3 +219,7 @@
   animation: none;
   mix-blend-mode: normal;
 }
+
+body:has(.app-shell) {
+  overflow: hidden;
+}

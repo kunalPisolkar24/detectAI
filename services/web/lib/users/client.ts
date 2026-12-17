@@ -3,7 +3,12 @@ import { createConnectClient } from "@/lib/connect/client"
 import { ConnectError } from "@/lib/connect/errors"
 
 import { AUTH_PROCEDURES, PAYMENT_PROCEDURES, USER_PROCEDURES } from "./constants"
-import type { LoginInput, RegisterInput, UpdateProfileInput } from "./interfaces"
+import type {
+  ListTransactionsInput,
+  LoginInput,
+  RegisterInput,
+  UpdateProfileInput,
+} from "./interfaces"
 import { UsersServiceError } from "./errors"
 import type {
   AuthSession,
@@ -11,10 +16,13 @@ import type {
   LinkedAccount,
   ListLinkedAccountsResponse,
   ListPaymentMethodsResponse,
+  ListTransactionsResponse,
   OAuthSignInInput,
   PaymentMethod,
+  PaymentTransactionList,
   SessionSummary,
   Subscription,
+  TransactionInvoiceURLResponse,
   SubscriptionResponse,
   Usage,
   UsageResponse,
@@ -26,6 +34,7 @@ import { toCount } from "./utils/to-count"
 import { toLinkedAccounts } from "./utils/to-linked-accounts"
 import { toPaymentMethods } from "./utils/to-payment-methods"
 import { toSubscription } from "./utils/to-subscription"
+import { toTransactions } from "./utils/to-transactions"
 
 const client = createConnectClient({
   baseUrl: env.users.url,
@@ -153,6 +162,42 @@ export async function getUpdatePaymentMethodTransaction(sessionId: string): Prom
   )
 
   return response.transactionId ?? ""
+}
+
+export async function listTransactions(
+  sessionId: string,
+  input: ListTransactionsInput,
+  environment?: string,
+): Promise<PaymentTransactionList> {
+  const response = await call<ListTransactionsResponse>(
+    `${PAYMENT_PROCEDURES}/ListTransactions`,
+    {
+      offset: input.offset,
+      pageSize: input.pageSize,
+      statuses: input.statuses ?? [],
+      billedFrom: input.billedFrom ?? undefined,
+      billedTo: input.billedTo ?? undefined,
+      invoiceContains: input.invoiceContains ?? "",
+      environment: environment ?? "",
+    },
+    { "X-Session-Id": sessionId },
+  )
+
+  return toTransactions(response)
+}
+
+export async function getTransactionInvoiceURL(
+  sessionId: string,
+  transactionId: string,
+  environment?: string,
+): Promise<{ url: string; expiresAt: string | null }> {
+  const response = await call<TransactionInvoiceURLResponse>(
+    `${PAYMENT_PROCEDURES}/GetTransactionInvoiceURL`,
+    { transactionId, environment: environment ?? "" },
+    { "X-Session-Id": sessionId },
+  )
+
+  return { url: response.url ?? "", expiresAt: response.expiresAt ?? null }
 }
 
 export function listSessions(

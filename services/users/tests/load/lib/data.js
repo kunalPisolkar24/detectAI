@@ -56,8 +56,14 @@ export function paddlePayload(fields) {
       status: fields.status || "",
       email: fields.email || "",
       currency_code: fields.currencyCode || "USD",
-      subtotal: fields.subtotal || "1000",
-      total: fields.total || "1000",
+      details: {
+        totals: {
+          subtotal: fields.subtotal || "1000",
+          discount: fields.discount || "0",
+          tax: fields.tax || "0",
+          total: fields.total || "1000",
+        },
+      },
       items: [{ price: { id: fields.priceId || "price_load" } }],
       current_billing_period: { ends_at: fields.endsAtIso || "" },
       custom_data: { user_id: fields.userId || "" },

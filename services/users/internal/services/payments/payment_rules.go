@@ -3,7 +3,6 @@ package payments
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,19 +17,19 @@ func parsePaddleEvent(payload []byte) (paddleEvent, error) {
 		return paddleEvent{}, fmt.Errorf("services: parse payment event: %w", err)
 	}
 	data := raw.Data
-	subtotal, err := parseAmount(data.Subtotal)
+	subtotal, err := parseAmount(data.Details.Totals.Subtotal)
 	if err != nil {
 		return paddleEvent{}, err
 	}
-	discount, err := parseAmount(data.Discount)
+	discount, err := parseAmount(data.Details.Totals.Discount)
 	if err != nil {
 		return paddleEvent{}, err
 	}
-	tax, err := parseAmount(data.Tax)
+	tax, err := parseAmount(data.Details.Totals.Tax)
 	if err != nil {
 		return paddleEvent{}, err
 	}
-	total, err := parseAmount(data.Total)
+	total, err := parseAmount(data.Details.Totals.Total)
 	if err != nil {
 		return paddleEvent{}, err
 	}
@@ -148,42 +147,20 @@ func parseTime(raw string) time.Time {
 	return parsed
 }
 
-// parseAmount converts a decimal amount string to minor units exactly.
-// An absent amount is zero; a present but malformed amount is an error.
+// parseAmount converts a Paddle amount string to minor units. Paddle amounts
+// are integer strings in the currency's smallest unit and may be negative for
+// credit-bearing transactions. An absent amount is zero; a present but
+// malformed amount is an error.
 func parseAmount(raw string) (int64, error) {
+	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return 0, nil
 	}
-	whole, frac, _ := strings.Cut(raw, ".")
-	if whole == "" && frac == "" {
-		return 0, fmt.Errorf("services: invalid payment amount %q", raw)
-	}
-	if len(frac) > 2 || strings.Contains(frac, ".") {
-		return 0, fmt.Errorf("services: invalid payment amount %q", raw)
-	}
-	for _, digit := range whole + frac {
-		if digit < '0' || digit > '9' {
-			return 0, fmt.Errorf("services: invalid payment amount %q", raw)
-		}
-	}
-	if whole == "" {
-		whole = "0"
-	}
-	major, err := strconv.ParseInt(whole, 10, 64)
+	amount, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil {
 		return 0, fmt.Errorf("services: invalid payment amount %q", raw)
 	}
-	var minor int64
-	if frac != "" {
-		minor = int64(frac[0]-'0') * 10
-		if len(frac) == 2 {
-			minor += int64(frac[1] - '0')
-		}
-	}
-	if major > (math.MaxInt64-minor)/100 {
-		return 0, fmt.Errorf("services: invalid payment amount %q", raw)
-	}
-	return major*100 + minor, nil
+	return amount, nil
 }
 
 var validTransitions = map[string][]string{

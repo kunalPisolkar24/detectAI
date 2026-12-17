@@ -75,20 +75,24 @@ type paddlePayload struct {
 	OccurredAt string `json:"occurred_at"`
 
 	Data struct {
-		ID                   string       `json:"id"`
-		SubscriptionID       string       `json:"subscription_id"`
-		TransactionID        string       `json:"transaction_id"`
-		CustomerID           string       `json:"customer_id"`
-		AddressID            string       `json:"address_id"`
-		Status               string       `json:"status"`
-		Email                string       `json:"email"`
-		CurrencyCode         string       `json:"currency_code"`
-		Origin               string       `json:"origin"`
-		InvoiceNumber        string       `json:"invoice_number"`
-		Subtotal             string       `json:"subtotal"`
-		Discount             string       `json:"discount"`
-		Tax                  string       `json:"tax"`
-		Total                string       `json:"total"`
+		ID             string `json:"id"`
+		SubscriptionID string `json:"subscription_id"`
+		TransactionID  string `json:"transaction_id"`
+		CustomerID     string `json:"customer_id"`
+		AddressID      string `json:"address_id"`
+		Status         string `json:"status"`
+		Email          string `json:"email"`
+		CurrencyCode   string `json:"currency_code"`
+		Origin         string `json:"origin"`
+		InvoiceNumber  string `json:"invoice_number"`
+		Details        struct {
+			Totals struct {
+				Subtotal string `json:"subtotal"`
+				Discount string `json:"discount"`
+				Tax      string `json:"tax"`
+				Total    string `json:"total"`
+			} `json:"totals"`
+		} `json:"details"`
 		UserID               string       `json:"userId"`
 		PaddleSubscriptionID string       `json:"paddleSubscriptionId"`
 		Items                []paddleItem `json:"items"`

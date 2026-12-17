@@ -11,6 +11,18 @@ export type UserProfile = {
   emailVerified: boolean
 }
 
+export type TransactionFilters = {
+  invoiceContains: string
+  statuses: string[]
+  billedFrom: string
+  billedTo: string
+}
+
+export type TransactionPaginationState = {
+  pageIndex: number
+  pageSize: number
+}
+
 export type UserSession = {
   id: string
   createdAt: string | null

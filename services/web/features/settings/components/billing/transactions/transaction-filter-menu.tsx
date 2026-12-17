@@ -1,0 +1,131 @@
+"use client"
+
+import { ChevronDown, ListFilter } from "lucide-react"
+import { useState } from "react"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { TRANSACTION_STATUSES } from "@/features/settings/components/billing/transactions/constants"
+import { getTransactionStatusMeta } from "@/features/settings/utils/transaction-status"
+
+import { TransactionDateRangePicker } from "./transaction-date-range-picker"
+import type {
+  TransactionFilterMenuProps,
+  TransactionStatusRowProps,
+} from "./interfaces"
+
+function StatusRow({ id, label, checked, onCheckedChange }: TransactionStatusRowProps) {
+  return (
+    <div className="flex items-center gap-2.5 px-1 py-1.5">
+      <Checkbox id={id} checked={checked} onCheckedChange={onCheckedChange} />
+      <label htmlFor={id} className="cursor-pointer text-sm">
+        {label}
+      </label>
+    </div>
+  )
+}
+
+export function TransactionFilterMenu({
+  statuses,
+  onStatusesChange,
+  billedFrom,
+  onBilledFromChange,
+  billedTo,
+  onBilledToChange,
+  minDate,
+  disabled,
+}: TransactionFilterMenuProps) {
+  const [open, setOpen] = useState(false)
+  const allSelected = statuses.length === TRANSACTION_STATUSES.length
+  const activeCount =
+    (!allSelected ? 1 : 0) + (billedFrom ? 1 : 0) + (billedTo ? 1 : 0)
+
+  function toggleStatus(status: string) {
+    onStatusesChange(
+      statuses.includes(status)
+        ? statuses.filter((selected) => selected !== status)
+        : [...statuses, status],
+    )
+  }
+
+  function toggleAll() {
+    onStatusesChange(allSelected ? [] : [...TRANSACTION_STATUSES])
+  }
+
+  function clearAll() {
+    onStatusesChange([...TRANSACTION_STATUSES])
+    onBilledFromChange("")
+    onBilledToChange("")
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          className="w-full justify-between sm:w-auto"
+        >
+          <span className="flex items-center gap-1.5">
+            <ListFilter aria-hidden="true" />
+            Filters
+            {activeCount > 0 ? <Badge variant="brandSoft">{activeCount}</Badge> : null}
+          </span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72">
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Status</p>
+            <StatusRow
+              id="transaction-status-all"
+              label="All"
+              checked={allSelected}
+              onCheckedChange={toggleAll}
+            />
+            {TRANSACTION_STATUSES.map((status) => (
+              <StatusRow
+                key={status}
+                id={`transaction-status-${status}`}
+                label={getTransactionStatusMeta(status).label}
+                checked={statuses.includes(status)}
+                onCheckedChange={() => toggleStatus(status)}
+              />
+            ))}
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Billed between</p>
+            <TransactionDateRangePicker
+              billedFrom={billedFrom}
+              billedTo={billedTo}
+              minDate={minDate}
+              disabled={disabled}
+              onChange={(from, to) => {
+                onBilledFromChange(from)
+                onBilledToChange(to)
+              }}
+            />
+          </div>
+          <div className="flex items-center justify-between border-t pt-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={clearAll}
+              disabled={activeCount === 0}
+            >
+              Clear all
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
+              Done
+            </Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}

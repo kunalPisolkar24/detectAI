@@ -148,3 +148,61 @@ export type LinkedAccountResponse = {
 export type ListLinkedAccountsResponse = {
   accounts?: LinkedAccountResponse[]
 }
+
+export type PaymentTransaction = {
+  id: string
+  status: string
+  subscriptionId: string
+  customerId: string
+  addressId: string
+  origin: string
+  invoiceNumber: string
+  currencyCode: string
+  subtotalMinor: number
+  discountMinor: number
+  taxMinor: number
+  totalMinor: number
+  billedAt: string | null
+  environment: string
+  invoiceAvailable: boolean
+}
+
+// proto3 JSON omits empty fields, and int64 minor amounts arrive as strings,
+// so the wire shape has absent strings and counts where PaymentTransaction
+// has "" or 0.
+export type PaymentTransactionResponse = {
+  id?: string
+  status?: string
+  subscriptionId?: string
+  customerId?: string
+  addressId?: string
+  origin?: string
+  invoiceNumber?: string
+  currencyCode?: string
+  subtotalMinor?: number | string
+  discountMinor?: number | string
+  taxMinor?: number | string
+  totalMinor?: number | string
+  billedAt?: string
+  environment?: string
+  invoiceAvailable?: boolean
+}
+
+export type ListTransactionsResponse = {
+  transactions?: PaymentTransactionResponse[]
+  totalCount?: number | string
+  offset?: number | string
+  pageSize?: number | string
+}
+
+export type PaymentTransactionList = {
+  transactions: PaymentTransaction[]
+  totalCount: number
+  offset: number
+  pageSize: number
+}
+
+export type TransactionInvoiceURLResponse = {
+  url?: string
+  expiresAt?: string
+}
