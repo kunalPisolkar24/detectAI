@@ -12,6 +12,16 @@ export function fromDateKey(key: string): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date
 }
 
+export function startOfDayISO(date: string): string {
+  return `${date}T00:00:00.000Z`
+}
+
+export function endOfDayExclusiveISO(date: string): string {
+  const nextDay = new Date(`${date}T00:00:00.000Z`)
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1)
+  return nextDay.toISOString()
+}
+
 export function formatDateKeyLabel(date: Date): string {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",

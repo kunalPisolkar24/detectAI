@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
+import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
 import type { SubscriptionApiResponse } from "@/features/upgrade/hooks/types"
 import type { Subscription } from "@/lib/users/types"
 

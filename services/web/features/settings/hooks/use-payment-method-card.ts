@@ -1,0 +1,31 @@
+"use client"
+
+import { usePaymentMethods } from "@/features/settings/hooks/use-payment-methods"
+import { usePaymentMethodUpdate } from "@/features/settings/hooks/use-payment-method-update"
+import { describeMethod } from "@/features/settings/utils/describe-payment-method"
+import { paymentMethodSignature } from "@/features/settings/utils/payment-method-signature"
+import { useSubscription } from "@/features/upgrade/hooks/use-subscription"
+
+export function usePaymentMethodCard() {
+  const { paymentMethods, isPending: methodsPending, error, refetch, isRefetching } =
+    usePaymentMethods()
+  const { subscription, isPending: subscriptionPending } = useSubscription()
+
+  const latest = paymentMethods[0] ?? null
+  const canUpdate = subscription?.status === "active" || subscription?.status === "past_due"
+  const { status, openUpdate } = usePaymentMethodUpdate(
+    latest ? paymentMethodSignature(latest) : null,
+  )
+  const details = latest ? describeMethod(latest) : null
+
+  return {
+    details,
+    isPending: methodsPending || subscriptionPending,
+    error,
+    refetch,
+    isRefetching,
+    canUpdate,
+    status,
+    openUpdate,
+  }
+}

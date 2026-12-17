@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
 
-import { fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
+import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
 import type { TransactionInvoiceResponse } from "@/features/settings/hooks/types"
 import type { PaymentTransaction } from "@/lib/users/types"
 

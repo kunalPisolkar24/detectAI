@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useSession } from "next-auth/react"
 
-import { AuthedFetchError, fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
+import { AuthedFetchError, fetchAuthedJson } from "@/features/settings/services/query-fetcher"
 import type { MeResponse } from "@/features/settings/hooks/types"
 import type { ProfileFormValues } from "@/features/settings/schemas/types"
 import type { UserProfile } from "@/features/settings/types"

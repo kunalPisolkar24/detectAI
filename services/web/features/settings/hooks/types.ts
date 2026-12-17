@@ -1,7 +1,6 @@
 import type { UserProfile } from "@/features/settings/types"
 import type {
   LinkedAccount,
-  PaymentMethod,
   PaymentTransaction,
   SessionSummary,
   Usage,
@@ -23,10 +22,6 @@ export type LinkedAccountsResponse = {
   accounts: LinkedAccount[]
 }
 
-export type PaymentMethodsResponse = {
-  paymentMethods: PaymentMethod[]
-}
-
 export type TransactionsResponse = {
   transactions: PaymentTransaction[]
   totalCount: number
@@ -38,3 +33,5 @@ export type TransactionInvoiceResponse = {
   url: string
   expiresAt: string | null
 }
+
+export type PaymentMethodUpdateStatus = "idle" | "opening" | "updating"

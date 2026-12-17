@@ -1,16 +1,10 @@
 import type { ColumnDef } from "@tanstack/react-table"
-import type { VariantProps } from "class-variance-authority"
 import type { ReactNode } from "react"
 
-import type { badgeVariants } from "@/components/ui/badge"
-import type { TransactionPaginationState } from "@/features/settings/types"
 import type { PaymentTransaction } from "@/lib/users/types"
 
 import type { DataTableFeatures } from "./data-table-features"
-
-export type TransactionStatusBadgeVariant = NonNullable<
-  VariantProps<typeof badgeVariants>["variant"]
->
+import type { TransactionPaginationState, TransactionStatusBadgeVariant } from "./types"
 
 export interface TransactionStatusMeta {
   label: string
@@ -75,6 +69,13 @@ export interface TransactionPaginationProps {
   totalCount: number
   onPageIndexChange: (pageIndex: number) => void
   onPageSizeChange: (pageSize: number) => void
+}
+
+export interface TransactionEmptyStateProps {
+  title: string
+  description: string
+  actionLabel?: string
+  onAction?: () => void
 }
 
 export interface InvoiceDownloadButtonProps {

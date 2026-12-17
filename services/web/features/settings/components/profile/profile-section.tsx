@@ -1,26 +1,27 @@
 "use client"
 
-import { useState } from "react"
-
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { ProfileForm } from "@/features/settings/components/profile/profile-form"
 import { ProfileSummary } from "@/features/settings/components/profile/profile-summary"
 import { SettingsSection } from "@/features/settings/components/layout/settings-section"
-import { useMe } from "@/features/settings/hooks/use-me"
-import { useUpdateProfile } from "@/features/settings/hooks/use-update-profile"
-import type { ProfileFormValues } from "@/features/settings/schemas/types"
+import { useProfileSection } from "@/features/settings/hooks/use-profile-section"
 import { initialsFor } from "@/features/settings/utils/initials-for"
 
 export function ProfileSection() {
-  const { data: user, isPending, error, refetch, isFetching } = useMe()
   const {
-    updateProfile,
-    isPending: isSaving,
+    user,
+    isPending,
+    error,
+    refetch,
+    isFetching,
+    isEditing,
+    isSaving,
     errorMessage,
-    reset: resetUpdate,
-  } = useUpdateProfile()
-  const [isEditing, setIsEditing] = useState(false)
+    onSave,
+    onStartEditing,
+    onCancelEditing,
+  } = useProfileSection()
 
   if (isPending) {
     return (
@@ -40,10 +41,6 @@ export function ProfileSection() {
     )
   }
 
-  function handleSave(values: ProfileFormValues) {
-    updateProfile(values, { onSuccess: () => setIsEditing(false) })
-  }
-
   return (
     <SettingsSection title="Profile" description="Your public account information.">
       <div className="rounded-xl border bg-card p-6">
@@ -57,16 +54,13 @@ export function ProfileSection() {
             {isEditing ? (
               <ProfileForm
                 initialValues={{ firstName: user.firstName, lastName: user.lastName }}
-                onSubmit={handleSave}
-                onCancel={() => {
-                  resetUpdate()
-                  setIsEditing(false)
-                }}
+                onSubmit={onSave}
+                onCancel={onCancelEditing}
                 isPending={isSaving}
                 errorMessage={errorMessage}
               />
             ) : (
-              <ProfileSummary user={user} onEdit={() => setIsEditing(true)} />
+              <ProfileSummary user={user} onEdit={onStartEditing} />
             )}
           </div>
         </div>

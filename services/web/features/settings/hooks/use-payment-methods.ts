@@ -2,13 +2,8 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { fetchAuthedJson } from "@/features/settings/hooks/query-fetcher"
-import type { PaymentMethodsResponse } from "@/features/settings/hooks/types"
+import { fetchPaymentMethods } from "@/features/settings/services/payment-methods"
 import type { PaymentMethod } from "@/lib/users/types"
-
-export function paymentMethodSignature(method: PaymentMethod): string {
-  return `${method.id}|${method.savedAt ?? ""}`
-}
 
 export function usePaymentMethods() {
   const queryClient = useQueryClient()
@@ -16,10 +11,7 @@ export function usePaymentMethods() {
   const query = useQuery({
     queryKey: ["payment-methods"],
     staleTime: 60_000,
-    queryFn: (): Promise<PaymentMethod[]> =>
-      fetchAuthedJson<PaymentMethodsResponse>("/api/payment-methods", queryClient).then(
-        (data) => data.paymentMethods,
-      ),
+    queryFn: (): Promise<PaymentMethod[]> => fetchPaymentMethods(queryClient),
   })
 
   return {

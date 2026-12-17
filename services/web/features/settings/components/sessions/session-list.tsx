@@ -2,13 +2,22 @@
 
 import { ErrorPill } from "@/components/ui/error-pill"
 import { SessionRow } from "@/features/settings/components/sessions/session-row"
-import { useLogout } from "@/features/settings/hooks/use-logout"
-import { useSessions } from "@/features/settings/hooks/use-sessions"
+import { useSessionList } from "@/features/settings/hooks/use-session-list"
 
 export function SessionList() {
-  const { sessions, isPending, error, refetch, isRefetching, revoke, revokingId, revokeError } =
-    useSessions()
-  const logout = useLogout()
+  const {
+    sessions,
+    isPending,
+    error,
+    refetch,
+    isRefetching,
+    revoke,
+    revokingId,
+    revokeError,
+    signOutCurrent,
+    isSigningOut,
+    logoutErrorMessage,
+  } = useSessionList()
 
   if (isPending) {
     return <p className="text-sm text-muted-foreground">Loading sessions...</p>
@@ -34,8 +43,8 @@ export function SessionList() {
               session={session}
               onRevoke={revoke}
               isRevoking={revokingId === session.id}
-              onSignOut={() => logout.logout()}
-              isSigningOut={logout.isPending}
+              onSignOut={signOutCurrent}
+              isSigningOut={isSigningOut}
             />
           ))}
         </ul>
@@ -43,8 +52,8 @@ export function SessionList() {
       {revokeError ? (
         <p className="text-sm text-destructive">Unable to revoke that session. Please try again.</p>
       ) : null}
-      {logout.errorMessage ? (
-        <p className="text-sm text-destructive">{logout.errorMessage}</p>
+      {logoutErrorMessage ? (
+        <p className="text-sm text-destructive">{logoutErrorMessage}</p>
       ) : null}
     </div>
   )
