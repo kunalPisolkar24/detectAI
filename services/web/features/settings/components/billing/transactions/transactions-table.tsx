@@ -40,7 +40,7 @@ export function TransactionsTable({
               {headerGroup.headers.map((header) => (
                 <TableHead
                   key={header.id}
-                  className={header.column.id === "invoiceNumber" ? "hidden sm:table-cell" : undefined}
+                  className={header.column.id === "invoiceNumber" ? "hidden lg:table-cell" : undefined}
                 >
                   {header.isPlaceholder ? null : <table.FlexRender header={header} />}
                 </TableHead>
@@ -55,7 +55,7 @@ export function TransactionsTable({
                 {row.getVisibleCells().map((cell) => (
                   <TableCell
                     key={cell.id}
-                    className={cell.column.id === "invoiceNumber" ? "hidden sm:table-cell" : undefined}
+                    className={cell.column.id === "invoiceNumber" ? "hidden lg:table-cell" : undefined}
                   >
                     <table.FlexRender cell={cell} />
                   </TableCell>
