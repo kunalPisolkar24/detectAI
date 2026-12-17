@@ -54,6 +54,7 @@ var authenticatedProcedures = map[string]bool{
 	paymentsconnect.PaymentServicePauseSubscriptionProcedure:                 true,
 	paymentsconnect.PaymentServiceResumeSubscriptionProcedure:                true,
 	paymentsconnect.PaymentServiceRemoveScheduledChangeProcedure:             true,
+	paymentsconnect.PaymentServiceUpdatePaymentAddressProcedure:              true,
 }
 
 func authenticateSession(ctx context.Context, header http.Header, sessions SessionLookup, telemetry observability.Telemetry) (context.Context, error) {

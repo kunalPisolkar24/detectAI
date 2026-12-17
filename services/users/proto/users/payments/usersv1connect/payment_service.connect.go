@@ -60,6 +60,9 @@ const (
 	// PaymentServiceRemoveScheduledChangeProcedure is the fully-qualified name of the PaymentService's
 	// RemoveScheduledChange RPC.
 	PaymentServiceRemoveScheduledChangeProcedure = "/users.v1.PaymentService/RemoveScheduledChange"
+	// PaymentServiceUpdatePaymentAddressProcedure is the fully-qualified name of the PaymentService's
+	// UpdatePaymentAddress RPC.
+	PaymentServiceUpdatePaymentAddressProcedure = "/users.v1.PaymentService/UpdatePaymentAddress"
 )
 
 // PaymentServiceClient is a client for the users.v1.PaymentService service.
@@ -73,6 +76,7 @@ type PaymentServiceClient interface {
 	PauseSubscription(context.Context, *connect.Request[payments.PauseSubscriptionRequest]) (*connect.Response[payments.PauseSubscriptionResponse], error)
 	ResumeSubscription(context.Context, *connect.Request[payments.ResumeSubscriptionRequest]) (*connect.Response[payments.ResumeSubscriptionResponse], error)
 	RemoveScheduledChange(context.Context, *connect.Request[payments.RemoveScheduledChangeRequest]) (*connect.Response[payments.RemoveScheduledChangeResponse], error)
+	UpdatePaymentAddress(context.Context, *connect.Request[payments.UpdatePaymentAddressRequest]) (*connect.Response[payments.UpdatePaymentAddressResponse], error)
 }
 
 // NewPaymentServiceClient constructs a client for the users.v1.PaymentService service. By default,
@@ -140,6 +144,12 @@ func NewPaymentServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(paymentServiceMethods.ByName("RemoveScheduledChange")),
 			connect.WithClientOptions(opts...),
 		),
+		updatePaymentAddress: connect.NewClient[payments.UpdatePaymentAddressRequest, payments.UpdatePaymentAddressResponse](
+			httpClient,
+			baseURL+PaymentServiceUpdatePaymentAddressProcedure,
+			connect.WithSchema(paymentServiceMethods.ByName("UpdatePaymentAddress")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -154,6 +164,7 @@ type paymentServiceClient struct {
 	pauseSubscription                 *connect.Client[payments.PauseSubscriptionRequest, payments.PauseSubscriptionResponse]
 	resumeSubscription                *connect.Client[payments.ResumeSubscriptionRequest, payments.ResumeSubscriptionResponse]
 	removeScheduledChange             *connect.Client[payments.RemoveScheduledChangeRequest, payments.RemoveScheduledChangeResponse]
+	updatePaymentAddress              *connect.Client[payments.UpdatePaymentAddressRequest, payments.UpdatePaymentAddressResponse]
 }
 
 // GetSubscription calls users.v1.PaymentService.GetSubscription.
@@ -202,6 +213,11 @@ func (c *paymentServiceClient) RemoveScheduledChange(ctx context.Context, req *c
 	return c.removeScheduledChange.CallUnary(ctx, req)
 }
 
+// UpdatePaymentAddress calls users.v1.PaymentService.UpdatePaymentAddress.
+func (c *paymentServiceClient) UpdatePaymentAddress(ctx context.Context, req *connect.Request[payments.UpdatePaymentAddressRequest]) (*connect.Response[payments.UpdatePaymentAddressResponse], error) {
+	return c.updatePaymentAddress.CallUnary(ctx, req)
+}
+
 // PaymentServiceHandler is an implementation of the users.v1.PaymentService service.
 type PaymentServiceHandler interface {
 	GetSubscription(context.Context, *connect.Request[payments.GetSubscriptionRequest]) (*connect.Response[payments.GetSubscriptionResponse], error)
@@ -213,6 +229,7 @@ type PaymentServiceHandler interface {
 	PauseSubscription(context.Context, *connect.Request[payments.PauseSubscriptionRequest]) (*connect.Response[payments.PauseSubscriptionResponse], error)
 	ResumeSubscription(context.Context, *connect.Request[payments.ResumeSubscriptionRequest]) (*connect.Response[payments.ResumeSubscriptionResponse], error)
 	RemoveScheduledChange(context.Context, *connect.Request[payments.RemoveScheduledChangeRequest]) (*connect.Response[payments.RemoveScheduledChangeResponse], error)
+	UpdatePaymentAddress(context.Context, *connect.Request[payments.UpdatePaymentAddressRequest]) (*connect.Response[payments.UpdatePaymentAddressResponse], error)
 }
 
 // NewPaymentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -276,6 +293,12 @@ func NewPaymentServiceHandler(svc PaymentServiceHandler, opts ...connect.Handler
 		connect.WithSchema(paymentServiceMethods.ByName("RemoveScheduledChange")),
 		connect.WithHandlerOptions(opts...),
 	)
+	paymentServiceUpdatePaymentAddressHandler := connect.NewUnaryHandler(
+		PaymentServiceUpdatePaymentAddressProcedure,
+		svc.UpdatePaymentAddress,
+		connect.WithSchema(paymentServiceMethods.ByName("UpdatePaymentAddress")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/users.v1.PaymentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PaymentServiceGetSubscriptionProcedure:
@@ -296,6 +319,8 @@ func NewPaymentServiceHandler(svc PaymentServiceHandler, opts ...connect.Handler
 			paymentServiceResumeSubscriptionHandler.ServeHTTP(w, r)
 		case PaymentServiceRemoveScheduledChangeProcedure:
 			paymentServiceRemoveScheduledChangeHandler.ServeHTTP(w, r)
+		case PaymentServiceUpdatePaymentAddressProcedure:
+			paymentServiceUpdatePaymentAddressHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -339,4 +364,8 @@ func (UnimplementedPaymentServiceHandler) ResumeSubscription(context.Context, *c
 
 func (UnimplementedPaymentServiceHandler) RemoveScheduledChange(context.Context, *connect.Request[payments.RemoveScheduledChangeRequest]) (*connect.Response[payments.RemoveScheduledChangeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.RemoveScheduledChange is not implemented"))
+}
+
+func (UnimplementedPaymentServiceHandler) UpdatePaymentAddress(context.Context, *connect.Request[payments.UpdatePaymentAddressRequest]) (*connect.Response[payments.UpdatePaymentAddressResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.PaymentService.UpdatePaymentAddress is not implemented"))
 }

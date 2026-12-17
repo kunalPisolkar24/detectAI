@@ -163,6 +163,37 @@ func TestGetUpdatePaymentMethodTransactionRequestAndResponse(t *testing.T) {
 	}
 }
 
+func TestUpdateAddressRequestAndResponse(t *testing.T) {
+	var captured capturedRequest
+	client := newTestClient(t, 0, `{"data":{"id":"add_1","customer_id":"ctm_1","description":null,"first_line":null,"second_line":null,"city":"Munich","postal_code":"80331","region":"BY","country_code":"DE","status":"active","updated_at":"2026-12-17T13:14:53.098385Z"}}`, &captured)
+
+	address, err := client.UpdateAddress(context.Background(), "production", "ctm_1", "add_1", paddle.AddressUpdate{
+		City: "Munich", PostalCode: "80331", Region: "BY", CountryCode: "DE",
+	})
+	if err != nil {
+		t.Fatalf("UpdateAddress: %v", err)
+	}
+	if address.ID != "add_1" || address.CustomerID != "ctm_1" || address.City != "Munich" || address.CountryCode != "DE" {
+		t.Fatalf("address = %+v, want add_1/ctm_1 Munich DE", address)
+	}
+	if address.UpdatedAt.IsZero() || address.UpdatedAt.Year() != 2026 || address.UpdatedAt.Month() != 12 || address.UpdatedAt.Day() != 17 {
+		t.Fatalf("updated_at = %v, want 2026-12-17 from response", address.UpdatedAt)
+	}
+	if captured.method != http.MethodPatch || captured.path != "/customers/ctm_1/addresses/add_1" {
+		t.Fatalf("request = %s %s, want PATCH /customers/ctm_1/addresses/add_1", captured.method, captured.path)
+	}
+	if captured.auth != "Bearer test-key" {
+		t.Fatalf("authorization = %q, want bearer test-key", captured.auth)
+	}
+	body := decodeBody(t, captured.body)
+	if body["city"] != "Munich" || body["country_code"] != "DE" {
+		t.Fatalf("body = %v, want city Munich and country_code DE", body)
+	}
+	if value, present := body["first_line"]; !present || value != nil {
+		t.Fatalf("first_line = (%v, present=%v), want explicit null to clear", value, present)
+	}
+}
+
 func TestSubscriptionErrorMapping(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -202,5 +233,8 @@ func TestNullClientMutationsUnavailable(t *testing.T) {
 	}
 	if _, err := client.GetUpdatePaymentMethodTransaction(ctx, "production", "sub_1"); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("GetUpdatePaymentMethodTransaction error = %v, want unavailable", err)
+	}
+	if _, err := client.UpdateAddress(ctx, "production", "ctm_1", "add_1", paddle.AddressUpdate{CountryCode: "DE"}); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("UpdateAddress error = %v, want unavailable", err)
 	}
 }

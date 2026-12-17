@@ -1,4 +1,5 @@
 import type { Subscription, SubscriptionResponse } from "../types"
+import { toBillingAddress } from "./to-billing-address"
 
 function orNull(value: string | undefined): string | null {
   return value ? value : null
@@ -22,5 +23,6 @@ export function toSubscription(response: SubscriptionResponse): Subscription {
     canceledAt: orNull(response.canceledAt),
     pausedAt: orNull(response.pausedAt),
     startedAt: orNull(response.startedAt),
+    address: response.address ? toBillingAddress(response.address) : null,
   }
 }

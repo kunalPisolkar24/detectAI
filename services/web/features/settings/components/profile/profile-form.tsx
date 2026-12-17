@@ -1,6 +1,7 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
+import { Save } from "lucide-react"
 import { useForm } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
@@ -67,8 +68,11 @@ export function ProfileForm({
         {errorMessage ? <ErrorPill className="sm:w-fit">{errorMessage}</ErrorPill> : null}
 
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={isPending}>
-            {isPending ? "Saving..." : "Save changes"}
+          <Button type="submit" variant="brand" size="compact" disabled={isPending}>
+            <Save className="size-5" aria-hidden="true" />
+            <span className="inline-block translate-y-0.5">
+              {isPending ? "Saving..." : "Save"}
+            </span>
           </Button>
           <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
             Cancel

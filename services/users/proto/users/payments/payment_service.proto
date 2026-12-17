@@ -20,6 +20,7 @@ service PaymentService {
   rpc PauseSubscription(PauseSubscriptionRequest) returns (PauseSubscriptionResponse);
   rpc ResumeSubscription(ResumeSubscriptionRequest) returns (ResumeSubscriptionResponse);
   rpc RemoveScheduledChange(RemoveScheduledChangeRequest) returns (RemoveScheduledChangeResponse);
+  rpc UpdatePaymentAddress(UpdatePaymentAddressRequest) returns (UpdatePaymentAddressResponse);
 }
 
 message GetSubscriptionRequest {}
@@ -102,5 +103,18 @@ message ResumeSubscriptionResponse {
 message RemoveScheduledChangeRequest {}
 
 message RemoveScheduledChangeResponse {
+  Subscription subscription = 1;
+}
+
+message UpdatePaymentAddressRequest {
+  string first_line = 1;
+  string second_line = 2;
+  string region = 3;
+  string city = 4;
+  string postal_code = 5;
+  string country_code = 6;
+}
+
+message UpdatePaymentAddressResponse {
   Subscription subscription = 1;
 }

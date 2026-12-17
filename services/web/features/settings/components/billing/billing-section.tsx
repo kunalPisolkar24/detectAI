@@ -5,6 +5,10 @@ import dynamic from "next/dynamic"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
+  PaymentAddressCard,
+  PaymentAddressCardSkeleton,
+} from "@/features/settings/components/billing/payment-address-card"
+import {
   PaymentMethodCard,
   PaymentMethodCardSkeleton,
 } from "@/features/settings/components/billing/payment-method-card"
@@ -71,6 +75,9 @@ export function BillingSection() {
             <div aria-hidden="true">
               <PaymentMethodCardSkeleton />
             </div>
+            <div aria-hidden="true">
+              <PaymentAddressCardSkeleton />
+            </div>
           </>
         ) : error || !usage ? (
           <ErrorPill onRetry={refetch} isRetrying={isRefetching}>
@@ -80,6 +87,7 @@ export function BillingSection() {
           <>
             <PlanCard usage={usage} onUpgrade={onUpgrade} />
             <PaymentMethodCard />
+            <PaymentAddressCard />
           </>
         )}
         {hasSeenTransactions ? (

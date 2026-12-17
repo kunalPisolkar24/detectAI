@@ -941,6 +941,134 @@ func (x *RemoveScheduledChangeResponse) GetSubscription() *Subscription {
 	return nil
 }
 
+type UpdatePaymentAddressRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FirstLine     string                 `protobuf:"bytes,1,opt,name=first_line,json=firstLine,proto3" json:"first_line,omitempty"`
+	SecondLine    string                 `protobuf:"bytes,2,opt,name=second_line,json=secondLine,proto3" json:"second_line,omitempty"`
+	Region        string                 `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
+	City          string                 `protobuf:"bytes,4,opt,name=city,proto3" json:"city,omitempty"`
+	PostalCode    string                 `protobuf:"bytes,5,opt,name=postal_code,json=postalCode,proto3" json:"postal_code,omitempty"`
+	CountryCode   string                 `protobuf:"bytes,6,opt,name=country_code,json=countryCode,proto3" json:"country_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdatePaymentAddressRequest) Reset() {
+	*x = UpdatePaymentAddressRequest{}
+	mi := &file_users_payments_payment_service_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdatePaymentAddressRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdatePaymentAddressRequest) ProtoMessage() {}
+
+func (x *UpdatePaymentAddressRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_payments_payment_service_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdatePaymentAddressRequest.ProtoReflect.Descriptor instead.
+func (*UpdatePaymentAddressRequest) Descriptor() ([]byte, []int) {
+	return file_users_payments_payment_service_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *UpdatePaymentAddressRequest) GetFirstLine() string {
+	if x != nil {
+		return x.FirstLine
+	}
+	return ""
+}
+
+func (x *UpdatePaymentAddressRequest) GetSecondLine() string {
+	if x != nil {
+		return x.SecondLine
+	}
+	return ""
+}
+
+func (x *UpdatePaymentAddressRequest) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *UpdatePaymentAddressRequest) GetCity() string {
+	if x != nil {
+		return x.City
+	}
+	return ""
+}
+
+func (x *UpdatePaymentAddressRequest) GetPostalCode() string {
+	if x != nil {
+		return x.PostalCode
+	}
+	return ""
+}
+
+func (x *UpdatePaymentAddressRequest) GetCountryCode() string {
+	if x != nil {
+		return x.CountryCode
+	}
+	return ""
+}
+
+type UpdatePaymentAddressResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscription  *Subscription          `protobuf:"bytes,1,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdatePaymentAddressResponse) Reset() {
+	*x = UpdatePaymentAddressResponse{}
+	mi := &file_users_payments_payment_service_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdatePaymentAddressResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdatePaymentAddressResponse) ProtoMessage() {}
+
+func (x *UpdatePaymentAddressResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_payments_payment_service_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdatePaymentAddressResponse.ProtoReflect.Descriptor instead.
+func (*UpdatePaymentAddressResponse) Descriptor() ([]byte, []int) {
+	return file_users_payments_payment_service_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *UpdatePaymentAddressResponse) GetSubscription() *Subscription {
+	if x != nil {
+		return x.Subscription
+	}
+	return nil
+}
+
 var File_users_payments_payment_service_proto protoreflect.FileDescriptor
 
 const file_users_payments_payment_service_proto_rawDesc = "" +
@@ -997,7 +1125,19 @@ const file_users_payments_payment_service_proto_rawDesc = "" +
 	"\fsubscription\x18\x01 \x01(\v2\x16.users.v1.SubscriptionR\fsubscription\"\x1e\n" +
 	"\x1cRemoveScheduledChangeRequest\"[\n" +
 	"\x1dRemoveScheduledChangeResponse\x12:\n" +
-	"\fsubscription\x18\x01 \x01(\v2\x16.users.v1.SubscriptionR\fsubscription2\xb0\a\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x16.users.v1.SubscriptionR\fsubscription\"\xcd\x01\n" +
+	"\x1bUpdatePaymentAddressRequest\x12\x1d\n" +
+	"\n" +
+	"first_line\x18\x01 \x01(\tR\tfirstLine\x12\x1f\n" +
+	"\vsecond_line\x18\x02 \x01(\tR\n" +
+	"secondLine\x12\x16\n" +
+	"\x06region\x18\x03 \x01(\tR\x06region\x12\x12\n" +
+	"\x04city\x18\x04 \x01(\tR\x04city\x12\x1f\n" +
+	"\vpostal_code\x18\x05 \x01(\tR\n" +
+	"postalCode\x12!\n" +
+	"\fcountry_code\x18\x06 \x01(\tR\vcountryCode\"Z\n" +
+	"\x1cUpdatePaymentAddressResponse\x12:\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x16.users.v1.SubscriptionR\fsubscription2\x97\b\n" +
 	"\x0ePaymentService\x12V\n" +
 	"\x0fGetSubscription\x12 .users.v1.GetSubscriptionRequest\x1a!.users.v1.GetSubscriptionResponse\x12Y\n" +
 	"\x10ListTransactions\x12!.users.v1.ListTransactionsRequest\x1a\".users.v1.ListTransactionsResponse\x12_\n" +
@@ -1007,7 +1147,8 @@ const file_users_payments_payment_service_proto_rawDesc = "" +
 	"\x12CancelSubscription\x12#.users.v1.CancelSubscriptionRequest\x1a$.users.v1.CancelSubscriptionResponse\x12\\\n" +
 	"\x11PauseSubscription\x12\".users.v1.PauseSubscriptionRequest\x1a#.users.v1.PauseSubscriptionResponse\x12_\n" +
 	"\x12ResumeSubscription\x12#.users.v1.ResumeSubscriptionRequest\x1a$.users.v1.ResumeSubscriptionResponse\x12h\n" +
-	"\x15RemoveScheduledChange\x12&.users.v1.RemoveScheduledChangeRequest\x1a'.users.v1.RemoveScheduledChangeResponseBQZOgithub.com/kunalPisolkar24/detectAI/services/users/proto/users/payments;usersv1b\x06proto3"
+	"\x15RemoveScheduledChange\x12&.users.v1.RemoveScheduledChangeRequest\x1a'.users.v1.RemoveScheduledChangeResponse\x12e\n" +
+	"\x14UpdatePaymentAddress\x12%.users.v1.UpdatePaymentAddressRequest\x1a&.users.v1.UpdatePaymentAddressResponseBQZOgithub.com/kunalPisolkar24/detectAI/services/users/proto/users/payments;usersv1b\x06proto3"
 
 var (
 	file_users_payments_payment_service_proto_rawDescOnce sync.Once
@@ -1021,7 +1162,7 @@ func file_users_payments_payment_service_proto_rawDescGZIP() []byte {
 	return file_users_payments_payment_service_proto_rawDescData
 }
 
-var file_users_payments_payment_service_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_users_payments_payment_service_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_users_payments_payment_service_proto_goTypes = []any{
 	(*GetSubscriptionRequest)(nil),                    // 0: users.v1.GetSubscriptionRequest
 	(*GetSubscriptionResponse)(nil),                   // 1: users.v1.GetSubscriptionResponse
@@ -1041,55 +1182,60 @@ var file_users_payments_payment_service_proto_goTypes = []any{
 	(*ResumeSubscriptionResponse)(nil),                // 15: users.v1.ResumeSubscriptionResponse
 	(*RemoveScheduledChangeRequest)(nil),              // 16: users.v1.RemoveScheduledChangeRequest
 	(*RemoveScheduledChangeResponse)(nil),             // 17: users.v1.RemoveScheduledChangeResponse
-	(*Subscription)(nil),                              // 18: users.v1.Subscription
-	(*timestamppb.Timestamp)(nil),                     // 19: google.protobuf.Timestamp
-	(*PaymentTransaction)(nil),                        // 20: users.v1.PaymentTransaction
-	(*PaymentMethod)(nil),                             // 21: users.v1.PaymentMethod
-	(SubscriptionEffectiveFrom)(0),                    // 22: users.v1.SubscriptionEffectiveFrom
-	(OnResume)(0),                                     // 23: users.v1.OnResume
-	(*emptypb.Empty)(nil),                             // 24: google.protobuf.Empty
+	(*UpdatePaymentAddressRequest)(nil),               // 18: users.v1.UpdatePaymentAddressRequest
+	(*UpdatePaymentAddressResponse)(nil),              // 19: users.v1.UpdatePaymentAddressResponse
+	(*Subscription)(nil),                              // 20: users.v1.Subscription
+	(*timestamppb.Timestamp)(nil),                     // 21: google.protobuf.Timestamp
+	(*PaymentTransaction)(nil),                        // 22: users.v1.PaymentTransaction
+	(*PaymentMethod)(nil),                             // 23: users.v1.PaymentMethod
+	(SubscriptionEffectiveFrom)(0),                    // 24: users.v1.SubscriptionEffectiveFrom
+	(OnResume)(0),                                     // 25: users.v1.OnResume
+	(*emptypb.Empty)(nil),                             // 26: google.protobuf.Empty
 }
 var file_users_payments_payment_service_proto_depIdxs = []int32{
-	18, // 0: users.v1.GetSubscriptionResponse.subscription:type_name -> users.v1.Subscription
-	19, // 1: users.v1.ListTransactionsRequest.billed_from:type_name -> google.protobuf.Timestamp
-	19, // 2: users.v1.ListTransactionsRequest.billed_to:type_name -> google.protobuf.Timestamp
-	20, // 3: users.v1.ListTransactionsResponse.transactions:type_name -> users.v1.PaymentTransaction
-	21, // 4: users.v1.ListPaymentMethodsResponse.payment_methods:type_name -> users.v1.PaymentMethod
-	19, // 5: users.v1.GetTransactionInvoiceURLResponse.expires_at:type_name -> google.protobuf.Timestamp
-	22, // 6: users.v1.CancelSubscriptionRequest.effective_from:type_name -> users.v1.SubscriptionEffectiveFrom
-	18, // 7: users.v1.CancelSubscriptionResponse.subscription:type_name -> users.v1.Subscription
-	22, // 8: users.v1.PauseSubscriptionRequest.effective_from:type_name -> users.v1.SubscriptionEffectiveFrom
-	19, // 9: users.v1.PauseSubscriptionRequest.resume_at:type_name -> google.protobuf.Timestamp
-	23, // 10: users.v1.PauseSubscriptionRequest.on_resume:type_name -> users.v1.OnResume
-	18, // 11: users.v1.PauseSubscriptionResponse.subscription:type_name -> users.v1.Subscription
-	24, // 12: users.v1.ResumeSubscriptionRequest.immediately:type_name -> google.protobuf.Empty
-	19, // 13: users.v1.ResumeSubscriptionRequest.at:type_name -> google.protobuf.Timestamp
-	23, // 14: users.v1.ResumeSubscriptionRequest.on_resume:type_name -> users.v1.OnResume
-	18, // 15: users.v1.ResumeSubscriptionResponse.subscription:type_name -> users.v1.Subscription
-	18, // 16: users.v1.RemoveScheduledChangeResponse.subscription:type_name -> users.v1.Subscription
-	0,  // 17: users.v1.PaymentService.GetSubscription:input_type -> users.v1.GetSubscriptionRequest
-	2,  // 18: users.v1.PaymentService.ListTransactions:input_type -> users.v1.ListTransactionsRequest
-	4,  // 19: users.v1.PaymentService.ListPaymentMethods:input_type -> users.v1.ListPaymentMethodsRequest
-	6,  // 20: users.v1.PaymentService.GetUpdatePaymentMethodTransaction:input_type -> users.v1.GetUpdatePaymentMethodTransactionRequest
-	8,  // 21: users.v1.PaymentService.GetTransactionInvoiceURL:input_type -> users.v1.GetTransactionInvoiceURLRequest
-	10, // 22: users.v1.PaymentService.CancelSubscription:input_type -> users.v1.CancelSubscriptionRequest
-	12, // 23: users.v1.PaymentService.PauseSubscription:input_type -> users.v1.PauseSubscriptionRequest
-	14, // 24: users.v1.PaymentService.ResumeSubscription:input_type -> users.v1.ResumeSubscriptionRequest
-	16, // 25: users.v1.PaymentService.RemoveScheduledChange:input_type -> users.v1.RemoveScheduledChangeRequest
-	1,  // 26: users.v1.PaymentService.GetSubscription:output_type -> users.v1.GetSubscriptionResponse
-	3,  // 27: users.v1.PaymentService.ListTransactions:output_type -> users.v1.ListTransactionsResponse
-	5,  // 28: users.v1.PaymentService.ListPaymentMethods:output_type -> users.v1.ListPaymentMethodsResponse
-	7,  // 29: users.v1.PaymentService.GetUpdatePaymentMethodTransaction:output_type -> users.v1.GetUpdatePaymentMethodTransactionResponse
-	9,  // 30: users.v1.PaymentService.GetTransactionInvoiceURL:output_type -> users.v1.GetTransactionInvoiceURLResponse
-	11, // 31: users.v1.PaymentService.CancelSubscription:output_type -> users.v1.CancelSubscriptionResponse
-	13, // 32: users.v1.PaymentService.PauseSubscription:output_type -> users.v1.PauseSubscriptionResponse
-	15, // 33: users.v1.PaymentService.ResumeSubscription:output_type -> users.v1.ResumeSubscriptionResponse
-	17, // 34: users.v1.PaymentService.RemoveScheduledChange:output_type -> users.v1.RemoveScheduledChangeResponse
-	26, // [26:35] is the sub-list for method output_type
-	17, // [17:26] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	20, // 0: users.v1.GetSubscriptionResponse.subscription:type_name -> users.v1.Subscription
+	21, // 1: users.v1.ListTransactionsRequest.billed_from:type_name -> google.protobuf.Timestamp
+	21, // 2: users.v1.ListTransactionsRequest.billed_to:type_name -> google.protobuf.Timestamp
+	22, // 3: users.v1.ListTransactionsResponse.transactions:type_name -> users.v1.PaymentTransaction
+	23, // 4: users.v1.ListPaymentMethodsResponse.payment_methods:type_name -> users.v1.PaymentMethod
+	21, // 5: users.v1.GetTransactionInvoiceURLResponse.expires_at:type_name -> google.protobuf.Timestamp
+	24, // 6: users.v1.CancelSubscriptionRequest.effective_from:type_name -> users.v1.SubscriptionEffectiveFrom
+	20, // 7: users.v1.CancelSubscriptionResponse.subscription:type_name -> users.v1.Subscription
+	24, // 8: users.v1.PauseSubscriptionRequest.effective_from:type_name -> users.v1.SubscriptionEffectiveFrom
+	21, // 9: users.v1.PauseSubscriptionRequest.resume_at:type_name -> google.protobuf.Timestamp
+	25, // 10: users.v1.PauseSubscriptionRequest.on_resume:type_name -> users.v1.OnResume
+	20, // 11: users.v1.PauseSubscriptionResponse.subscription:type_name -> users.v1.Subscription
+	26, // 12: users.v1.ResumeSubscriptionRequest.immediately:type_name -> google.protobuf.Empty
+	21, // 13: users.v1.ResumeSubscriptionRequest.at:type_name -> google.protobuf.Timestamp
+	25, // 14: users.v1.ResumeSubscriptionRequest.on_resume:type_name -> users.v1.OnResume
+	20, // 15: users.v1.ResumeSubscriptionResponse.subscription:type_name -> users.v1.Subscription
+	20, // 16: users.v1.RemoveScheduledChangeResponse.subscription:type_name -> users.v1.Subscription
+	20, // 17: users.v1.UpdatePaymentAddressResponse.subscription:type_name -> users.v1.Subscription
+	0,  // 18: users.v1.PaymentService.GetSubscription:input_type -> users.v1.GetSubscriptionRequest
+	2,  // 19: users.v1.PaymentService.ListTransactions:input_type -> users.v1.ListTransactionsRequest
+	4,  // 20: users.v1.PaymentService.ListPaymentMethods:input_type -> users.v1.ListPaymentMethodsRequest
+	6,  // 21: users.v1.PaymentService.GetUpdatePaymentMethodTransaction:input_type -> users.v1.GetUpdatePaymentMethodTransactionRequest
+	8,  // 22: users.v1.PaymentService.GetTransactionInvoiceURL:input_type -> users.v1.GetTransactionInvoiceURLRequest
+	10, // 23: users.v1.PaymentService.CancelSubscription:input_type -> users.v1.CancelSubscriptionRequest
+	12, // 24: users.v1.PaymentService.PauseSubscription:input_type -> users.v1.PauseSubscriptionRequest
+	14, // 25: users.v1.PaymentService.ResumeSubscription:input_type -> users.v1.ResumeSubscriptionRequest
+	16, // 26: users.v1.PaymentService.RemoveScheduledChange:input_type -> users.v1.RemoveScheduledChangeRequest
+	18, // 27: users.v1.PaymentService.UpdatePaymentAddress:input_type -> users.v1.UpdatePaymentAddressRequest
+	1,  // 28: users.v1.PaymentService.GetSubscription:output_type -> users.v1.GetSubscriptionResponse
+	3,  // 29: users.v1.PaymentService.ListTransactions:output_type -> users.v1.ListTransactionsResponse
+	5,  // 30: users.v1.PaymentService.ListPaymentMethods:output_type -> users.v1.ListPaymentMethodsResponse
+	7,  // 31: users.v1.PaymentService.GetUpdatePaymentMethodTransaction:output_type -> users.v1.GetUpdatePaymentMethodTransactionResponse
+	9,  // 32: users.v1.PaymentService.GetTransactionInvoiceURL:output_type -> users.v1.GetTransactionInvoiceURLResponse
+	11, // 33: users.v1.PaymentService.CancelSubscription:output_type -> users.v1.CancelSubscriptionResponse
+	13, // 34: users.v1.PaymentService.PauseSubscription:output_type -> users.v1.PauseSubscriptionResponse
+	15, // 35: users.v1.PaymentService.ResumeSubscription:output_type -> users.v1.ResumeSubscriptionResponse
+	17, // 36: users.v1.PaymentService.RemoveScheduledChange:output_type -> users.v1.RemoveScheduledChangeResponse
+	19, // 37: users.v1.PaymentService.UpdatePaymentAddress:output_type -> users.v1.UpdatePaymentAddressResponse
+	28, // [28:38] is the sub-list for method output_type
+	18, // [18:28] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_users_payments_payment_service_proto_init() }
@@ -1110,7 +1256,7 @@ func file_users_payments_payment_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_users_payments_payment_service_proto_rawDesc), len(file_users_payments_payment_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

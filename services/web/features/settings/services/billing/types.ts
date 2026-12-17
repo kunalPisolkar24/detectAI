@@ -1,5 +1,9 @@
-import type { PaymentMethod } from "@/lib/users/types"
+import type { PaymentMethod, Subscription } from "@/lib/users/types"
 
 export type PaymentMethodsResponse = {
   paymentMethods: PaymentMethod[]
+}
+
+export type UpdatePaymentAddressResponse = {
+  subscription: Subscription
 }

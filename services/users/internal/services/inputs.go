@@ -49,3 +49,12 @@ type CleanupInput struct {
 	OlderThan  time.Duration
 	BatchLimit int
 }
+
+type UpdatePaymentAddressInput struct {
+	FirstLine   string
+	SecondLine  string
+	Region      string
+	City        string
+	PostalCode  string
+	CountryCode string
+}

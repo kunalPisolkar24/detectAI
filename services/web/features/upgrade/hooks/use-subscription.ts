@@ -24,5 +24,6 @@ export function useSubscription({ enabled = true }: { enabled?: boolean } = {}) 
     isPending: query.isPending,
     error: query.error,
     refetch: query.refetch,
+    isRefetching: query.isFetching,
   }
 }

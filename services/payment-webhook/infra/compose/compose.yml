@@ -17,8 +17,8 @@ services:
       PORT: "8080"
       QUEUE_URL: "${QUEUE_URL:-http://host.docker.internal:9324/000000000000/payment_events.fifo}"
       AWS_ENDPOINT_URL_SQS: "${AWS_ENDPOINT_URL_SQS:-http://host.docker.internal:9324}"
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-test}
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     healthcheck:
       test: ["CMD", "/app/healthcheck"]

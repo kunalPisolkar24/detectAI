@@ -22,6 +22,7 @@ type fakePaddle struct {
 	method              *paddle.PaymentMethod
 	err                 error
 	subscription        paddle.Subscription
+	address             paddle.Address
 	updateTransactionID string
 }
 
@@ -37,6 +38,13 @@ func (f fakePaddle) GetPaymentMethod(context.Context, string, string, string) (*
 		return nil, f.err
 	}
 	return f.method, nil
+}
+
+func (f fakePaddle) UpdateAddress(context.Context, string, string, string, paddle.AddressUpdate) (paddle.Address, error) {
+	if f.err != nil {
+		return paddle.Address{}, f.err
+	}
+	return f.address, nil
 }
 
 func (f fakePaddle) GetUpdatePaymentMethodTransaction(context.Context, string, string) (string, error) {

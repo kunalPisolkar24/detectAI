@@ -49,6 +49,7 @@ export type Subscription = {
   canceledAt: string | null
   pausedAt: string | null
   startedAt: string | null
+  address: BillingAddress | null
 }
 
 // proto3 JSON omits empty fields, so the wire shape has absent strings
@@ -70,6 +71,33 @@ export type SubscriptionResponse = {
   canceledAt?: string
   pausedAt?: string
   startedAt?: string
+  address?: BillingAddressResponse
+}
+
+export type BillingAddress = {
+  addressId: string
+  countryCode: string
+  firstLine: string
+  secondLine: string
+  region: string
+  city: string
+  postalCode: string
+  description: string
+  status: string
+}
+
+// proto3 JSON omits empty fields, so the wire shape has absent strings
+// where BillingAddress has "".
+export type BillingAddressResponse = {
+  addressId?: string
+  countryCode?: string
+  firstLine?: string
+  secondLine?: string
+  region?: string
+  city?: string
+  postalCode?: string
+  description?: string
+  status?: string
 }
 
 export type PaymentMethod = {

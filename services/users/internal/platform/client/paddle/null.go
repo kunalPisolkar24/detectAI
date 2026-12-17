@@ -29,6 +29,10 @@ func (Null) GetUpdatePaymentMethodTransaction(context.Context, string, string) (
 	return "", unavailable()
 }
 
+func (Null) UpdateAddress(context.Context, string, string, string, AddressUpdate) (Address, error) {
+	return Address{}, unavailable()
+}
+
 func (Null) CancelSubscription(context.Context, string, string, string) (Subscription, error) {
 	return Subscription{}, unavailable()
 }

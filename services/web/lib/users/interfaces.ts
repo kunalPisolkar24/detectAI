@@ -17,6 +17,15 @@ export interface UpdateProfileInput {
   lastName: string
 }
 
+export interface UpdatePaymentAddressInput {
+  firstLine: string
+  secondLine: string
+  region: string
+  city: string
+  postalCode: string
+  countryCode: string
+}
+
 export interface ListTransactionsInput {
   offset: number
   pageSize: number

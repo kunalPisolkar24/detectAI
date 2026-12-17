@@ -30,6 +30,22 @@ type paymentMethodResponse struct {
 	} `json:"data"`
 }
 
+type addressResponse struct {
+	Data struct {
+		ID          string `json:"id"`
+		CustomerID  string `json:"customer_id"`
+		Description string `json:"description"`
+		FirstLine   string `json:"first_line"`
+		SecondLine  string `json:"second_line"`
+		City        string `json:"city"`
+		PostalCode  string `json:"postal_code"`
+		Region      string `json:"region"`
+		CountryCode string `json:"country_code"`
+		Status      string `json:"status"`
+		UpdatedAt   string `json:"updated_at"`
+	} `json:"data"`
+}
+
 type subscriptionResponse struct {
 	Data struct {
 		ID                   string `json:"id"`

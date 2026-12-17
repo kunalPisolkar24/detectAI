@@ -254,10 +254,32 @@ func (f fakeSubscriptionLister) ListPaymentSubscriptionsForUser(context.Context,
 
 type fakeMutationPaddle struct {
 	subscription    paddle.Subscription
+	address         paddle.Address
+	addressUpdate   paddle.AddressUpdate
 	calls           []string
 	cancelEffective string
 	pauseEffective  string
 	resumeEffective string
+}
+
+type fakeAddresses struct {
+	addresses map[string]paymentmodels.PaymentAddress
+}
+
+func (f fakeAddresses) UpsertPaymentAddress(_ context.Context, address paymentmodels.PaymentAddress) error {
+	if f.addresses == nil {
+		return nil
+	}
+	f.addresses[address.Environment+"|"+address.AddressID] = address
+	return nil
+}
+
+func (f fakeAddresses) GetPaymentAddress(_ context.Context, environment, addressID string) (paymentmodels.PaymentAddress, error) {
+	address, ok := f.addresses[environment+"|"+addressID]
+	if !ok {
+		return paymentmodels.PaymentAddress{}, models.ErrNotFound
+	}
+	return address, nil
 }
 
 func (f *fakeMutationPaddle) GetInvoiceURL(context.Context, string, string) (paddle.InvoiceURL, error) {
@@ -291,6 +313,12 @@ func (f *fakeMutationPaddle) RemoveScheduledChange(context.Context, string, stri
 	return f.subscription, nil
 }
 
+func (f *fakeMutationPaddle) UpdateAddress(_ context.Context, _, _, _ string, update paddle.AddressUpdate) (paddle.Address, error) {
+	f.calls = append(f.calls, "update_address")
+	f.addressUpdate = update
+	return f.address, nil
+}
+
 func (f *fakeMutationPaddle) GetUpdatePaymentMethodTransaction(context.Context, string, string) (string, error) {
 	f.calls = append(f.calls, "update_payment_method")
 	return "txn_update_1", nil
@@ -316,7 +344,9 @@ func mutationSub(status, scheduledAction string, now time.Time) paymentmodels.Pa
 
 func newMutationClient(t *testing.T, subs []paymentmodels.PaymentSubscription, paddleFake *fakeMutationPaddle) paymentsconnect.PaymentServiceClient {
 	t.Helper()
-	svc := paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: fakeTx{}, Events: nil, Subscriptions: fakeSubscriptionLister{subs: subs}, Transactions: nil, Methods: nil, Addresses: nil, Paddle: paddleFake, Cache: fakeInvalidator{}, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
+	svc := paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: fakeTx{}, Events: nil, Subscriptions: fakeSubscriptionLister{subs: subs}, Transactions: nil, Methods: nil, Addresses: fakeAddresses{addresses: map[string]paymentmodels.PaymentAddress{
+		"production|add_1": {Environment: "production", AddressID: "add_1", CustomerID: "ctm_1", CountryCode: "DE"},
+	}}, Paddle: paddleFake, Cache: fakeInvalidator{}, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 	handler := paymenthandlers.NewPayment(paymenthandlers.Dependencies{Payments: svc})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(mutationAPIKey, observability.NullTelemetry{}),
@@ -456,5 +486,36 @@ func TestGetUpdatePaymentMethodTransactionHandler(t *testing.T) {
 	}
 	if len(lockedFake.calls) != 0 {
 		t.Fatalf("paddle calls = %v, want none for canceled subscription", lockedFake.calls)
+	}
+}
+
+func TestUpdatePaymentAddressHandler(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	sub := mutationSub("active", "", now)
+	sub.CustomerID = sql.NullString{String: "ctm_1", Valid: true}
+	sub.AddressID = sql.NullString{String: "add_1", Valid: true}
+	fake := &fakeMutationPaddle{address: paddle.Address{
+		ID: "add_1", CustomerID: "ctm_1", FirstLine: "New Road 1", City: "Munich",
+		PostalCode: "80331", Region: "BY", CountryCode: "DE", Status: "active",
+	}}
+	client := newMutationClient(t, []paymentmodels.PaymentSubscription{sub}, fake)
+	resp, err := client.UpdatePaymentAddress(ctx, mutationRequest(&paymentsv1.UpdatePaymentAddressRequest{
+		FirstLine: "New Road 1", City: "Munich", PostalCode: "80331", Region: "BY", CountryCode: "DE",
+	}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("UpdatePaymentAddress: %v", err)
+	}
+	address := resp.Msg.GetSubscription().GetAddress()
+	if address == nil || address.City != "Munich" || address.CountryCode != "DE" || address.FirstLine != "New Road 1" {
+		t.Fatalf("address = %+v, want Munich DE New Road 1", address)
+	}
+	if len(fake.calls) != 1 || fake.calls[0] != "update_address" {
+		t.Fatalf("paddle calls = %v, want [update_address]", fake.calls)
+	}
+
+	if _, err := client.UpdatePaymentAddress(ctx, mutationRequest(&paymentsv1.UpdatePaymentAddressRequest{CountryCode: "DE"}, uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("missing session error = %v, want unauthenticated", err)
 	}
 }

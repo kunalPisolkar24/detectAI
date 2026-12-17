@@ -7,6 +7,7 @@ import type {
   ListTransactionsInput,
   LoginInput,
   RegisterInput,
+  UpdatePaymentAddressInput,
   UpdateProfileInput,
 } from "./interfaces"
 import { UsersServiceError } from "./errors"
@@ -139,6 +140,29 @@ export async function getSubscription(sessionId: string): Promise<Subscription |
   )
 
   return response.subscription ? toSubscription(response.subscription) : null
+}
+
+export async function updatePaymentAddress(
+  sessionId: string,
+  input: UpdatePaymentAddressInput,
+): Promise<Subscription> {
+  const response = await call<{ subscription?: SubscriptionResponse }>(
+    `${PAYMENT_PROCEDURES}/UpdatePaymentAddress`,
+    {
+      firstLine: input.firstLine,
+      secondLine: input.secondLine,
+      region: input.region,
+      city: input.city,
+      postalCode: input.postalCode,
+      countryCode: input.countryCode,
+    },
+    { "X-Session-Id": sessionId },
+  )
+
+  if (!response.subscription) {
+    throw new UsersServiceError("unavailable", "Unable to update payment address")
+  }
+  return toSubscription(response.subscription)
 }
 
 export async function listPaymentMethods(

@@ -118,6 +118,42 @@ func (c *client) GetUpdatePaymentMethodTransaction(ctx context.Context, environm
 	return out.Data.ID, nil
 }
 
+func (c *client) UpdateAddress(ctx context.Context, environment, customerID, addressID string, update AddressUpdate) (Address, error) {
+	path := "/customers/" + url.PathEscape(customerID) + "/addresses/" + url.PathEscape(addressID)
+	body := map[string]any{
+		"first_line":   nullableStringField(update.FirstLine),
+		"second_line":  nullableStringField(update.SecondLine),
+		"city":         nullableStringField(update.City),
+		"postal_code":  nullableStringField(update.PostalCode),
+		"region":       nullableStringField(update.Region),
+		"country_code": update.CountryCode,
+	}
+	var out addressResponse
+	if _, err := c.do(ctx, "update_address", environment, http.MethodPatch, path, body, 0, &out); err != nil {
+		return Address{}, err
+	}
+	return Address{
+		ID:          out.Data.ID,
+		CustomerID:  out.Data.CustomerID,
+		Description: out.Data.Description,
+		FirstLine:   out.Data.FirstLine,
+		SecondLine:  out.Data.SecondLine,
+		City:        out.Data.City,
+		PostalCode:  out.Data.PostalCode,
+		Region:      out.Data.Region,
+		CountryCode: out.Data.CountryCode,
+		Status:      out.Data.Status,
+		UpdatedAt:   parsePaddleTime(out.Data.UpdatedAt),
+	}, nil
+}
+
+func nullableStringField(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
 func (c *client) CancelSubscription(ctx context.Context, environment, subscriptionID, effectiveFrom string) (Subscription, error) {
 	path := "/subscriptions/" + url.PathEscape(subscriptionID) + "/cancel"
 	body := map[string]any{"effective_from": effectiveFrom}

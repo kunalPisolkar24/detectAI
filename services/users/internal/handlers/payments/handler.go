@@ -226,6 +226,28 @@ func (p *PaymentHandler) RemoveScheduledChange(ctx context.Context, req *Request
 	return connect.NewResponse(&RemoveScheduledChangeResponse{Subscription: subscriptionProto(view)}), nil
 }
 
+func (p *PaymentHandler) UpdatePaymentAddress(ctx context.Context, req *Request[UpdatePaymentAddressRequest]) (*Response[UpdatePaymentAddressResponse], error) {
+	if p.payments == nil {
+		return nil, apierrors.Unimplemented()
+	}
+	userID, err := userIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	view, err := p.payments.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{
+		FirstLine:   req.Msg.GetFirstLine(),
+		SecondLine:  req.Msg.GetSecondLine(),
+		Region:      req.Msg.GetRegion(),
+		City:        req.Msg.GetCity(),
+		PostalCode:  req.Msg.GetPostalCode(),
+		CountryCode: req.Msg.GetCountryCode(),
+	})
+	if err != nil {
+		return nil, mutationError(err)
+	}
+	return connect.NewResponse(&UpdatePaymentAddressResponse{Subscription: subscriptionProto(view)}), nil
+}
+
 func effectiveFromProto(value SubscriptionEffectiveFrom) (services.EffectiveFrom, error) {
 	switch value {
 	case SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_UNSPECIFIED,

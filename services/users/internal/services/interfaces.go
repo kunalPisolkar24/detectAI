@@ -54,6 +54,7 @@ type PaymentService interface {
 	PauseSubscription(ctx context.Context, userID uuid.UUID, opts PauseOptions) (SubscriptionView, error)
 	ResumeSubscription(ctx context.Context, userID uuid.UUID, opts ResumeOptions) (SubscriptionView, error)
 	RemoveScheduledChange(ctx context.Context, userID uuid.UUID) (SubscriptionView, error)
+	UpdatePaymentAddress(ctx context.Context, userID uuid.UUID, in UpdatePaymentAddressInput) (SubscriptionView, error)
 }
 
 type UsageService interface {

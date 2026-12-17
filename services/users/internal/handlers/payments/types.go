@@ -42,4 +42,6 @@ type (
 	SubscriptionEffectiveFrom                 = paymentsv1.SubscriptionEffectiveFrom
 	ResumeSubscriptionRequest_Immediately     = paymentsv1.ResumeSubscriptionRequest_Immediately
 	ResumeSubscriptionRequest_At              = paymentsv1.ResumeSubscriptionRequest_At
+	UpdatePaymentAddressRequest               = paymentsv1.UpdatePaymentAddressRequest
+	UpdatePaymentAddressResponse              = paymentsv1.UpdatePaymentAddressResponse
 )

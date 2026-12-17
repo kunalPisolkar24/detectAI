@@ -1,6 +1,6 @@
 # Request Flow
 
-One chain for all 35 RPCs (34 unary + `AnalyzeDocument` streaming). `gin.Logger()` and `gin.Recovery()` wrap the engine; when telemetry is wired, `otelgin` is attached by `observability.Wire`. Six Connect mounts share one interceptor list, outermost first (streaming counterparts behave as no-ops on unary calls and vice versa):
+One chain for all 37 RPCs (36 unary + `AnalyzeDocument` streaming). `gin.Logger()` and `gin.Recovery()` wrap the engine; when telemetry is wired, `otelgin` is attached by `observability.Wire`. Six Connect mounts share one interceptor list, outermost first (streaming counterparts behave as no-ops on unary calls and vice versa):
 
 | Order | Interceptor | Job | Refusal |
 |-------|-------------|-----|---------|

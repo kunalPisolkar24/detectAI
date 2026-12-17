@@ -207,6 +207,116 @@ func (s *PaymentService) GetUpdatePaymentMethodTransaction(ctx context.Context, 
 	return transactionID, nil
 }
 
+func (s *PaymentService) UpdatePaymentAddress(ctx context.Context, userID uuid.UUID, in services.UpdatePaymentAddressInput) (services.SubscriptionView, error) {
+	const op = "update payment address"
+	update, valid := normalizeAddressUpdate(in)
+	if !valid {
+		return services.SubscriptionView{}, invalidErr(op)
+	}
+	sub, err := s.loadCurrentForMutation(ctx, userID, op)
+	if err != nil {
+		return services.SubscriptionView{}, err
+	}
+	switch sub.Status {
+	case paymentmodels.SubscriptionStatusActive, paymentmodels.SubscriptionStatusPastDue:
+	default:
+		return services.SubscriptionView{}, lockedErr(op)
+	}
+	if !sub.AddressID.Valid || sub.AddressID.String == "" {
+		return services.SubscriptionView{}, fmt.Errorf("services: %s: %w", op, models.ErrNotFound)
+	}
+	if s.addresses == nil {
+		return services.SubscriptionView{}, paddleUnavailableErr(op)
+	}
+	address, err := s.addresses.GetPaymentAddress(ctx, sub.Environment, sub.AddressID.String)
+	if err != nil {
+		return services.SubscriptionView{}, fmt.Errorf("services: %s: %w", op, err)
+	}
+	customerID := firstNonEmpty(address.CustomerID, sub.CustomerID.String)
+	if customerID == "" {
+		return services.SubscriptionView{}, fmt.Errorf("services: %s: %w", op, models.ErrNotFound)
+	}
+	if s.paddle == nil {
+		return services.SubscriptionView{}, paddleUnavailableErr(op)
+	}
+	result, err := s.paddle.UpdateAddress(ctx, sub.Environment, customerID, sub.AddressID.String, update)
+	if err != nil {
+		slog.Warn("services: update payment address failed", "environment", sub.Environment, "error", err)
+		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
+	}
+	updated := paymentAddressFromPaddle(result, sub.Environment, customerID, sub.AddressID.String)
+	if err := s.addresses.UpsertPaymentAddress(ctx, *updated); err != nil {
+		slog.Warn("services: payment address local upsert failed", "environment", sub.Environment, "error", err)
+	}
+	return services.SubscriptionView{
+		Subscription: sub,
+		Address:      updated,
+	}, nil
+}
+
+const (
+	maxAddressLineLength    = 1024
+	maxAddressLocalityField = 200
+)
+
+func normalizeAddressUpdate(in services.UpdatePaymentAddressInput) (paddle.AddressUpdate, bool) {
+	countryCode := strings.ToUpper(strings.TrimSpace(in.CountryCode))
+	if !validCountryCode(countryCode) {
+		return paddle.AddressUpdate{}, false
+	}
+	update := paddle.AddressUpdate{
+		FirstLine:   strings.TrimSpace(in.FirstLine),
+		SecondLine:  strings.TrimSpace(in.SecondLine),
+		City:        strings.TrimSpace(in.City),
+		PostalCode:  strings.TrimSpace(in.PostalCode),
+		Region:      strings.TrimSpace(in.Region),
+		CountryCode: countryCode,
+	}
+	if len([]rune(update.FirstLine)) > maxAddressLineLength ||
+		len([]rune(update.SecondLine)) > maxAddressLineLength ||
+		len([]rune(update.City)) > maxAddressLocalityField ||
+		len([]rune(update.PostalCode)) > maxAddressLocalityField ||
+		len([]rune(update.Region)) > maxAddressLocalityField {
+		return paddle.AddressUpdate{}, false
+	}
+	return update, true
+}
+
+func validCountryCode(code string) bool {
+	if len(code) != 2 {
+		return false
+	}
+	for _, r := range code {
+		if r < 'A' || r > 'Z' {
+			return false
+		}
+	}
+	return true
+}
+
+func paymentAddressFromPaddle(result paddle.Address, environment, customerID, addressID string) *paymentmodels.PaymentAddress {
+	occurredAt := result.UpdatedAt
+	if occurredAt.IsZero() {
+		occurredAt = time.Now().UTC()
+	}
+	resolvedAddressID := firstNonEmpty(result.ID, addressID)
+	return &paymentmodels.PaymentAddress{
+		Environment:    environment,
+		AddressID:      resolvedAddressID,
+		CustomerID:     firstNonEmpty(result.CustomerID, customerID),
+		CountryCode:    result.CountryCode,
+		FirstLine:      nullableStringValue(result.FirstLine),
+		SecondLine:     nullableStringValue(result.SecondLine),
+		Region:         nullableStringValue(result.Region),
+		City:           nullableStringValue(result.City),
+		PostalCode:     nullableStringValue(result.PostalCode),
+		Description:    nullableStringValue(result.Description),
+		Status:         nullableStringValue(result.Status),
+		LastEventID:    fmt.Sprintf("manual:address:%s:%d", resolvedAddressID, occurredAt.UnixNano()),
+		LastOccurredAt: occurredAt,
+	}
+}
+
 func (s *PaymentService) loadCurrentForMutation(ctx context.Context, userID uuid.UUID, op string) (*paymentmodels.PaymentSubscription, error) {
 	current, err := s.currentSubscription(ctx, userID)
 	if err != nil {

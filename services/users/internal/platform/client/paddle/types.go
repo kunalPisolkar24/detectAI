@@ -24,6 +24,29 @@ type Subscription struct {
 	PausedAt           time.Time
 }
 
+type Address struct {
+	ID          string
+	CustomerID  string
+	Description string
+	FirstLine   string
+	SecondLine  string
+	City        string
+	PostalCode  string
+	Region      string
+	CountryCode string
+	Status      string
+	UpdatedAt   time.Time
+}
+
+type AddressUpdate struct {
+	FirstLine   string
+	SecondLine  string
+	City        string
+	PostalCode  string
+	Region      string
+	CountryCode string
+}
+
 type PaymentMethod struct {
 	ID          string
 	CustomerID  string

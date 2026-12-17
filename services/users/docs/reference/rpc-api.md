@@ -1,12 +1,12 @@
 # RPC API
 
-All six services live in package `users.v1` on one port (`8090`, HTTP/1.1, Connect — JSON and gRPC-Web; no reflection). Procedures are addressed `/users.v1.<Service>/<Method>`. Identity is never in the body: `x-api-key` authenticates every RPC, and the 27 session procedures resolve the user from `X-Session-Id` (a session UUID issued by Register/Login/OAuthSignIn). `AnalyzeDocument` is the only streaming RPC (server-streaming Connect).
+All six services live in package `users.v1` on one port (`8090`, HTTP/1.1, Connect — JSON and gRPC-Web; no reflection). Procedures are addressed `/users.v1.<Service>/<Method>`. Identity is never in the body: `x-api-key` authenticates every RPC, and the 29 session procedures resolve the user from `X-Session-Id` (a session UUID issued by Register/Login/OAuthSignIn). `AnalyzeDocument` is the only streaming RPC (server-streaming Connect).
 
 | Service | RPCs | Auth | Source of truth |
 |---------|------|------|-----------------|
 | `AuthService` | 3 | api key | Postgres (users, identities, sessions) |
 | `UserService` | 10 | api key + session (9); `Cleanup` api-key only | Postgres + usage counter |
-| `PaymentService` | 8 | api key + session | Postgres payment rows; Paddle for mutations/invoice |
+| `PaymentService` | 10 | api key + session | Postgres payment rows; Paddle for mutations/invoice |
 | `PaymentWorkerService` | 4 | api key only | Postgres `payment_events` inbox |
 | `ChatService` (facade) | 8 | api key + session | downstream chats service |
 | `InferenceService` (facade) | 2 (1 streaming) | api key + session | downstream inference service, usage-gated locally |
@@ -52,6 +52,8 @@ All session-authenticated. `Subscription` / `BillingAddress` / `PaymentTransacti
 | `PauseSubscription` | unary | key+session | — | `{effective_from, resume_at, on_resume}` → `{subscription}` |
 | `ResumeSubscription` | unary | key+session | — | `{immediately \| at, on_resume}` → `{subscription}` (oneof required — neither set → `invalid_argument`) |
 | `RemoveScheduledChange` | unary | key+session | — | `{}` → `{subscription}` (no scheduled change → current view unchanged) |
+| `GetUpdatePaymentMethodTransaction` | unary | key+session | — | `{}` → `{transaction_id}` (active/past_due only, else `failed_precondition`) |
+| `UpdatePaymentAddress` | unary | key+session | — | `{first_line, second_line, region, city, postal_code, country_code}` → `{subscription}` (active/past_due only; `country_code` must be two letters) |
 
 Mutation refusals: locked state → `failed_precondition`, invalid combinations → `invalid_argument`, no Paddle key → `unavailable`, no subscription → `not_found`. Mutations merge Paddle's reply into the response only; Postgres catches up via events — [Payments and Usage](../concepts/payments-and-usage.md).
 

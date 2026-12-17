@@ -18,14 +18,18 @@ import (
 
 type recordingPaddle struct {
 	fakePaddle
-	results         map[string]paddle.Subscription
-	calls           []string
-	cancelEffective string
-	pauseEffective  string
-	pauseResumeAt   time.Time
-	pauseOnResume   string
-	resumeEffective string
-	resumeOnResume  string
+	results           map[string]paddle.Subscription
+	calls             []string
+	cancelEffective   string
+	pauseEffective    string
+	pauseResumeAt     time.Time
+	pauseOnResume     string
+	resumeEffective   string
+	resumeOnResume    string
+	addressResult     paddle.Address
+	addressUpdate     paddle.AddressUpdate
+	addressCustomerID string
+	addressID         string
 }
 
 func (f *recordingPaddle) result(op string) (paddle.Subscription, error) {
@@ -56,6 +60,17 @@ func (f *recordingPaddle) ResumeSubscription(_ context.Context, _, _, effectiveF
 
 func (f *recordingPaddle) RemoveScheduledChange(context.Context, string, string) (paddle.Subscription, error) {
 	return f.result("remove")
+}
+
+func (f *recordingPaddle) UpdateAddress(_ context.Context, _, customerID, addressID string, update paddle.AddressUpdate) (paddle.Address, error) {
+	f.calls = append(f.calls, "update_address")
+	f.addressCustomerID = customerID
+	f.addressID = addressID
+	f.addressUpdate = update
+	if f.err != nil {
+		return paddle.Address{}, f.err
+	}
+	return f.addressResult, nil
 }
 
 func nullStr(value string) sql.NullString {
@@ -582,6 +597,78 @@ func TestGetUpdatePaymentMethodTransaction(t *testing.T) {
 	if _, err := svc.GetUpdatePaymentMethodTransaction(ctx, userID); !errors.Is(err, models.ErrUnavailable) {
 		t.Fatalf("paddle unavailable: error = %v, want ErrUnavailable", err)
 	}
+}
+
+func TestUpdatePaymentAddress(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	seedAddressSub := func(repo *fakeRepo, status string) {
+		sub := baseSub(userID, status, now)
+		sub.CustomerID = nullStr("ctm_1")
+		sub.AddressID = nullStr("add_1")
+		seedSub(repo, sub)
+		repo.addresses["production|add_1"] = paymentmodels.PaymentAddress{
+			Environment: "production", AddressID: "add_1", CustomerID: "ctm_1", CountryCode: "DE",
+		}
+	}
+
+	t.Run("updates through paddle and returns the fresh address", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedAddressSub(repo, "active")
+		client := &recordingPaddle{addressResult: paddle.Address{
+			ID: "add_1", CustomerID: "ctm_1", FirstLine: "New Road 1", City: "Munich",
+			PostalCode: "80331", Region: "BY", CountryCode: "DE", Status: "active", UpdatedAt: now,
+		}}
+		svc := newReadService(repo, client)
+		view, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{
+			FirstLine: "  New Road 1 ", City: "Munich", PostalCode: "80331", Region: "BY", CountryCode: " de ",
+		})
+		if err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if client.addressCustomerID != "ctm_1" || client.addressID != "add_1" {
+			t.Fatalf("paddle ids = (%q, %q), want (ctm_1, add_1)", client.addressCustomerID, client.addressID)
+		}
+		if client.addressUpdate.CountryCode != "DE" || client.addressUpdate.FirstLine != "New Road 1" {
+			t.Fatalf("paddle update = %+v, want normalised DE / trimmed first line", client.addressUpdate)
+		}
+		if view.Address == nil || view.Address.City.String != "Munich" || view.Address.CountryCode != "DE" {
+			t.Fatalf("view address = %+v, want Munich DE", view.Address)
+		}
+		stored := repo.addresses["production|add_1"]
+		if stored.City.String != "Munich" || stored.LastEventID == "" || !stored.LastOccurredAt.Equal(now) {
+			t.Fatalf("stored address = %+v, want Munich upserted at paddle updated_at", stored)
+		}
+	})
+
+	t.Run("invalid country answers invalid input", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedAddressSub(repo, "active")
+		svc := newReadService(repo, &recordingPaddle{})
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DEU"}); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("error = %v, want ErrInvalidInput", err)
+		}
+	})
+
+	t.Run("canceled subscription is locked", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedAddressSub(repo, "canceled")
+		svc := newReadService(repo, &recordingPaddle{})
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE"}); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+			t.Fatalf("error = %v, want ErrSubscriptionLocked", err)
+		}
+	})
+
+	t.Run("missing address is not found", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "active", now))
+		svc := newReadService(repo, &recordingPaddle{})
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE"}); !errors.Is(err, models.ErrNotFound) {
+			t.Fatalf("error = %v, want ErrNotFound", err)
+		}
+	})
 }
 
 func TestScheduledResumeMirror(t *testing.T) {
