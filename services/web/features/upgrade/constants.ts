@@ -1,7 +1,10 @@
 export const FREE_PLAN_ID = "spark"
 export const PREMIUM_PLAN_ID = "flare"
 
-export const SCHEDULED_ACTION_CANCEL = "cancel"
+export const CHAT_ROUTE = "/chat"
+
+export const ACTIVATION_POLL_INTERVAL_MS = 2_000
+export const ACTIVATION_POLL_TIMEOUT_MS = 60_000
 
 export const UPGRADE_TEXT = {
   backLabel: "Back",
@@ -20,8 +23,4 @@ export const UPGRADE_TEXT = {
   activationSlowDescription: "Payment received — refresh in a moment to see Flare applied.",
   checkoutLoadErrorTitle: "Unable to load checkout",
   checkoutLoadErrorDescription: "The payment system could not be loaded. Please try again.",
-  freeTierLabel: "Free tier",
-  cancellationScheduledPrefix: "Cancellation scheduled. Your Premium access remains active until ",
-  cancellationScheduledSuffix: ", after which your account will revert to the Free tier.",
-  periodEndFallback: "the end of the billing period",
 } as const

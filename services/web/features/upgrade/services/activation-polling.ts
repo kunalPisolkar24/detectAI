@@ -1,4 +1,8 @@
-import type { ActivationPollingOptions } from "@/features/upgrade/services/types"
+import {
+  ACTIVATION_POLL_INTERVAL_MS,
+  ACTIVATION_POLL_TIMEOUT_MS,
+} from "@/features/upgrade/constants"
+import type { ActivationPollingOptions } from "@/features/upgrade/services/interfaces"
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -8,8 +12,8 @@ export async function pollUntilEntitled(
   check: () => Promise<boolean>,
   options: ActivationPollingOptions = {},
 ): Promise<boolean> {
-  const intervalMs = options.intervalMs ?? 2_000
-  const deadline = Date.now() + (options.timeoutMs ?? 60_000)
+  const intervalMs = options.intervalMs ?? ACTIVATION_POLL_INTERVAL_MS
+  const deadline = Date.now() + (options.timeoutMs ?? ACTIVATION_POLL_TIMEOUT_MS)
 
   for (;;) {
     let entitled = false

@@ -4,6 +4,4 @@ export type SubscriptionApiResponse = {
   subscription: Subscription | null
 }
 
-export interface UsePaddleCheckoutOptions {
-  onActivated: () => void
-}
+export type PaddleInitStatus = "initializing" | "ready" | "unconfigured"

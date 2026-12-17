@@ -4,7 +4,7 @@ import type {
   CheckoutHandlers,
   OpenCheckoutInput,
   OpenTransactionCheckoutInput,
-} from "@/features/upgrade/services/types"
+} from "@/features/upgrade/services/interfaces"
 import { publicEnv } from "@/lib/config/public-env"
 
 let paddlePromise: Promise<Paddle | undefined> | null = null

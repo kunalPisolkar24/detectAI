@@ -1,0 +1,35 @@
+"use client"
+
+import { useCallback } from "react"
+import { useTheme } from "next-themes"
+
+import type { BillingCycle } from "@/features/landing/types"
+import { useMe } from "@/features/settings/hooks/use-me"
+import { PREMIUM_PLAN_ID } from "@/features/upgrade/constants"
+import { openPaddleCheckout } from "@/features/upgrade/services/paddle"
+import { notifyCheckoutLoadError } from "@/features/upgrade/utils/checkout-error-toast"
+import { publicEnv } from "@/lib/config/public-env"
+
+export function useOpenPaddleCheckout() {
+  const { resolvedTheme } = useTheme()
+  const { data: me } = useMe()
+
+  const openCheckout = useCallback(
+    async (planId: string, billingCycle: BillingCycle) => {
+      if (planId !== PREMIUM_PLAN_ID || !me?.email || !me?.id) return
+
+      const opened = await openPaddleCheckout({
+        priceId: publicEnv.paddle.priceIds[billingCycle],
+        email: me.email,
+        userId: me.id,
+        theme: resolvedTheme === "dark" ? "dark" : "light",
+      })
+      if (!opened) {
+        notifyCheckoutLoadError()
+      }
+    },
+    [me, resolvedTheme],
+  )
+
+  return { openCheckout, isUserReady: Boolean(me) }
+}
