@@ -34,8 +34,9 @@ export function useLinkedAccounts() {
     link: (provider: OAuthProvider) => {
       setConnectingProvider(provider)
       // Full navigation is required: the target redirects out to the provider.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign(`/api/linked-accounts/link?provider=${provider}`)
+      const linkUrl = new URL("/api/linked-accounts/link", window.location.origin)
+      linkUrl.searchParams.set("provider", provider)
+      window.location.assign(linkUrl)
     },
   }
 }
