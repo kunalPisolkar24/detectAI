@@ -5,6 +5,7 @@ import { CreditCard } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { usePaymentMethodCard } from "@/features/settings/hooks/billing/use-payment-method-card"
 import { publicEnv } from "@/lib/config/public-env"
 
@@ -75,7 +76,8 @@ export function PaymentMethodCard() {
               disabled={status !== "idle" || !publicEnv.paddle.isConfigured}
               onClick={() => void openUpdate()}
             >
-              {status === "idle" ? "Update" : "Updating…"}
+              {status === "idle" ? "Update" : "Updating..."}
+              {status !== "idle" ? <Spinner /> : null}
             </Button>
           ) : null}
         </div>

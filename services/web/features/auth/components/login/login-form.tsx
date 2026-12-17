@@ -6,6 +6,7 @@ import { AtSignIcon, SquareUnlock02Icon } from "@hugeicons/core-free-icons"
 import { useForm } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ErrorPill } from "@/components/ui/error-pill"
 import {
@@ -120,6 +121,7 @@ export function LoginForm({ callbackUrl, initialError }: LoginFormProps) {
             className="w-full"
           >
             {isSubmitting || auth.isPending ? AUTH_COPY.login.submitting : AUTH_COPY.login.submit}
+            {isSubmitting || auth.isPending ? <Spinner className="size-5" /> : null}
           </Button>
         </form>
       </Form>

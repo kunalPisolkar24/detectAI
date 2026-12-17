@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Spinner } from "@/components/ui/spinner";
 
 export interface ConfirmActionDialogProps {
   trigger: ReactElement;
@@ -43,6 +44,7 @@ export function ConfirmActionDialog({
           <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={isPending} onClick={onConfirm}>
             {isPending ? pendingLabel : actionLabel}
+            {isPending ? <Spinner /> : null}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

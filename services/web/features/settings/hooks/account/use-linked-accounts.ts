@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
@@ -8,6 +9,7 @@ import type { LinkedAccount, OAuthProvider } from "@/lib/users/types"
 
 export function useLinkedAccounts() {
   const queryClient = useQueryClient()
+  const [connectingProvider, setConnectingProvider] = useState<OAuthProvider | null>(null)
 
   const query = useQuery({
     queryKey: ["linked-accounts"],
@@ -28,7 +30,9 @@ export function useLinkedAccounts() {
     isRefetching: query.isFetching,
     // Linking is a full-page OAuth redirect, not a fetch: navigation
     // leaves this page and returns to Settings when done.
+    connectingProvider,
     link: (provider: OAuthProvider) => {
+      setConnectingProvider(provider)
       // Full navigation is required: the target redirects out to the provider.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign(`/api/linked-accounts/link?provider=${provider}`)

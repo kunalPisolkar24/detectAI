@@ -1,9 +1,8 @@
 "use client"
 
-import { Loader2 } from "lucide-react"
-
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { INVOICE_DOWNLOAD_ERROR } from "@/features/settings/hooks/constants"
 import { useTransactionHistory } from "@/features/settings/hooks/billing/transactions/use-transaction-history"
 
@@ -73,8 +72,8 @@ export function TransactionHistory() {
         </div>
         {isRefetching && !isPending ? (
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            Updating
+            Updating...
+            <Spinner className="size-3.5" />
           </span>
         ) : null}
       </div>

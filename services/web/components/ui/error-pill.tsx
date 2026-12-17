@@ -43,7 +43,7 @@ export function ErrorPill({
           size="icon-sm"
           disabled={isRetrying}
           onClick={onRetry}
-          aria-label={retryLabel}
+          aria-label={isRetrying ? "Retrying..." : retryLabel}
           className="rounded-full border-transparent bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90 dark:bg-red-500 dark:text-white dark:hover:bg-red-600"
         >
           <RefreshCw

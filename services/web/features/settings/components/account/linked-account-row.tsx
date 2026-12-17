@@ -3,10 +3,17 @@ import { BadgeCheck } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import type { LinkedAccountRowProps } from "@/features/settings/components/account/interfaces"
 import { formatDate, formatShortDate } from "@/features/settings/utils/format-date"
 
-export function LinkedAccountRow({ provider, account, onConnect }: LinkedAccountRowProps) {
+export function LinkedAccountRow({
+  provider,
+  account,
+  connectingProvider,
+  onConnect,
+}: LinkedAccountRowProps) {
+  const isConnecting = connectingProvider === provider.id
   const connectedOn = account ? formatDate(account.connectedAt) : null
   const connectedOnShort = account ? formatShortDate(account.connectedAt) : null
 
@@ -40,8 +47,15 @@ export function LinkedAccountRow({ provider, account, onConnect }: LinkedAccount
       </div>
 
       {!account ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => onConnect(provider.id)}>
-          Connect
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={connectingProvider !== null}
+          onClick={() => onConnect(provider.id)}
+        >
+          {isConnecting ? "Connecting..." : "Connect"}
+          {isConnecting ? <Spinner /> : null}
         </Button>
       ) : null}
     </li>

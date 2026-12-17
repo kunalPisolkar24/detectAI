@@ -5,6 +5,7 @@ import { Save } from "lucide-react"
 import { useForm } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { ErrorPill } from "@/components/ui/error-pill"
 import {
   Form,
@@ -73,6 +74,7 @@ export function ProfileForm({
             <span className="inline-block translate-y-0.5">
               {isPending ? "Saving..." : "Save"}
             </span>
+            {isPending ? <Spinner /> : null}
           </Button>
           <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
             Cancel

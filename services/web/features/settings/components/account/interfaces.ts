@@ -11,5 +11,6 @@ export interface LinkedAccountProvider {
 export interface LinkedAccountRowProps {
   provider: LinkedAccountProvider
   account?: LinkedAccount
+  connectingProvider: OAuthProvider | null
   onConnect: (provider: OAuthProvider) => void
 }

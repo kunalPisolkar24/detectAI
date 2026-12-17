@@ -7,6 +7,7 @@ import { signIn } from "next-auth/react"
 
 import { Button } from "@/components/ui/button"
 import { ErrorPill } from "@/components/ui/error-pill"
+import { Spinner } from "@/components/ui/spinner"
 import { AUTH_COPY, AUTH_ERROR_MESSAGES } from "@/features/auth/constants"
 import type { OAuthProvider } from "@/lib/users/types"
 
@@ -42,6 +43,7 @@ export function SocialButtons({ callbackUrl }: SocialButtonsProps) {
             className="size-6"
           />
           {pending === "google" ? AUTH_COPY.login.submitting : AUTH_COPY.social.google}
+          {pending === "google" ? <Spinner className="size-5" /> : null}
         </Button>
         <Button
           type="button"
@@ -58,6 +60,7 @@ export function SocialButtons({ callbackUrl }: SocialButtonsProps) {
             className="size-6"
           />
           {pending === "github" ? AUTH_COPY.login.submitting : AUTH_COPY.social.github}
+          {pending === "github" ? <Spinner className="size-5" /> : null}
         </Button>
       </div>
       {error ? <ErrorPill>{error}</ErrorPill> : null}

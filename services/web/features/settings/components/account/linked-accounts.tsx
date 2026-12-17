@@ -7,7 +7,8 @@ import { LinkedAccountRow } from "@/features/settings/components/account/linked-
 import { useLinkedAccounts } from "@/features/settings/hooks/account/use-linked-accounts"
 
 export function LinkedAccounts() {
-  const { accounts, isPending, error, refetch, isRefetching, link } = useLinkedAccounts()
+  const { accounts, isPending, error, refetch, isRefetching, connectingProvider, link } =
+    useLinkedAccounts()
 
   if (isPending) {
     return (
@@ -47,6 +48,7 @@ export function LinkedAccounts() {
             key={provider.id}
             provider={provider}
             account={accounts.find((account) => account.provider === provider.id)}
+            connectingProvider={connectingProvider}
             onConnect={link}
           />
         ))}

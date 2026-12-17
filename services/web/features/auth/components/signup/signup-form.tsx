@@ -9,6 +9,7 @@ import {
 import { useForm } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { ErrorPill } from "@/components/ui/error-pill"
 import {
   Form,
@@ -173,6 +174,7 @@ export function SignupForm() {
             className="w-full"
           >
             {isSubmitting || auth.isPending ? AUTH_COPY.signup.submitting : AUTH_COPY.signup.submit}
+            {isSubmitting || auth.isPending ? <Spinner className="size-5" /> : null}
           </Button>
         </form>
       </Form>
