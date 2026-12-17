@@ -2,13 +2,8 @@ import { Flame, Gauge, Highlighter, History, Zap } from "lucide-react"
 
 import type { FeatureHighlight, ModelCard } from "./interfaces"
 
-export const EMPTY_STATE_TEXT = {
-  eyebrow: "AI text detection",
-  titleStart: "Human or AI?",
-  titleEnd: "Know in seconds.",
-  subtitle:
-    "Paste your text below for chunk-level analysis across our Spark and Flare models.",
-} as const
+export const EMPTY_STATE_SUBTITLE =
+  "Paste your text below for chunk-level analysis across our Spark and Flare models."
 
 export const MODELS: ModelCard[] = [
   {
