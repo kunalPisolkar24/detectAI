@@ -4,11 +4,13 @@ import { cn } from "cn";
 interface GlassPanelProps extends ComponentProps<"div"> {
   elevated?: boolean;
   brand?: boolean;
+  tinted?: boolean;
 }
 
 export function GlassPanel({
   elevated = false,
   brand = false,
+  tinted = false,
   className,
   ...props
 }: GlassPanelProps) {
@@ -21,6 +23,8 @@ export function GlassPanel({
           : "border-black/10 dark:border-white/10",
         "dark:bg-black/40",
         elevated && "dark:bg-black/60",
+        tinted &&
+          "bg-white/60 bg-gradient-to-br from-white/40 via-transparent to-transparent backdrop-blur-lg backdrop-saturate-150 dark:border-white/20 dark:bg-white/5 dark:from-white/5 dark:via-transparent dark:to-transparent",
         className,
       )}
       {...props}
