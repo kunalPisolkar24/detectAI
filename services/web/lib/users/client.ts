@@ -113,7 +113,7 @@ export async function linkOAuthAccount(
 }
 
 export async function listLinkedAccounts(sessionId: string): Promise<LinkedAccount[]> {
-  const response = await call<ListLinkedAccountssResponse>(
+  const response = await call<ListLinkedAccountsResponse>(
     `${USER_PROCEDURES}/ListLinkedAccounts`,
     {},
     { "X-Session-Id": sessionId },

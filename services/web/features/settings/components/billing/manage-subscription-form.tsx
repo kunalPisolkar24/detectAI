@@ -1,7 +1,15 @@
 "use client"
 
 import { cn } from "cn"
-import { Calendar as CalendarIcon, Check } from "lucide-react"
+import {
+  Ban,
+  Calendar as CalendarIcon,
+  Check,
+  Pause,
+  Play,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -15,11 +23,25 @@ import type { SubscriptionTiming } from "@/features/settings/hooks/billing/types
 import { formatDateKeyLabel, fromDateKey, toDateKey } from "@/features/settings/utils/date-key"
 
 const CONFIRM_LABELS = {
-  pause: "Pause subscription",
-  resume: "Resume subscription",
-  cancel: "Cancel subscription",
-  removeScheduledChange: "Undo scheduled change",
+  pause: "Pause",
+  resume: "Resume",
+  cancel: "Cancel",
+  removeScheduledChange: "Undo",
 } as const
+
+const PENDING_LABELS = {
+  pause: "Pausing...",
+  resume: "Resuming...",
+  cancel: "Canceling...",
+  removeScheduledChange: "Undoing...",
+} as const
+
+const ACTION_ICONS: Record<keyof typeof CONFIRM_LABELS, LucideIcon> = {
+  pause: Pause,
+  resume: Play,
+  cancel: Ban,
+  removeScheduledChange: Undo2,
+}
 
 function OptionRow({
   title,
@@ -152,6 +174,7 @@ export function ManageSubscriptionForm({
   onConfirm,
 }: ManageSubscriptionFormProps) {
   const isCancel = option.kind === "cancel"
+  const ConfirmIcon = ACTION_ICONS[option.kind]
 
   return (
     <form
@@ -257,8 +280,9 @@ export function ManageSubscriptionForm({
           size={isCancel ? "default" : "compact"}
           disabled={!canSubmit || isSubmitting}
         >
+          <ConfirmIcon className={isCancel ? "size-4" : "size-5"} aria-hidden="true" />
           <span className={isCancel ? undefined : "inline-block translate-y-0.5"}>
-            {isSubmitting ? "Working..." : CONFIRM_LABELS[option.kind]}
+            {isSubmitting ? PENDING_LABELS[option.kind] : CONFIRM_LABELS[option.kind]}
           </span>
           {isSubmitting ? <Spinner /> : null}
         </Button>
