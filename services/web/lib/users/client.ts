@@ -2,11 +2,20 @@ import { env } from "@/lib/config/env"
 import { createConnectClient } from "@/lib/connect/client"
 import { ConnectError } from "@/lib/connect/errors"
 
-import { AUTH_PROCEDURES, PAYMENT_PROCEDURES, USER_PROCEDURES } from "./constants"
+import {
+  AUTH_PROCEDURES,
+  PAYMENT_PROCEDURES,
+  SUBSCRIPTION_EFFECTIVE_FROM,
+  SUBSCRIPTION_ON_RESUME,
+  USER_PROCEDURES,
+} from "./constants"
 import type {
+  CancelSubscriptionInput,
   ListTransactionsInput,
   LoginInput,
+  PauseSubscriptionInput,
   RegisterInput,
+  ResumeSubscriptionInput,
   UpdatePaymentAddressInput,
   UpdateProfileInput,
 } from "./interfaces"
@@ -104,7 +113,7 @@ export async function linkOAuthAccount(
 }
 
 export async function listLinkedAccounts(sessionId: string): Promise<LinkedAccount[]> {
-  const response = await call<ListLinkedAccountsResponse>(
+  const response = await call<ListLinkedAccountssResponse>(
     `${USER_PROCEDURES}/ListLinkedAccounts`,
     {},
     { "X-Session-Id": sessionId },
@@ -163,6 +172,63 @@ export async function updatePaymentAddress(
     throw new UsersServiceError("unavailable", "Unable to update payment address")
   }
   return toSubscription(response.subscription)
+}
+
+function subscriptionFromResponse(response: { subscription?: SubscriptionResponse }): Subscription {
+  if (!response.subscription) {
+    throw new UsersServiceError("unavailable", "Unable to update subscription")
+  }
+  return toSubscription(response.subscription)
+}
+
+export async function cancelSubscription(
+  sessionId: string,
+  input: CancelSubscriptionInput,
+): Promise<Subscription> {
+  const response = await call<{ subscription?: SubscriptionResponse }>(
+    `${PAYMENT_PROCEDURES}/CancelSubscription`,
+    { effectiveFrom: SUBSCRIPTION_EFFECTIVE_FROM[input.effectiveFrom] },
+    { "X-Session-Id": sessionId },
+  )
+  return subscriptionFromResponse(response)
+}
+
+export async function pauseSubscription(
+  sessionId: string,
+  input: PauseSubscriptionInput,
+): Promise<Subscription> {
+  const response = await call<{ subscription?: SubscriptionResponse }>(
+    `${PAYMENT_PROCEDURES}/PauseSubscription`,
+    {
+      effectiveFrom: SUBSCRIPTION_EFFECTIVE_FROM[input.effectiveFrom],
+      resumeAt: input.resumeAt ?? undefined,
+      onResume: SUBSCRIPTION_ON_RESUME[input.onResume ?? "start_new_billing_period"],
+    },
+    { "X-Session-Id": sessionId },
+  )
+  return subscriptionFromResponse(response)
+}
+
+export async function resumeSubscription(
+  sessionId: string,
+  input: ResumeSubscriptionInput,
+): Promise<Subscription> {
+  const onResume = SUBSCRIPTION_ON_RESUME[input.onResume ?? "start_new_billing_period"]
+  const response = await call<{ subscription?: SubscriptionResponse }>(
+    `${PAYMENT_PROCEDURES}/ResumeSubscription`,
+    input.immediately ? { immediately: {}, onResume } : { at: input.at, onResume },
+    { "X-Session-Id": sessionId },
+  )
+  return subscriptionFromResponse(response)
+}
+
+export async function removeScheduledChange(sessionId: string): Promise<Subscription> {
+  const response = await call<{ subscription?: SubscriptionResponse }>(
+    `${PAYMENT_PROCEDURES}/RemoveScheduledChange`,
+    {},
+    { "X-Session-Id": sessionId },
+  )
+  return subscriptionFromResponse(response)
 }
 
 export async function listPaymentMethods(

@@ -35,7 +35,7 @@ func newRouter(cfg config.Config, deps *dependencies) http.Handler {
 	userService := auth.NewUserService(auth.UserDependencies{Users: cachedUsers, Sessions: cachedSessions, Cache: cachedUsers})
 	oauthService := newOAuthService(cfg, deps, cachedUsers, cachedSessions)
 	cachedSubscriptions := paymentscache.NewCachedSubscriptions(paymentscache.Dependencies{Repo: deps.repo, Store: deps.plane.Store, Locker: deps.plane.Locker, Policy: policy, QueryTimeout: cfg.QueryTimeout, Flights: flights, Telemetry: deps.telemetry})
-	paymentService := payments.NewPaymentService(payments.Dependencies{Tx: deps.repo, Events: deps.repo, Subscriptions: cachedSubscriptions, Transactions: deps.repo, Methods: deps.repo, Addresses: deps.repo, Paddle: deps.paddleClient, Cache: cachedUsers, SubscriptionCache: cachedSubscriptions, Telemetry: deps.telemetry, Environment: cfg.PaddleEnvironment})
+	paymentService := payments.NewPaymentService(payments.Dependencies{Tx: deps.repo, Events: deps.repo, Subscriptions: cachedSubscriptions, SubscriptionsWriter: deps.repo, Transactions: deps.repo, Methods: deps.repo, Addresses: deps.repo, Paddle: deps.paddleClient, Cache: cachedUsers, SubscriptionCache: cachedSubscriptions, Telemetry: deps.telemetry, Environment: cfg.PaddleEnvironment})
 	chatsService := chatsservice.NewService(chatsservice.Dependencies{Client: deps.chatsClient})
 	usageService := usageservice.NewService(usageservice.Dependencies{Counter: deps.repo, Subscriptions: cachedSubscriptions, DailyLimit: cfg.UsageDailyLimit, Telemetry: deps.telemetry, Environment: cfg.PaddleEnvironment})
 	inferenceService := inferenceservice.NewService(inferenceservice.Dependencies{Client: deps.inferenceClient, Gate: usageService})

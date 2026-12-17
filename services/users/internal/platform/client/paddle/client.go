@@ -166,7 +166,7 @@ func (c *client) PauseSubscription(ctx context.Context, environment, subscriptio
 	if !resumeAt.IsZero() {
 		body["resume_at"] = resumeAt.UTC().Format(time.RFC3339)
 	}
-	if onResume != "" {
+	if onResume != "" && !resumeAt.IsZero() {
 		body["on_resume"] = onResume
 	}
 	return c.subscriptionCall(ctx, "pause_subscription", environment, http.MethodPost, path, body, 0)

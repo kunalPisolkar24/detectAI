@@ -505,11 +505,11 @@ func (f *fakeOutcomeTelemetry) RecordPaymentEventOutcome(outcome string) {
 }
 
 func newService(repo *fakeRepo, invalidator *fakeInvalidator) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: nil, Cache: invalidator, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
+	return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, SubscriptionsWriter: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: nil, Cache: invalidator, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 }
 
 func newServiceWithTelemetry(repo *fakeRepo, invalidator *fakeInvalidator, telemetry *fakeOutcomeTelemetry) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: nil, Cache: invalidator, SubscriptionCache: nil, Telemetry: telemetry, Environment: "production"})
+	return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, SubscriptionsWriter: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: nil, Cache: invalidator, SubscriptionCache: nil, Telemetry: telemetry, Environment: "production"})
 }
 
 func eventWithPayload(userID *uuid.UUID, eventType, payload string) paymentmodels.PaymentEvent {

@@ -7,3 +7,7 @@ export type PaymentMethodsResponse = {
 export type UpdatePaymentAddressResponse = {
   subscription: Subscription
 }
+
+export type SubscriptionManagementResponse = {
+  subscription: Subscription
+}

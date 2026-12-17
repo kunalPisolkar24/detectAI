@@ -103,7 +103,7 @@ func TestPauseSubscriptionRequestBody(t *testing.T) {
 	}
 
 	if _, err := client.PauseSubscription(context.Background(), "production", "sub_1",
-		paddle.EffectiveImmediately, time.Time{}, ""); err != nil {
+		paddle.EffectiveImmediately, time.Time{}, paddle.OnResumeStartNewBillingPeriod); err != nil {
 		t.Fatalf("PauseSubscription indefinite: %v", err)
 	}
 	body = decodeBody(t, captured.body)
@@ -111,7 +111,7 @@ func TestPauseSubscriptionRequestBody(t *testing.T) {
 		t.Fatalf("resume_at present (%v), want omitted for indefinite pause", body["resume_at"])
 	}
 	if _, present := body["on_resume"]; present {
-		t.Fatalf("on_resume present (%v), want omitted when empty", body["on_resume"])
+		t.Fatalf("on_resume present (%v), want omitted without resume_at", body["on_resume"])
 	}
 }
 

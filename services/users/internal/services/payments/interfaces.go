@@ -16,3 +16,7 @@ type outcomeRecorder interface {
 type SubscriptionLister interface {
 	ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentSubscription, error)
 }
+
+type SubscriptionWriter interface {
+	UpsertPaymentSubscription(ctx context.Context, subscription paymentmodels.PaymentSubscription) error
+}

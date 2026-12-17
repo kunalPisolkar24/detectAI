@@ -4,11 +4,13 @@ import { useCallback, useRef } from "react"
 import { useInView } from "framer-motion"
 import { useRouter } from "next/navigation"
 
+import { usePlanCard } from "@/features/settings/hooks/billing/use-plan-card"
 import { useUsage } from "@/features/settings/hooks/use-usage"
 
 export function useBillingSection() {
   const router = useRouter()
   const { usage, isPending, error, refetch, isRefetching } = useUsage()
+  const planCard = usePlanCard({ hasPremiumUsage: usage?.premium ?? false })
   const transactionsRef = useRef<HTMLDivElement>(null)
   const hasSeenTransactions = useInView(transactionsRef, { once: true, margin: "200px" })
 
@@ -23,6 +25,7 @@ export function useBillingSection() {
     refetch,
     isRefetching,
     onUpgrade,
+    planCard,
     transactionsRef,
     hasSeenTransactions,
   }

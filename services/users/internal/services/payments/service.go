@@ -7,6 +7,7 @@ func NewPaymentService(deps Dependencies) *PaymentService {
 		tx:            deps.Tx,
 		events:        deps.Events,
 		subscriptions: deps.Subscriptions,
+		subWriter:     deps.SubscriptionsWriter,
 		transactions:  deps.Transactions,
 		methods:       deps.Methods,
 		addresses:     deps.Addresses,

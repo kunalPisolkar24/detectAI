@@ -298,7 +298,7 @@ func NewStack(t testing.TB) *Stack {
 	userService := auth.NewUserService(auth.UserDependencies{Users: cachedUsers, Sessions: cachedSessions, Cache: cachedUsers})
 	oauthService := auth.NewOAuthService(auth.OAuthDependencies{Users: cachedUsers, Identities: repo, Sessions: cachedSessions, Verifier: verifier, SessionTTL: 7 * 24 * time.Hour, Locator: locator})
 	cachedSubscriptions := paymentscache.NewCachedSubscriptions(paymentscache.Dependencies{Repo: repo, Store: rd.Plane.Store, Locker: rd.Plane.Locker, Policy: policy, QueryTimeout: 3 * time.Second, Flights: flights, Telemetry: telemetry})
-	paymentService := payments.NewPaymentService(payments.Dependencies{Tx: repo, Events: repo, Subscriptions: cachedSubscriptions, Transactions: repo, Methods: repo, Addresses: repo, Paddle: paddle.Null{}, Cache: cachedUsers, SubscriptionCache: cachedSubscriptions, Telemetry: telemetry, Environment: "production"})
+	paymentService := payments.NewPaymentService(payments.Dependencies{Tx: repo, Events: repo, Subscriptions: cachedSubscriptions, SubscriptionsWriter: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: paddle.Null{}, Cache: cachedUsers, SubscriptionCache: cachedSubscriptions, Telemetry: telemetry, Environment: "production"})
 	usageService := usageservice.NewService(usageservice.Dependencies{Counter: repo, Subscriptions: cachedSubscriptions, DailyLimit: 100, Telemetry: telemetry, Environment: "production"})
 	chatsService := chatsservice.NewService(chatsservice.Dependencies{Client: chatsclient.Null{}})
 	inferenceService := inferenceservice.NewService(inferenceservice.Dependencies{Client: inferenceclient.Null{}, Gate: usageService})

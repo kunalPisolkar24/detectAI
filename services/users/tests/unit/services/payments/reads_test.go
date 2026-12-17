@@ -83,7 +83,7 @@ func (f fakePaddle) RemoveScheduledChange(context.Context, string, string) (padd
 }
 
 func newReadService(repo *fakeRepo, client paddle.Client) *paymentsvc.PaymentService {
-	return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: client, Cache: &fakeInvalidator{}, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
+	return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, SubscriptionsWriter: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: client, Cache: &fakeInvalidator{}, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
 }
 
 func TestApplyAddressAndPaymentMethod(t *testing.T) {

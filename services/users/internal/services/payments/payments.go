@@ -23,6 +23,7 @@ type PaymentService struct {
 	tx            repository.Transactor
 	events        paymentsrepo.PaymentEventRepository
 	subscriptions SubscriptionLister
+	subWriter     SubscriptionWriter
 	transactions  paymentsrepo.PaymentTransactionRepository
 	methods       paymentsrepo.PaymentMethodRepository
 	addresses     paymentsrepo.PaymentAddressRepository

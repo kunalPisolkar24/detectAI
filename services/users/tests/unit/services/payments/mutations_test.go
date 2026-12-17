@@ -12,6 +12,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 	paymentsvc "github.com/kunalPisolkar24/detectAI/services/users/internal/services/payments"
 )
@@ -558,6 +559,56 @@ func TestRemoveScheduledChangeMutation(t *testing.T) {
 		svc := newReadService(newFakeRepo(), &recordingPaddle{})
 		if _, err := svc.RemoveScheduledChange(ctx, userID); !errors.Is(err, models.ErrNotFound) {
 			t.Fatalf("error = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func TestMutationsPersistSubscription(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+	periodEnd := now.Add(15 * 24 * time.Hour)
+
+	newPersistService := func(repo *fakeRepo, client paddle.Client, invalidator *fakeInvalidator) *paymentsvc.PaymentService {
+		return paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: repo, Events: repo, Subscriptions: repo, SubscriptionsWriter: repo, Transactions: repo, Methods: repo, Addresses: repo, Paddle: client, SubscriptionCache: invalidator, Telemetry: observability.NullTelemetry{}, Environment: "production"})
+	}
+
+	t.Run("scheduled cancel is stored and cache invalidated", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "active", now))
+		client := &recordingPaddle{results: map[string]paddle.Subscription{
+			"cancel": {Status: "active", ScheduledChange: &paddle.ScheduledChange{Action: "cancel", EffectiveAt: periodEnd}},
+		}}
+		invalidator := &fakeInvalidator{}
+		svc := newPersistService(repo, client, invalidator)
+		if _, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod); err != nil {
+			t.Fatalf("cancel: %v", err)
+		}
+		stored := repo.subscriptions[subscriptionKey("production", "sub_1")]
+		if stored.ScheduledAction.String != "cancel" || !stored.ScheduledEffectiveAt.Time.Equal(periodEnd) ||
+			!stored.CancelRequestedAt.Valid || stored.LastEventID == "" || stored.LastOccurredAt.IsZero() {
+			t.Fatalf("stored = %+v, want persisted scheduled cancel", stored)
+		}
+		if invalidator.calls != 1 {
+			t.Fatalf("invalidations = %d, want 1", invalidator.calls)
+		}
+	})
+
+	t.Run("upsert failure still returns the paddle result", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "active", now))
+		repo.upsertSubErr = errors.New("db down")
+		client := &recordingPaddle{results: map[string]paddle.Subscription{
+			"cancel": {Status: "canceled", CanceledAt: now},
+		}}
+		invalidator := &fakeInvalidator{}
+		svc := newPersistService(repo, client, invalidator)
+		view, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromImmediately)
+		if err != nil || view.Subscription == nil || view.Subscription.Status != "canceled" {
+			t.Fatalf("cancel = (%+v, %v), want canceled view despite upsert failure", view.Subscription, err)
+		}
+		if invalidator.calls != 0 {
+			t.Fatalf("invalidations = %d, want 0 after failed upsert", invalidator.calls)
 		}
 	})
 }

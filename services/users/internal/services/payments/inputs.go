@@ -8,15 +8,16 @@ import (
 )
 
 type Dependencies struct {
-	Tx                repository.Transactor
-	Events            paymentsrepo.PaymentEventRepository
-	Subscriptions     SubscriptionLister
-	Transactions      paymentsrepo.PaymentTransactionRepository
-	Methods           paymentsrepo.PaymentMethodRepository
-	Addresses         paymentsrepo.PaymentAddressRepository
-	Paddle            paddle.Client
-	Cache             services.UserCacheInvalidator
-	SubscriptionCache services.UserCacheInvalidator
-	Telemetry         outcomeRecorder
-	Environment       string
+	Tx                  repository.Transactor
+	Events              paymentsrepo.PaymentEventRepository
+	Subscriptions       SubscriptionLister
+	SubscriptionsWriter SubscriptionWriter
+	Transactions        paymentsrepo.PaymentTransactionRepository
+	Methods             paymentsrepo.PaymentMethodRepository
+	Addresses           paymentsrepo.PaymentAddressRepository
+	Paddle              paddle.Client
+	Cache               services.UserCacheInvalidator
+	SubscriptionCache   services.UserCacheInvalidator
+	Telemetry           outcomeRecorder
+	Environment         string
 }

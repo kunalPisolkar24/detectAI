@@ -49,6 +49,7 @@ func (s *PaymentService) CancelSubscription(ctx context.Context, userID uuid.UUI
 		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
 	}
 	merged := mergePaddleSubscription(*sub, result)
+	s.persistSubscription(ctx, &merged, userID)
 	return s.subscriptionView(ctx, &merged), nil
 }
 
@@ -112,6 +113,7 @@ func (s *PaymentService) PauseSubscription(ctx context.Context, userID uuid.UUID
 		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
 	}
 	merged := mergePaddleSubscription(*sub, result)
+	s.persistSubscription(ctx, &merged, userID)
 	return s.subscriptionView(ctx, &merged), nil
 }
 
@@ -162,6 +164,7 @@ func (s *PaymentService) ResumeSubscription(ctx context.Context, userID uuid.UUI
 		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
 	}
 	merged := mergePaddleSubscription(*sub, result)
+	s.persistSubscription(ctx, &merged, userID)
 	return s.subscriptionView(ctx, &merged), nil
 }
 
@@ -182,6 +185,7 @@ func (s *PaymentService) RemoveScheduledChange(ctx context.Context, userID uuid.
 		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
 	}
 	merged := mergePaddleSubscription(*sub, result)
+	s.persistSubscription(ctx, &merged, userID)
 	return s.subscriptionView(ctx, &merged), nil
 }
 
@@ -317,6 +321,25 @@ func paymentAddressFromPaddle(result paddle.Address, environment, customerID, ad
 	}
 }
 
+func (s *PaymentService) persistSubscription(ctx context.Context, merged *paymentmodels.PaymentSubscription, userID uuid.UUID) {
+	if s.subWriter == nil {
+		slog.Warn("services: subscription mutation write skipped", "user_id", userID)
+		return
+	}
+	now := time.Now().UTC()
+	merged.LastEventID = fmt.Sprintf("manual:subscription:%s:%d", merged.SubscriptionID, now.UnixNano())
+	merged.LastOccurredAt = now
+	if err := s.subWriter.UpsertPaymentSubscription(ctx, *merged); err != nil {
+		slog.Warn("services: subscription mutation local upsert failed", "error", err, "user_id", userID)
+		return
+	}
+	if s.subCache != nil {
+		if err := s.subCache.Invalidate(ctx, userID); err != nil {
+			slog.Warn("services: subscription cache invalidation failed", "error", err, "user_id", userID)
+		}
+	}
+}
+
 func (s *PaymentService) loadCurrentForMutation(ctx context.Context, userID uuid.UUID, op string) (*paymentmodels.PaymentSubscription, error) {
 	current, err := s.currentSubscription(ctx, userID)
 	if err != nil {
@@ -408,6 +431,7 @@ func paddleUnavailableErr(op string) error {
 }
 
 func mapPaddleMutationError(op string, err error) error {
+	slog.Warn("services: paddle mutation failed", "op", op, "error", err)
 	switch {
 	case errors.Is(err, models.ErrInvalidArgument):
 		return fmt.Errorf("services: %s: %w: %w", op, services.ErrInvalidInput, err)
