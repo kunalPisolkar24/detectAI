@@ -35,7 +35,7 @@ export function MessageInput() {
         maxLength={MAX_TEXT_LENGTH}
         rows={2}
         aria-label="Text to analyze"
-        className="max-h-40 w-full resize-none overflow-y-auto bg-transparent px-5 pt-4 pb-2 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
+        className="scrollbar-subtle max-h-40 w-full resize-none overflow-y-auto bg-transparent px-5 pt-4 pb-2 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
       />
       <div className="flex items-center justify-between px-3 pb-3">
         <AttachmentButton
