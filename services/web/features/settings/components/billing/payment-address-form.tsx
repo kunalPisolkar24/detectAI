@@ -5,6 +5,7 @@ import { Save } from "lucide-react"
 import { useForm } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
+import { DialogFooter } from "@/components/ui/dialog"
 import { ErrorPill } from "@/components/ui/error-pill"
 import {
   Form,
@@ -126,7 +127,7 @@ export function PaymentAddressForm({
 
         {errorMessage ? <ErrorPill className="sm:w-fit">{errorMessage}</ErrorPill> : null}
 
-        <div className="flex flex-wrap gap-2">
+        <DialogFooter className="flex-row flex-wrap">
           <Button type="submit" variant="brand" size="compact" disabled={isPending}>
             <Save className="size-5" aria-hidden="true" />
             <span className="inline-block translate-y-0.5">
@@ -136,7 +137,7 @@ export function PaymentAddressForm({
           <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
             Cancel
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Form>
   )

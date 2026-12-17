@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement } from "react";
 
 import {
   AlertDialog,
@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export interface ConfirmActionDialogProps {
-  trigger: ReactNode;
+  trigger: ReactElement;
   title: string;
   description: string;
   actionLabel: string;
@@ -33,7 +33,7 @@ export function ConfirmActionDialog({
 }: ConfirmActionDialogProps) {
   return (
     <AlertDialog>
-      <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
+      <AlertDialogTrigger render={trigger} />
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
