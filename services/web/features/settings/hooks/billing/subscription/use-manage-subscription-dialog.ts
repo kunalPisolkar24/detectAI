@@ -7,8 +7,8 @@ import type {
   PauseResumeChoice,
   ResumeWhen,
   SubscriptionTiming,
-} from "@/features/settings/hooks/billing/types"
-import { useSubscriptionManagement } from "@/features/settings/hooks/billing/use-subscription-management"
+} from "@/features/settings/hooks/billing/subscription/types"
+import { useSubscriptionManagement } from "@/features/settings/hooks/billing/subscription/use-subscription-management"
 import type { SubscriptionManagementInput } from "@/features/settings/schemas/types"
 import {
   fromDateKey,

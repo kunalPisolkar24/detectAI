@@ -4,7 +4,7 @@ import { useCallback, useRef } from "react"
 import { useInView } from "framer-motion"
 import { useRouter } from "next/navigation"
 
-import { usePlanCard } from "@/features/settings/hooks/billing/use-plan-card"
+import { usePlanCard } from "@/features/settings/hooks/billing/subscription/use-plan-card"
 import { useUsage } from "@/features/settings/hooks/use-usage"
 
 export function useBillingSection() {

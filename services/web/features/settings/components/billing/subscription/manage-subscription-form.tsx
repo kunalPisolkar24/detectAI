@@ -18,8 +18,8 @@ import { DialogFooter } from "@/components/ui/dialog"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
-import type { ManageSubscriptionFormProps } from "@/features/settings/components/billing/interfaces"
-import type { SubscriptionTiming } from "@/features/settings/hooks/billing/types"
+import type { ManageSubscriptionFormProps } from "@/features/settings/components/billing/subscription/interfaces"
+import type { SubscriptionTiming } from "@/features/settings/hooks/billing/subscription/types"
 import { formatDateKeyLabel, fromDateKey, toDateKey } from "@/features/settings/utils/date-key"
 
 const CONFIRM_LABELS = {

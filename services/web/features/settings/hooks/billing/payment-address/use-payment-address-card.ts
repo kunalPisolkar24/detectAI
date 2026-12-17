@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react"
 
-import { usePaymentAddress } from "@/features/settings/hooks/billing/use-payment-address"
-import { usePaymentAddressUpdate } from "@/features/settings/hooks/billing/use-payment-address-update"
+import { usePaymentAddress } from "@/features/settings/hooks/billing/payment-address/use-payment-address"
+import { usePaymentAddressUpdate } from "@/features/settings/hooks/billing/payment-address/use-payment-address-update"
 import type { PaymentAddressFormValues } from "@/features/settings/schemas/types"
 import { formatPaymentAddress } from "@/features/settings/utils/billing/format-payment-address"
 

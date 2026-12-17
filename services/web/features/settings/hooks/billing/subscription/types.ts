@@ -1,5 +1,3 @@
-export type PaymentMethodUpdateStatus = "idle" | "opening" | "updating"
-
 export type ManageSubscriptionStep = "choose" | "configure"
 
 export type SubscriptionTiming = "immediately" | "next_billing_period"

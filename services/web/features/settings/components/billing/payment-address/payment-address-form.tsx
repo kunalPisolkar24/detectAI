@@ -17,8 +17,8 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import type { PaymentAddressFormProps } from "@/features/settings/components/billing/interfaces"
-import { PaymentAddressCountrySelect } from "@/features/settings/components/billing/payment-address-country-select"
+import type { PaymentAddressFormProps } from "@/features/settings/components/billing/payment-address/interfaces"
+import { PaymentAddressCountrySelect } from "@/features/settings/components/billing/payment-address/payment-address-country-select"
 import { PaymentAddressFormSchema } from "@/features/settings/schemas/payment-address-form"
 
 export function PaymentAddressForm({

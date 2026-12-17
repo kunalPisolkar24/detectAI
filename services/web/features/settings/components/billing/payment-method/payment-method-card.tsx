@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { usePaymentMethodCard } from "@/features/settings/hooks/billing/use-payment-method-card"
+import { usePaymentMethodCard } from "@/features/settings/hooks/billing/payment-method/use-payment-method-card"
 import { publicEnv } from "@/lib/config/public-env"
 
 export function PaymentMethodCardSkeleton() {

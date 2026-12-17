@@ -11,8 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import type { ManageSubscriptionDialogProps } from "@/features/settings/components/billing/interfaces"
-import { ManageSubscriptionForm } from "@/features/settings/components/billing/manage-subscription-form"
+import type { ManageSubscriptionDialogProps } from "@/features/settings/components/billing/subscription/interfaces"
+import { ManageSubscriptionForm } from "@/features/settings/components/billing/subscription/manage-subscription-form"
 import type {
   SubscriptionActionKind,
   SubscriptionActionOption,

@@ -1,6 +1,6 @@
 import { MapPin } from "lucide-react"
 
-import type { PaymentAddressDetailsProps } from "@/features/settings/components/billing/interfaces"
+import type { PaymentAddressDetailsProps } from "@/features/settings/components/billing/payment-address/interfaces"
 
 export function PaymentAddressDetails({ lines }: PaymentAddressDetailsProps) {
   return (

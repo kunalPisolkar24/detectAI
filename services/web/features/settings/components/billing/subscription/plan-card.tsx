@@ -3,12 +3,12 @@ import dynamic from "next/dynamic"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import type { PlanCardProps } from "@/features/settings/components/billing/interfaces"
-import { UsageStats } from "@/features/settings/components/billing/usage-stats"
+import type { PlanCardProps } from "@/features/settings/components/billing/subscription/interfaces"
+import { UsageStats } from "@/features/settings/components/billing/subscription/usage-stats"
 
 const ManageSubscriptionDialog = dynamic(
   () =>
-    import("@/features/settings/components/billing/manage-subscription-dialog").then(
+    import("@/features/settings/components/billing/subscription/manage-subscription-dialog").then(
       (mod) => mod.ManageSubscriptionDialog,
     ),
   { ssr: false },

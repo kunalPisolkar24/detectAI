@@ -6,12 +6,12 @@ import dynamic from "next/dynamic"
 import { Button } from "@/components/ui/button"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
-import { PaymentAddressDetails } from "@/features/settings/components/billing/payment-address-details"
-import { usePaymentAddressCard } from "@/features/settings/hooks/billing/use-payment-address-card"
+import { PaymentAddressDetails } from "@/features/settings/components/billing/payment-address/payment-address-details"
+import { usePaymentAddressCard } from "@/features/settings/hooks/billing/payment-address/use-payment-address-card"
 
 const PaymentAddressDialog = dynamic(
   () =>
-    import("@/features/settings/components/billing/payment-address-dialog").then(
+    import("@/features/settings/components/billing/payment-address/payment-address-dialog").then(
       (mod) => mod.PaymentAddressDialog,
     ),
   { ssr: false },

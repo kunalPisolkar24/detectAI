@@ -7,12 +7,12 @@ import { Skeleton } from "@/components/ui/skeleton"
 import {
   PaymentAddressCard,
   PaymentAddressCardSkeleton,
-} from "@/features/settings/components/billing/payment-address-card"
+} from "@/features/settings/components/billing/payment-address/payment-address-card"
 import {
   PaymentMethodCard,
   PaymentMethodCardSkeleton,
-} from "@/features/settings/components/billing/payment-method-card"
-import { PlanCard, PlanCardSkeleton } from "@/features/settings/components/billing/plan-card"
+} from "@/features/settings/components/billing/payment-method/payment-method-card"
+import { PlanCard, PlanCardSkeleton } from "@/features/settings/components/billing/subscription/plan-card"
 import { SettingsSection } from "@/features/settings/components/layout/settings-section"
 import { useBillingSection } from "@/features/settings/hooks/billing/use-billing-section"
 

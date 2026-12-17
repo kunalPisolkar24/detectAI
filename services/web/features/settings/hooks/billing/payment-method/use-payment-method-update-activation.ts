@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import { toast } from "@/components/ui/toast"
 import { PAYMENT_METHOD_UPDATE_TEXT } from "@/features/settings/hooks/constants"
-import type { PaymentMethodUpdateActivationOptions } from "@/features/settings/hooks/billing/interfaces"
+import type { PaymentMethodUpdateActivationOptions } from "@/features/settings/hooks/billing/payment-method/interfaces"
 import { fetchPaymentMethods } from "@/features/settings/services/billing/payment-methods"
 import { paymentMethodSignature } from "@/features/settings/utils/billing/payment-method-signature"
 import { pollUntilEntitled } from "@/features/upgrade/services/activation-polling"

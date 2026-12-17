@@ -7,8 +7,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { PaymentAddressForm } from "@/features/settings/components/billing/payment-address-form"
-import type { PaymentAddressDialogProps } from "@/features/settings/components/billing/interfaces"
+import { PaymentAddressForm } from "@/features/settings/components/billing/payment-address/payment-address-form"
+import type { PaymentAddressDialogProps } from "@/features/settings/components/billing/payment-address/interfaces"
 
 export function PaymentAddressDialog({
   open,

@@ -3,7 +3,7 @@
 import { m } from "framer-motion"
 import { Infinity as InfinityIcon } from "lucide-react"
 
-import type { UsageStatsProps } from "@/features/settings/components/billing/interfaces"
+import type { UsageStatsProps } from "@/features/settings/components/billing/subscription/interfaces"
 
 export function UsageStats({ usage }: UsageStatsProps) {
   const dailyPercentage =

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react"
 
-import { useManageSubscriptionDialog } from "@/features/settings/hooks/billing/use-manage-subscription-dialog"
+import { useManageSubscriptionDialog } from "@/features/settings/hooks/billing/subscription/use-manage-subscription-dialog"
 import { useSubscription } from "@/features/upgrade/hooks/use-subscription"
 import { getSubscriptionDisplay } from "@/features/settings/utils/billing/subscription-state"
 

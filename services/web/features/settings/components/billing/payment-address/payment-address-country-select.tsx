@@ -10,7 +10,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox"
-import type { PaymentAddressCountrySelectProps } from "@/features/settings/components/billing/interfaces"
+import type { PaymentAddressCountrySelectProps } from "@/features/settings/components/billing/payment-address/interfaces"
 import {
   PADDLE_COUNTRY_OPTIONS,
   paddleCountryOptionForCode,

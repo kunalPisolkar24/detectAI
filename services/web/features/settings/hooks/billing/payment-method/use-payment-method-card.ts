@@ -1,7 +1,7 @@
 "use client"
 
-import { usePaymentMethods } from "@/features/settings/hooks/billing/use-payment-methods"
-import { usePaymentMethodUpdate } from "@/features/settings/hooks/billing/use-payment-method-update"
+import { usePaymentMethods } from "@/features/settings/hooks/billing/payment-method/use-payment-methods"
+import { usePaymentMethodUpdate } from "@/features/settings/hooks/billing/payment-method/use-payment-method-update"
 import { describeMethod } from "@/features/settings/utils/billing/describe-payment-method"
 import { paymentMethodSignature } from "@/features/settings/utils/billing/payment-method-signature"
 import { useSubscription } from "@/features/upgrade/hooks/use-subscription"
