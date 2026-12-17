@@ -9,7 +9,9 @@ import { useSubscription } from "@/features/upgrade/hooks/use-subscription"
 export function usePaymentMethodCard() {
   const { paymentMethods, isPending: methodsPending, error, refetch, isRefetching } =
     usePaymentMethods()
-  const { subscription, isPending: subscriptionPending } = useSubscription()
+  const { subscription, isPending: subscriptionPending } = useSubscription({
+    enabled: !methodsPending && !error,
+  })
 
   const latest = paymentMethods[0] ?? null
   const canUpdate = subscription?.status === "active" || subscription?.status === "past_due"
@@ -20,7 +22,7 @@ export function usePaymentMethodCard() {
 
   return {
     details,
-    isPending: methodsPending || subscriptionPending,
+    isPending: methodsPending || (!error && subscriptionPending),
     error,
     refetch,
     isRefetching,

@@ -6,19 +6,10 @@ import { transactionColumns } from "@/features/settings/components/billing/trans
 import { DEFAULT_TRANSACTION_PAGE_SIZE } from "@/features/settings/components/billing/transactions/constants"
 import type { TransactionPaginationState } from "@/features/settings/components/billing/transactions/types"
 import { useInvoiceDownload } from "@/features/settings/hooks/use-invoice-download"
-import { useMe } from "@/features/settings/hooks/use-me"
 import { useTransactionFilters } from "@/features/settings/hooks/use-transaction-filters"
 import { useTransactions } from "@/features/settings/hooks/use-transactions"
-import { fromDateKey, toDateKey } from "@/features/settings/utils/date-key"
 
 export function useTransactionHistory() {
-  const meQuery = useMe()
-  const createdAt = meQuery.data?.createdAt ? new Date(meQuery.data.createdAt) : undefined
-  const minDate =
-    createdAt && !Number.isNaN(createdAt.getTime())
-      ? fromDateKey(toDateKey(createdAt))
-      : undefined
-
   const [pagination, setPagination] = useState<TransactionPaginationState>({
     pageIndex: 0,
     pageSize: DEFAULT_TRANSACTION_PAGE_SIZE,
@@ -63,8 +54,7 @@ export function useTransactionHistory() {
   const rangeEnd = Math.min(totalCount, (pagination.pageIndex + 1) * pagination.pageSize)
 
   return {
-    minDate,
-    searchInput: filtersState.searchInput,
+    resetNonce: filtersState.resetNonce,
     statuses: filtersState.statuses,
     billedFrom: filtersState.billedFrom,
     billedTo: filtersState.billedTo,

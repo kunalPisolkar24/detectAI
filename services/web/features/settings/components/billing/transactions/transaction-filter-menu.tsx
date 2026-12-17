@@ -1,13 +1,13 @@
 "use client"
 
 import { ChevronDown, ListFilter } from "lucide-react"
-import { useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { TRANSACTION_STATUSES } from "@/features/settings/components/billing/transactions/constants"
+import { useTransactionFilterMenu } from "@/features/settings/hooks/use-transaction-filter-menu"
 import { getTransactionStatusMeta } from "@/features/settings/utils/transaction-status"
 
 import { TransactionDateRangePicker } from "./transaction-date-range-picker"
@@ -34,10 +34,9 @@ export function TransactionFilterMenu({
   onBilledFromChange,
   billedTo,
   onBilledToChange,
-  minDate,
   disabled,
 }: TransactionFilterMenuProps) {
-  const [open, setOpen] = useState(false)
+  const { open, onOpenChange, minDate } = useTransactionFilterMenu()
   const allSelected = statuses.length === TRANSACTION_STATUSES.length
   const activeCount =
     (!allSelected ? 1 : 0) + (billedFrom ? 1 : 0) + (billedTo ? 1 : 0)
@@ -61,7 +60,7 @@ export function TransactionFilterMenu({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -120,7 +119,7 @@ export function TransactionFilterMenu({
             >
               Clear all
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               Done
             </Button>
           </div>

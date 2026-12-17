@@ -13,8 +13,7 @@ import { TransactionsTable } from "./transactions-table"
 
 export function TransactionHistory() {
   const {
-    minDate,
-    searchInput,
+    resetNonce,
     statuses,
     billedFrom,
     billedTo,
@@ -60,15 +59,14 @@ export function TransactionHistory() {
 
       <div className="mt-4 space-y-4">
         <TransactionFiltersBar
-          search={searchInput}
           onSearchChange={onSearchChange}
+          resetNonce={resetNonce}
           statuses={statuses}
           onStatusesChange={onStatusesChange}
           billedFrom={billedFrom}
           onBilledFromChange={onBilledFromChange}
           billedTo={billedTo}
           onBilledToChange={onBilledToChange}
-          minDate={minDate}
         />
 
         {dateRangeInvalid ? (

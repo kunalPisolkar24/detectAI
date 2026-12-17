@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback } from "react"
+import { useCallback, useRef } from "react"
+import { useInView } from "framer-motion"
 import { useRouter } from "next/navigation"
 
 import { useUsage } from "@/features/settings/hooks/use-usage"
@@ -8,10 +9,21 @@ import { useUsage } from "@/features/settings/hooks/use-usage"
 export function useBillingSection() {
   const router = useRouter()
   const { usage, isPending, error, refetch, isRefetching } = useUsage()
+  const transactionsRef = useRef<HTMLDivElement>(null)
+  const hasSeenTransactions = useInView(transactionsRef, { once: true, margin: "200px" })
 
   const onUpgrade = useCallback(() => {
     router.push("/upgrade")
   }, [router])
 
-  return { usage, isPending, error, refetch, isRefetching, onUpgrade }
+  return {
+    usage,
+    isPending,
+    error,
+    refetch,
+    isRefetching,
+    onUpgrade,
+    transactionsRef,
+    hasSeenTransactions,
+  }
 }

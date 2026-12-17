@@ -12,15 +12,14 @@ export interface TransactionStatusMeta {
 }
 
 export interface TransactionFiltersProps {
-  search: string
   onSearchChange: (value: string) => void
+  resetNonce: number
   statuses: string[]
   onStatusesChange: (statuses: string[]) => void
   billedFrom: string
   onBilledFromChange: (value: string) => void
   billedTo: string
   onBilledToChange: (value: string) => void
-  minDate?: Date
   disabled?: boolean
 }
 
@@ -31,7 +30,6 @@ export interface TransactionFilterMenuProps {
   onBilledFromChange: (value: string) => void
   billedTo: string
   onBilledToChange: (value: string) => void
-  minDate?: Date
   disabled?: boolean
 }
 
