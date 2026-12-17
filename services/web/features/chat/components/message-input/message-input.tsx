@@ -25,7 +25,7 @@ export function MessageInput() {
   } = useMessageInput()
 
   return (
-    <div className="rounded-3xl border border-border bg-card shadow-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+    <div className="rounded-3xl border border-border bg-card shadow-sm">
       <textarea
         ref={textareaRef}
         value={value}

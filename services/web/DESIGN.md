@@ -195,7 +195,7 @@ Enable `scroll-behavior: smooth` only inside `prefers-reduced-motion: no-prefere
 
 ## States and accessibility
 
-- Every interactive element gets a `focus-visible` ring: `ring-ring/50`, `3px`, plus `border-ring`.
+- Every interactive element gets a `focus-visible` ring: `ring-ring/50`, `3px`, plus `border-ring`. Form fields (`Input`, `PasswordInput`, `InputGroup`, `Select`, `Combobox`) use a thinner `ring-1` at `ring-ring/40` plus `border-ring` instead; textareas (chat composer) show no focus indicator at all — no ring and no border shift.
 - Invalid fields use `aria-invalid:border-destructive` and `aria-invalid:ring-destructive/20` (`/40` in dark).
 - Disabled controls are `pointer-events-none opacity-50`.
 - Control heights are `h-8` (sm), `h-9` (default), `h-10` (lg), with `size-8/9/10` icon variants.
