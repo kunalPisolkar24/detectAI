@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { cn } from "cn";
+import type { ReactNode } from "react";
 
 const toneClasses = {
   brand: "bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400",
@@ -14,8 +15,8 @@ const borderToneClasses = {
 };
 
 const sizeClasses = {
-  sm: "size-8",
-  md: "size-10",
+  sm: "h-8 min-w-8",
+  md: "h-10 min-w-10",
 };
 
 interface IconTileProps {
@@ -24,6 +25,7 @@ interface IconTileProps {
   size?: keyof typeof sizeClasses;
   bordered?: boolean;
   className?: string;
+  children?: ReactNode;
 }
 
 export function IconTile({
@@ -32,6 +34,7 @@ export function IconTile({
   size = "md",
   bordered = false,
   className,
+  children,
 }: IconTileProps) {
   return (
     <span
@@ -40,10 +43,12 @@ export function IconTile({
         sizeClasses[size],
         toneClasses[tone],
         bordered && `border ${borderToneClasses[tone]}`,
+        children && "px-1.5",
         className,
       )}
     >
       <Icon className={size === "sm" ? "size-4" : "size-5"} aria-hidden="true" />
+      {children}
     </span>
   );
 }

@@ -1,12 +1,16 @@
 import { useCallback, useRef, useState } from "react"
 import type { ChangeEvent, KeyboardEvent } from "react"
 
+import { useUsage } from "@/features/settings/hooks/use-usage"
+
 import { MAX_TEXT_LENGTH, MIN_TEXT_LENGTH } from "../constants"
 import { useDocumentExtraction } from "./use-document-extraction"
 import { useTextareaAutosize } from "./use-textarea-autosize"
 
 export function useMessageInput() {
   const [value, setValue] = useState("")
+  const [isFlareSelected, setIsFlareSelected] = useState(false)
+  const { usage } = useUsage()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useTextareaAutosize(textareaRef, value)
@@ -21,6 +25,12 @@ export function useMessageInput() {
   const extraction = useDocumentExtraction({ onTextExtracted: appendExtractedText })
 
   const canSubmit = value.length >= MIN_TEXT_LENGTH && !extraction.isExtracting
+
+  const canUseFlare = usage?.premium ?? false
+
+  function toggleFlare() {
+    setIsFlareSelected((current) => !current)
+  }
 
   function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
     extraction.clearError()
@@ -45,6 +55,9 @@ export function useMessageInput() {
   return {
     value,
     canSubmit,
+    canUseFlare,
+    isFlareSelected,
+    toggleFlare,
     textareaRef,
     fileInputRef: extraction.fileInputRef,
     isExtracting: extraction.isExtracting,

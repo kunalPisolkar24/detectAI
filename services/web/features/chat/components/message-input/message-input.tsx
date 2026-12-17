@@ -4,6 +4,7 @@ import { MAX_TEXT_LENGTH } from "@/features/chat/constants"
 import { useMessageInput } from "@/features/chat/hooks/use-message-input"
 
 import { AttachmentButton } from "./attachment-button"
+import { ModelToggleButton } from "./model-toggle-button"
 import { SubmitButton } from "./submit-button"
 
 const ACCEPTED_FILE_TYPES = ".pdf,.docx,.txt"
@@ -13,6 +14,9 @@ export function MessageInput() {
   const {
     value,
     canSubmit,
+    canUseFlare,
+    isFlareSelected,
+    toggleFlare,
     textareaRef,
     fileInputRef,
     isExtracting,
@@ -38,11 +42,16 @@ export function MessageInput() {
         className="scrollbar-subtle max-h-40 w-full resize-none overflow-y-auto bg-transparent px-5 pt-4 pb-2 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
       />
       <div className="flex items-center justify-between px-3 pb-3">
-        <AttachmentButton
-          isExtracting={isExtracting}
-          disabled={isExtracting}
-          onClick={openFilePicker}
-        />
+        <div className="flex items-center gap-2">
+          <AttachmentButton
+            isExtracting={isExtracting}
+            disabled={isExtracting}
+            onClick={openFilePicker}
+          />
+          {canUseFlare && (
+            <ModelToggleButton isFlareSelected={isFlareSelected} onToggle={toggleFlare} />
+          )}
+        </div>
         <SubmitButton disabled={!canSubmit} onClick={handleSubmit} />
       </div>
       <input
