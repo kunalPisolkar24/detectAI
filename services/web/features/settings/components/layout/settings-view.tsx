@@ -1,6 +1,5 @@
 "use client"
 
-import { FadeIn } from "@/components/motion/fade-in"
 import { AccountSection } from "@/features/settings/components/account/account-section"
 import { BillingSection } from "@/features/settings/components/billing/billing-section"
 import { SettingsNav } from "@/features/settings/components/layout/settings-sidebar"
@@ -29,11 +28,9 @@ export function SettingsView() {
         />
 
         <div className="min-w-0 flex-1">
-          <FadeIn key={activeSection} duration={0.3} y={8} className="min-w-0 flex-1">
-            {activeSection === "profile" ? <ProfileSection /> : null}
-            {activeSection === "account" ? <AccountSection /> : null}
-            {activeSection === "billing" ? <BillingSection /> : null}
-          </FadeIn>
+          {activeSection === "profile" ? <ProfileSection /> : null}
+          {activeSection === "account" ? <AccountSection /> : null}
+          {activeSection === "billing" ? <BillingSection /> : null}
         </div>
       </div>
     </div>
