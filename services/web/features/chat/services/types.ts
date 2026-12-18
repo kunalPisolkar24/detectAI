@@ -21,7 +21,7 @@ export type StreamAnalysisInput = MessageSubmission & {
 }
 
 export type AnalysisStreamEvent =
-  | { type: "accepted"; chatId: string }
+  | { type: "accepted"; chatId: string; userMessageId: string }
   | { type: "started"; totalChars: number; totalChunks: number }
   | { type: "progress"; processedChunks: number; totalChunks: number }
   | { type: "final"; result: AnalysisResult }

@@ -6,7 +6,13 @@ import type { AnalysisStreamEvent } from "@/features/chat/services/types"
 import type { ChatModel } from "@/features/chat/types"
 import { getModelDisplayName } from "@/features/chat/utils/formatting"
 import { toAnalysisResult, toSavedAnalysisResult } from "@/features/chat/utils/to-analysis-result"
-import { analyzeDocument, createChat, saveAnalysisMessage, saveUserMessage } from "@/lib/users/client"
+import {
+  analyzeDocument,
+  createChat,
+  getChatHistory,
+  saveAnalysisMessage,
+  saveUserMessage,
+} from "@/lib/users/client"
 import { UsersServiceError } from "@/lib/users/errors"
 import { withAuth } from "@/lib/users/session"
 
@@ -110,21 +116,35 @@ export async function POST(request: NextRequest) {
         void (async () => {
           try {
             let resolvedChatId = chatId
+            let effectiveUserMessageId = userMessageId
             try {
               if (!resolvedChatId) {
                 resolvedChatId = (await createChat(sessionId, text)).id
+                // CreateChat already stored the initial message (with a
+                // server-generated id); adopt it instead of saving a copy.
+                try {
+                  const initial = (await getChatHistory(sessionId, resolvedChatId, { limit: 1 }))
+                    .messages?.find((message) => message.role === "ROLE_USER")
+                  if (initial?.id) {
+                    effectiveUserMessageId = initial.id
+                  }
+                } catch (error) {
+                  console.error("analysis initial message lookup failed", error)
+                }
               }
-              await saveUserMessage(sessionId, {
-                chatId: resolvedChatId,
-                content: text,
-                messageId: userMessageId,
-              })
+              if (effectiveUserMessageId === userMessageId) {
+                await saveUserMessage(sessionId, {
+                  chatId: resolvedChatId,
+                  content: text,
+                  messageId: userMessageId,
+                })
+              }
               await saveAnalysisMessage(sessionId, {
                 chatId: resolvedChatId,
                 messageId: assistantMessageId,
                 state: ANALYSIS_STATE.running,
                 model: ANALYSIS_MODEL[model],
-                sourceMessageId: userMessageId,
+                sourceMessageId: effectiveUserMessageId,
               })
             } catch (error) {
               if (request.signal.aborted || isAbortError(error)) return
@@ -133,7 +153,11 @@ export async function POST(request: NextRequest) {
               return
             }
 
-            send({ type: "accepted", chatId: resolvedChatId })
+            send({
+              type: "accepted",
+              chatId: resolvedChatId,
+              userMessageId: effectiveUserMessageId,
+            })
 
             const saveTerminal = async (
               state: string,
@@ -145,7 +169,7 @@ export async function POST(request: NextRequest) {
                   messageId: assistantMessageId,
                   state,
                   model: ANALYSIS_MODEL[model],
-                  sourceMessageId: userMessageId,
+                  sourceMessageId: effectiveUserMessageId,
                   error: terminal.error,
                   result: terminal.result,
                 })

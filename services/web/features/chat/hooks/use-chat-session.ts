@@ -130,6 +130,16 @@ export function useChatSession(options?: UseChatSessionOptions): UseChatSessionR
             acceptedChatIdRef.current = event.chatId
             setAcceptedChatId(event.chatId)
             void queryClient.invalidateQueries({ queryKey: ["chat-list"] })
+            if (event.userMessageId !== submission.userMessageId) {
+              updateAssistantMessage(assistantMessageId, (message) => ({
+                ...message,
+                sourceMessageId: event.userMessageId,
+              }))
+              updateAssistantMessage(submission.userMessageId, (message) => ({
+                ...message,
+                id: event.userMessageId,
+              }))
+            }
             onAccepted?.(event.chatId)
             return
           }
