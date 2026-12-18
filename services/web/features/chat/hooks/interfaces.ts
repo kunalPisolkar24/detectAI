@@ -1,6 +1,7 @@
 import type { ChangeEvent, KeyboardEvent, RefObject } from "react"
 
 import type { ChatMessage, MessageSubmission } from "@/features/chat/interfaces"
+import type { ChatSummary } from "@/lib/users/types"
 
 import type { AnalysisStreamEvent, StreamAnalysisInput } from "../services/types"
 
@@ -20,6 +21,12 @@ export interface UseAnalysisStreamReturn {
 
 export interface UseChatSessionOptions {
   chatId?: string
+}
+
+export interface UseChatListReturn {
+  chats: ChatSummary[]
+  isPending: boolean
+  loadError: Error | null
 }
 
 export interface UseChatHistoryReturn {

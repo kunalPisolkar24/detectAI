@@ -129,6 +129,7 @@ export function useChatSession(options?: UseChatSessionOptions): UseChatSessionR
           if (event.type === "accepted") {
             acceptedChatIdRef.current = event.chatId
             setAcceptedChatId(event.chatId)
+            void queryClient.invalidateQueries({ queryKey: ["chat-list"] })
             onAccepted?.(event.chatId)
             return
           }
@@ -152,7 +153,7 @@ export function useChatSession(options?: UseChatSessionOptions): UseChatSessionR
         }
       }
     },
-    [run, updateAssistantMessage],
+    [run, updateAssistantMessage, queryClient],
   )
 
   const submit = useCallback(

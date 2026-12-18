@@ -26,8 +26,10 @@ import type {
   AnalyzeDocumentInput,
   AuthSession,
   ClientInfo,
+  ChatSummary,
   GetChatHistoryResponse,
   InferenceAnalyzeEvent,
+  ListChatsResponse,
   SaveAnalysisMessageInput,
   SaveUserMessageInput,
   LinkedAccount,
@@ -47,6 +49,7 @@ import type {
 } from "./types"
 import { clientHeaders } from "./utils/client-headers"
 import { oauthBody } from "./utils/oauth-body"
+import { toChatSummary } from "./utils/to-chat-summary"
 import { toCount } from "./utils/to-count"
 import { toLinkedAccounts } from "./utils/to-linked-accounts"
 import { toPaymentMethods } from "./utils/to-payment-methods"
@@ -410,4 +413,14 @@ export async function getChatHistory(
     { chatId, cursor: options?.cursor ?? "", limit: options?.limit ?? 50 },
     { "X-Session-Id": sessionId },
   )
+}
+
+export async function listChats(sessionId: string, limit = 50): Promise<ChatSummary[]> {
+  const response = await call<ListChatsResponse>(
+    `${CHATS_PROCEDURES}/ListChats`,
+    { limit },
+    { "X-Session-Id": sessionId },
+  )
+
+  return (response.chats ?? []).map(toChatSummary).filter((chat) => chat.id.length > 0)
 }

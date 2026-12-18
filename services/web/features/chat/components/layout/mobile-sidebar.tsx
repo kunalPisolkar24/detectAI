@@ -48,7 +48,7 @@ export function MobileSidebar() {
           <div className="px-3 py-2">
             <SidebarActions onNewChat={openNewChat} />
           </div>
-          <SidebarHistory />
+          <SidebarHistory onNavigate={() => setOpen(false)} />
           <SidebarFooter />
         </SheetContent>
       </Sheet>

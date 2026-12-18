@@ -311,6 +311,24 @@ export type GetChatHistoryResponse = {
   nextCursor?: string
 }
 
+export type ChatSummary = {
+  id: string
+  title: string
+  updatedAt: string | null
+}
+
+// proto3 JSON omits empty fields, so the wire shape has absent strings
+// where ChatSummary has "" or null.
+export type ChatSummaryResponse = {
+  id?: string
+  title?: string
+  updatedAt?: string
+}
+
+export type ListChatsResponse = {
+  chats?: ChatSummaryResponse[]
+}
+
 export type SaveAnalysisMessageInput = {
   chatId: string
   messageId: string
