@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 async function ChatSessionPage({ params }: { params: Promise<{ chatId: string }> }) {
   const { chatId } = await params
-  return <ChatView chatId={chatId} />
+  return <ChatView key={chatId} chatId={chatId} />
 }
 
 export default function ChatSessionRoute({

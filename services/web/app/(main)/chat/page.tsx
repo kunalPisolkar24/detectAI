@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 }
 
 export default function ChatPage() {
-  return <ChatView />
+  return <ChatView key="new" />
 }

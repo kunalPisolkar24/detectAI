@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useRouter } from "next/navigation"
 
@@ -85,6 +85,17 @@ export function useChatSession(options?: UseChatSessionOptions): UseChatSessionR
 
   const effectiveChatId = propChatId ?? acceptedChatId
   const messages = propChatId ? history.messages : localMessages
+
+  // The router can preserve this instance across /chat/[id] -> /chat
+  // navigation; a missing chatId always means a brand-new chat.
+  useEffect(() => {
+    if (propChatId === undefined) {
+      localMessagesRef.current = []
+      setLocalMessages([])
+      acceptedChatIdRef.current = undefined
+      setAcceptedChatId(undefined)
+    }
+  }, [propChatId])
 
   const setLocal = useCallback((updater: (current: ChatMessage[]) => ChatMessage[]) => {
     const next = updater(localMessagesRef.current)
