@@ -16,14 +16,14 @@ export const VerdictChip = memo(function VerdictChip({ label }: VerdictChipProps
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1",
+        "inline-flex shrink-0 items-center gap-2.5 rounded-full border px-4 py-1.5",
         CHIP_BORDER_CLASS[label]
       )}
     >
-      <span className={cn("size-2 rounded-xs", config.dotClassName)} />
+      <span className={cn("size-3 rounded-xs", config.dotClassName)} />
       <span
         className={cn(
-          "font-display text-sm leading-none font-medium tracking-wide uppercase",
+          "translate-y-px font-display text-lg leading-none font-medium tracking-wide uppercase",
           config.textClassName
         )}
       >
