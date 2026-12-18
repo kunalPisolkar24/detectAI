@@ -14,7 +14,7 @@ export function AnalysisResultView({ result, sourceText }: AnalysisResultViewPro
       initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="flex w-full flex-col items-start gap-4"
+      className="flex w-4/5 flex-col items-start gap-4 max-lg:ml-5"
     >
       <AnalysisCard result={result} />
       <AnalysisHighlightPanel sourceText={sourceText} highlights={result.highlights} />
