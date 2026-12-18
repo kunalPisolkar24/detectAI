@@ -4,6 +4,7 @@ import { ConnectError } from "@/lib/connect/errors"
 
 import {
   AUTH_PROCEDURES,
+  INFERENCE_PROCEDURES,
   PAYMENT_PROCEDURES,
   SUBSCRIPTION_EFFECTIVE_FROM,
   SUBSCRIPTION_ON_RESUME,
@@ -21,8 +22,10 @@ import type {
 } from "./interfaces"
 import { UsersServiceError } from "./errors"
 import type {
+  AnalyzeDocumentInput,
   AuthSession,
   ClientInfo,
+  InferenceAnalyzeEvent,
   LinkedAccount,
   ListLinkedAccountsResponse,
   ListPaymentMethodsResponse,
@@ -328,4 +331,26 @@ export async function logout(sessionId: string): Promise<void> {
 
 export async function logoutAll(sessionId: string): Promise<void> {
   await call<object>(`${USER_PROCEDURES}/LogoutAll`, {}, { "X-Session-Id": sessionId })
+}
+
+export async function* analyzeDocument(
+  sessionId: string,
+  input: AnalyzeDocumentInput,
+  signal?: AbortSignal,
+): AsyncGenerator<InferenceAnalyzeEvent> {
+  try {
+    for await (const event of client.stream<InferenceAnalyzeEvent>(
+      `${INFERENCE_PROCEDURES}/AnalyzeDocument`,
+      { text: input.text, modelId: input.modelId },
+      { "X-Session-Id": sessionId },
+      signal,
+    )) {
+      yield event
+    }
+  } catch (error) {
+    if (error instanceof ConnectError) {
+      throw new UsersServiceError(error.code, error.message, error.oauthError)
+    }
+    throw error
+  }
 }

@@ -234,3 +234,27 @@ export type TransactionInvoiceURLResponse = {
   url?: string
   expiresAt?: string
 }
+
+export type AnalyzeDocumentInput = {
+  text: string
+  modelId: string
+}
+
+// Scores arrive as percentages (0-100) on the inference wire.
+export type InferenceDetectionResult = {
+  modelId?: string
+  isAiGenerated?: boolean
+  confidenceScore?: number
+  aiConfidence?: number
+  humanConfidence?: number
+  highlightSpans?: {
+    charStart?: number
+    charEnd?: number
+    aiConfidence?: number
+  }[]
+}
+
+export type InferenceAnalyzeEvent =
+  | { started: { totalChars?: number; totalChunks?: number } }
+  | { progress: { processedChunks?: number; totalChunks?: number } }
+  | { result: InferenceDetectionResult }

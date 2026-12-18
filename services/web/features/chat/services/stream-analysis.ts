@@ -1,53 +1,91 @@
 import type { MessageSubmission } from "@/features/chat/interfaces"
 
-import { buildMockAnalysis } from "../utils/mock-analysis"
 import type { AnalysisStreamEvent } from "./types"
 
-const CHARS_PER_CHUNK = 300
-const MAX_CHUNKS = 4
-const START_DELAY_MS = 350
-const CHUNK_DELAY_MS = 450
+const ANALYZE_STREAM_ENDPOINT = "/api/chat/analyze/stream"
+const UNAVAILABLE_MESSAGE = "Analysis is temporarily unavailable. Please try again later."
 
-function abortError(): DOMException {
-  return new DOMException("Analysis aborted", "AbortError")
-}
+const EVENT_TYPES = new Set(["started", "progress", "final", "error"])
 
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(abortError())
-      return
-    }
+function parseStreamEvent(line: string): AnalysisStreamEvent | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(line)
+  } catch {
+    return null
+  }
 
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(abortError())
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort)
-      resolve()
-    }, ms)
+  if (
+    parsed === null ||
+    typeof parsed !== "object" ||
+    !("type" in parsed) ||
+    typeof parsed.type !== "string" ||
+    !EVENT_TYPES.has(parsed.type)
+  ) {
+    return null
+  }
 
-    signal.addEventListener("abort", onAbort, { once: true })
-  })
+  return parsed as AnalysisStreamEvent
 }
 
 export async function* streamAnalysis(
   submission: MessageSubmission,
-  signal: AbortSignal
+  signal: AbortSignal,
 ): AsyncGenerator<AnalysisStreamEvent> {
-  const totalChunks = Math.min(
-    MAX_CHUNKS,
-    Math.max(1, Math.ceil(submission.text.length / CHARS_PER_CHUNK))
-  )
-
-  await wait(START_DELAY_MS, signal)
-  yield { type: "started", totalChars: submission.text.length, totalChunks }
-
-  for (let processedChunks = 1; processedChunks <= totalChunks; processedChunks += 1) {
-    await wait(CHUNK_DELAY_MS, signal)
-    yield { type: "progress", processedChunks, totalChunks }
+  let response: Response
+  try {
+    response = await fetch(ANALYZE_STREAM_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: submission.text, model: submission.model }),
+      signal,
+    })
+  } catch (error) {
+    if (signal.aborted) throw error
+    throw new Error(UNAVAILABLE_MESSAGE)
   }
 
-  yield { type: "final", result: buildMockAnalysis(submission.text, submission.model) }
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => null)
+    const message =
+      payload !== null &&
+      typeof payload === "object" &&
+      "error" in payload &&
+      typeof payload.error === "string"
+        ? payload.error
+        : UNAVAILABLE_MESSAGE
+    throw new Error(message)
+  }
+
+  if (!response.body) {
+    throw new Error(UNAVAILABLE_MESSAGE)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split("\n")
+      buffer = lines.pop() ?? ""
+
+      for (const line of lines) {
+        if (!line.trim()) continue
+        const event = parseStreamEvent(line)
+        if (event) yield event
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  if (buffer.trim()) {
+    const event = parseStreamEvent(buffer)
+    if (event) yield event
+  }
 }
