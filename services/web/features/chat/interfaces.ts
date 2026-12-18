@@ -1,5 +1,6 @@
 import type {
   AnalysisLabel,
+  AnalysisStatus,
   ChatModel,
   HighlightTone,
   MessageRole,
@@ -25,12 +26,22 @@ export interface AnalysisResult {
   highlights: AnalysisHighlightSpan[]
 }
 
+export interface StreamingAnalysisProgress {
+  model: ChatModel
+  processedChunks: number
+  totalChunks: number
+  totalChars?: number
+}
+
 export interface ChatMessage {
   id: string
   role: MessageRole
   content: string
   analysis?: AnalysisResult
   sourceMessageId?: string
+  status?: AnalysisStatus
+  progress?: StreamingAnalysisProgress
+  error?: string
 }
 
 export interface MessageSubmission {

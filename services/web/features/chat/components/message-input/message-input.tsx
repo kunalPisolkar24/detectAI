@@ -4,6 +4,7 @@ import { MAX_TEXT_LENGTH } from "@/features/chat/constants"
 import { useMessageInput } from "@/features/chat/hooks/use-message-input"
 
 import { AttachmentButton } from "./attachment-button"
+import { CancelButton } from "./cancel-button"
 import type { MessageInputProps } from "./interfaces"
 import { ModelToggleButton } from "./model-toggle-button"
 import { SubmitButton } from "./submit-button"
@@ -11,7 +12,7 @@ import { SubmitButton } from "./submit-button"
 const ACCEPTED_FILE_TYPES = ".pdf,.docx,.txt"
 const PLACEHOLDER = "Paste your text here for AI detection..."
 
-export function MessageInput({ onSubmit }: MessageInputProps) {
+export function MessageInput({ onSubmit, isAnalyzing = false, onCancel }: MessageInputProps) {
   const {
     value,
     canSubmit,
@@ -27,7 +28,7 @@ export function MessageInput({ onSubmit }: MessageInputProps) {
     handleChange,
     handleKeyDown,
     handleSubmit,
-  } = useMessageInput({ onSubmit })
+  } = useMessageInput({ onSubmit, isAnalyzing })
 
   return (
     <div className="rounded-3xl border border-border bg-card shadow-sm">
@@ -53,7 +54,11 @@ export function MessageInput({ onSubmit }: MessageInputProps) {
             <ModelToggleButton isFlareSelected={isFlareSelected} onToggle={toggleFlare} />
           )}
         </div>
-        <SubmitButton disabled={!canSubmit} onClick={handleSubmit} />
+        {isAnalyzing && onCancel ? (
+          <CancelButton onClick={onCancel} />
+        ) : (
+          <SubmitButton disabled={!canSubmit} onClick={handleSubmit} />
+        )}
       </div>
       <input
         ref={fileInputRef}

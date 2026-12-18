@@ -29,7 +29,8 @@ export function useMessageInput(
 
   const extraction = useDocumentExtraction({ onTextExtracted: appendExtractedText })
 
-  const canSubmit = value.length >= MIN_TEXT_LENGTH && !extraction.isExtracting
+  const canSubmit =
+    value.length >= MIN_TEXT_LENGTH && !extraction.isExtracting && !options?.isAnalyzing
 
   const canUseFlare = usage?.premium ?? false
 

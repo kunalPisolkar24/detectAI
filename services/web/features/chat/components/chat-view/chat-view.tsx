@@ -1,33 +1,13 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useChatSession } from "@/features/chat/hooks/use-chat-session"
 
-import type { ChatMessage, MessageSubmission } from "@/features/chat/interfaces"
-
-import { buildMockAnalysis } from "../../utils/mock-analysis"
 import { ChatEmptyState } from "../chat-empty-state"
 import { MessageList } from "../message-list"
 import { MessageInput } from "../message-input"
 
 export function ChatView() {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-
-  // Preview fixture: the real analysis arrives with the data-wiring piece.
-  const handleSubmit = useCallback((submission: MessageSubmission) => {
-    const userMessageId = crypto.randomUUID()
-
-    setMessages((current) => [
-      ...current,
-      { id: userMessageId, role: "user", content: submission.text },
-      {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        content: "",
-        analysis: buildMockAnalysis(submission.text, submission.model),
-        sourceMessageId: userMessageId,
-      },
-    ])
-  }, [])
+  const { messages, isAnalyzing, submit, cancelAnalysis } = useChatSession()
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -40,7 +20,7 @@ export function ChatView() {
       )}
       <div className="shrink-0">
         <div className="ml-4 mr-2 max-w-3xl pb-4 sm:ml-6 sm:mr-4 sm:pb-6 lg:mx-auto lg:max-w-204">
-          <MessageInput onSubmit={handleSubmit} />
+          <MessageInput onSubmit={submit} isAnalyzing={isAnalyzing} onCancel={cancelAnalysis} />
         </div>
       </div>
     </main>
