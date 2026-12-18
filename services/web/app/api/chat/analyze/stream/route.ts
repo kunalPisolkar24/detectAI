@@ -107,10 +107,26 @@ export async function POST(request: NextRequest) {
       readOptionalId(payload, "assistantMessageId") ?? crypto.randomUUID()
 
     const encoder = new TextEncoder()
+    let streamClosed = false
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
+        const closeStream = () => {
+          if (streamClosed) return
+          streamClosed = true
+          try {
+            controller.close()
+          } catch {
+            // The runtime already closed the controller on client disconnect.
+          }
+        }
+
         const send = (event: AnalysisStreamEvent) => {
-          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+          if (streamClosed || request.signal.aborted) return
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+          } catch {
+            streamClosed = true
+          }
         }
 
         void (async () => {
@@ -225,9 +241,12 @@ export async function POST(request: NextRequest) {
               await saveTerminal(ANALYSIS_STATE.cancelled, { error: CANCELLED_MESSAGE })
             }
           } finally {
-            controller.close()
+            closeStream()
           }
         })()
+      },
+      cancel() {
+        streamClosed = true
       },
     })
 
