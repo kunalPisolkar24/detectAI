@@ -17,7 +17,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
       transition={{ duration: 0.3, ease: "easeOut" }}
       className="flex justify-end"
     >
-      <div className="max-w-md min-w-0 rounded-2xl rounded-tr-sm border border-border/60 bg-secondary px-4 py-3 font-editorial text-sm leading-relaxed break-words whitespace-pre-wrap text-secondary-foreground shadow-sm sm:max-w-xl sm:px-5 lg:max-w-2xl">
+      <div className="max-w-4/5 min-w-0 rounded-2xl rounded-tr-sm border border-border/60 bg-secondary px-4 py-3 font-editorial text-sm leading-relaxed break-words whitespace-pre-wrap text-secondary-foreground shadow-sm sm:px-5">
         {content}
       </div>
     </m.div>
