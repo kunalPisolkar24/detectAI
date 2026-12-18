@@ -23,6 +23,7 @@ export interface UseChatSessionReturn {
   isAnalyzing: boolean
   submit: (submission: MessageSubmission) => void
   cancelAnalysis: () => void
+  retry: (messageId: string) => void
 }
 
 export interface UseMessageInputReturn {

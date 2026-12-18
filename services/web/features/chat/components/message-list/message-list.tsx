@@ -16,7 +16,7 @@ import { MessageItem } from "./message-item"
 
 const SCROLL_PREVIOUS_ITEM_PEEK = 64
 
-export function MessageList({ messages }: MessageListProps) {
+export function MessageList({ messages, onRetry, isAnalyzing = false }: MessageListProps) {
   const contentById = useMemo(
     () => new Map(messages.map((message) => [message.id, message.content])),
     [messages]
@@ -43,6 +43,13 @@ export function MessageList({ messages }: MessageListProps) {
                       ? contentById.get(message.sourceMessageId)
                       : undefined
                   }
+                  onRetry={
+                    onRetry &&
+                    (message.status === "failed" || message.status === "cancelled")
+                      ? () => onRetry(message.id)
+                      : undefined
+                  }
+                  isRetryDisabled={isAnalyzing}
                 />
               </MessageScrollerItem>
             ))}

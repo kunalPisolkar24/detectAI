@@ -8,6 +8,8 @@ import { UserMessageBubble } from "./user-message-bubble"
 export const MessageItem = memo(function MessageItem({
   message,
   sourceText,
+  onRetry,
+  isRetryDisabled = false,
 }: MessageItemProps) {
   if (message.role === "user") {
     return <UserMessageBubble content={message.content} />
@@ -18,7 +20,14 @@ export const MessageItem = memo(function MessageItem({
   }
 
   if (message.status === "failed" || message.status === "cancelled") {
-    return <AnalysisErrorCard status={message.status} error={message.error} />
+    return (
+      <AnalysisErrorCard
+        status={message.status}
+        error={message.error}
+        onRetry={onRetry}
+        isRetryDisabled={isRetryDisabled}
+      />
+    )
   }
 
   if (!message.analysis) return null

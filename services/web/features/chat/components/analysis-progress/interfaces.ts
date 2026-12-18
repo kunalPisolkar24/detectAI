@@ -21,4 +21,6 @@ export type ProgressStatusProps = {
 export type AnalysisErrorCardProps = {
   status: Extract<AnalysisStatus, "failed" | "cancelled">
   error?: string
+  onRetry?: () => void
+  isRetryDisabled?: boolean
 }

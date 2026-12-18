@@ -7,7 +7,7 @@ import { MessageList } from "../message-list"
 import { MessageInput } from "../message-input"
 
 export function ChatView() {
-  const { messages, isAnalyzing, submit, cancelAnalysis } = useChatSession()
+  const { messages, isAnalyzing, submit, cancelAnalysis, retry } = useChatSession()
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -15,7 +15,7 @@ export function ChatView() {
         <ChatEmptyState />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <MessageList messages={messages} />
+          <MessageList messages={messages} onRetry={retry} isAnalyzing={isAnalyzing} />
         </div>
       )}
       <div className="shrink-0">

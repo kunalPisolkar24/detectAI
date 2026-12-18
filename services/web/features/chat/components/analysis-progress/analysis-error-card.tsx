@@ -1,7 +1,8 @@
 import { memo } from "react"
 
-import { Ban, TriangleAlert } from "lucide-react"
+import { Ban, RotateCcw, TriangleAlert } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { GlassPanel } from "@/components/ui/glass-panel"
 import { IconTile } from "@/components/ui/icon-tile"
 
@@ -15,6 +16,8 @@ const ERROR_CARD_CONFIG = {
 export const AnalysisErrorCard = memo(function AnalysisErrorCard({
   status,
   error,
+  onRetry,
+  isRetryDisabled = false,
 }: AnalysisErrorCardProps) {
   const config = ERROR_CARD_CONFIG[status]
 
@@ -41,6 +44,19 @@ export const AnalysisErrorCard = memo(function AnalysisErrorCard({
           <p className="text-sm text-muted-foreground">
             {error ?? "This analysis did not complete."}
           </p>
+          {onRetry && (
+            <Button
+              type="button"
+              variant="glass"
+              size="sm"
+              disabled={isRetryDisabled}
+              onClick={onRetry}
+              className="w-fit"
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              Retry
+            </Button>
+          )}
         </div>
       </GlassPanel>
     </div>

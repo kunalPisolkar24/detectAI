@@ -60,5 +60,5 @@ export function failAnalysisMessage(
   status: Extract<AnalysisStatus, "failed" | "cancelled">,
   error?: string
 ): ChatMessage {
-  return { ...message, status, progress: undefined, error }
+  return { ...message, status, error }
 }
