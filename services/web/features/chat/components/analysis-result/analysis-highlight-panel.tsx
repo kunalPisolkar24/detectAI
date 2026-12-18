@@ -67,7 +67,7 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
                 key={item.label}
                 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
               >
-                <span className={cn("size-1.5 rounded-full", item.dotClassName)} />
+                <span className={cn("size-2 rounded-xs", item.dotClassName)} />
                 {item.label}
               </li>
             ))}

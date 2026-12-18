@@ -32,14 +32,14 @@ export const ScoreMeter = memo(function ScoreMeter({ scores }: ScoreMeterProps) 
       </div>
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-emerald-500" />
+          <span className="size-2 rounded-xs bg-emerald-500" />
           Human
           <span className="font-medium text-foreground">
             {formatPercentage(humanScore)}
           </span>
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-purple-500" />
+          <span className="size-2 rounded-xs bg-purple-500" />
           AI
           <span className="font-medium text-foreground">{formatPercentage(aiScore)}</span>
         </span>

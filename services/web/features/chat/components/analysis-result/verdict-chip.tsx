@@ -20,7 +20,7 @@ export const VerdictChip = memo(function VerdictChip({ label }: VerdictChipProps
         CHIP_BORDER_CLASS[label]
       )}
     >
-      <span className={cn("size-1.5 rounded-full", config.dotClassName)} />
+      <span className={cn("size-2 rounded-xs", config.dotClassName)} />
       <span
         className={cn(
           "font-display text-sm leading-none font-medium tracking-wide uppercase",
