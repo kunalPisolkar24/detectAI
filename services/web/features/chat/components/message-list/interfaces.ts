@@ -6,6 +6,7 @@ export type MessageListProps = {
 
 export type MessageItemProps = {
   message: ChatMessage
+  sourceText?: string
 }
 
 export type UserMessageBubbleProps = {

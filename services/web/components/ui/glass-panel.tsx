@@ -5,19 +5,22 @@ interface GlassPanelProps extends ComponentProps<"div"> {
   elevated?: boolean;
   brand?: boolean;
   tinted?: boolean;
+  panel?: boolean;
 }
 
 export function GlassPanel({
   elevated = false,
   brand = false,
   tinted = false,
+  panel = false,
   className,
   ...props
 }: GlassPanelProps) {
   return (
     <div
       className={cn(
-        "rounded-xl border bg-white/70 backdrop-blur-sm",
+        panel ? "rounded-2xl" : "rounded-xl",
+        "border bg-white/70 backdrop-blur-sm",
         brand
           ? "border-blue-500/60 dark:border-purple-400/60"
           : "border-black/10 dark:border-white/10",

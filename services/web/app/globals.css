@@ -216,6 +216,10 @@
   }
 }
 
+@utility score-fill {
+  width: calc(var(--score-fill, 0) * 100%);
+}
+
 @utility scrollbar-subtle {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;

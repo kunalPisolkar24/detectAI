@@ -1,5 +1,7 @@
 "use client"
 
+import { useMemo } from "react"
+
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -15,6 +17,10 @@ import { MessageItem } from "./message-item"
 const SCROLL_PREVIOUS_ITEM_PEEK = 64
 
 export function MessageList({ messages }: MessageListProps) {
+  const contentById = useMemo(
+    () => new Map(messages.map((message) => [message.id, message.content])),
+    [messages]
+  )
   return (
     <MessageScrollerProvider
       autoScroll
@@ -30,7 +36,14 @@ export function MessageList({ messages }: MessageListProps) {
                 messageId={message.id}
                 scrollAnchor={message.role === "user"}
               >
-                <MessageItem message={message} />
+                <MessageItem
+                  message={message}
+                  sourceText={
+                    message.sourceMessageId
+                      ? contentById.get(message.sourceMessageId)
+                      : undefined
+                  }
+                />
               </MessageScrollerItem>
             ))}
           </MessageScrollerContent>
