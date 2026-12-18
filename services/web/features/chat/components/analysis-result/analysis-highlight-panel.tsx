@@ -47,7 +47,7 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
         aria-hidden="true"
         className="absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-black/10 to-transparent dark:via-white/35"
       />
-      <div className="flex flex-col gap-4 px-4 py-4 sm:px-5">
+      <div className="flex flex-col gap-4 px-2 py-4">
         <div className="flex items-center gap-3">
           <IconTile icon={HighlighterIcon} tone="purple" size="sm" bordered />
           <h3 className="font-display text-xl leading-none font-medium tracking-wide">
