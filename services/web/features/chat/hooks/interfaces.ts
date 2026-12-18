@@ -29,6 +29,25 @@ export interface UseChatListReturn {
   loadError: Error | null
 }
 
+export interface RenameChatInput {
+  chatId: string
+  title: string
+}
+
+export interface UseRenameChatReturn {
+  renameChat: (input: RenameChatInput) => Promise<ChatSummary>
+  isPending: boolean
+  errorMessage: string | null
+  reset: () => void
+}
+
+export interface UseDeleteChatReturn {
+  deleteChat: (chatId: string) => Promise<void>
+  isPending: boolean
+  errorMessage: string | null
+  reset: () => void
+}
+
 export interface UseChatHistoryReturn {
   messages: ChatMessage[]
   isPending: boolean

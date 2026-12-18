@@ -27,6 +27,7 @@ import type {
   AuthSession,
   ClientInfo,
   ChatSummary,
+  ChatSummaryResponse,
   GetChatHistoryResponse,
   InferenceAnalyzeEvent,
   ListChatsResponse,
@@ -423,4 +424,26 @@ export async function listChats(sessionId: string, limit = 50): Promise<ChatSumm
   )
 
   return (response.chats ?? []).map(toChatSummary).filter((chat) => chat.id.length > 0)
+}
+
+export async function renameChat(
+  sessionId: string,
+  chatId: string,
+  title: string,
+): Promise<ChatSummary> {
+  const response = await call<ChatSummaryResponse>(
+    `${CHATS_PROCEDURES}/RenameChat`,
+    { chatId, title },
+    { "X-Session-Id": sessionId },
+  )
+
+  return toChatSummary(response)
+}
+
+export async function deleteChat(sessionId: string, chatId: string): Promise<void> {
+  await call<object>(
+    `${CHATS_PROCEDURES}/DeleteChat`,
+    { chatId },
+    { "X-Session-Id": sessionId },
+  )
 }

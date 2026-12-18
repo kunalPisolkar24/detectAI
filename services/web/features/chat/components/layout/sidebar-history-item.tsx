@@ -2,27 +2,51 @@
 
 import Link from "next/link"
 
+import type { ChatSummary } from "@/lib/users/types"
 import { cn } from "@/lib/utils"
 
+import { SidebarHistoryItemMenu } from "./sidebar-history-item-menu"
+
 type SidebarHistoryItemProps = {
-  id: string
-  title: string
+  chat: ChatSummary
   isActive: boolean
   onNavigate?: () => void
+  onRenameRequest: (chat: ChatSummary) => void
+  onDeleteRequest: (chat: ChatSummary) => void
 }
 
-export function SidebarHistoryItem({ id, title, isActive, onNavigate }: SidebarHistoryItemProps) {
+export function SidebarHistoryItem({
+  chat,
+  isActive,
+  onNavigate,
+  onRenameRequest,
+  onDeleteRequest,
+}: SidebarHistoryItemProps) {
   return (
-    <Link
-      href={`/chat/${id}`}
-      onClick={onNavigate}
-      aria-current={isActive ? "page" : undefined}
+    <div
       className={cn(
-        "block truncate rounded-md px-3 py-1.5 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-        isActive && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+        "group flex items-center rounded-md transition-colors hover:bg-sidebar-accent",
+        isActive && "bg-sidebar-accent",
       )}
     >
-      {title}
-    </Link>
+      <Link
+        href={`/chat/${chat.id}`}
+        onClick={onNavigate}
+        aria-current={isActive ? "page" : undefined}
+        className={cn(
+          "min-w-0 flex-1 truncate px-3 py-1.5 text-sm text-sidebar-foreground/80 transition-colors hover:text-sidebar-accent-foreground",
+          isActive && "font-medium text-sidebar-accent-foreground",
+        )}
+      >
+        {chat.title}
+      </Link>
+
+      <SidebarHistoryItemMenu
+        title={chat.title}
+        isActive={isActive}
+        onRename={() => onRenameRequest(chat)}
+        onDelete={() => onDeleteRequest(chat)}
+      />
+    </div>
   )
 }
