@@ -15,8 +15,10 @@ logger = logging.getLogger(__name__)
 
 
 def status_for(error: Exception) -> tuple[grpc.StatusCode, str]:
-    if isinstance(error, (InvalidDocument, UnknownModelError)):
+    if isinstance(error, InvalidDocument):
         return grpc.StatusCode.INVALID_ARGUMENT, str(error)[:MAX_DETAIL_CHARS]
+    if isinstance(error, UnknownModelError):
+        return grpc.StatusCode.FAILED_PRECONDITION, str(error)[:MAX_DETAIL_CHARS]
     if isinstance(error, OverloadedError):
         return grpc.StatusCode.RESOURCE_EXHAUSTED, str(error)[:MAX_DETAIL_CHARS]
     return grpc.StatusCode.INTERNAL, INTERNAL_DETAIL

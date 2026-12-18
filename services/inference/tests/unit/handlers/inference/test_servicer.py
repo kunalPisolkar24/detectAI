@@ -168,7 +168,7 @@ def test_a_refused_call_is_marked_failed() -> None:
                 pb.DetectRequest(text=_text(10), model_id="nope"), _ctx(context)
             )
 
-        assert recorder.failures == ["INVALID_ARGUMENT"]
+        assert recorder.failures == ["FAILED_PRECONDITION"]
 
     asyncio.run(scenario())
 
@@ -213,7 +213,7 @@ def test_an_unknown_model_is_refused() -> None:
                 pb.DetectRequest(text=_text(10), model_id="nope"), _ctx(context)
             )
 
-        assert context.code == grpc.StatusCode.INVALID_ARGUMENT
+        assert context.code == grpc.StatusCode.FAILED_PRECONDITION
         assert context.detail == "nope is not served by this process"
 
     asyncio.run(scenario())
@@ -229,7 +229,7 @@ def test_a_model_the_process_does_not_serve_says_so() -> None:
                 pb.DetectRequest(text=_text(10), model_id="flare"), _ctx(context)
             )
 
-        assert context.code == grpc.StatusCode.INVALID_ARGUMENT
+        assert context.code == grpc.StatusCode.FAILED_PRECONDITION
         assert context.detail == "flare is not served by this process"
 
     asyncio.run(scenario())
@@ -343,7 +343,7 @@ def test_analyze_document_refuses_an_unknown_model() -> None:
             ):
                 pass
 
-        assert context.code == grpc.StatusCode.INVALID_ARGUMENT
+        assert context.code == grpc.StatusCode.FAILED_PRECONDITION
 
     asyncio.run(scenario())
 
