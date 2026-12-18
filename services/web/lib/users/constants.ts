@@ -2,6 +2,7 @@ export const AUTH_PROCEDURES = "/users.v1.AuthService"
 export const USER_PROCEDURES = "/users.v1.UserService"
 export const PAYMENT_PROCEDURES = "/users.v1.PaymentService"
 export const INFERENCE_PROCEDURES = "/users.v1.InferenceService"
+export const CHATS_PROCEDURES = "/users.v1.ChatService"
 
 export const SUBSCRIPTION_EFFECTIVE_FROM = {
   immediately: "SUBSCRIPTION_EFFECTIVE_FROM_IMMEDIATELY",

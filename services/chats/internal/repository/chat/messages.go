@@ -92,10 +92,14 @@ func (r *Mongo) saveAnalysisMessage(ctx context.Context, ownerID string, msg cha
 		if stored.ChatID != msg.ChatID {
 			return chatmodels.Message{}, models.ErrNotFound
 		}
-		if stored.Analysis.IsTerminal() {
-			if stored.Analysis.SameAs(msg.Analysis) {
-				return stored, nil
-			}
+		if stored.Analysis.IsTerminal() && stored.Analysis.SameAs(msg.Analysis) {
+			return stored, nil
+		}
+		// A retry re-runs the same analysis: failed or cancelled may return
+		// to running, completed never does.
+		resurrecting := msg.Analysis.State == chatmodels.StateRunning &&
+			stored.Analysis.State != chatmodels.StateCompleted
+		if stored.Analysis.IsTerminal() && !resurrecting {
 			return chatmodels.Message{}, models.ErrConflict
 		}
 

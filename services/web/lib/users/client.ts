@@ -4,6 +4,7 @@ import { ConnectError } from "@/lib/connect/errors"
 
 import {
   AUTH_PROCEDURES,
+  CHATS_PROCEDURES,
   INFERENCE_PROCEDURES,
   PAYMENT_PROCEDURES,
   SUBSCRIPTION_EFFECTIVE_FROM,
@@ -26,6 +27,8 @@ import type {
   AuthSession,
   ClientInfo,
   InferenceAnalyzeEvent,
+  SaveAnalysisMessageInput,
+  SaveUserMessageInput,
   LinkedAccount,
   ListLinkedAccountsResponse,
   ListPaymentMethodsResponse,
@@ -353,4 +356,45 @@ export async function* analyzeDocument(
     }
     throw error
   }
+}
+
+export async function createChat(
+  sessionId: string,
+  initialMessage: string,
+): Promise<{ id: string }> {
+  return call<{ id: string }>(
+    `${CHATS_PROCEDURES}/CreateChat`,
+    { initialMessage },
+    { "X-Session-Id": sessionId },
+  )
+}
+
+export async function saveUserMessage(
+  sessionId: string,
+  input: SaveUserMessageInput,
+): Promise<void> {
+  await call<object>(
+    `${CHATS_PROCEDURES}/SaveUserMessage`,
+    { chatId: input.chatId, content: input.content, messageId: input.messageId },
+    { "X-Session-Id": sessionId },
+  )
+}
+
+export async function saveAnalysisMessage(
+  sessionId: string,
+  input: SaveAnalysisMessageInput,
+): Promise<void> {
+  await call<object>(
+    `${CHATS_PROCEDURES}/SaveAnalysisMessage`,
+    {
+      chatId: input.chatId,
+      messageId: input.messageId,
+      state: input.state,
+      model: input.model,
+      sourceMessageId: input.sourceMessageId,
+      error: input.error,
+      analysis: input.result,
+    },
+    { "X-Session-Id": sessionId },
+  )
 }

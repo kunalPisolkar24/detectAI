@@ -1,4 +1,4 @@
-import type { InferenceDetectionResult } from "@/lib/users/types"
+import type { InferenceDetectionResult, SavedAnalysisResult } from "@/lib/users/types"
 
 import type { AnalysisResult } from "../interfaces"
 import { clampScore } from "./formatting"
@@ -26,5 +26,19 @@ export function toAnalysisResult(result: InferenceDetectionResult): AnalysisResu
         label: aiConfidence >= 0.5 ? "AI" : "Human",
       }
     }),
+  }
+}
+
+export function toSavedAnalysisResult(result: AnalysisResult): SavedAnalysisResult {
+  return {
+    label: result.label === "AI" ? "LABEL_AI" : "LABEL_HUMAN",
+    confidence: result.confidence,
+    scores: result.scores,
+    highlights: result.highlights.map((highlight) => ({
+      charStart: highlight.charStart,
+      charEnd: highlight.charEnd,
+      aiConfidence: highlight.aiConfidence,
+      label: highlight.label === "AI" ? "LABEL_AI" : "LABEL_HUMAN",
+    })),
   }
 }

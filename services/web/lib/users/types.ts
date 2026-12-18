@@ -258,3 +258,31 @@ export type InferenceAnalyzeEvent =
   | { started: { totalChars?: number; totalChunks?: number } }
   | { progress: { processedChunks?: number; totalChunks?: number } }
   | { result: InferenceDetectionResult }
+
+export type SaveUserMessageInput = {
+  chatId: string
+  content: string
+  messageId: string
+}
+
+export type SavedAnalysisResult = {
+  label: string
+  confidence: number
+  scores: { ai: number; human: number }
+  highlights: {
+    charStart: number
+    charEnd: number
+    aiConfidence: number
+    label: string
+  }[]
+}
+
+export type SaveAnalysisMessageInput = {
+  chatId: string
+  messageId: string
+  state: string
+  model: string
+  sourceMessageId: string
+  error?: string
+  result?: SavedAnalysisResult
+}

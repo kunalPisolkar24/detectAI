@@ -7,6 +7,7 @@ import {
   createRunningAssistantMessage,
   failAnalysisMessage,
 } from "../utils/apply-analysis-event"
+import type { StreamAnalysisInput } from "../services/types"
 import type { UseChatSessionReturn } from "./interfaces"
 import { useAnalysisStream } from "./use-analysis-stream"
 
@@ -24,10 +25,11 @@ function isAbortError(error: unknown): boolean {
 
 export function useChatSession(): UseChatSessionReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [chatId, setChatId] = useState<string | undefined>(undefined)
   const { isRunning, run, cancel } = useAnalysisStream()
 
   const runFor = useCallback(
-    async (assistantMessageId: string, submission: MessageSubmission) => {
+    async (assistantMessageId: string, submission: StreamAnalysisInput) => {
       const updateAssistant = (update: (message: ChatMessage) => ChatMessage) => {
         setMessages((current) =>
           current.map((message) =>
@@ -37,9 +39,13 @@ export function useChatSession(): UseChatSessionReturn {
       }
 
       try {
-        await run(submission, (event) =>
+        await run(submission, (event) => {
+          if (event.type === "accepted") {
+            setChatId(event.chatId)
+            return
+          }
           updateAssistant((message) => applyAnalysisEvent(message, event))
-        )
+        })
       } catch (error) {
         if (isAbortError(error)) {
           updateAssistant((message) => failAnalysisMessage(message, "cancelled"))
@@ -70,9 +76,14 @@ export function useChatSession(): UseChatSessionReturn {
         createRunningAssistantMessage(assistantMessageId, userMessageId, submission.model),
       ])
 
-      void runFor(assistantMessageId, submission)
+      void runFor(assistantMessageId, {
+        ...submission,
+        chatId,
+        userMessageId,
+        assistantMessageId,
+      })
     },
-    [isRunning, runFor]
+    [isRunning, runFor, chatId]
   )
 
   const retry = useCallback(
@@ -102,10 +113,16 @@ export function useChatSession(): UseChatSessionReturn {
         )
       )
 
-      void runFor(assistant.id, { text: source.content, model })
+      void runFor(assistant.id, {
+        text: source.content,
+        model,
+        chatId,
+        userMessageId: assistant.sourceMessageId,
+        assistantMessageId: assistant.id,
+      })
     },
-    [isRunning, messages, runFor]
+    [isRunning, messages, runFor, chatId]
   )
 
-  return { messages, isAnalyzing: isRunning, submit, cancelAnalysis: cancel, retry }
+  return { messages, chatId, isAnalyzing: isRunning, submit, cancelAnalysis: cancel, retry }
 }

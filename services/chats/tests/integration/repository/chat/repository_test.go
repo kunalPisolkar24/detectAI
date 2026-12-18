@@ -519,6 +519,59 @@ func TestSaveAnalysisMessageRejectsANonReplayTerminalWrite(t *testing.T) {
 	assertErrorIs(t, err, models.ErrConflict)
 }
 
+func TestSaveAnalysisMessageResurrectsFailedIntoRunning(t *testing.T) {
+	repo := newRepository(t)
+	ownerID := owner()
+	chat := createChat(t, repo, ownerID, "thread")
+	id := uuid.NewString()
+
+	save := func(analysis *chatmodels.Analysis) error {
+		_, err := repo.SaveAnalysisMessage(testContext(t), ownerID, chatmodels.Message{
+			ID:       id,
+			ChatID:   chat.ID,
+			Role:     chatmodels.RoleAssistant,
+			Analysis: analysis,
+		})
+		return err
+	}
+
+	failed := &chatmodels.Analysis{
+		State:           chatmodels.StateFailed,
+		Model:           chatmodels.ModelSpark,
+		SourceMessageID: "m1",
+		Error:           "inference timeout",
+	}
+	if err := save(failed); err != nil {
+		t.Fatalf("save failed: %v", err)
+	}
+	if err := save(&chatmodels.Analysis{
+		State:           chatmodels.StateRunning,
+		Model:           chatmodels.ModelSpark,
+		SourceMessageID: "m1",
+	}); err != nil {
+		t.Fatalf("resurrect into running: %v", err)
+	}
+	if err := save(&chatmodels.Analysis{
+		State:           chatmodels.StateCompleted,
+		Model:           chatmodels.ModelSpark,
+		SourceMessageID: "m1",
+		Result: &chatmodels.AnalysisResult{
+			Label:      chatmodels.LabelHuman,
+			Confidence: 0.8,
+			Scores:     chatmodels.Scores{AI: 0.2, Human: 0.8},
+		},
+	}); err != nil {
+		t.Fatalf("complete after resurrect: %v", err)
+	}
+
+	err := save(&chatmodels.Analysis{
+		State:           chatmodels.StateRunning,
+		Model:           chatmodels.ModelSpark,
+		SourceMessageID: "m1",
+	})
+	assertErrorIs(t, err, models.ErrConflict)
+}
+
 func TestSaveAnalysisMessageRejectsMessageBoundToAnotherChat(t *testing.T) {
 	repo := newRepository(t)
 	ownerID := owner()

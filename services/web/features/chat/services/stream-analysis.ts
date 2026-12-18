@@ -1,11 +1,9 @@
-import type { MessageSubmission } from "@/features/chat/interfaces"
-
-import type { AnalysisStreamEvent } from "./types"
+import type { AnalysisStreamEvent, StreamAnalysisInput } from "./types"
 
 const ANALYZE_STREAM_ENDPOINT = "/api/chat/analyze/stream"
 const UNAVAILABLE_MESSAGE = "Analysis is temporarily unavailable. Please try again later."
 
-const EVENT_TYPES = new Set(["started", "progress", "final", "error"])
+const EVENT_TYPES = new Set(["accepted", "started", "progress", "final", "error"])
 
 function parseStreamEvent(line: string): AnalysisStreamEvent | null {
   let parsed: unknown
@@ -29,7 +27,7 @@ function parseStreamEvent(line: string): AnalysisStreamEvent | null {
 }
 
 export async function* streamAnalysis(
-  submission: MessageSubmission,
+  submission: StreamAnalysisInput,
   signal: AbortSignal,
 ): AsyncGenerator<AnalysisStreamEvent> {
   let response: Response
@@ -37,7 +35,13 @@ export async function* streamAnalysis(
     response = await fetch(ANALYZE_STREAM_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: submission.text, model: submission.model }),
+      body: JSON.stringify({
+        text: submission.text,
+        model: submission.model,
+        chatId: submission.chatId,
+        userMessageId: submission.userMessageId,
+        assistantMessageId: submission.assistantMessageId,
+      }),
       signal,
     })
   } catch (error) {

@@ -2,7 +2,7 @@ import type { ChangeEvent, KeyboardEvent, RefObject } from "react"
 
 import type { ChatMessage, MessageSubmission } from "@/features/chat/interfaces"
 
-import type { AnalysisStreamEvent } from "../services/types"
+import type { AnalysisStreamEvent, StreamAnalysisInput } from "../services/types"
 
 export interface UseMessageInputOptions {
   onSubmit?: (submission: MessageSubmission) => void
@@ -12,7 +12,7 @@ export interface UseMessageInputOptions {
 export interface UseAnalysisStreamReturn {
   isRunning: boolean
   run: (
-    submission: MessageSubmission,
+    submission: StreamAnalysisInput,
     onEvent: (event: AnalysisStreamEvent) => void
   ) => Promise<boolean>
   cancel: () => void
@@ -20,6 +20,7 @@ export interface UseAnalysisStreamReturn {
 
 export interface UseChatSessionReturn {
   messages: ChatMessage[]
+  chatId?: string
   isAnalyzing: boolean
   submit: (submission: MessageSubmission) => void
   cancelAnalysis: () => void

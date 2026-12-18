@@ -20,6 +20,8 @@ export function createRunningAssistantMessage(
 
 export function applyAnalysisEvent(message: ChatMessage, event: AnalysisStreamEvent): ChatMessage {
   switch (event.type) {
+    case "accepted":
+      return message
     case "started":
       return {
         ...message,
