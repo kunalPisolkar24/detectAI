@@ -11,7 +11,7 @@ import (
 func TestProdSourceMergesBothPlanes(t *testing.T) {
 	log := []string{}
 	source, err := planes.NewProdSource(
-		&fakePlane{name: "ssm", log: &log, values: map[string]string{"PORT": "8090"}},
+		&fakePlane{name: "ssm", log: &log, values: map[string]string{"PORT": "8091"}},
 		&fakePlane{name: "secrets", log: &log, values: map[string]string{"NEW_RELIC_LICENSE_KEY": "lic-secret-16-chars"}},
 	)
 	if err != nil {
@@ -23,7 +23,7 @@ func TestProdSourceMergesBothPlanes(t *testing.T) {
 	if value, ok := source.Get("NEW_RELIC_LICENSE_KEY"); !ok || value != "lic-secret-16-chars" {
 		t.Errorf("Get(secret) = %q, %t, want the blob value", value, ok)
 	}
-	if value, ok := source.Get("PORT"); !ok || value != "8090" {
+	if value, ok := source.Get("PORT"); !ok || value != "8091" {
 		t.Errorf("Get(PORT) = %q, %t, want the SSM value", value, ok)
 	}
 	if _, ok := source.Get("ABSENT"); ok {
@@ -35,7 +35,7 @@ func TestProdSourceSurfacesTheSecretsFailureFirst(t *testing.T) {
 	log := []string{}
 	secretsErr := fmt.Errorf("config: could not fetch secret: boom")
 	_, err := planes.NewProdSource(
-		&fakePlane{name: "ssm", log: &log, values: map[string]string{"PORT": "8090"}},
+		&fakePlane{name: "ssm", log: &log, values: map[string]string{"PORT": "8091"}},
 		&fakePlane{name: "secrets", log: &log, err: secretsErr},
 	)
 	if err != secretsErr {
@@ -59,8 +59,8 @@ func TestProdSourceFailsOnCollisions(t *testing.T) {
 	})
 	t.Run("sorted-when-several", func(t *testing.T) {
 		_, err := planes.NewProdSource(
-			&fakePlane{values: map[string]string{"port": "8090", "drain_timeout": "10s"}},
-			&fakePlane{values: map[string]string{"PORT": "8090", "DRAIN_TIMEOUT": "10s"}},
+			&fakePlane{values: map[string]string{"port": "8091", "drain_timeout": "10s"}},
+			&fakePlane{values: map[string]string{"PORT": "8091", "DRAIN_TIMEOUT": "10s"}},
 		)
 		if err == nil || !strings.Contains(err.Error(), "drain_timeout, port") {
 			t.Errorf("err = %v, want the sorted collision list", err)

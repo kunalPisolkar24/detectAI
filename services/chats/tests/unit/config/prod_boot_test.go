@@ -49,7 +49,7 @@ func TestProdSeededBadValuesFailTheBoot(t *testing.T) {
 
 	t.Run("a NaN sample ratio seeded into the SSM tree fails the boot", func(t *testing.T) {
 		source, err := seedProdPlane(t, seededBlob, map[string]string{
-			"PORT":                    "8090",
+			"PORT":                    "8091",
 			"OTEL_TRACE_SAMPLE_RATIO": "NaN",
 		}, nil)
 		if err != nil {
@@ -65,7 +65,7 @@ func TestProdSeededBadValuesFailTheBoot(t *testing.T) {
 		source, err := seedProdPlane(t,
 			`{"NEW_RELIC_LICENSE_KEY":"lic-short"}`,
 			map[string]string{
-				"PORT":                        "8090",
+				"PORT":                        "8091",
 				"OTEL_EXPORTER_OTLP_ENDPOINT": testOTelEndpoint,
 			}, nil)
 		if err != nil {

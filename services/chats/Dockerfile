@@ -19,7 +19,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 # Distroless static ships the CA roots the mongo, redis and AWS clients need.
 FROM gcr.io/distroless/static-debian12:nonroot
 
-ENV PORT=8090
+ENV PORT=8091
 
 WORKDIR /app
 
@@ -28,6 +28,6 @@ COPY --from=builder --chown=65532:65532 /app/healthcheck healthcheck
 
 USER 65532:65532
 
-EXPOSE 8090
+EXPOSE 8091
 
 CMD ["/app/chats"]

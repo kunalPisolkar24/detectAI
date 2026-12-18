@@ -24,7 +24,7 @@
 
    `make run` repaints `host.docker.internal` to `localhost` in the sourced env values, so the same file drives host runs and containers.
 
-4. **Run** on `:8090` (HTTP/1.1 + H2C):
+4. **Run** on `:8091` (HTTP/1.1 + H2C):
 
    ```sh
    make run
@@ -33,8 +33,8 @@
 5. **Verify** (probes need no credentials):
 
    ```sh
-   curl http://localhost:8090/api/v1/health   # {"status":"ok"}
-   curl http://localhost:8090/api/v1/ready    # {"status":"ready"}
+   curl http://localhost:8091/api/v1/health   # {"status":"ok"}
+   curl http://localhost:8091/api/v1/ready    # {"status":"ready"}
    ```
 
    `/ready` pings MongoDB within 2 s; unreachable → 503 `{"status":"database unreachable"}`.
@@ -46,13 +46,13 @@
      -H "x-api-key: local-dev-api-key-16-chars" \
      -H "x-user-id: user-1" \
      -d '{"initial_message":"hello"}' \
-     localhost:8090 chats.v1.ChatService/CreateChat
+     localhost:8091 chats.v1.ChatService/CreateChat
    ```
 
    Or Connect JSON on HTTP/1.1:
 
    ```sh
-   curl -X POST http://localhost:8090/chats.v1.ChatService/CreateChat \
+   curl -X POST http://localhost:8091/chats.v1.ChatService/CreateChat \
      -H "Content-Type: application/json" \
      -H "Connect-Protocol-Version: 1" \
      -H "x-api-key: local-dev-api-key-16-chars" \
@@ -69,7 +69,7 @@ graph LR
     START(["start"]) --> ENV["make env<br/>creates infra/environments/.env"]
     ENV --> KEY["edit API_KEY<br/>minimum 16 characters"]
     KEY --> DB["make db-up cache-up<br/>MongoDB + Redis"]
-    DB --> RUN["make run<br/>gin on :8090, H2C + HTTP/1.1"]
+    DB --> RUN["make run<br/>gin on :8091, H2C + HTTP/1.1"]
     RUN --> PROBE["curl health + ready"]
     PROBE --> RPC["grpcurl CreateChat<br/>with key + user id"]
     RPC --> END(["end: a chat is stored"])
@@ -80,7 +80,7 @@ graph LR
 ```sh
 make build
 make up     # db-up, cache-up, then compose up detached
-curl http://localhost:8090/api/v1/health
+curl http://localhost:8091/api/v1/health
 make down
 ```
 

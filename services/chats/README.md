@@ -9,7 +9,7 @@ Contract: [proto/](proto/) (`chats.v1`, eight RPCs). Design history: [specificat
 ```sh
 make env                # creates infra/environments/.env from the committed template
 make db-up cache-up     # local MongoDB + Redis (iac/infra/docker stacks)
-make run                # API on :8090 (H2C + HTTP/1.1), env values repainted to localhost
+make run                # API on :8091 (H2C + HTTP/1.1), env values repainted to localhost
 ```
 
 First boot: set `API_KEY` in `infra/environments/.env` to ≥ 16 chars. Full walkthrough: [Quick Start](docs/getting-started/quickstart.md).
@@ -17,8 +17,8 @@ First boot: set `API_KEY` in `infra/environments/.env` to ≥ 16 chars. Full wal
 Verify (no credentials needed):
 
 ```sh
-curl http://localhost:8090/api/v1/health   # {"status":"ok"}
-curl http://localhost:8090/api/v1/ready    # {"status":"ready"} — pings MongoDB (2s budget)
+curl http://localhost:8091/api/v1/health   # {"status":"ok"}
+curl http://localhost:8091/api/v1/ready    # {"status":"ready"} — pings MongoDB (2s budget)
 ```
 
 First RPC (reflection mounted, no schema file):
@@ -28,7 +28,7 @@ grpcurl -plaintext \
   -H "x-api-key: local-dev-api-key-16-chars" \
   -H "x-user-id: user-1" \
   -d '{"initial_message":"hello"}' \
-  localhost:8090 chats.v1.ChatService/CreateChat
+  localhost:8091 chats.v1.ChatService/CreateChat
 ```
 
 Docker: `make build && make up` (datastores via own verbs), `make down` to stop the service stack. Tests: `make test` (full Go suite; integration skips without Docker), `make vet`. Load: `make load-env && make load-test` (k6 rig; see [Testing](docs/guides/testing.md)). `make help` prints every target.

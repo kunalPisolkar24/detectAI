@@ -3,7 +3,7 @@ package config
 import "time"
 
 const (
-	defaultPort        = 8090
+	defaultPort        = 8091
 	defaultDrain       = 10 * time.Second
 	minCredentialChars = 16
 	defaultOTelName    = "chats"

@@ -46,7 +46,7 @@ func TestDownstreamPairing(t *testing.T) {
 		{
 			name: "chats url without key",
 			mutate: func(m mapSource) {
-				m["CHATS_URL"] = "http://localhost:8090"
+				m["CHATS_URL"] = "http://localhost:8091"
 			},
 			wantErr: "CHATS_API_KEY is required",
 		},
@@ -68,7 +68,7 @@ func TestDownstreamPairing(t *testing.T) {
 		{
 			name: "unsupported scheme",
 			mutate: func(m mapSource) {
-				m["CHATS_URL"] = "ftp://localhost:8090"
+				m["CHATS_URL"] = "ftp://localhost:8091"
 				m["CHATS_API_KEY"] = "local-dev-chats-key-16c"
 			},
 			wantErr: "must be an http:// or https:// URL",
@@ -141,7 +141,7 @@ func TestUsageDailyLimit(t *testing.T) {
 
 func TestDownstreamsResolved(t *testing.T) {
 	source := baseSource()
-	source["CHATS_URL"] = "http://chats:8090"
+	source["CHATS_URL"] = "http://chats:8091"
 	source["CHATS_API_KEY"] = "local-dev-chats-key-16c"
 	source["CHATS_TIMEOUT"] = "3s"
 	source["INFERENCE_URL"] = "https://inference:50051"
@@ -152,7 +152,7 @@ func TestDownstreamsResolved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if cfg.ChatsURL != "http://chats:8090" || cfg.ChatsAPIKey != "local-dev-chats-key-16c" || cfg.ChatsTimeout != 3*time.Second {
+	if cfg.ChatsURL != "http://chats:8091" || cfg.ChatsAPIKey != "local-dev-chats-key-16c" || cfg.ChatsTimeout != 3*time.Second {
 		t.Fatalf("unexpected chats config: %+v", cfg)
 	}
 	if cfg.InferenceURL != "https://inference:50051" || cfg.InferenceAPIKey != "local-dev-inference-key16c" || cfg.InferenceTimeout != 90*time.Second {

@@ -1,6 +1,6 @@
 # RPC API
 
-`chats.v1.ChatService` on port 8090 (Gin, H2C + HTTP/1.1). One handler negotiates gRPC, gRPC-Web, and Connect JSON. Eight unary RPCs, no streaming. Contract: `proto/chats/*.proto`.
+`chats.v1.ChatService` on port 8091 (Gin, H2C + HTTP/1.1). One handler negotiates gRPC, gRPC-Web, and Connect JSON. Eight unary RPCs, no streaming. Contract: `proto/chats/*.proto`.
 
 ## Authentication
 
@@ -157,7 +157,7 @@ Redis never fails an RPC: reads degrade to Mongo, invalidations are absorbed, li
 | `/grpc.reflection.v1*/ServerReflection/` | open | schema only; HTTP/2 only (HTTP/1.1 → 505) |
 
 ```sh
-grpcurl -plaintext localhost:8090 list
+grpcurl -plaintext localhost:8091 list
 ```
 
 ## See also

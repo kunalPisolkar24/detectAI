@@ -13,10 +13,10 @@ import (
 
 func TestNewHTTPServer(t *testing.T) {
 	handler := http.NewServeMux()
-	srv := boot.NewHTTPServer(config.Config{Port: 8090}, handler)
+	srv := boot.NewHTTPServer(config.Config{Port: 8091}, handler)
 
-	if srv.Addr != ":8090" {
-		t.Fatalf("Addr = %q; want %q", srv.Addr, ":8090")
+	if srv.Addr != ":8091" {
+		t.Fatalf("Addr = %q; want %q", srv.Addr, ":8091")
 	}
 	if srv.Handler != handler {
 		t.Fatal("Handler was not retained")

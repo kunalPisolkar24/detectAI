@@ -67,8 +67,8 @@ func TestResolveContracts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Port != 8090 {
-			t.Errorf("Port = %d, want the identity default 8090", cfg.Port)
+		if cfg.Port != 8091 {
+			t.Errorf("Port = %d, want the identity default 8091", cfg.Port)
 		}
 		if cfg.DrainTimeout != 10*time.Second {
 			t.Errorf("DrainTimeout = %v, want the budget default 10s", cfg.DrainTimeout)
@@ -385,8 +385,8 @@ func TestResolveContracts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Port != 8090 {
-			t.Errorf("Port = %d, want 8090; unknown keys must not touch the contract", cfg.Port)
+		if cfg.Port != 8091 {
+			t.Errorf("Port = %d, want 8091; unknown keys must not touch the contract", cfg.Port)
 		}
 	})
 }

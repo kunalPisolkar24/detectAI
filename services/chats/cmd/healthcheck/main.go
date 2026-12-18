@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	defaultPort    = "8090"
+	defaultPort    = "8091"
 	probeTimeout   = 3 * time.Second
 	readyProbePath = "/api/v1/ready"
 )

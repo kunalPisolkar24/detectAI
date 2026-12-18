@@ -21,7 +21,7 @@ func TestParametersAdapterFetchesAndMergesPages(t *testing.T) {
 	fake := &fakeParameters{pages: []*ssm.GetParametersByPathOutput{
 		{
 			Parameters: []types.Parameter{
-				stringParameter(prefix+"PORT", "8090"),
+				stringParameter(prefix+"PORT", "8091"),
 				stringParameter(prefix+"V1", "first"),
 				{Name: aws.String("detectai/chats/unprefixed"), Type: types.ParameterTypeString},
 			},
@@ -35,7 +35,7 @@ func TestParametersAdapterFetchesAndMergesPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if values["PORT"] != "8090" || values["V1"] != "first" || values["V2"] != "second" || len(values) != 3 {
+	if values["PORT"] != "8091" || values["V1"] != "first" || values["V2"] != "second" || len(values) != 3 {
 		t.Errorf("values = %v, want the prefix-stripped merge across both pages", values)
 	}
 	if len(fake.inputs) != 2 {

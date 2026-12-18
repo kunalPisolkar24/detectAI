@@ -39,7 +39,7 @@ Unknown keys are ignored. The credential and the two store endpoints have no saf
 | Key | What it controls | Default | Bad value behavior |
 |-----|------------------|---------|--------------------|
 | `ENV_TYPE` | plane selection | `dev` | **boot fails** |
-| `PORT` | listen port | 8090 | **boot fails** outside 1–65535 |
+| `PORT` | listen port | 8091 | **boot fails** outside 1–65535 |
 | `DRAIN_TIMEOUT` | graceful drain on SIGTERM | 10s | falls back to default |
 | `MONGO_URI` | MongoDB connection string | — | **boot fails** unless `mongodb://` or `mongodb+srv://` |
 | `MONGO_DATABASE` | database name | `chat_db` | falls back to default |
@@ -196,7 +196,7 @@ classDiagram
     }
     Resolve ..> Config : field by field
     Resolve ..> ConfigError : the flick, the factory and Resolve wrap here - nowhere else
-    note for Config "defaults - 8090, 10s drain, chat_db, 600/10/60 rate budgets, chats, dev, ratio 1"
+    note for Config "defaults - 8091, 10s drain, chat_db, 600/10/60 rate budgets, chats, dev, ratio 1"
     note for Config "the observability gate lives in OTelEndpoint alone - blank disables, set demands NewRelicKey"
     note for ConfigError "errors.Is reaches the cause through Unwrap - the boot logs one typed error and exits"
 ```

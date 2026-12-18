@@ -75,7 +75,7 @@ func TestNewDotEnvAdapterMissingExplicitPathFails(t *testing.T) {
 }
 
 func TestNewDotEnvAdapterMalformedPlaneFails(t *testing.T) {
-	path := writePlane(t, t.TempDir(), "custom.env", "PORT=8090\ngarbage\n")
+	path := writePlane(t, t.TempDir(), "custom.env", "PORT=8091\ngarbage\n")
 
 	_, err := adapters.NewDotEnvAdapter(path)
 	if err == nil || !strings.Contains(err.Error(), "line 2") {
