@@ -50,14 +50,14 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
       <div className="flex flex-col gap-4 px-2 py-4">
         <div className="flex items-center gap-3">
           <IconTile icon={HighlighterIcon} tone="purple" size="sm" bordered />
-          <h3 className="font-display text-xl leading-none font-medium tracking-wide">
+          <h3 className="text-xl leading-none font-medium tracking-normal">
             Passage Breakdown
           </h3>
         </div>
 
         <div
           className={cn(
-            "relative rounded-xl border border-border bg-muted/50 p-4",
+            "relative rounded-xl border border-black/5 bg-muted/50 p-4 dark:border-white/10",
             isCollapsed && "max-h-64 overflow-hidden"
           )}
         >
