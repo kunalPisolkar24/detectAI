@@ -4,13 +4,14 @@ import { MAX_TEXT_LENGTH } from "@/features/chat/constants"
 import { useMessageInput } from "@/features/chat/hooks/use-message-input"
 
 import { AttachmentButton } from "./attachment-button"
+import type { MessageInputProps } from "./interfaces"
 import { ModelToggleButton } from "./model-toggle-button"
 import { SubmitButton } from "./submit-button"
 
 const ACCEPTED_FILE_TYPES = ".pdf,.docx,.txt"
 const PLACEHOLDER = "Paste your text here for AI detection..."
 
-export function MessageInput() {
+export function MessageInput({ onSubmit }: MessageInputProps) {
   const {
     value,
     canSubmit,
@@ -26,7 +27,7 @@ export function MessageInput() {
     handleChange,
     handleKeyDown,
     handleSubmit,
-  } = useMessageInput()
+  } = useMessageInput({ onSubmit })
 
   return (
     <div className="rounded-3xl border border-border bg-card shadow-sm">

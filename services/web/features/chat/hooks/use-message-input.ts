@@ -3,11 +3,16 @@ import type { ChangeEvent, KeyboardEvent } from "react"
 
 import { useUsage } from "@/features/settings/hooks/use-usage"
 
+import type { ChatModel } from "@/features/chat/types"
+
 import { MAX_TEXT_LENGTH, MIN_TEXT_LENGTH } from "../constants"
+import type { UseMessageInputOptions, UseMessageInputReturn } from "./interfaces"
 import { useDocumentExtraction } from "./use-document-extraction"
 import { useTextareaAutosize } from "./use-textarea-autosize"
 
-export function useMessageInput() {
+export function useMessageInput(
+  options?: UseMessageInputOptions
+): UseMessageInputReturn {
   const [value, setValue] = useState("")
   const [isFlareSelected, setIsFlareSelected] = useState(false)
   const { usage } = useUsage()
@@ -39,6 +44,9 @@ export function useMessageInput() {
 
   function handleSubmit() {
     if (!canSubmit) return
+
+    const model: ChatModel = isFlareSelected && canUseFlare ? "flare" : "spark"
+    options?.onSubmit?.({ text: value, model })
 
     setValue("")
     textareaRef.current?.focus()
