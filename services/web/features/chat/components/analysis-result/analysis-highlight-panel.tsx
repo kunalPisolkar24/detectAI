@@ -14,11 +14,6 @@ import type { AnalysisHighlightPanelProps } from "./interfaces"
 
 const COLLAPSE_THRESHOLD = 600
 
-const LEGEND_ITEMS = [
-  { label: "AI-Likely", dotClassName: "bg-purple-500" },
-  { label: "Human-Likely", dotClassName: "bg-emerald-500" },
-] as const
-
 export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
   sourceText,
   highlights,
@@ -49,29 +44,11 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
         className="absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-black/10 to-transparent dark:via-white/35"
       />
       <div className="flex flex-col gap-4 px-4 py-4 sm:px-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3">
-            <IconTile icon={HighlighterIcon} tone="purple" size="sm" bordered />
-            <div className="flex flex-col gap-1">
-              <h3 className="font-display text-xl leading-none font-medium tracking-wide">
-                Chunk-Level View
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                Highlighted passages follow the final chunk-level confidence map.
-              </p>
-            </div>
-          </div>
-          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-            {LEGEND_ITEMS.map((item) => (
-              <li
-                key={item.label}
-                className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-              >
-                <span className={cn("size-2 rounded-xs", item.dotClassName)} />
-                {item.label}
-              </li>
-            ))}
-          </ul>
+        <div className="flex items-center gap-3">
+          <IconTile icon={HighlighterIcon} tone="purple" size="sm" bordered />
+          <h3 className="font-display text-xl leading-none font-medium tracking-wide">
+            Passage Breakdown
+          </h3>
         </div>
 
         <div
