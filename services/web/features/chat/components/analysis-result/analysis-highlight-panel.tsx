@@ -1,7 +1,11 @@
 "use client"
 
 import { memo, useMemo, useState } from "react"
-import { ChevronDownIcon, HighlighterIcon } from "lucide-react"
+import {
+  ChevronsLeftRightIcon,
+  ChevronsRightLeftIcon,
+  HighlighterIcon,
+} from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { GlassPanel } from "@/components/ui/glass-panel"
@@ -91,19 +95,18 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
         {canCollapse ? (
           <Button
             type="button"
-            variant="ghost"
+            variant="glass"
             size="sm"
             aria-expanded={isExpanded}
             onClick={() => setIsExpanded((current) => !current)}
             className="w-fit"
           >
-            <ChevronDownIcon
-              className={cn("size-4 transition-transform duration-200", isExpanded && "rotate-180")}
-              aria-hidden="true"
-            />
-            <span className="font-display text-base tracking-wide uppercase">
-              {isExpanded ? "Collapse" : "Expand full text"}
-            </span>
+            {isExpanded ? (
+              <ChevronsRightLeftIcon className="size-4 rotate-90" aria-hidden="true" />
+            ) : (
+              <ChevronsLeftRightIcon className="size-4 rotate-90" aria-hidden="true" />
+            )}
+            {isExpanded ? "Collapse" : "Expand"}
           </Button>
         ) : null}
       </div>
