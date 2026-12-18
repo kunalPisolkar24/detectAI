@@ -39,7 +39,7 @@ export function ChatView() {
         </div>
       )}
       <div className="shrink-0">
-        <div className="ml-4 mr-2 max-w-3xl pb-4 sm:ml-6 sm:mr-4 sm:pb-6 lg:mx-auto lg:max-w-196">
+        <div className="ml-4 mr-2 max-w-3xl pb-4 sm:ml-6 sm:mr-4 sm:pb-6 lg:mx-auto lg:max-w-204">
           <MessageInput onSubmit={handleSubmit} />
         </div>
       </div>
