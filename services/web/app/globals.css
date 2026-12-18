@@ -220,6 +220,11 @@
   width: calc(var(--score-fill, 0) * 100%);
 }
 
+@utility text-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, black 10rem, transparent 14rem);
+  mask-image: linear-gradient(to bottom, black 10rem, transparent 14rem);
+}
+
 @utility scrollbar-subtle {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;

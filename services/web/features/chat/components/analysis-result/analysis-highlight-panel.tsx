@@ -57,7 +57,12 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
             isCollapsed && "max-h-64 overflow-hidden"
           )}
         >
-          <p className="font-editorial text-[15px] leading-7 break-words whitespace-pre-wrap text-foreground">
+          <p
+            className={cn(
+              "font-editorial text-[15px] leading-7 break-words whitespace-pre-wrap text-foreground",
+              isCollapsed && "text-fade-bottom"
+            )}
+          >
             {segments.map((segment, index) => {
               if (segment.tone === "plain") {
                 return <span key={index}>{segment.text}</span>
@@ -81,12 +86,6 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
               )
             })}
           </p>
-          {isCollapsed ? (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-background via-background/80 to-transparent dark:from-black dark:via-black/80"
-            />
-          ) : null}
         </div>
 
         {canCollapse ? (
