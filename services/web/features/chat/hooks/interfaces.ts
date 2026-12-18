@@ -18,9 +18,27 @@ export interface UseAnalysisStreamReturn {
   cancel: () => void
 }
 
+export interface UseChatSessionOptions {
+  chatId?: string
+}
+
+export interface UseChatHistoryReturn {
+  messages: ChatMessage[]
+  isPending: boolean
+  loadError: Error | null
+  hasOlder: boolean
+  isLoadingOlder: boolean
+  loadOlder: () => void
+}
+
 export interface UseChatSessionReturn {
   messages: ChatMessage[]
   chatId?: string
+  isPending: boolean
+  loadError: Error | null
+  hasOlder: boolean
+  isLoadingOlder: boolean
+  loadOlder: () => void
   isAnalyzing: boolean
   submit: (submission: MessageSubmission) => void
   cancelAnalysis: () => void

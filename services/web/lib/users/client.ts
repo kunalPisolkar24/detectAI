@@ -26,6 +26,7 @@ import type {
   AnalyzeDocumentInput,
   AuthSession,
   ClientInfo,
+  GetChatHistoryResponse,
   InferenceAnalyzeEvent,
   SaveAnalysisMessageInput,
   SaveUserMessageInput,
@@ -395,6 +396,18 @@ export async function saveAnalysisMessage(
       error: input.error,
       analysis: input.result,
     },
+    { "X-Session-Id": sessionId },
+  )
+}
+
+export async function getChatHistory(
+  sessionId: string,
+  chatId: string,
+  options?: { cursor?: string; limit?: number },
+): Promise<GetChatHistoryResponse> {
+  return call<GetChatHistoryResponse>(
+    `${CHATS_PROCEDURES}/GetChatHistory`,
+    { chatId, cursor: options?.cursor ?? "", limit: options?.limit ?? 50 },
     { "X-Session-Id": sessionId },
   )
 }

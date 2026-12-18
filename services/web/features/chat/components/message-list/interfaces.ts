@@ -4,6 +4,9 @@ export type MessageListProps = {
   messages: ChatMessage[]
   onRetry?: (messageId: string) => void
   isAnalyzing?: boolean
+  hasOlder?: boolean
+  isLoadingOlder?: boolean
+  onLoadOlder?: () => void
 }
 
 export type MessageItemProps = {

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { streamAnalysis } from "../services/stream-analysis"
 import type { UseAnalysisStreamReturn } from "./interfaces"
@@ -29,6 +29,12 @@ export function useAnalysisStream(): UseAnalysisStreamReturn {
 
   const cancel = useCallback(() => {
     controllerRef.current?.abort()
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      controllerRef.current?.abort()
+    }
   }, [])
 
   return { isRunning, run, cancel }

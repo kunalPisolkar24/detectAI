@@ -277,6 +277,40 @@ export type SavedAnalysisResult = {
   }[]
 }
 
+export type StoredAnalysisResult = {
+  label?: string
+  confidence?: number
+  scores?: { ai?: number; human?: number }
+  highlights?: {
+    charStart?: number
+    charEnd?: number
+    aiConfidence?: number
+    label?: string
+  }[]
+}
+
+export type StoredAnalysis = {
+  state?: string
+  model?: string
+  sourceMessageId?: string
+  error?: string
+  result?: StoredAnalysisResult
+}
+
+export type StoredMessage = {
+  id?: string
+  chatId?: string
+  role?: string
+  content?: string
+  analysis?: StoredAnalysis
+  createdAt?: string
+}
+
+export type GetChatHistoryResponse = {
+  messages?: StoredMessage[]
+  nextCursor?: string
+}
+
 export type SaveAnalysisMessageInput = {
   chatId: string
   messageId: string
