@@ -10,7 +10,7 @@ export function usePaymentMethods() {
 
   const query = useQuery({
     queryKey: ["payment-methods"],
-    staleTime: 60_000,
+    staleTime: Infinity,
     queryFn: (): Promise<PaymentMethod[]> => fetchPaymentMethods(queryClient),
   })
 

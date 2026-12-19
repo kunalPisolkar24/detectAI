@@ -11,7 +11,7 @@ export function useMe({ enabled = true }: { enabled?: boolean } = {}) {
 
   return useQuery({
     queryKey: ["me"],
-    staleTime: 60_000,
+    staleTime: Infinity,
     enabled,
     queryFn: (): Promise<UserProfile> =>
       fetchAuthedJson<MeResponse>("/api/me", queryClient).then((data) => data.user),

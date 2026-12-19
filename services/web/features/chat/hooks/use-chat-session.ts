@@ -154,6 +154,9 @@ export function useChatSession(options?: UseChatSessionOptions): UseChatSessionR
             onAccepted?.(event.chatId)
             return
           }
+          if (event.type === "final" || event.type === "error") {
+            void queryClient.invalidateQueries({ queryKey: ["usage"] })
+          }
           updateAssistantMessage(assistantMessageId, (message) =>
             applyAnalysisEvent(message, event),
           )

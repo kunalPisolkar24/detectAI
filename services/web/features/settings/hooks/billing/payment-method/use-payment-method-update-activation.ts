@@ -37,6 +37,7 @@ export function usePaymentMethodUpdateActivation({
     })
     if (!updated) throw new Error("update-timeout")
 
+    await queryClient.invalidateQueries({ queryKey: ["payment-methods"] })
     await queryClient.invalidateQueries({ queryKey: ["subscription"] })
     await queryClient.invalidateQueries({ queryKey: ["usage"] })
   }, [queryClient])

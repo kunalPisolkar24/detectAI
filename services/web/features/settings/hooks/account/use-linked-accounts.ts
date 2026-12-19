@@ -13,7 +13,7 @@ export function useLinkedAccounts() {
 
   const query = useQuery({
     queryKey: ["linked-accounts"],
-    staleTime: 60_000,
+    staleTime: Infinity,
     queryFn: (): Promise<LinkedAccount[]> =>
       fetchAuthedJson<LinkedAccountsResponse>("/api/linked-accounts", queryClient).then(
         (data) => data.accounts,

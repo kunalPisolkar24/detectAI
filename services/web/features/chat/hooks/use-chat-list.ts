@@ -11,7 +11,7 @@ export function useChatList(): UseChatListReturn {
   const query = useQuery({
     queryKey: ["chat-list"],
     queryFn: () => listChats(queryClient),
-    staleTime: 60_000,
+    staleTime: Infinity,
   })
 
   return {
