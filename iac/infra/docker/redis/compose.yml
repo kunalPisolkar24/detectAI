@@ -14,8 +14,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "${REDIS_CPU_LIMIT:-1.0}"
-          memory: "${REDIS_MEMORY_LIMIT:-1g}"
+          cpus: "${REDIS_CPU_LIMIT:-0.25}"
+          memory: "${REDIS_MEMORY_LIMIT:-192m}"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

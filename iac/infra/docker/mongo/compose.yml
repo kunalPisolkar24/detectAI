@@ -14,8 +14,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "${MONGO_CPU_LIMIT:-1.0}"
-          memory: "${MONGO_MEMORY_LIMIT:-1g}"
+          cpus: "${MONGO_CPU_LIMIT:-0.5}"
+          memory: "${MONGO_MEMORY_LIMIT:-768m}"
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
