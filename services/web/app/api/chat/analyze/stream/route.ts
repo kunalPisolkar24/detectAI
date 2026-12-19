@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server"
 
 import { MAX_TEXT_LENGTH, MIN_TEXT_LENGTH } from "@/features/chat/constants"
 import type { AnalysisStreamEvent } from "@/features/chat/services/types"
-import type { ChatModel } from "@/features/chat/types"
+import type { AnalysisErrorKind, ChatModel } from "@/features/chat/types"
 import { getModelDisplayName } from "@/features/chat/utils/formatting"
 import { toAnalysisResult, toSavedAnalysisResult } from "@/features/chat/utils/to-analysis-result"
 import {
@@ -47,6 +47,12 @@ function isAbortError(error: unknown): boolean {
 
 function isRateLimitedError(error: unknown): error is UsersServiceError {
   return error instanceof UsersServiceError && error.code === "resource_exhausted"
+}
+
+// The users service maps both the burst limiter and its daily usage gate to
+// resource_exhausted; the exact message is the only distinction on the wire.
+function isUsageLimitError(error: unknown): error is UsersServiceError {
+  return isRateLimitedError(error) && error.message === "usage limit exceeded"
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -108,21 +114,30 @@ function hasInvalidOptionalId(payload: object, field: string): boolean {
   return typeof value !== "string" || value.length === 0
 }
 
-function streamErrorMessage(error: unknown, model: ChatModel): string {
+function toStreamError(
+  error: unknown,
+  model: ChatModel,
+): { message: string; kind?: AnalysisErrorKind } {
   if (error instanceof UsersServiceError) {
     if (error.code === "failed_precondition") {
-      return `Model not available. The ${getModelDisplayName(model)} model is not serving requests right now.`
+      return {
+        message: `Model not available. The ${getModelDisplayName(model)} model is not serving requests right now.`,
+      }
     }
     if (error.code === "invalid_argument") {
-      return "The text could not be analyzed. Please check your text and try again."
+      return { message: "The text could not be analyzed. Please check your text and try again." }
     }
-    if (error.code === "resource_exhausted") {
-      return error.message === "usage limit exceeded"
-        ? "Daily usage limit reached. Please try again later."
-        : RATE_LIMITED_MESSAGE
+    if (isUsageLimitError(error)) {
+      return {
+        message: "Daily usage limit reached. Please try again later.",
+        kind: "usage_limit_exceeded",
+      }
+    }
+    if (isRateLimitedError(error)) {
+      return { message: RATE_LIMITED_MESSAGE, kind: "rate_limited" }
     }
   }
-  return error instanceof Error ? error.message : UNAVAILABLE_MESSAGE
+  return { message: error instanceof Error ? error.message : UNAVAILABLE_MESSAGE }
 }
 
 export async function POST(request: NextRequest) {
@@ -231,7 +246,7 @@ export async function POST(request: NextRequest) {
               if (request.signal.aborted || isAbortError(error)) return
               if (isRateLimitedError(error)) {
                 console.warn("analysis persistence rate limited", error.code)
-                send({ type: "error", message: RATE_LIMITED_MESSAGE })
+                send({ type: "error", message: RATE_LIMITED_MESSAGE, kind: "rate_limited" })
                 return
               }
               console.error("analysis persistence failed", error)
@@ -305,10 +320,14 @@ export async function POST(request: NextRequest) {
               if (request.signal.aborted || isAbortError(error)) {
                 cancelled = true
               } else {
-                console.error("analysis stream failed", error)
-                const message = streamErrorMessage(error, model)
+                if (isRateLimitedError(error)) {
+                  console.warn("analysis stream rate limited", error.code)
+                } else {
+                  console.error("analysis stream failed", error)
+                }
+                const { message, kind } = toStreamError(error, model)
                 await saveTerminal(ANALYSIS_STATE.failed, { error: message })
-                send({ type: "error", message })
+                send({ type: "error", message, kind })
                 return
               }
             }

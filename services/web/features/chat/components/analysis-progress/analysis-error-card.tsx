@@ -1,6 +1,8 @@
 import { memo } from "react"
 
-import { Ban, RotateCcw, TriangleAlert } from "lucide-react"
+import Link from "next/link"
+
+import { Ban, CircleFadingArrowUp, RotateCcw, TriangleAlert } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { GlassPanel } from "@/components/ui/glass-panel"
@@ -16,10 +18,12 @@ const ERROR_CARD_CONFIG = {
 export const AnalysisErrorCard = memo(function AnalysisErrorCard({
   status,
   error,
+  errorKind,
   onRetry,
   isRetryDisabled = false,
 }: AnalysisErrorCardProps) {
   const config = ERROR_CARD_CONFIG[status]
+  const isUsageLimit = errorKind === "usage_limit_exceeded"
 
   return (
     <div className="flex w-4/5 flex-col items-start gap-4 max-lg:ml-5">
@@ -44,18 +48,27 @@ export const AnalysisErrorCard = memo(function AnalysisErrorCard({
           <p className="text-sm text-muted-foreground">
             {error ?? "This analysis did not complete."}
           </p>
-          {onRetry && (
-            <Button
-              type="button"
-              variant="glass"
-              size="sm"
-              disabled={isRetryDisabled}
-              onClick={onRetry}
-              className="w-fit"
-            >
-              <RotateCcw size={14} aria-hidden="true" />
-              Retry
+          {isUsageLimit ? (
+            <Button asChild variant="glass" size="sm" className="w-fit">
+              <Link href="/upgrade">
+                <CircleFadingArrowUp size={14} aria-hidden="true" />
+                Upgrade Plan
+              </Link>
             </Button>
+          ) : (
+            onRetry && (
+              <Button
+                type="button"
+                variant="glass"
+                size="sm"
+                disabled={isRetryDisabled}
+                onClick={onRetry}
+                className="w-fit"
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                Retry
+              </Button>
+            )
           )}
         </div>
       </GlassPanel>

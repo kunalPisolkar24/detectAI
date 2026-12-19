@@ -1,5 +1,5 @@
 import type { ChatMessage } from "@/features/chat/interfaces"
-import type { AnalysisStatus, ChatModel } from "@/features/chat/types"
+import type { AnalysisErrorKind, AnalysisStatus, ChatModel } from "@/features/chat/types"
 
 import type { AnalysisStreamEvent } from "../services/types"
 
@@ -51,16 +51,18 @@ export function applyAnalysisEvent(message: ChatMessage, event: AnalysisStreamEv
         analysis: event.result,
         progress: undefined,
         error: undefined,
+        errorKind: undefined,
       }
     case "error":
-      return failAnalysisMessage(message, "failed", event.message)
+      return failAnalysisMessage(message, "failed", event.message, event.kind)
   }
 }
 
 export function failAnalysisMessage(
   message: ChatMessage,
   status: Extract<AnalysisStatus, "failed" | "cancelled">,
-  error?: string
+  error?: string,
+  errorKind?: AnalysisErrorKind
 ): ChatMessage {
-  return { ...message, status, error }
+  return { ...message, status, error, errorKind }
 }

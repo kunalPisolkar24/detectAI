@@ -1,4 +1,5 @@
 import type {
+  AnalysisErrorKind,
   AnalysisLabel,
   AnalysisStatus,
   ChatModel,
@@ -42,6 +43,7 @@ export interface ChatMessage {
   status?: AnalysisStatus
   progress?: StreamingAnalysisProgress
   error?: string
+  errorKind?: AnalysisErrorKind
 }
 
 export interface MessageSubmission {

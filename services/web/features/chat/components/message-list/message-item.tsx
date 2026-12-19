@@ -24,6 +24,7 @@ export const MessageItem = memo(function MessageItem({
       <AnalysisErrorCard
         status={message.status}
         error={message.error}
+        errorKind={message.errorKind}
         onRetry={onRetry}
         isRetryDisabled={isRetryDisabled}
       />

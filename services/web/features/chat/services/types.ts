@@ -3,6 +3,7 @@ import type {
   ChatMessage,
   MessageSubmission,
 } from "@/features/chat/interfaces"
+import type { AnalysisErrorKind } from "@/features/chat/types"
 
 export type ExtractDocumentResponse = {
   text: string
@@ -25,4 +26,4 @@ export type AnalysisStreamEvent =
   | { type: "started"; totalChars: number; totalChunks: number }
   | { type: "progress"; processedChunks: number; totalChunks: number }
   | { type: "final"; result: AnalysisResult }
-  | { type: "error"; message: string }
+  | { type: "error"; message: string; kind?: AnalysisErrorKind }
