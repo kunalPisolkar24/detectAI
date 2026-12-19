@@ -89,7 +89,7 @@ export function SidebarHistory({
 
   return (
     <div className="scrollbar-subtle min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-2">
-      <p className="px-4 py-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+      <p className="whitespace-nowrap px-4 py-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
         Recent Chats
       </p>
       <nav aria-label="Recent chats" className="px-2 pt-1">

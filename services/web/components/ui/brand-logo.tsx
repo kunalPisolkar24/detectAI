@@ -44,7 +44,7 @@ export function BrandLogo({
       {showWordmark && (
         <span
           className={cn(
-            "inline-block translate-y-0.5 font-display font-medium leading-none tracking-wide",
+            "inline-block translate-y-0.5 font-display font-medium leading-none tracking-wide whitespace-nowrap",
             textSizes[size],
           )}
         >
