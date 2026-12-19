@@ -60,7 +60,7 @@ export function MobileSidebar() {
             }}
             onDeleteRequest={chatActions.openDelete}
           />
-          <SidebarFooter />
+          <SidebarFooter onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
 

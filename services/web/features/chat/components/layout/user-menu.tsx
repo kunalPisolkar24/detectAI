@@ -41,6 +41,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 
 type UserMenuProps = {
   collapsed?: boolean
+  onNavigate?: () => void
 }
 
 function DrawerMenuRow({
@@ -112,7 +113,7 @@ function initialsFor(name: string | null | undefined): string {
     .toUpperCase()
 }
 
-export function UserMenu({ collapsed = false }: UserMenuProps) {
+export function UserMenu({ collapsed = false, onNavigate }: UserMenuProps) {
   const { data: session, status } = useSession()
   const { setTheme, resolvedTheme } = useTheme()
   const router = useRouter()
@@ -126,6 +127,7 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
 
   function navigateFromDrawer(path: string) {
     setDrawerOpen(false)
+    onNavigate?.()
     router.push(path)
   }
 
@@ -200,7 +202,10 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
                 </DrawerMenuRow>
                 <UpgradePlanMenuItem
                   presentation="drawer"
-                  onNavigate={() => setDrawerOpen(false)}
+                  onNavigate={() => {
+                    setDrawerOpen(false)
+                    onNavigate?.()
+                  }}
                 />
               </>
             ) : (
