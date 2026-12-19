@@ -48,6 +48,28 @@ export interface UseDeleteChatReturn {
   reset: () => void
 }
 
+export interface ChatActionTarget {
+  chat: ChatSummary
+  kind: "rename" | "delete"
+}
+
+export interface UseChatActionsOptions {
+  onNavigate?: () => void
+}
+
+export interface UseChatActionsReturn {
+  actionTarget: ChatActionTarget | null
+  openRename: (chat: ChatSummary) => void
+  openDelete: (chat: ChatSummary) => void
+  closeDialogs: () => void
+  submitRename: (title: string) => void
+  confirmDelete: () => void
+  renamePending: boolean
+  renameErrorMessage: string | null
+  deletePending: boolean
+  deleteErrorMessage: string | null
+}
+
 export interface UseChatHistoryReturn {
   messages: ChatMessage[]
   isPending: boolean

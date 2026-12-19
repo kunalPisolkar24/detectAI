@@ -13,6 +13,9 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 
+import { useChatActions } from "@/features/chat/hooks/use-chat-actions"
+
+import { ChatActionDialogs } from "./chat-action-dialogs"
 import { SidebarActions } from "./sidebar-actions"
 import { SidebarFooter } from "./sidebar-footer"
 import { SidebarHeader } from "./sidebar-header"
@@ -22,6 +25,7 @@ export function MobileSidebar() {
   const [open, setOpen] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
+  const chatActions = useChatActions({ onNavigate: () => setOpen(false) })
 
   const openNewChat = () => {
     setOpen(false)
@@ -48,10 +52,19 @@ export function MobileSidebar() {
           <div className="px-3 py-2">
             <SidebarActions onNewChat={openNewChat} />
           </div>
-          <SidebarHistory onNavigate={() => setOpen(false)} />
+          <SidebarHistory
+            onNavigate={() => setOpen(false)}
+            onRenameRequest={(chat) => {
+              setOpen(false)
+              chatActions.openRename(chat)
+            }}
+            onDeleteRequest={chatActions.openDelete}
+          />
           <SidebarFooter />
         </SheetContent>
       </Sheet>
+
+      <ChatActionDialogs actions={chatActions} />
 
       <div className="flex flex-1 justify-center px-2">
         <BrandLogo size="sm" />
