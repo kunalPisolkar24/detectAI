@@ -7,6 +7,16 @@ export interface ProfileFormProps {
   onCancel: () => void
   isPending: boolean
   errorMessage: string | null
+  isMobile: boolean
+}
+
+export interface ProfileDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  initialValues: ProfileFormValues
+  onSubmit: (values: ProfileFormValues) => void
+  isPending: boolean
+  errorMessage: string | null
 }
 
 export interface ProfileSummaryProps {

@@ -46,6 +46,7 @@ export interface ManageSubscriptionDialogProps {
 }
 
 export interface ManageSubscriptionFormProps {
+  isMobile: boolean
   option: SubscriptionActionOption
   timing: SubscriptionTiming
   onTimingChange: (timing: SubscriptionTiming) => void

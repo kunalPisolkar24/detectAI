@@ -3,7 +3,7 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ProfileForm } from "@/features/settings/components/profile/profile-form"
+import { ProfileDialog } from "@/features/settings/components/profile/profile-dialog"
 import { ProfileSummary } from "@/features/settings/components/profile/profile-summary"
 import { SettingsSection } from "@/features/settings/components/layout/settings-section"
 import { useProfileSection } from "@/features/settings/hooks/profile/use-profile-section"
@@ -77,20 +77,23 @@ export function ProfileSection() {
           </Avatar>
 
           <div className="min-w-0 flex-1 space-y-4">
-            {isEditing ? (
-              <ProfileForm
-                initialValues={{ firstName: user.firstName, lastName: user.lastName }}
-                onSubmit={onSave}
-                onCancel={onCancelEditing}
-                isPending={isSaving}
-                errorMessage={errorMessage}
-              />
-            ) : (
-              <ProfileSummary user={user} onEdit={onStartEditing} />
-            )}
+            <ProfileSummary user={user} onEdit={onStartEditing} />
           </div>
         </div>
       </div>
+
+      {isEditing ? (
+        <ProfileDialog
+          open={isEditing}
+          onOpenChange={(next) => {
+            if (!next) onCancelEditing()
+          }}
+          initialValues={{ firstName: user.firstName, lastName: user.lastName }}
+          onSubmit={onSave}
+          isPending={isSaving}
+          errorMessage={errorMessage}
+        />
+      ) : null}
     </SettingsSection>
   )
 }

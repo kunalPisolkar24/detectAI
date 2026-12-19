@@ -16,6 +16,7 @@ export interface PaymentAddressFormProps {
   onCancel: () => void
   isPending: boolean
   errorMessage: string | null
+  isMobile: boolean
 }
 
 export interface PaymentAddressDialogProps {

@@ -15,6 +15,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { DialogFooter } from "@/components/ui/dialog"
+import { DrawerFooter } from "@/components/ui/drawer"
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
@@ -158,6 +159,7 @@ function ResumeDateField({
 }
 
 export function ManageSubscriptionForm({
+  isMobile,
   option,
   timing,
   onTimingChange,
@@ -176,14 +178,8 @@ export function ManageSubscriptionForm({
   const isCancel = option.kind === "cancel"
   const ConfirmIcon = ACTION_ICONS[option.kind]
 
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        onConfirm()
-      }}
-    >
+  const body = (
+    <>
       {option.kind === "pause" ? (
         <>
           <TimingOptions
@@ -272,24 +268,48 @@ export function ManageSubscriptionForm({
       ) : null}
 
       {errorMessage ? <ErrorPill className="sm:w-fit">{errorMessage}</ErrorPill> : null}
+    </>
+  )
 
-      <DialogFooter className="flex-row flex-wrap">
-        <Button
-          type="submit"
-          variant={isCancel ? "destructive" : "brand"}
-          size={isCancel ? "default" : "compact"}
-          disabled={!canSubmit || isSubmitting}
-        >
-          <ConfirmIcon className={isCancel ? "size-4" : "size-5"} aria-hidden="true" />
-          <span className={isCancel ? undefined : "inline-block translate-y-0.5"}>
-            {isSubmitting ? PENDING_LABELS[option.kind] : CONFIRM_LABELS[option.kind]}
-          </span>
-          {isSubmitting ? <Spinner /> : null}
-        </Button>
-        <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
-          Back
-        </Button>
-      </DialogFooter>
+  const footerButtons = (
+    <>
+      <Button
+        type="submit"
+        variant={isCancel ? "destructive" : "brand"}
+        size={isCancel ? "default" : "compact"}
+        disabled={!canSubmit || isSubmitting}
+      >
+        <ConfirmIcon className={isCancel ? "size-4" : "size-5"} aria-hidden="true" />
+        <span className={isCancel ? undefined : "inline-block translate-y-0.5"}>
+          {isSubmitting ? PENDING_LABELS[option.kind] : CONFIRM_LABELS[option.kind]}
+        </span>
+        {isSubmitting ? <Spinner /> : null}
+      </Button>
+      <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
+        Back
+      </Button>
+    </>
+  )
+
+  return (
+    <form
+      className={isMobile ? "flex min-h-0 flex-1 flex-col" : "space-y-4"}
+      onSubmit={(event) => {
+        event.preventDefault()
+        onConfirm()
+      }}
+    >
+      {isMobile ? (
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6">{body}</div>
+      ) : (
+        body
+      )}
+
+      {isMobile ? (
+        <DrawerFooter>{footerButtons}</DrawerFooter>
+      ) : (
+        <DialogFooter className="flex-row flex-wrap">{footerButtons}</DialogFooter>
+      )}
     </form>
   )
 }
