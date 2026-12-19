@@ -94,7 +94,7 @@ export function ProfileForm({
         className={isMobile ? "flex min-h-0 flex-1 flex-col" : "space-y-4"}
       >
         {isMobile ? (
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6">{fields}</div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pt-4">{fields}</div>
         ) : (
           fields
         )}
