@@ -1,5 +1,8 @@
 "use client"
 
+import { useState } from "react"
+import type { CSSProperties, ReactNode } from "react"
+
 import { useSession } from "next-auth/react"
 import { useTheme } from "next-themes"
 import { useRouter } from "next/navigation"
@@ -16,6 +19,14 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -26,19 +37,63 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useLogout } from "@/features/settings/hooks/use-logout"
 import { useUsage } from "@/features/settings/hooks/use-usage"
+import { useIsMobile } from "@/hooks/use-mobile"
 
 type UserMenuProps = {
   collapsed?: boolean
 }
 
-function UpgradePlanMenuItem() {
+function DrawerMenuRow({
+  disabled,
+  onClick,
+  children,
+}: {
+  disabled?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="account"
+      disabled={disabled}
+      onClick={onClick}
+      className="w-full"
+    >
+      {children}
+    </Button>
+  )
+}
+
+function UpgradePlanMenuItem({
+  presentation,
+  onNavigate,
+}: {
+  presentation: "dropdown" | "drawer"
+  onNavigate?: () => void
+}) {
   const router = useRouter()
   const { usage } = useUsage()
 
   if (!usage || usage.premium) return null
 
+  function handleSelect() {
+    onNavigate?.()
+    router.push("/upgrade")
+  }
+
+  if (presentation === "drawer") {
+    return (
+      <DrawerMenuRow onClick={handleSelect}>
+        <CircleFadingArrowUp />
+        Upgrade Plan
+      </DrawerMenuRow>
+    )
+  }
+
   return (
-    <DropdownMenuItem onSelect={() => router.push("/upgrade")}>
+    <DropdownMenuItem onSelect={handleSelect}>
       <CircleFadingArrowUp />
       Upgrade Plan
     </DropdownMenuItem>
@@ -62,42 +117,127 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
   const { setTheme, resolvedTheme } = useTheme()
   const router = useRouter()
   const { logout, isPending } = useLogout()
+  const isMobile = useIsMobile()
+  const [drawerOpen, setDrawerOpen] = useState(false)
 
   const user = session?.user
   const isAuthenticated = status === "authenticated" && Boolean(user)
   const isDark = resolvedTheme === "dark"
 
-  const trigger = (
-    <DropdownMenuTrigger asChild>
-      <Button
-        type="button"
-        variant="ghost"
-        size={collapsed ? "icon" : "account"}
-        aria-label={isAuthenticated ? "Open account menu" : "Sign in"}
-        className={collapsed ? "mx-auto" : "w-full"}
-      >
-        <Avatar>
-          <AvatarImage
-            src={user?.image ?? undefined}
-            alt={user?.name ?? "User"}
-          />
-          <AvatarFallback brand>{initialsFor(user?.name)}</AvatarFallback>
-        </Avatar>
-        {!collapsed && (
-          <>
-            <span className="flex min-w-0 flex-1 flex-col items-start text-left">
-              <span className="w-full truncate text-sm font-medium">
-                {user?.name ?? "Guest"}
-              </span>
-              <span className="w-full truncate text-xs text-muted-foreground">
-                {user?.email ?? "Not signed in"}
-              </span>
+  function navigateFromDrawer(path: string) {
+    setDrawerOpen(false)
+    router.push(path)
+  }
+
+  function handleSignOutFromDrawer() {
+    setDrawerOpen(false)
+    logout()
+  }
+
+  const triggerButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size={collapsed ? "icon" : "account"}
+      aria-label={isAuthenticated ? "Open account menu" : "Sign in"}
+      className={collapsed ? "mx-auto" : "w-full"}
+    >
+      <Avatar>
+        <AvatarImage
+          src={user?.image ?? undefined}
+          alt={user?.name ?? "User"}
+        />
+        <AvatarFallback brand>{initialsFor(user?.name)}</AvatarFallback>
+      </Avatar>
+      {!collapsed && (
+        <>
+          <span className="flex min-w-0 flex-1 flex-col items-start text-left">
+            <span className="w-full truncate text-sm font-medium">
+              {user?.name ?? "Guest"}
             </span>
-            <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
-          </>
-        )}
-      </Button>
-    </DropdownMenuTrigger>
+            <span className="w-full truncate text-xs text-muted-foreground">
+              {user?.email ?? "Not signed in"}
+            </span>
+          </span>
+          <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+        </>
+      )}
+    </Button>
+  )
+
+  const identityLabel = (
+    <span className="flex flex-col gap-1 py-1">
+      <span className="flex items-center gap-2">
+        <span className="truncate text-sm font-medium">
+          {user?.name ?? "Guest"}
+        </span>
+      </span>
+      <span className="truncate text-xs text-muted-foreground">
+        {user?.email ?? "Not signed in"}
+      </span>
+    </span>
+  )
+
+  if (isMobile && !collapsed) {
+    return (
+      <Drawer open={drawerOpen} showSwipeHandle onOpenChange={setDrawerOpen}>
+        <DrawerTrigger render={triggerButton} />
+
+        <DrawerContent style={{ "--drawer-inset": "12px" } as CSSProperties}>
+          <DrawerHeader>
+            <DrawerTitle>{user?.name ?? "Guest"}</DrawerTitle>
+            <DrawerDescription>
+              {user?.email ?? "Not signed in"}
+            </DrawerDescription>
+          </DrawerHeader>
+
+          <div className="flex flex-col gap-1 px-3 pt-4 pb-6">
+            {isAuthenticated ? (
+              <>
+                <DrawerMenuRow onClick={() => navigateFromDrawer("/settings")}>
+                  <Settings />
+                  Settings
+                </DrawerMenuRow>
+                <UpgradePlanMenuItem
+                  presentation="drawer"
+                  onNavigate={() => setDrawerOpen(false)}
+                />
+              </>
+            ) : (
+              <DrawerMenuRow onClick={() => navigateFromDrawer("/login")}>
+                <LogIn />
+                Sign in
+              </DrawerMenuRow>
+            )}
+
+            <div className="my-2 h-px bg-border" />
+
+            {/* Theme toggle keeps the drawer open so the change is visible immediately */}
+            <DrawerMenuRow onClick={() => setTheme(isDark ? "light" : "dark")}>
+              {isDark ? <Sun /> : <Moon />}
+              {isDark ? "Light mode" : "Dark mode"}
+            </DrawerMenuRow>
+
+            {isAuthenticated ? (
+              <>
+                <div className="my-2 h-px bg-border" />
+                <DrawerMenuRow
+                  disabled={isPending}
+                  onClick={handleSignOutFromDrawer}
+                >
+                  <LogOut />
+                  Sign out
+                </DrawerMenuRow>
+              </>
+            ) : null}
+          </div>
+        </DrawerContent>
+      </Drawer>
+    )
+  }
+
+  const trigger = (
+    <DropdownMenuTrigger asChild>{triggerButton}</DropdownMenuTrigger>
   )
 
   return (
@@ -117,18 +257,7 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
         sideOffset={12}
         className="w-60"
       >
-        <DropdownMenuLabel>
-          <span className="flex flex-col gap-1 py-1">
-            <span className="flex items-center gap-2">
-              <span className="truncate text-sm font-medium">
-                {user?.name ?? "Guest"}
-              </span>
-            </span>
-            <span className="truncate text-xs text-muted-foreground">
-              {user?.email ?? "Not signed in"}
-            </span>
-          </span>
-        </DropdownMenuLabel>
+        <DropdownMenuLabel>{identityLabel}</DropdownMenuLabel>
 
         <DropdownMenuSeparator />
 
@@ -138,7 +267,7 @@ export function UserMenu({ collapsed = false }: UserMenuProps) {
               <Settings />
               Settings
             </DropdownMenuItem>
-            <UpgradePlanMenuItem />
+            <UpgradePlanMenuItem presentation="dropdown" />
           </>
         ) : (
           <DropdownMenuItem onSelect={() => router.push("/login")}>
