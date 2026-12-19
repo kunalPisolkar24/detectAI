@@ -76,7 +76,7 @@ Types are `chats.v1` (`proto/chats/`). The session user id is forwarded as `x-us
 |-----|--------|------|------|----------------------------------|
 | `CreateChat` | unary | key+session | W | `CreateChatRequest{initial_message}` → `Chat` |
 | `GetChat` | unary | key+session | R | `GetChatRequest{chat_id}` → `Chat` (head page) |
-| `ListChats` | unary | key+session | R | `ListChatsRequest{limit}` → `ListChatsResponse{chats[]}` |
+| `ListChats` | unary | key+session | R | `ListChatsRequest{limit, cursor}` → `ListChatsResponse{chats[], next_cursor}` |
 | `RenameChat` | unary | key+session | W | `RenameChatRequest{chat_id, title}` → `ChatSummary` |
 | `DeleteChat` | unary | key+session | W | `DeleteChatRequest{chat_id}` → `Empty` |
 | `SaveUserMessage` | unary | key+session | W | `SaveUserMessageRequest{chat_id, content, message_id?, created_at?}` → `Message` |

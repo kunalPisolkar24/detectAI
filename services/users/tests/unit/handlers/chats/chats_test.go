@@ -6,6 +6,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,7 +39,18 @@ func (fakeSessions) GetSessionByID(_ context.Context, id uuid.UUID) (authmodels.
 	return authmodels.SessionLookup{Session: authmodels.Session{UserID: testUserID, ExpiresAt: time.Now().Add(time.Hour)}}, nil
 }
 
-type fakeChatsClient struct{ err error }
+type fakeChatsClient struct {
+	err         error
+	nextCursor  string
+	mu          sync.Mutex
+	lastListReq *chatv1.ListChatsRequest
+}
+
+func (f *fakeChatsClient) recordedListReq() *chatv1.ListChatsRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastListReq
+}
 
 func (f *fakeChatsClient) CreateChat(context.Context, string, *chatv1.CreateChatRequest) (*chatv1.Chat, error) {
 	if f.err != nil {
@@ -54,11 +66,14 @@ func (f *fakeChatsClient) GetChat(context.Context, string, *chatv1.GetChatReques
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("chat not found"))
 }
 
-func (f *fakeChatsClient) ListChats(context.Context, string, *chatv1.ListChatsRequest) (*chatv1.ListChatsResponse, error) {
+func (f *fakeChatsClient) ListChats(_ context.Context, _ string, req *chatv1.ListChatsRequest) (*chatv1.ListChatsResponse, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &chatv1.ListChatsResponse{Chats: []*chatv1.ChatSummary{{Id: "chat-1", Title: "hello"}}}, nil
+	f.mu.Lock()
+	f.lastListReq = req
+	f.mu.Unlock()
+	return &chatv1.ListChatsResponse{Chats: []*chatv1.ChatSummary{{Id: "chat-1", Title: "hello"}}, NextCursor: f.nextCursor}, nil
 }
 
 func (f *fakeChatsClient) RenameChat(_ context.Context, _ string, req *chatv1.RenameChatRequest) (*chatv1.ChatSummary, error) {
@@ -195,6 +210,23 @@ func TestChatHandlerRemainingRPCs(t *testing.T) {
 	historyResp, err := client.GetChatHistory(ctx, authed(connect.NewRequest(&chatv1.GetChatHistoryRequest{ChatId: "chat-1"})))
 	if err != nil || historyResp.Msg.GetNextCursor() != "cursor-2" {
 		t.Fatalf("GetChatHistory = (%+v, %v)", historyResp.Msg, err)
+	}
+}
+
+func TestChatHandlerListChatsCursorPropagation(t *testing.T) {
+	fake := &fakeChatsClient{nextCursor: "next-cursor-xyz"}
+	client := newClientWith(t, fake)
+	ctx := context.Background()
+
+	resp, err := client.ListChats(ctx, authed(connect.NewRequest(&chatv1.ListChatsRequest{Limit: 7, Cursor: "cursor-abc"})))
+	if err != nil {
+		t.Fatalf("ListChats: %v", err)
+	}
+	if got := fake.recordedListReq(); got.GetLimit() != 7 || got.GetCursor() != "cursor-abc" {
+		t.Fatalf("downstream ListChatsRequest = (%d, %q), want (7, %q)", got.GetLimit(), got.GetCursor(), "cursor-abc")
+	}
+	if resp.Msg.GetNextCursor() != "next-cursor-xyz" {
+		t.Fatalf("ListChats next_cursor = %q, want %q", resp.Msg.GetNextCursor(), "next-cursor-xyz")
 	}
 }
 
