@@ -79,10 +79,10 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
                   key={index}
                   title={`AI confidence ${formatPercentage(segment.aiConfidence ?? 0)}`}
                   className={cn(
-                    "box-decoration-clone rounded-md border px-1 py-0.5",
+                    "box-decoration-clone rounded-md py-0.5",
                     isAI
-                      ? "border-purple-500/20 bg-purple-500/10 text-purple-700 dark:text-purple-300"
-                      : "border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      ? "bg-purple-500/20 text-purple-700 dark:text-purple-300"
+                      : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                   )}
                 >
                   {segment.text}

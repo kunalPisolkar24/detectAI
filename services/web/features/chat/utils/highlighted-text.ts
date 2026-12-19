@@ -19,6 +19,36 @@ function normalizeHighlights(
     })
 }
 
+function pushHighlightedSegments(
+  segments: HighlightedTextSegment[],
+  highlight: AnalysisHighlightSpan,
+  text: string,
+) {
+  text.split(/(\r\n|\n|\r)/).forEach((part, index) => {
+    if (!part) return
+
+    if (index % 2 === 1 || part.trim() === "") {
+      segments.push({ text: part, tone: "plain" })
+      return
+    }
+
+    const leadingWhitespace = part.match(/^\s+/)?.[0] ?? ""
+    const withoutLeading = part.slice(leadingWhitespace.length)
+    const trailingWhitespace = withoutLeading.match(/\s+$/)?.[0] ?? ""
+    const core = trailingWhitespace
+      ? withoutLeading.slice(0, -trailingWhitespace.length)
+      : withoutLeading
+
+    if (leadingWhitespace) {
+      segments.push({ text: leadingWhitespace, tone: "plain" })
+    }
+    segments.push({ text: core, tone: highlight.label, aiConfidence: highlight.aiConfidence })
+    if (trailingWhitespace) {
+      segments.push({ text: trailingWhitespace, tone: "plain" })
+    }
+  })
+}
+
 export function buildHighlightedTextSegments(
   sourceText: string,
   highlights: AnalysisHighlightSpan[]
@@ -40,11 +70,7 @@ export function buildHighlightedTextSegments(
     const end = Math.max(start, highlight.charEnd)
 
     if (end > start) {
-      segments.push({
-        text: sourceText.slice(start, end),
-        tone: highlight.label,
-        aiConfidence: highlight.aiConfidence,
-      })
+      pushHighlightedSegments(segments, highlight, sourceText.slice(start, end))
       cursor = end
     }
   }
