@@ -53,7 +53,7 @@ export function PaymentAddressDialog({
           <DrawerHeader>
             <DrawerTitle>Update payment address</DrawerTitle>
             <DrawerDescription>
-              This address is used for your subscription billing.
+              Address used for subscription billing.
             </DrawerDescription>
           </DrawerHeader>
           {form}
@@ -71,7 +71,7 @@ export function PaymentAddressDialog({
         <DialogHeader>
           <DialogTitle>Update payment address</DialogTitle>
           <DialogDescription>
-            This address is used for your subscription billing.
+            Address used for subscription billing.
           </DialogDescription>
         </DialogHeader>
         {form}
