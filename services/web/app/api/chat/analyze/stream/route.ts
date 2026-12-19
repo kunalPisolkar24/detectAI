@@ -18,7 +18,10 @@ import { withAuth } from "@/lib/users/session"
 
 const UNAVAILABLE_MESSAGE = "Analysis is temporarily unavailable. Please try again later."
 const PERSISTENCE_FAILED_MESSAGE = "Chat could not be saved. Please try again later."
+const RATE_LIMITED_MESSAGE = "Too many requests. Please wait a moment and try again."
 const CANCELLED_MESSAGE = "Analysis cancelled by user."
+
+const RATE_LIMIT_RETRY_DELAYS_MS = [500, 1500, 3000, 4000] as const
 
 const ANALYSIS_STATE = {
   running: "ANALYSIS_STATE_RUNNING",
@@ -40,6 +43,53 @@ function isAbortError(error: unknown): boolean {
       "name" in error &&
       (error as { name?: unknown }).name === "AbortError")
   )
+}
+
+function isRateLimitedError(error: unknown): error is UsersServiceError {
+  return error instanceof UsersServiceError && error.code === "resource_exhausted"
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve()
+      return
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    signal.addEventListener("abort", onAbort, { once: true })
+  })
+}
+
+// The users-service limiter refuses before the handler runs, so a
+// resource_exhausted refusal has no side effects to undo, and the save
+// RPCs are idempotent by message id. Retrying them after a short wait
+// absorbs a momentary budget exhaustion instead of failing the request.
+async function callWithRateLimitRetry<T>(
+  signal: AbortSignal,
+  operation: () => Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operation()
+    } catch (error) {
+      if (
+        !isRateLimitedError(error) ||
+        signal.aborted ||
+        attempt >= RATE_LIMIT_RETRY_DELAYS_MS.length
+      ) {
+        throw error
+      }
+      await sleep(RATE_LIMIT_RETRY_DELAYS_MS[attempt], signal)
+      if (signal.aborted) throw error
+    }
+  }
 }
 
 function isChatModel(value: unknown): value is "spark" | "flare" {
@@ -65,6 +115,11 @@ function streamErrorMessage(error: unknown, model: ChatModel): string {
     }
     if (error.code === "invalid_argument") {
       return "The text could not be analyzed. Please check your text and try again."
+    }
+    if (error.code === "resource_exhausted") {
+      return error.message === "usage limit exceeded"
+        ? "Daily usage limit reached. Please try again later."
+        : RATE_LIMITED_MESSAGE
     }
   }
   return error instanceof Error ? error.message : UNAVAILABLE_MESSAGE
@@ -131,11 +186,17 @@ export async function POST(request: NextRequest) {
 
         void (async () => {
           try {
-            let resolvedChatId = chatId
+            let resolvedChatId: string
             let effectiveUserMessageId = userMessageId
             try {
-              if (!resolvedChatId) {
-                resolvedChatId = (await createChat(sessionId, text)).id
+              if (chatId) {
+                resolvedChatId = chatId
+              } else {
+                resolvedChatId = (
+                  await callWithRateLimitRetry(request.signal, () =>
+                    createChat(sessionId, text),
+                  )
+                ).id
                 // CreateChat already stored the initial message (with a
                 // server-generated id); adopt it instead of saving a copy.
                 try {
@@ -149,21 +210,30 @@ export async function POST(request: NextRequest) {
                 }
               }
               if (effectiveUserMessageId === userMessageId) {
-                await saveUserMessage(sessionId, {
-                  chatId: resolvedChatId,
-                  content: text,
-                  messageId: userMessageId,
-                })
+                await callWithRateLimitRetry(request.signal, () =>
+                  saveUserMessage(sessionId, {
+                    chatId: resolvedChatId,
+                    content: text,
+                    messageId: userMessageId,
+                  }),
+                )
               }
-              await saveAnalysisMessage(sessionId, {
-                chatId: resolvedChatId,
-                messageId: assistantMessageId,
-                state: ANALYSIS_STATE.running,
-                model: ANALYSIS_MODEL[model],
-                sourceMessageId: effectiveUserMessageId,
-              })
+              await callWithRateLimitRetry(request.signal, () =>
+                saveAnalysisMessage(sessionId, {
+                  chatId: resolvedChatId,
+                  messageId: assistantMessageId,
+                  state: ANALYSIS_STATE.running,
+                  model: ANALYSIS_MODEL[model],
+                  sourceMessageId: effectiveUserMessageId,
+                }),
+              )
             } catch (error) {
               if (request.signal.aborted || isAbortError(error)) return
+              if (isRateLimitedError(error)) {
+                console.warn("analysis persistence rate limited", error.code)
+                send({ type: "error", message: RATE_LIMITED_MESSAGE })
+                return
+              }
               console.error("analysis persistence failed", error)
               send({ type: "error", message: PERSISTENCE_FAILED_MESSAGE })
               return
@@ -180,17 +250,23 @@ export async function POST(request: NextRequest) {
               terminal: { error?: string; result?: ReturnType<typeof toSavedAnalysisResult> },
             ) => {
               try {
-                await saveAnalysisMessage(sessionId, {
-                  chatId: resolvedChatId,
-                  messageId: assistantMessageId,
-                  state,
-                  model: ANALYSIS_MODEL[model],
-                  sourceMessageId: effectiveUserMessageId,
-                  error: terminal.error,
-                  result: terminal.result,
-                })
+                await callWithRateLimitRetry(request.signal, () =>
+                  saveAnalysisMessage(sessionId, {
+                    chatId: resolvedChatId,
+                    messageId: assistantMessageId,
+                    state,
+                    model: ANALYSIS_MODEL[model],
+                    sourceMessageId: effectiveUserMessageId,
+                    error: terminal.error,
+                    result: terminal.result,
+                  }),
+                )
               } catch (error) {
-                console.error("analysis terminal save failed", error)
+                if (isRateLimitedError(error)) {
+                  console.warn("analysis terminal save rate limited", error.code)
+                } else {
+                  console.error("analysis terminal save failed", error)
+                }
               }
             }
 
