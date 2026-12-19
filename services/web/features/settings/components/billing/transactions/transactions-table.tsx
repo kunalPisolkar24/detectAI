@@ -32,7 +32,7 @@ export function TransactionsTable({
   const rows = table.getRowModel().rows
 
   return (
-    <div className="min-w-0 overflow-x-auto rounded-md border">
+    <div className="scrollbar-none min-w-0 overflow-x-auto rounded-md border">
       <Table>
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (

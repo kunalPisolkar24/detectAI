@@ -17,7 +17,7 @@ export function SettingsNav({
     <nav
       aria-label="Settings"
       className={cn(
-        horizontal ? "flex gap-2 overflow-x-auto pb-1" : "flex flex-col gap-1",
+        horizontal ? "scrollbar-none flex gap-2 overflow-x-auto pb-1" : "flex flex-col gap-1",
         className,
       )}
     >
