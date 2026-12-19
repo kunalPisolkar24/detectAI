@@ -15,6 +15,7 @@ services:
       - host.docker.internal:host-gateway
     environment:
       PORT: "8091"
+      GOMEMLIMIT: "96MiB"
       MONGO_URI: "${MONGO_URI:-mongodb://host.docker.internal:27017}"
       MONGO_DATABASE: "${MONGO_DATABASE:-chat_db}"
       REDIS_ENDPOINT: "${REDIS_ENDPOINT:-redis://host.docker.internal:6379}"
@@ -32,5 +33,5 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
-          memory: 256M
+          cpus: "0.25"
+          memory: 128M

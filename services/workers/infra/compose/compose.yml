@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     stop_grace_period: 15s
     env_file: ../environments/.env
+    environment:
+      GOMEMLIMIT: "96MiB"
     extra_hosts:
       - host.docker.internal:host-gateway
     ports:
@@ -21,5 +23,5 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
-          memory: 256M
+          cpus: "0.25"
+          memory: 128M

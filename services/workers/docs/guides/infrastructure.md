@@ -21,7 +21,7 @@ services:
     ports: ["${PORT:-8096}:${PORT:-8096}"]
     healthcheck: CMD /app/healthcheck   # GET /api/v1/ready, 30s/3s/3
     stop_grace_period: 15s
-    deploy.resources.limits: {cpus: "0.50", memory: 256M}
+    deploy.resources.limits: {cpus: "0.25", memory: 128M}   # plus GOMEMLIMIT=96MiB
     extra_hosts: [host.docker.internal:host-gateway]
 ```
 

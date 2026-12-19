@@ -11,6 +11,7 @@ services:
     ports: !override []
     environment:
       ENV_TYPE: dev
+      GOMEMLIMIT: "192MiB"
     healthcheck:
       test: ["CMD", "/app/healthcheck"]
       interval: 5s
@@ -19,6 +20,11 @@ services:
       start_period: 5s
     networks:
       - loadnet
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
 
   k6:
     depends_on:
