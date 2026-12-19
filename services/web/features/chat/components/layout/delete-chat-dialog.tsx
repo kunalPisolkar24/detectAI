@@ -1,5 +1,9 @@
 "use client"
 
+import type { CSSProperties } from "react"
+
+import { Trash2 } from "lucide-react"
+
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -9,10 +13,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Trash2 } from "lucide-react"
-
 import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import { Spinner } from "@/components/ui/spinner"
+import { useIsMobile } from "@/hooks/use-mobile"
 import type { ChatSummary } from "@/lib/users/types"
 
 const MAX_DISPLAY_TITLE_RUNES = 50
@@ -39,39 +51,78 @@ export function DeleteChatDialog({
   onClose,
   onConfirm,
 }: DeleteChatDialogProps) {
-  return (
-    <AlertDialog
-      open
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen && !isPending) onClose()
-      }}
+  const isMobile = useIsMobile()
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen && !isPending) onClose()
+  }
+
+  const description = (
+    <>“{displayTitle(chat.title)}” would be deleted permanently and can’t be undone.</>
+  )
+
+  const error = errorMessage ? (
+    <p
+      role="alert"
+      className={
+        isMobile ? "px-6 text-sm text-destructive" : "text-sm text-destructive"
+      }
     >
+      {errorMessage}
+    </p>
+  ) : null
+
+  const confirmButton = (
+    <Button
+      type="button"
+      variant="destructive"
+      onClick={onConfirm}
+      disabled={isPending}
+    >
+      <Trash2 className="size-4" aria-hidden="true" />
+      {isPending ? "Deleting..." : "Delete"}
+      {isPending ? <Spinner /> : null}
+    </Button>
+  )
+
+  if (isMobile) {
+    return (
+      <Drawer open showSwipeHandle onOpenChange={handleOpenChange}>
+        <DrawerContent style={{ "--drawer-inset": "12px" } as CSSProperties}>
+          <DrawerHeader>
+            <DrawerTitle>Delete this chat?</DrawerTitle>
+            <DrawerDescription>{description}</DrawerDescription>
+          </DrawerHeader>
+
+          {error}
+
+          <DrawerFooter>
+            {confirmButton}
+            <DrawerClose
+              render={
+                <Button type="button" variant="outline" disabled={isPending} />
+              }
+            >
+              Cancel
+            </DrawerClose>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+    )
+  }
+
+  return (
+    <AlertDialog open onOpenChange={handleOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this chat?</AlertDialogTitle>
-          <AlertDialogDescription>
-            “{displayTitle(chat.title)}” would be deleted permanently and can’t
-            be undone.
-          </AlertDialogDescription>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
 
-        {errorMessage ? (
-          <p role="alert" className="text-sm text-destructive">
-            {errorMessage}
-          </p>
-        ) : null}
+        {error}
 
         <AlertDialogFooter className="flex-row flex-wrap">
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={onConfirm}
-            disabled={isPending}
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-            {isPending ? "Deleting..." : "Delete"}
-            {isPending ? <Spinner /> : null}
-          </Button>
+          {confirmButton}
           <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
         </AlertDialogFooter>
       </AlertDialogContent>
