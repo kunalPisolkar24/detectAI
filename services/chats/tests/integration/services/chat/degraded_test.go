@@ -37,12 +37,12 @@ func TestBootDegradesToTheSourceWhenRedisIsUnreachable(t *testing.T) {
 		t.Errorf("messages = %+v, want the first message from the source", messages)
 	}
 
-	chats, err := service.ListChats(ctx, ownerID, 10)
+	page, err := service.ListChats(ctx, ownerID, "", 10)
 	if err != nil {
 		t.Fatalf("ListChats: %v", err)
 	}
-	if len(chats) != 1 || chats[0].ID != chat.ID {
-		t.Errorf("chats = %+v, want the chat from the source", chats)
+	if len(page.Chats) != 1 || page.Chats[0].ID != chat.ID {
+		t.Errorf("chats = %+v, want the chat from the source", page.Chats)
 	}
 }
 

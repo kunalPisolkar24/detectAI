@@ -8,7 +8,7 @@ Redis is a disposable read-through overlay. MongoDB is the source of truth. Keys
 |-------------|-------|-----|--------|----------------|
 | `chats:chat:<id>` | chat meta (owner, title, timestamps) | 10m | ownership check + `GetChat` | append, analysis, rename, delete |
 | `chats:chat:<id>:head` | first ~50 messages + next cursor | 10m | first page of history | append, analysis, delete |
-| `chats:user:<id>:chats` | sidebar summaries, newest-first | 5m | `ListChats` | create, append, analysis, rename, delete |
+| `chats:user:<id>:chats` | sidebar summaries, newest-first (first page, up to 201 rows) + next cursor | 5m | `ListChats` first page | create, append, analysis, rename, delete |
 | `rate:chats:rate_limit:<id>:<scope>` | GCRA arrival time (TAT) | ≤ 1 period | rate limiter | TTL only |
 | `chats:lock:<resource>` | fill-lock token | `LOCK_TTL` (10s) | stampede protection | token-guarded `DEL` on release |
 | `chats:nf:user:<owner>:chat:<id>` | not-found marker (`"1"`) | 1m | skip Mongo for an unknown chat | successful write to that chat (or TTL) |
@@ -44,8 +44,8 @@ classDiagram
         <<interface>>
         +Chat(ctx, id)
         +PutChat(ctx, chat)
-        +ChatList(ctx, owner, limit)
-        +PutChatList(ctx, owner, list)
+        +ChatList(ctx, owner)
+        +PutChatList(ctx, owner, page)
         +Head(ctx, id)
         +PutHead(ctx, id, page)
         +InvalidateMeta(ctx, id)

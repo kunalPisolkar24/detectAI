@@ -98,8 +98,8 @@ func TestNewEnsuresDataModelIndexes(t *testing.T) {
 	newRepository(t)
 
 	chats := indexKeys(t, "chats")
-	if !chats["user_id:1,updated_at:-1"] {
-		t.Errorf("chats indexes = %v, want the sidebar index {user_id: 1, updated_at: -1}", chats)
+	if !chats["user_id:1,updated_at:-1,_id:-1"] {
+		t.Errorf("chats indexes = %v, want the sidebar index {user_id: 1, updated_at: -1, _id: -1}", chats)
 	}
 	messages := indexKeys(t, "messages")
 	if !messages["chat_id:1,created_at:-1,_id:-1"] {
@@ -153,7 +153,7 @@ func TestChatsListsNewestFirst(t *testing.T) {
 	time.Sleep(2 * time.Millisecond)
 	newest := createChat(t, repo, ownerID, "newest")
 
-	summaries, err := repo.Chats(testContext(t), ownerID, 0)
+	summaries, _, err := repo.Chats(testContext(t), chatrepo.ListChatsInput{OwnerID: ownerID, Limit: 0})
 	if err != nil {
 		t.Fatalf("Chats: %v", err)
 	}
@@ -167,7 +167,7 @@ func TestChatsListsNewestFirst(t *testing.T) {
 		}
 	}
 
-	limited, err := repo.Chats(testContext(t), ownerID, 2)
+	limited, _, err := repo.Chats(testContext(t), chatrepo.ListChatsInput{OwnerID: ownerID, Limit: 2})
 	if err != nil {
 		t.Fatalf("Chats: %v", err)
 	}
@@ -176,6 +176,93 @@ func TestChatsListsNewestFirst(t *testing.T) {
 	}
 	if limited[0].ID != newest.ID {
 		t.Errorf("limited summary 0 = %q, want %q", limited[0].ID, newest.ID)
+	}
+}
+
+func TestChatsPagesWithCursorAndTheIDTiebreaker(t *testing.T) {
+	repo := newRepository(t)
+	ownerID := owner()
+	ctx := testContext(t)
+
+	oldest := createChat(t, repo, ownerID, "oldest")
+	tieOne := createChat(t, repo, ownerID, "tie one")
+	tieTwo := createChat(t, repo, ownerID, "tie two")
+	middle := createChat(t, repo, ownerID, "middle")
+	newest := createChat(t, repo, ownerID, "newest")
+
+	base := time.Now().UTC().Truncate(time.Millisecond)
+	stamps := map[string]time.Time{
+		oldest.ID: base,
+		tieOne.ID: base.Add(1 * time.Second),
+		tieTwo.ID: base.Add(1 * time.Second),
+		middle.ID: base.Add(2 * time.Second),
+		newest.ID: base.Add(3 * time.Second),
+	}
+	chats := connectContainer(t).Database().Collection("chats")
+	for id, stamp := range stamps {
+		if _, err := chats.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": bson.M{"updated_at": stamp}}); err != nil {
+			t.Fatalf("set updated_at on %s: %v", id, err)
+		}
+	}
+
+	tieFirst, tieSecond := tieOne, tieTwo
+	if tieSecond.ID > tieFirst.ID {
+		tieFirst, tieSecond = tieTwo, tieOne
+	}
+	want := []string{newest.ID, middle.ID, tieFirst.ID, tieSecond.ID, oldest.ID}
+
+	var got []string
+	cursor := ""
+	pages := 0
+	for {
+		summaries, next, err := repo.Chats(ctx, chatrepo.ListChatsInput{OwnerID: ownerID, Cursor: cursor, Limit: 2})
+		if err != nil {
+			t.Fatalf("Chats page %d: %v", pages+1, err)
+		}
+		pages++
+		for _, summary := range summaries {
+			got = append(got, summary.ID)
+		}
+		cursor = next
+		if cursor == "" {
+			break
+		}
+		if pages > 10 {
+			t.Fatal("paging did not terminate")
+		}
+	}
+	if pages != 3 {
+		t.Errorf("pages = %d, want 3", pages)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("paged chats = %v, want %v", got, want)
+	}
+	for i, id := range want {
+		if got[i] != id {
+			t.Errorf("chat %d = %q, want %q", i, got[i], id)
+		}
+	}
+
+	summaries, next, err := repo.Chats(ctx, chatrepo.ListChatsInput{OwnerID: ownerID, Limit: len(want)})
+	if err != nil {
+		t.Fatalf("Chats exact-limit page: %v", err)
+	}
+	if len(summaries) != len(want) {
+		t.Errorf("exact-limit page = %d chats, want %d", len(summaries), len(want))
+	}
+	if next != "" {
+		t.Errorf("next cursor = %q, want it empty when the page holds every row", next)
+	}
+}
+
+func TestChatsRejectsAMalformedCursor(t *testing.T) {
+	repo := newRepository(t)
+	ownerID := owner()
+	createChat(t, repo, ownerID, "a chat")
+
+	for _, cursor := range []string{"not base64!!", "bm90IGpzb24"} {
+		_, _, err := repo.Chats(testContext(t), chatrepo.ListChatsInput{OwnerID: ownerID, Cursor: cursor, Limit: 10})
+		assertErrorIs(t, err, models.ErrInvalidCursor)
 	}
 }
 
@@ -373,7 +460,7 @@ func TestSaveUserMessageBumpsTheSidebarOrder(t *testing.T) {
 		t.Fatalf("SaveUserMessage: %v", err)
 	}
 
-	summaries, err := repo.Chats(testContext(t), ownerID, 0)
+	summaries, _, err := repo.Chats(testContext(t), chatrepo.ListChatsInput{OwnerID: ownerID, Limit: 0})
 	if err != nil {
 		t.Fatalf("Chats: %v", err)
 	}

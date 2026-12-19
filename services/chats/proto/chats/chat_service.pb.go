@@ -26,6 +26,7 @@ const (
 type ListChatsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Chats         []*ChatSummary         `protobuf:"bytes,1,rep,name=chats,proto3" json:"chats,omitempty"`
+	NextCursor    string                 `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"` // empty = no more pages
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -65,6 +66,13 @@ func (x *ListChatsResponse) GetChats() []*ChatSummary {
 		return x.Chats
 	}
 	return nil
+}
+
+func (x *ListChatsResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
 }
 
 type CreateChatRequest struct {
@@ -157,7 +165,8 @@ func (x *GetChatRequest) GetChatId() string {
 
 type ListChatsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"` // optional; server default and hard cap
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`  // optional; server default and hard cap
+	Cursor        string                 `protobuf:"bytes,2,opt,name=cursor,proto3" json:"cursor,omitempty"` // opaque; empty = first page
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,6 +206,13 @@ func (x *ListChatsRequest) GetLimit() int32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *ListChatsRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
 }
 
 type RenameChatRequest struct {
@@ -579,15 +595,18 @@ var File_chats_chat_service_proto protoreflect.FileDescriptor
 
 const file_chats_chat_service_proto_rawDesc = "" +
 	"\n" +
-	"\x18chats/chat_service.proto\x12\bchats.v1\x1a\x14chats/analysis.proto\x1a\x10chats/chat.proto\x1a\x13chats/message.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"@\n" +
+	"\x18chats/chat_service.proto\x12\bchats.v1\x1a\x14chats/analysis.proto\x1a\x10chats/chat.proto\x1a\x13chats/message.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"a\n" +
 	"\x11ListChatsResponse\x12+\n" +
-	"\x05chats\x18\x01 \x03(\v2\x15.chats.v1.ChatSummaryR\x05chats\"<\n" +
+	"\x05chats\x18\x01 \x03(\v2\x15.chats.v1.ChatSummaryR\x05chats\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor\"<\n" +
 	"\x11CreateChatRequest\x12'\n" +
 	"\x0finitial_message\x18\x01 \x01(\tR\x0einitialMessage\")\n" +
 	"\x0eGetChatRequest\x12\x17\n" +
-	"\achat_id\x18\x01 \x01(\tR\x06chatId\"(\n" +
+	"\achat_id\x18\x01 \x01(\tR\x06chatId\"@\n" +
 	"\x10ListChatsRequest\x12\x14\n" +
-	"\x05limit\x18\x01 \x01(\x05R\x05limit\"B\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06cursor\x18\x02 \x01(\tR\x06cursor\"B\n" +
 	"\x11RenameChatRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\",\n" +

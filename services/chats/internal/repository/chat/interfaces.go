@@ -11,7 +11,9 @@ import (
 type Repository interface {
 	CreateChat(ctx context.Context, ownerID, title string) (chatmodels.Chat, error)
 	Chat(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, error)
-	Chats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error)
+	// Chats pages newest-first on the (updated_at, _id) keyset; an empty cursor
+	// is the first page and the next-cursor return is empty at the end.
+	Chats(ctx context.Context, in ListChatsInput) ([]chatmodels.ChatSummary, string, error)
 	RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error)
 	// DeleteChat runs without a transaction: re-deleting an already-deleted chat succeeds,
 	// another owner's chat is models.ErrNotFound.

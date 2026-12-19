@@ -16,8 +16,8 @@ func TestNullCacheAlwaysMisses(t *testing.T) {
 	if chat, found, err := cachePlane.Chat(ctx, "chat-1"); err != nil || found || chat.ID != "" {
 		t.Errorf("Chat = (%+v, %v, %v), want an empty miss", chat, found, err)
 	}
-	if chats, found, err := cachePlane.ChatList(ctx, "owner-1"); err != nil || found || chats != nil {
-		t.Errorf("ChatList = (%+v, %v, %v), want an empty miss", chats, found, err)
+	if page, found, err := cachePlane.ChatList(ctx, "owner-1"); err != nil || found || page.Chats != nil || page.NextCursor != "" {
+		t.Errorf("ChatList = (%+v, %v, %v), want an empty miss", page, found, err)
 	}
 	if page, found, err := cachePlane.Head(ctx, "chat-1"); err != nil || found || page.NextCursor != "" {
 		t.Errorf("Head = (%+v, %v, %v), want an empty miss", page, found, err)
@@ -31,7 +31,7 @@ func TestNullCacheDiscardsWrites(t *testing.T) {
 	if err := cachePlane.PutChat(ctx, chatmodels.Chat{ID: "chat-1"}); err != nil {
 		t.Errorf("PutChat: %v", err)
 	}
-	if err := cachePlane.PutChatList(ctx, "owner-1", []chatmodels.ChatSummary{}); err != nil {
+	if err := cachePlane.PutChatList(ctx, "owner-1", chatmodels.ChatListPage{}); err != nil {
 		t.Errorf("PutChatList: %v", err)
 	}
 	if err := cachePlane.PutHead(ctx, "chat-1", chatmodels.Page{}); err != nil {

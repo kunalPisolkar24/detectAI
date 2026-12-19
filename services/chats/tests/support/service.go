@@ -10,7 +10,7 @@ import (
 type StubService struct {
 	CreateChatFunc          func(ctx context.Context, ownerID, initialMessage string) (chatmodels.Chat, error)
 	GetChatFunc             func(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, []chatmodels.Message, string, error)
-	ListChatsFunc           func(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error)
+	ListChatsFunc           func(ctx context.Context, ownerID, cursor string, limit int) (chatmodels.ChatListPage, error)
 	RenameChatFunc          func(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error)
 	DeleteChatFunc          func(ctx context.Context, ownerID, chatID string) error
 	SaveUserMessageFunc     func(ctx context.Context, in services.SaveUserMessageInput) (chatmodels.Message, error)
@@ -34,11 +34,11 @@ func (s StubService) GetChat(ctx context.Context, ownerID, chatID string) (chatm
 	return s.GetChatFunc(ctx, ownerID, chatID)
 }
 
-func (s StubService) ListChats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
+func (s StubService) ListChats(ctx context.Context, ownerID, cursor string, limit int) (chatmodels.ChatListPage, error) {
 	if s.ListChatsFunc == nil {
-		return nil, nil
+		return chatmodels.ChatListPage{}, nil
 	}
-	return s.ListChatsFunc(ctx, ownerID, limit)
+	return s.ListChatsFunc(ctx, ownerID, cursor, limit)
 }
 
 func (s StubService) RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {

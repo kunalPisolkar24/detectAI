@@ -24,6 +24,7 @@ service ChatService {
 
 message ListChatsResponse {
   repeated ChatSummary chats = 1;
+  string next_cursor = 2; // empty = no more pages
 }
 
 message CreateChatRequest {
@@ -36,6 +37,7 @@ message GetChatRequest {
 
 message ListChatsRequest {
   int32 limit = 1; // optional; server default and hard cap
+  string cursor = 2; // opaque; empty = first page
 }
 
 message RenameChatRequest {

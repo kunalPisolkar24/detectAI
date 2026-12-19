@@ -54,7 +54,7 @@ classDiagram
         <<interface>>
         +CreateChat(ctx, owner, initialMessage)
         +GetChat(ctx, owner, chatID)
-        +ListChats(ctx, owner, limit)
+        +ListChats(ctx, owner, cursor, limit)
         +RenameChat(ctx, owner, chatID, title)
         +DeleteChat(ctx, owner, chatID)
         +SaveUserMessage(ctx, owner, chatID, id, content, createdAt)

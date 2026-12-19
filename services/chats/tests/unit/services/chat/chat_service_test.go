@@ -22,7 +22,7 @@ import (
 type fakeRepository struct {
 	createChat          func(ctx context.Context, ownerID, title string) (chatmodels.Chat, error)
 	chat                func(ctx context.Context, ownerID, chatID string) (chatmodels.Chat, error)
-	chats               func(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error)
+	chats               func(ctx context.Context, in chatrepo.ListChatsInput) ([]chatmodels.ChatSummary, string, error)
 	renameChat          func(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error)
 	deleteChat          func(ctx context.Context, ownerID, chatID string) error
 	saveUserMessage     func(ctx context.Context, ownerID string, msg chatmodels.Message) (chatmodels.Message, error)
@@ -48,12 +48,12 @@ func (f *fakeRepository) Chat(ctx context.Context, ownerID, chatID string) (chat
 	return f.chat(ctx, ownerID, chatID)
 }
 
-func (f *fakeRepository) Chats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
+func (f *fakeRepository) Chats(ctx context.Context, in chatrepo.ListChatsInput) ([]chatmodels.ChatSummary, string, error) {
 	f.calls = append(f.calls, "Chats")
 	if f.chats == nil {
-		return nil, nil
+		return nil, "", nil
 	}
-	return f.chats(ctx, ownerID, limit)
+	return f.chats(ctx, in)
 }
 
 func (f *fakeRepository) RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {
@@ -108,12 +108,15 @@ func countOf(calls []string, name string) int {
 
 type fakeCache struct {
 	chats  map[string]chatmodels.Chat
-	lists  map[string][]chatmodels.ChatSummary
+	lists  map[string]chatmodels.ChatListPage
 	heads  map[string]chatmodels.Page
 	misses map[string]bool
 
 	readErr  error
 	writeErr error
+
+	listReads  int
+	listWrites int
 
 	invalidated []string
 }
@@ -121,7 +124,7 @@ type fakeCache struct {
 func newFakeCache() *fakeCache {
 	return &fakeCache{
 		chats:  map[string]chatmodels.Chat{},
-		lists:  map[string][]chatmodels.ChatSummary{},
+		lists:  map[string]chatmodels.ChatListPage{},
 		heads:  map[string]chatmodels.Page{},
 		misses: map[string]bool{},
 	}
@@ -143,19 +146,21 @@ func (f *fakeCache) PutChat(_ context.Context, chat chatmodels.Chat) error {
 	return nil
 }
 
-func (f *fakeCache) ChatList(_ context.Context, ownerID string) ([]chatmodels.ChatSummary, bool, error) {
+func (f *fakeCache) ChatList(_ context.Context, ownerID string) (chatmodels.ChatListPage, bool, error) {
+	f.listReads++
 	if f.readErr != nil {
-		return nil, false, f.readErr
+		return chatmodels.ChatListPage{}, false, f.readErr
 	}
-	chats, ok := f.lists[ownerID]
-	return chats, ok, nil
+	page, ok := f.lists[ownerID]
+	return page, ok, nil
 }
 
-func (f *fakeCache) PutChatList(_ context.Context, ownerID string, chats []chatmodels.ChatSummary) error {
+func (f *fakeCache) PutChatList(_ context.Context, ownerID string, page chatmodels.ChatListPage) error {
+	f.listWrites++
 	if f.writeErr != nil {
 		return f.writeErr
 	}
-	f.lists[ownerID] = chats
+	f.lists[ownerID] = page
 	return nil
 }
 
@@ -337,25 +342,33 @@ func TestGetChatRejectsAnotherOwnerOnACacheHit(t *testing.T) {
 }
 
 func TestListChatsTrimsToTheLimit(t *testing.T) {
+	base := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
 	repo := &fakeRepository{
-		chats: func(_ context.Context, _ string, _ int) ([]chatmodels.ChatSummary, error) {
-			return []chatmodels.ChatSummary{{ID: "c1"}, {ID: "c2"}, {ID: "c3"}}, nil
+		chats: func(_ context.Context, _ chatrepo.ListChatsInput) ([]chatmodels.ChatSummary, string, error) {
+			return []chatmodels.ChatSummary{
+				{ID: "c3", UpdatedAt: base.Add(3 * time.Second)},
+				{ID: "c2", UpdatedAt: base.Add(2 * time.Second)},
+				{ID: "c1", UpdatedAt: base},
+			}, "", nil
 		},
 	}
 	service := newService(repo, newFakeCache())
 
-	summaries, err := service.ListChats(context.Background(), "owner-1", 2)
+	page, err := service.ListChats(context.Background(), "owner-1", "", 2)
 	if err != nil {
 		t.Fatalf("ListChats: %v", err)
 	}
-	if len(summaries) != 2 {
-		t.Fatalf("summaries = %d, want 2", len(summaries))
+	if len(page.Chats) != 2 {
+		t.Fatalf("summaries = %d, want 2", len(page.Chats))
 	}
-	if summaries[0].ID != "c1" {
-		t.Errorf("first summary = %q, want %q", summaries[0].ID, "c1")
+	if page.Chats[0].ID != "c3" {
+		t.Errorf("first summary = %q, want %q", page.Chats[0].ID, "c3")
+	}
+	if page.NextCursor == "" {
+		t.Error("next cursor is empty, want one that chains to the remaining chat")
 	}
 
-	if _, err := service.ListChats(context.Background(), "owner-1", 2); err != nil {
+	if _, err := service.ListChats(context.Background(), "owner-1", "", 2); err != nil {
 		t.Fatalf("ListChats: %v", err)
 	}
 	if calls := countOf(repo.calls, "Chats"); calls != 1 {

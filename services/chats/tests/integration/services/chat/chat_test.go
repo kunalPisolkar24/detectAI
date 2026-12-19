@@ -79,7 +79,7 @@ func TestAReadPopulatesTheCache(t *testing.T) {
 	if _, _, _, err := stack.service.GetChat(ctx, owner, chat.ID); err != nil {
 		t.Fatalf("GetChat: %v", err)
 	}
-	if _, err := stack.service.ListChats(ctx, owner, 0); err != nil {
+	if _, err := stack.service.ListChats(ctx, owner, "", 0); err != nil {
 		t.Fatalf("ListChats: %v", err)
 	}
 
@@ -90,6 +90,59 @@ func TestAReadPopulatesTheCache(t *testing.T) {
 	} {
 		if exists := stack.redis.Exists(ctx, key).Val(); exists == 0 {
 			t.Errorf("key %s is missing, want the read to populate it", key)
+		}
+	}
+}
+
+func TestListChatsPagesThroughCursors(t *testing.T) {
+	stack := newStack(t)
+	owner := owner()
+	ctx := testContext(t)
+
+	var created []string
+	for _, title := range []string{"one", "two", "three", "four", "five"} {
+		chat, err := stack.service.CreateChat(ctx, owner, title)
+		if err != nil {
+			t.Fatalf("CreateChat %q: %v", title, err)
+		}
+		created = append(created, chat.ID)
+		time.Sleep(2 * time.Millisecond)
+	}
+
+	var got []string
+	cursor := ""
+	pages := 0
+	for {
+		page, err := stack.service.ListChats(ctx, owner, cursor, 2)
+		if err != nil {
+			t.Fatalf("ListChats page %d: %v", pages+1, err)
+		}
+		pages++
+		for _, summary := range page.Chats {
+			got = append(got, summary.ID)
+		}
+		cursor = page.NextCursor
+		if cursor == "" {
+			break
+		}
+		if pages > 10 {
+			t.Fatal("paging did not terminate")
+		}
+	}
+
+	if pages != 3 {
+		t.Errorf("pages = %d, want 3", pages)
+	}
+	want := make([]string, 0, len(created))
+	for i := len(created) - 1; i >= 0; i-- {
+		want = append(want, created[i])
+	}
+	if len(got) != len(want) {
+		t.Fatalf("paged chats = %v, want %v", got, want)
+	}
+	for i, id := range want {
+		if got[i] != id {
+			t.Errorf("chat %d = %q, want %q", i, got[i], id)
 		}
 	}
 }
@@ -145,7 +198,7 @@ func TestACreateInvalidatesTheOwnerList(t *testing.T) {
 	owner := owner()
 	ctx := testContext(t)
 
-	if _, err := stack.service.ListChats(ctx, owner, 0); err != nil {
+	if _, err := stack.service.ListChats(ctx, owner, "", 0); err != nil {
 		t.Fatalf("ListChats: %v", err)
 	}
 	if exists := stack.redis.Exists(ctx, keys.OwnerChatsKey(owner)).Val(); exists == 0 {

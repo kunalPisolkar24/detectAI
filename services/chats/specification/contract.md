@@ -93,7 +93,7 @@ Two headers are set by the web BFF: `x-api-key` (constant-time compared against 
 
 - **CreateChat** — inserts the chat; title = truncation of `initial_message`. Returns the `Chat` with an empty message list.
 - **GetChat** — meta + first page of messages (served by `chats:chat:{id}:head`) + `next_cursor`; the cursor chains into `GetChatHistory`.
-- **ListChats** — newest-first by `updated_at`; `limit` clamped to default/cap. No cursor in v1 (additive field later).
+- **ListChats** — newest-first by `(updated_at, _id)`; `limit` clamped to default/cap. Keyset cursor paging: `cursor` opaque, empty = first page; `next_cursor` empty = end of the list.
 - **RenameChat** — `$set` title, bump `updated_at`; returns the updated `ChatSummary`.
 - **DeleteChat** — chat doc first, messages after, no transaction (orphans are unreachable). Idempotent.
 - **SaveUserMessage** — insert-only. Duplicate id = replay: return the existing message, no overwrite.

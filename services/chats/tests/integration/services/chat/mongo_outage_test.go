@@ -60,7 +60,7 @@ func TestMongoOutageKeepsCachedReadsAndFailsWrites(t *testing.T) {
 	if _, _, _, err := svc.GetChat(ctx, ownerID, chat.ID); err != nil {
 		t.Fatalf("warm the chat cache: %v", err)
 	}
-	if _, err := svc.ListChats(ctx, ownerID, 10); err != nil {
+	if _, err := svc.ListChats(ctx, ownerID, "", 10); err != nil {
 		t.Fatalf("warm the list cache: %v", err)
 	}
 
@@ -76,8 +76,8 @@ func TestMongoOutageKeepsCachedReadsAndFailsWrites(t *testing.T) {
 	if len(messages) != 1 {
 		t.Errorf("messages = %+v, want the cached head page", messages)
 	}
-	if chats, err := svc.ListChats(ctx, ownerID, 10); err != nil || len(chats) != 1 {
-		t.Errorf("ListChats = (%+v, %v), want the cached list", chats, err)
+	if page, err := svc.ListChats(ctx, ownerID, "", 10); err != nil || len(page.Chats) != 1 {
+		t.Errorf("ListChats = (%+v, %v), want the cached list", page, err)
 	}
 
 	_, err = svc.SaveUserMessage(ctx, services.SaveUserMessageInput{OwnerID: ownerID, ChatID: chat.ID, MessageID: "message-2", Content: "another question", CreatedAt: time.Now().UTC()})

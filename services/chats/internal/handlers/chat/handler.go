@@ -58,12 +58,12 @@ func (h *Handler) ListChats(ctx context.Context, req *Request[ListChatsRequest])
 	if err != nil {
 		return nil, err
 	}
-	summaries, err := h.service.ListChats(ctx, ownerID, int(req.Msg.Limit))
+	page, err := h.service.ListChats(ctx, ownerID, req.Msg.Cursor, int(req.Msg.Limit))
 	if err != nil {
 		return nil, apierrors.ToConnectError(err)
 	}
-	response := &ListChatsResponse{}
-	for _, summary := range summaries {
+	response := &ListChatsResponse{NextCursor: page.NextCursor}
+	for _, summary := range page.Chats {
 		response.Chats = append(response.Chats, summaryToProto(summary))
 	}
 	return connect.NewResponse(response), nil

@@ -54,28 +54,46 @@ func (r *Mongo) chat(ctx context.Context, ownerID, chatID string) (chatmodels.Ch
 	return chat, nil
 }
 
-func (r *Mongo) Chats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
-	return r.recorded(observability.DatastoreOperationChats, func() ([]chatmodels.ChatSummary, error) {
-		return r.listChats(ctx, ownerID, limit)
+func (r *Mongo) Chats(ctx context.Context, in ListChatsInput) ([]chatmodels.ChatSummary, string, error) {
+	return r.recordedPair(observability.DatastoreOperationChats, func() ([]chatmodels.ChatSummary, string, error) {
+		return r.listChats(ctx, in)
 	})
 }
 
-func (r *Mongo) listChats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
-	limit = chatmodels.ClampChatsLimit(limit)
+func (r *Mongo) listChats(ctx context.Context, in ListChatsInput) ([]chatmodels.ChatSummary, string, error) {
+	// The service clamps user limits to MaxChatsLimit; the +1 ceiling admits its cache-fill fetch.
+	limit := in.Limit
+	if limit <= 0 {
+		limit = chatmodels.DefaultChatsLimit
+	}
+	if limit > chatmodels.MaxChatsLimit+1 {
+		limit = chatmodels.MaxChatsLimit + 1
+	}
 
-	find, err := r.chats.Find(ctx, bson.M{"user_id": ownerID}, options.Find().
-		SetSort(bson.D{{Key: "updated_at", Value: -1}}).
-		SetLimit(int64(limit)))
+	filter := bson.M{"user_id": in.OwnerID}
+	if in.Cursor != "" {
+		key, err := chatmodels.DecodeListCursor(in.Cursor)
+		if err != nil {
+			return nil, "", models.ErrInvalidCursor
+		}
+		filter = keysetFilter(bson.M{"user_id": in.OwnerID}, "updated_at", key.T, key.ID)
+	}
+
+	find, err := r.chats.Find(ctx, filter, options.Find().
+		SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: -1}}).
+		SetLimit(int64(limit)+1))
 	if err != nil {
-		return nil, wrap("chats", err)
+		return nil, "", wrap("chats", err)
 	}
 	defer find.Close(ctx)
 
 	summaries := make([]chatmodels.ChatSummary, 0, limit)
 	if err := find.All(ctx, &summaries); err != nil {
-		return nil, wrap("chats", err)
+		return nil, "", wrap("chats", err)
 	}
-	return summaries, nil
+	return cutPage(summaries, limit, func(summary chatmodels.ChatSummary) (string, error) {
+		return chatmodels.EncodeListCursor(summary.UpdatedAt, summary.ID)
+	})
 }
 
 func (r *Mongo) RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {

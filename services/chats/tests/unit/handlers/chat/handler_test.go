@@ -65,6 +65,35 @@ func TestGetChatReturnsTheMetaAndTheHeadPage(t *testing.T) {
 	}
 }
 
+func TestListChatsPassesTheCursorAndReturnsTheNextCursor(t *testing.T) {
+	var ownerID, cursor string
+	var limit int
+	service := testsupport.StubService{
+		ListChatsFunc: func(_ context.Context, gotOwner, gotCursor string, gotLimit int) (chatmodels.ChatListPage, error) {
+			ownerID, cursor, limit = gotOwner, gotCursor, gotLimit
+			return chatmodels.ChatListPage{
+				Chats:      []chatmodels.ChatSummary{{ID: "c2", Title: "two"}},
+				NextCursor: "next-1",
+			}, nil
+		},
+	}
+	handler := chathandler.New(service)
+
+	resp, err := handler.ListChats(ownerContext(t, testAPIKey, "owner-1"), connect.NewRequest(&chatv1.ListChatsRequest{Limit: 2, Cursor: "cur-1"}))
+	if err != nil {
+		t.Fatalf("ListChats: %v", err)
+	}
+	if ownerID != "owner-1" || cursor != "cur-1" || limit != 2 {
+		t.Errorf("service got %q/%q/%d, want the owner, the request cursor and the request limit", ownerID, cursor, limit)
+	}
+	if len(resp.Msg.Chats) != 1 || resp.Msg.Chats[0].Id != "c2" {
+		t.Errorf("chats = %+v, want the returned page", resp.Msg.Chats)
+	}
+	if resp.Msg.NextCursor != "next-1" {
+		t.Errorf("next cursor = %q, want %q", resp.Msg.NextCursor, "next-1")
+	}
+}
+
 func TestSaveAnalysisMessageMapsTheAnalysisPayload(t *testing.T) {
 	var captured *chatmodels.Analysis
 	service := testsupport.StubService{

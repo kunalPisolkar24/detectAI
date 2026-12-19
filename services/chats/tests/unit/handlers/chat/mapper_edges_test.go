@@ -72,8 +72,8 @@ func TestEveryRPCSurfacesAServiceFailure(t *testing.T) {
 		GetChatFunc: func(context.Context, string, string) (chatmodels.Chat, []chatmodels.Message, string, error) {
 			return chatmodels.Chat{}, nil, "", models.ErrUnavailable
 		},
-		ListChatsFunc: func(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
-			return nil, models.ErrUnavailable
+		ListChatsFunc: func(context.Context, string, string, int) (chatmodels.ChatListPage, error) {
+			return chatmodels.ChatListPage{}, models.ErrUnavailable
 		},
 		RenameChatFunc: func(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
 			return chatmodels.ChatSummary{}, models.ErrUnavailable

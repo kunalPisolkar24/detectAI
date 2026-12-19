@@ -31,20 +31,20 @@ func (e *Entries) PutChat(ctx context.Context, chat chatmodels.Chat) error {
 	return e.store.Set(ctx, keys.ChatKey(chat.ID), chat, keys.ChatMetaTTL)
 }
 
-func (e *Entries) ChatList(ctx context.Context, ownerID string) ([]chatmodels.ChatSummary, bool, error) {
-	var chats []chatmodels.ChatSummary
-	found, err := e.store.Get(ctx, keys.OwnerChatsKey(ownerID), &chats)
+func (e *Entries) ChatList(ctx context.Context, ownerID string) (chatmodels.ChatListPage, bool, error) {
+	var page chatmodels.ChatListPage
+	found, err := e.store.Get(ctx, keys.OwnerChatsKey(ownerID), &page)
 	if err != nil || !found {
-		return nil, false, err
+		return chatmodels.ChatListPage{}, false, err
 	}
-	if chats == nil {
-		chats = []chatmodels.ChatSummary{}
+	if page.Chats == nil {
+		page.Chats = []chatmodels.ChatSummary{}
 	}
-	return chats, true, nil
+	return page, true, nil
 }
 
-func (e *Entries) PutChatList(ctx context.Context, ownerID string, chats []chatmodels.ChatSummary) error {
-	return e.store.Set(ctx, keys.OwnerChatsKey(ownerID), chats, keys.ChatListTTL)
+func (e *Entries) PutChatList(ctx context.Context, ownerID string, page chatmodels.ChatListPage) error {
+	return e.store.Set(ctx, keys.OwnerChatsKey(ownerID), page, keys.ChatListTTL)
 }
 
 func (e *Entries) Head(ctx context.Context, chatID string) (chatmodels.Page, bool, error) {

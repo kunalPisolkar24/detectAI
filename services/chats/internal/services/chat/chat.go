@@ -49,8 +49,8 @@ func (s *ChatService) GetChat(ctx context.Context, ownerID, chatID string) (chat
 	return chat, page.Messages, page.NextCursor, nil
 }
 
-func (s *ChatService) ListChats(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
-	return s.cachedList(ctx, ownerID, chatmodels.ClampChatsLimit(limit))
+func (s *ChatService) ListChats(ctx context.Context, ownerID, cursor string, limit int) (chatmodels.ChatListPage, error) {
+	return s.cachedList(ctx, ownerID, cursor, chatmodels.ClampChatsLimit(limit))
 }
 
 func (s *ChatService) RenameChat(ctx context.Context, ownerID, chatID, title string) (chatmodels.ChatSummary, error) {

@@ -16,11 +16,11 @@ func (Null) Chat(context.Context, string) (chatmodels.Chat, bool, error) {
 
 func (Null) PutChat(context.Context, chatmodels.Chat) error { return nil }
 
-func (Null) ChatList(context.Context, string) ([]chatmodels.ChatSummary, bool, error) {
-	return nil, false, nil
+func (Null) ChatList(context.Context, string) (chatmodels.ChatListPage, bool, error) {
+	return chatmodels.ChatListPage{}, false, nil
 }
 
-func (Null) PutChatList(context.Context, string, []chatmodels.ChatSummary) error {
+func (Null) PutChatList(context.Context, string, chatmodels.ChatListPage) error {
 	return nil
 }
 

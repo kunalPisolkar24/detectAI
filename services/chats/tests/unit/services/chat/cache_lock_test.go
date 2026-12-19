@@ -67,10 +67,10 @@ func (c *stampedeCache) PutChat(_ context.Context, chat chatmodels.Chat) error {
 	return nil
 }
 
-func (c *stampedeCache) ChatList(context.Context, string) ([]chatmodels.ChatSummary, bool, error) {
-	return nil, false, nil
+func (c *stampedeCache) ChatList(context.Context, string) (chatmodels.ChatListPage, bool, error) {
+	return chatmodels.ChatListPage{}, false, nil
 }
-func (c *stampedeCache) PutChatList(context.Context, string, []chatmodels.ChatSummary) error {
+func (c *stampedeCache) PutChatList(context.Context, string, chatmodels.ChatListPage) error {
 	return nil
 }
 func (c *stampedeCache) Head(context.Context, string) (chatmodels.Page, bool, error) {
@@ -114,8 +114,8 @@ func (r *stampedeRepo) Chat(_ context.Context, ownerID, chatID string) (chatmode
 func (r *stampedeRepo) CreateChat(context.Context, string, string) (chatmodels.Chat, error) {
 	return chatmodels.Chat{}, nil
 }
-func (r *stampedeRepo) Chats(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
-	return nil, nil
+func (r *stampedeRepo) Chats(context.Context, chatrepo.ListChatsInput) ([]chatmodels.ChatSummary, string, error) {
+	return nil, "", nil
 }
 func (r *stampedeRepo) RenameChat(context.Context, string, string, string) (chatmodels.ChatSummary, error) {
 	return chatmodels.ChatSummary{}, nil

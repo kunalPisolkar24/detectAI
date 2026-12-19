@@ -15,3 +15,13 @@ type ChatSummary struct {
 	Title     string    `bson:"title"`
 	UpdatedAt time.Time `bson:"updated_at"`
 }
+
+type ChatListPage struct {
+	Chats      []ChatSummary `json:"chats"`
+	NextCursor string        `json:"next_cursor"`
+}
+
+type ListCursorKey struct {
+	T  time.Time `json:"t"`
+	ID string    `json:"i"`
+}

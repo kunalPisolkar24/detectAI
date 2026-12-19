@@ -109,7 +109,7 @@ func TestChatListRoundTrips(t *testing.T) {
 		{ID: uuid.NewString(), Title: "second", UpdatedAt: time.Date(2026, 1, 2, 2, 0, 0, 0, time.UTC)},
 	}
 
-	if err := entries.PutChatList(testContext(t), ownerID, chats); err != nil {
+	if err := entries.PutChatList(testContext(t), ownerID, chatmodels.ChatListPage{Chats: chats, NextCursor: "next-page"}); err != nil {
 		t.Fatalf("PutChatList: %v", err)
 	}
 
@@ -120,13 +120,16 @@ func TestChatListRoundTrips(t *testing.T) {
 	if !found {
 		t.Fatal("found = false, want the cached list")
 	}
-	if len(cached) != len(chats) {
-		t.Fatalf("cached list = %d chats, want %d", len(cached), len(chats))
+	if len(cached.Chats) != len(chats) {
+		t.Fatalf("cached list = %d chats, want %d", len(cached.Chats), len(chats))
 	}
-	for i, chat := range cached {
+	for i, chat := range cached.Chats {
 		if chat.ID != chats[i].ID || chat.Title != chats[i].Title {
 			t.Errorf("chat %d = %+v, want %+v", i, chat, chats[i])
 		}
+	}
+	if cached.NextCursor != "next-page" {
+		t.Errorf("next cursor = %q, want %q", cached.NextCursor, "next-page")
 	}
 }
 
@@ -134,7 +137,7 @@ func TestChatListRoundTripsAnEmptyList(t *testing.T) {
 	entries := newEntries(t)
 	ownerID := uuid.NewString()
 
-	if err := entries.PutChatList(testContext(t), ownerID, []chatmodels.ChatSummary{}); err != nil {
+	if err := entries.PutChatList(testContext(t), ownerID, chatmodels.ChatListPage{Chats: []chatmodels.ChatSummary{}}); err != nil {
 		t.Fatalf("PutChatList: %v", err)
 	}
 
@@ -145,8 +148,8 @@ func TestChatListRoundTripsAnEmptyList(t *testing.T) {
 	if !found {
 		t.Fatal("found = false, want the cached list")
 	}
-	if len(cached) != 0 {
-		t.Errorf("cached list = %d chats, want 0", len(cached))
+	if len(cached.Chats) != 0 {
+		t.Errorf("cached list = %d chats, want 0", len(cached.Chats))
 	}
 }
 
@@ -273,7 +276,7 @@ func TestInvalidateOwnerClearsTheList(t *testing.T) {
 	ownerID := uuid.NewString()
 	ctx := testContext(t)
 
-	if err := entries.PutChatList(ctx, ownerID, []chatmodels.ChatSummary{{ID: uuid.NewString(), Title: "first"}}); err != nil {
+	if err := entries.PutChatList(ctx, ownerID, chatmodels.ChatListPage{Chats: []chatmodels.ChatSummary{{ID: uuid.NewString(), Title: "first"}}}); err != nil {
 		t.Fatalf("PutChatList: %v", err)
 	}
 
@@ -299,7 +302,7 @@ func TestKeysCarryThePrefixAndTTL(t *testing.T) {
 	if err := entries.PutHead(ctx, chatID, chatmodels.Page{}); err != nil {
 		t.Fatalf("PutHead: %v", err)
 	}
-	if err := entries.PutChatList(ctx, ownerID, []chatmodels.ChatSummary{}); err != nil {
+	if err := entries.PutChatList(ctx, ownerID, chatmodels.ChatListPage{Chats: []chatmodels.ChatSummary{}}); err != nil {
 		t.Fatalf("PutChatList: %v", err)
 	}
 

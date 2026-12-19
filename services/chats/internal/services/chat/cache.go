@@ -57,18 +57,26 @@ func (s *ChatService) cachedChat(ctx context.Context, ownerID, chatID string) (c
 		})
 }
 
-func (s *ChatService) cachedList(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, error) {
+func (s *ChatService) cachedList(ctx context.Context, ownerID, cursor string, limit int) (chatmodels.ChatListPage, error) {
+	if cursor != "" {
+		chats, next, err := s.repo.Chats(ctx, chatrepo.ListChatsInput{OwnerID: ownerID, Cursor: cursor, Limit: limit})
+		if err != nil {
+			return chatmodels.ChatListPage{}, err
+		}
+		return chatmodels.ChatListPage{Chats: chats, NextCursor: next}, nil
+	}
 	return loadThrough(s, ctx, "chats", keys.OwnerChatsResource(ownerID),
-		func(ctx context.Context) ([]chatmodels.ChatSummary, bool, error) {
+		func(ctx context.Context) (chatmodels.ChatListPage, bool, error) {
 			return s.readListCache(ctx, ownerID, limit)
 		},
-		func(ctx context.Context) ([]chatmodels.ChatSummary, error) {
-			chats, err := s.repo.Chats(ctx, ownerID, chatmodels.DefaultChatsLimit)
+		func(ctx context.Context) (chatmodels.ChatListPage, error) {
+			chats, next, err := s.repo.Chats(ctx, chatrepo.ListChatsInput{OwnerID: ownerID, Limit: chatmodels.MaxChatsLimit + 1})
 			if err != nil {
-				return nil, err
+				return chatmodels.ChatListPage{}, err
 			}
-			s.putChatList(ctx, ownerID, chats)
-			return trimSummaries(chats, limit), nil
+			page := chatmodels.ChatListPage{Chats: chats, NextCursor: next}
+			s.putChatList(ctx, ownerID, page)
+			return trimListPage(page, limit)
 		})
 }
 
@@ -133,18 +141,19 @@ func (s *ChatService) clearMissing(ctx context.Context, ownerID, chatID string) 
 	})
 }
 
-func (s *ChatService) readListCache(ctx context.Context, ownerID string, limit int) ([]chatmodels.ChatSummary, bool, error) {
+func (s *ChatService) readListCache(ctx context.Context, ownerID string, limit int) (chatmodels.ChatListPage, bool, error) {
 	start := time.Now()
 	cached, found, err := s.cache.ChatList(ctx, ownerID)
 	s.recordCacheRead(observability.CacheOperationChatList, found, err, start)
 	if err != nil {
 		s.absorb(ctx, "chat list read", err)
-		return nil, false, nil
+		return chatmodels.ChatListPage{}, false, nil
 	}
 	if !found {
-		return nil, false, nil
+		return chatmodels.ChatListPage{}, false, nil
 	}
-	return trimSummaries(cached, limit), true, nil
+	page, err := trimListPage(cached, limit)
+	return page, true, err
 }
 
 func (s *ChatService) readHeadCache(ctx context.Context, chatID string, limit int) (chatmodels.Page, bool, error) {
@@ -190,9 +199,9 @@ func (s *ChatService) putChat(ctx context.Context, chat chatmodels.Chat) {
 	})
 }
 
-func (s *ChatService) putChatList(ctx context.Context, ownerID string, chats []chatmodels.ChatSummary) {
+func (s *ChatService) putChatList(ctx context.Context, ownerID string, page chatmodels.ChatListPage) {
 	s.cacheWrite(ctx, observability.CacheOperationPutChatList, "chat list write", func() error {
-		return s.cache.PutChatList(ctx, ownerID, chats)
+		return s.cache.PutChatList(ctx, ownerID, page)
 	})
 }
 
@@ -237,21 +246,42 @@ func (s *ChatService) absorb(ctx context.Context, op string, err error) {
 }
 
 func trimPage(chatID string, page chatmodels.Page, limit int) (chatmodels.Page, error) {
-	if limit <= 0 || limit >= len(page.Messages) {
-		return page, nil
-	}
-	messages := page.Messages[:limit]
-	last := messages[len(messages)-1]
-	cursor, err := chatmodels.EncodeCursor(chatID, last.CreatedAt, last.ID)
+	messages, cursor, trimmed, err := trimSlice(page.Messages, limit, func(message chatmodels.Message) (string, error) {
+		return chatmodels.EncodeCursor(chatID, message.CreatedAt, message.ID)
+	})
 	if err != nil {
 		return chatmodels.Page{}, err
+	}
+	if !trimmed {
+		return page, nil
 	}
 	return chatmodels.Page{Messages: messages, NextCursor: cursor}, nil
 }
 
-func trimSummaries(chats []chatmodels.ChatSummary, limit int) []chatmodels.ChatSummary {
-	if limit <= 0 || limit >= len(chats) {
-		return chats
+func trimListPage(page chatmodels.ChatListPage, limit int) (chatmodels.ChatListPage, error) {
+	chats, cursor, trimmed, err := trimSlice(page.Chats, limit, func(summary chatmodels.ChatSummary) (string, error) {
+		return chatmodels.EncodeListCursor(summary.UpdatedAt, summary.ID)
+	})
+	if err != nil {
+		return chatmodels.ChatListPage{}, err
 	}
-	return chats[:limit]
+	if !trimmed {
+		return page, nil
+	}
+	return chatmodels.ChatListPage{Chats: chats, NextCursor: cursor}, nil
+}
+
+// trimSlice cuts a cached page to limit and mints the next cursor from the
+// last kept row; an untrimmed page reports trimmed=false so the caller keeps
+// the page (and its stored cursor) as-is.
+func trimSlice[T any](items []T, limit int, mint func(T) (string, error)) ([]T, string, bool, error) {
+	if limit <= 0 || limit >= len(items) {
+		return items, "", false, nil
+	}
+	kept := items[:limit]
+	cursor, err := mint(kept[len(kept)-1])
+	if err != nil {
+		return nil, "", true, err
+	}
+	return kept, cursor, true, nil
 }

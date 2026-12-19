@@ -133,7 +133,7 @@ func (r *Mongo) chatHistory(ctx context.Context, in ChatHistoryInput) ([]chatmod
 		if err != nil || key.ChatID != in.ChatID {
 			return nil, "", models.ErrInvalidCursor
 		}
-		filter = keysetFilter(in.ChatID, key)
+		filter = keysetFilter(bson.M{"chat_id": in.ChatID}, "created_at", key.T, key.ID)
 	}
 
 	find, err := r.messages.Find(ctx, filter, options.Find().
@@ -148,17 +148,9 @@ func (r *Mongo) chatHistory(ctx context.Context, in ChatHistoryInput) ([]chatmod
 	if err := find.All(ctx, &messages); err != nil {
 		return nil, "", wrap("chat history", err)
 	}
-	if len(messages) <= limit {
-		return messages, "", nil
-	}
-
-	page := messages[:limit]
-	last := page[len(page)-1]
-	next, err := chatmodels.EncodeCursor(in.ChatID, last.CreatedAt, last.ID)
-	if err != nil {
-		return nil, "", err
-	}
-	return page, next, nil
+	return cutPage(messages, limit, func(message chatmodels.Message) (string, error) {
+		return chatmodels.EncodeCursor(in.ChatID, message.CreatedAt, message.ID)
+	})
 }
 
 // A miss means the id belongs elsewhere.

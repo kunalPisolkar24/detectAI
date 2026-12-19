@@ -19,14 +19,14 @@ No `user_id` in any request body. Probes, grpchealth, and reflection are unauthe
 |-----|---------|---------|
 | `CreateChat` | `Chat` | new chat; title derived from `initial_message` (validated as content, ≤ 100,000 runes; title trimmed to 200 runes) |
 | `GetChat` | `Chat` | meta + head page (`messages`, first 50) + `next_cursor` |
-| `ListChats` | `ListChatsResponse` | sidebar summaries, newest-first; `limit` default 50, cap 200 |
+| `ListChats` | `ListChatsResponse` | sidebar summaries, newest-first; `limit` default 50, cap 200; keyset cursor paging on `(updated_at, _id)` |
 | `RenameChat` | `ChatSummary` | title change; bumps `updated_at` |
 | `DeleteChat` | `google.protobuf.Empty` | chat first, then messages; re-delete succeeds |
 | `SaveUserMessage` | `Message` | insert-only; duplicate `message_id` replays the stored message |
 | `SaveAnalysisMessage` | `Message` | upsert on `message_id`; analysis state machine |
 | `GetChatHistory` | `GetChatHistoryResponse` | keyset pages, newest-first; `limit` default 50, cap 200 |
 
-Request fields (proto): `CreateChatRequest{initial_message}` · `GetChatRequest{chat_id}` · `ListChatsRequest{limit}` · `RenameChatRequest{chat_id, title}` · `DeleteChatRequest{chat_id}` · `SaveUserMessageRequest{chat_id, content, message_id?, created_at?}` · `SaveAnalysisMessageRequest{chat_id, message_id?, created_at?, state, model, source_message_id, error, analysis}` · `GetChatHistoryRequest{chat_id, cursor, limit}`. `?` = optional (server-generated / server-set when absent; `created_at` immutable after insert).
+Request fields (proto): `CreateChatRequest{initial_message}` · `GetChatRequest{chat_id}` · `ListChatsRequest{limit, cursor}` · `RenameChatRequest{chat_id, title}` · `DeleteChatRequest{chat_id}` · `SaveUserMessageRequest{chat_id, content, message_id?, created_at?}` · `SaveAnalysisMessageRequest{chat_id, message_id?, created_at?, state, model, source_message_id, error, analysis}` · `GetChatHistoryRequest{chat_id, cursor, limit}`. `?` = optional (server-generated / server-set when absent; `created_at` immutable after insert).
 
 ## Wire shapes
 
@@ -74,7 +74,10 @@ classDiagram
         +raw: Struct
     }
     class ChatSummary
-    class ListChatsResponse
+    class ListChatsResponse {
+        +chats: list
+        +next_cursor: string
+    }
     class GetChatHistoryResponse
     ChatService ..> Chat
     ChatService ..> Message
@@ -111,7 +114,7 @@ sequenceDiagram
 
 ## Pagination
 
-Keyset on `(created_at, _id)` descending. Empty cursor = first page; pass `next_cursor` back verbatim; empty `next_cursor` = end. Cursor is opaque base64 over `{chat_id, t, i}`; malformed or foreign-chat → `invalid_argument`. No `has_more` flag.
+Keyset on `(created_at, _id)` descending. Empty cursor = first page; pass `next_cursor` back verbatim; empty `next_cursor` = end. Cursor is opaque base64 over `{chat_id, t, i}`; malformed or foreign-chat → `invalid_argument`. No `has_more` flag. `ListChats` pages the same way on `(updated_at, _id)` descending: empty `cursor` = first page, empty `next_cursor` = end of the list, malformed cursor → `invalid_argument`. Its cursor carries only `{t, i}` — no owner binding — because every page is scoped by the caller's `user_id` filter, so a foreign cursor can only reposition within that caller's own list. Cursor decoding is strict in both directions: unknown fields, trailing payload, or the other RPC's cursor shape → `invalid_argument`.
 
 | Call (limit 3, m1…m10) | Returns |
 |------------------------|---------|

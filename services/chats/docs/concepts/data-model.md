@@ -158,7 +158,7 @@ classDiagram
         <<interface>>
         +CreateChat(ctx, chat)
         +Chat(ctx, owner, id)
-        +Chats(ctx, owner, limit)
+        +Chats(ctx, owner, cursor, limit)
         +RenameChat(ctx, owner, id, title)
         +DeleteChat(ctx, owner, id)
         +SaveUserMessage(ctx, msg)
@@ -189,7 +189,7 @@ classDiagram
     Mongo ..> ErrConflict
     Mongo ..> ErrUnavailable
     note for Mongo "every method threads ownerID - missing and not-yours collapse into ErrNotFound"
-    note for keysetFilter "created_at < t OR (created_at = t AND _id < id) - a foreign cursor is ErrInvalidCursor"
+    note for keysetFilter "created_at < t OR (created_at = t AND _id < id), built once for both pages (scope + time field) - a foreign-chat cursor is ErrInvalidCursor"
     note for ErrConflict "a non-identical write into a terminal analysis state"
     note for ErrUnavailable "driver network and timeout errors map here - the only 503-class fault"
 ```

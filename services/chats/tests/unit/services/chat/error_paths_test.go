@@ -140,18 +140,18 @@ func TestListCacheFaultsAndWriteFaultsAreAbsorbed(t *testing.T) {
 		entries := newFakeCache()
 		entries.readErr = errors.New("redis is down")
 		service := newService(&fakeRepository{}, entries)
-		if _, err := service.ListChats(ctx, "owner-1", 5); err != nil {
+		if _, err := service.ListChats(ctx, "owner-1", "", 5); err != nil {
 			t.Fatalf("ListChats: %v", err)
 		}
 	})
 
 	t.Run("a list repository fault propagates", func(t *testing.T) {
 		repo := &fakeRepository{}
-		repo.chats = func(context.Context, string, int) ([]chatmodels.ChatSummary, error) {
-			return nil, errRepository
+		repo.chats = func(context.Context, chatrepo.ListChatsInput) ([]chatmodels.ChatSummary, string, error) {
+			return nil, "", errRepository
 		}
 		service := newService(repo, newFakeCache())
-		if _, err := service.ListChats(ctx, "owner-1", 5); !errors.Is(err, errRepository) {
+		if _, err := service.ListChats(ctx, "owner-1", "", 5); !errors.Is(err, errRepository) {
 			t.Fatalf("err = %v, want the repository fault", err)
 		}
 	})
@@ -160,7 +160,7 @@ func TestListCacheFaultsAndWriteFaultsAreAbsorbed(t *testing.T) {
 		entries := newFakeCache()
 		entries.writeErr = errors.New("redis is down")
 		service := newService(&fakeRepository{}, entries)
-		if _, err := service.ListChats(ctx, "owner-1", 5); err != nil {
+		if _, err := service.ListChats(ctx, "owner-1", "", 5); err != nil {
 			t.Fatalf("ListChats: %v", err)
 		}
 	})
