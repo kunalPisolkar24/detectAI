@@ -327,6 +327,7 @@ export type ChatSummaryResponse = {
 
 export type ListChatsResponse = {
   chats?: ChatSummaryResponse[]
+  nextCursor?: string
 }
 
 export type SaveAnalysisMessageInput = {

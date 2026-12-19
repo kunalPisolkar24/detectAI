@@ -4,6 +4,7 @@ import type {
   MessageSubmission,
 } from "@/features/chat/interfaces"
 import type { AnalysisErrorKind } from "@/features/chat/types"
+import type { ChatSummary } from "@/lib/users/types"
 
 export type ExtractDocumentResponse = {
   text: string
@@ -12,6 +13,11 @@ export type ExtractDocumentResponse = {
 
 export type ChatHistoryPage = {
   messages: ChatMessage[]
+  nextCursor?: string
+}
+
+export type ChatListPage = {
+  chats: ChatSummary[]
   nextCursor?: string
 }
 

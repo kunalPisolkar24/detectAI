@@ -1,11 +1,12 @@
 "use client"
 
+import type { InfiniteData } from "@tanstack/react-query"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import type { ChatSummary } from "@/lib/users/types"
-
 import { renameChat } from "../services/rename-chat"
+import type { ChatListPage } from "../services/types"
 import { chatActionErrorMessage } from "../utils/chat-action-error"
+import { mapChatListPages } from "../utils/map-chat-list-pages"
 import type { UseRenameChatReturn } from "./interfaces"
 
 export function useRenameChat(): UseRenameChatReturn {
@@ -16,8 +17,10 @@ export function useRenameChat(): UseRenameChatReturn {
     mutationFn: (input: { chatId: string; title: string }) =>
       renameChat(queryClient, input.chatId, input.title),
     onSuccess: (summary) => {
-      queryClient.setQueryData<ChatSummary[]>(["chat-list"], (chats) =>
-        chats?.map((chat) => (chat.id === summary.id ? summary : chat)),
+      queryClient.setQueryData<InfiniteData<ChatListPage>>(["chat-list"], (data) =>
+        mapChatListPages(data, (chats) =>
+          chats.map((chat) => (chat.id === summary.id ? summary : chat)),
+        ),
       )
     },
   })

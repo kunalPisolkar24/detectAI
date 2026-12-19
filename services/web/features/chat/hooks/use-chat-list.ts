@@ -1,22 +1,48 @@
 "use client"
 
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCallback, useMemo } from "react"
+
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 
 import { listChats } from "../services/list-chats"
+import type { ChatListPage } from "../services/types"
 import type { UseChatListReturn } from "./interfaces"
 
 export function useChatList(): UseChatListReturn {
   const queryClient = useQueryClient()
 
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ["chat-list"],
-    queryFn: () => listChats(queryClient),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => listChats(queryClient, pageParam),
+    getNextPageParam: (lastPage: ChatListPage) => lastPage.nextCursor,
     staleTime: Infinity,
   })
 
+  const chats = useMemo(
+    () => (query.data ? query.data.pages.flatMap((page) => page.chats) : []),
+    [query.data],
+  )
+
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, refetch, isRefetching } = query
+  const loadOlder = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage()
+    }
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+  const refetchChats = useCallback(() => {
+    void refetch()
+  }, [refetch])
+
   return {
-    chats: query.data ?? [],
+    chats,
     isPending: query.isPending,
     loadError: query.error,
+    hasOlder: query.hasNextPage ?? false,
+    isLoadingOlder: query.isFetchingNextPage,
+    isLoadingOlderError: query.isFetchNextPageError,
+    loadOlder,
+    refetchChats,
+    isRefetchingChats: isRefetching,
   }
 }

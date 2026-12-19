@@ -27,6 +27,12 @@ export interface UseChatListReturn {
   chats: ChatSummary[]
   isPending: boolean
   loadError: Error | null
+  hasOlder: boolean
+  isLoadingOlder: boolean
+  isLoadingOlderError: boolean
+  loadOlder: () => void
+  refetchChats: () => void
+  isRefetchingChats: boolean
 }
 
 export interface RenameChatInput {

@@ -416,14 +416,20 @@ export async function getChatHistory(
   )
 }
 
-export async function listChats(sessionId: string, limit = 50): Promise<ChatSummary[]> {
+export async function listChats(
+  sessionId: string,
+  options?: { limit?: number; cursor?: string },
+): Promise<{ chats: ChatSummary[]; nextCursor: string }> {
   const response = await call<ListChatsResponse>(
     `${CHATS_PROCEDURES}/ListChats`,
-    { limit },
+    { limit: options?.limit ?? 50, cursor: options?.cursor ?? "" },
     { "X-Session-Id": sessionId },
   )
 
-  return (response.chats ?? []).map(toChatSummary).filter((chat) => chat.id.length > 0)
+  return {
+    chats: (response.chats ?? []).map(toChatSummary).filter((chat) => chat.id.length > 0),
+    nextCursor: response.nextCursor ?? "",
+  }
 }
 
 export async function renameChat(

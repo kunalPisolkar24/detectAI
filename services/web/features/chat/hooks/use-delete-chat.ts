@@ -1,11 +1,12 @@
 "use client"
 
+import type { InfiniteData } from "@tanstack/react-query"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import type { ChatSummary } from "@/lib/users/types"
-
 import { deleteChat } from "../services/delete-chat"
+import type { ChatListPage } from "../services/types"
 import { chatActionErrorMessage } from "../utils/chat-action-error"
+import { mapChatListPages } from "../utils/map-chat-list-pages"
 import type { UseDeleteChatReturn } from "./interfaces"
 
 export function useDeleteChat(): UseDeleteChatReturn {
@@ -15,8 +16,8 @@ export function useDeleteChat(): UseDeleteChatReturn {
     retry: false,
     mutationFn: (chatId: string) => deleteChat(queryClient, chatId),
     onSuccess: (_data, chatId) => {
-      queryClient.setQueryData<ChatSummary[]>(["chat-list"], (chats) =>
-        chats?.filter((chat) => chat.id !== chatId),
+      queryClient.setQueryData<InfiniteData<ChatListPage>>(["chat-list"], (data) =>
+        mapChatListPages(data, (chats) => chats.filter((chat) => chat.id !== chatId)),
       )
       queryClient.removeQueries({ queryKey: ["chat", chatId] })
     },

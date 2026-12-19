@@ -1,13 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query"
 
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
-import type { ChatSummary } from "@/lib/users/types"
 
-type ListChatsResponse = {
-  chats: ChatSummary[]
-}
+import type { ChatListPage } from "./types"
 
-export async function listChats(queryClient: QueryClient): Promise<ChatSummary[]> {
-  const response = await fetchAuthedJson<ListChatsResponse>("/api/chat", queryClient)
-  return response.chats
+export async function listChats(
+  queryClient: QueryClient,
+  cursor?: string,
+): Promise<ChatListPage> {
+  const params = cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""
+  const response = await fetchAuthedJson<ChatListPage>(`/api/chat${params}`, queryClient)
+  return { chats: response.chats, nextCursor: response.nextCursor || undefined }
 }
