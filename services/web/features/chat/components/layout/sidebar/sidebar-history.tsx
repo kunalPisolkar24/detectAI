@@ -1,6 +1,7 @@
 "use client"
 
 import { ErrorPill } from "@/components/ui/error-pill"
+import { CHAT_LIST_LOAD_ERROR_MESSAGE } from "@/features/chat/components/layout/constants"
 import { useSidebarHistory } from "@/features/chat/hooks/layout/sidebar/use-sidebar-history"
 
 import type { SidebarHistoryProps } from "./interfaces"
@@ -35,7 +36,7 @@ export function SidebarHistory({
           <SidebarHistorySkeleton />
         ) : history.loadError && history.chats.length === 0 ? (
           <ErrorPill onRetry={history.refetchChats} isRetrying={history.isRefetchingChats}>
-            Couldn’t load chats.
+            {CHAT_LIST_LOAD_ERROR_MESSAGE}
           </ErrorPill>
         ) : history.chats.length === 0 ? (
           <p className="px-3 py-1.5 text-sm text-muted-foreground">No chats yet</p>

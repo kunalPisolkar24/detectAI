@@ -3,10 +3,12 @@
 import type { InfiniteData } from "@tanstack/react-query"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { RENAME_CHAT_FAILED_MESSAGE } from "@/features/chat/hooks/constants"
+import {
+  RENAME_CHAT_FAILED_MESSAGE,
+  chatActionErrorMessage,
+} from "@/features/chat/hooks/actions/errors"
 import { renameChat } from "@/features/chat/services/chats/rename-chat"
 import type { ChatListPage } from "@/features/chat/services/chats/interfaces"
-import { chatActionErrorMessage } from "@/features/chat/utils/errors/chat-action-error"
 import { mapChatListPages } from "@/features/chat/utils/mappers/map-chat-list-pages"
 import type { UseRenameChatReturn } from "@/features/chat/hooks/actions/interfaces"
 

@@ -1,3 +1,9 @@
+export const DOCUMENT_UNAVAILABLE_MESSAGE =
+  "Document parsing is temporarily unavailable. Please try again later."
+
+export const ANALYSIS_UNAVAILABLE_MESSAGE =
+  "Analysis is temporarily unavailable. Please try again later."
+
 export function documentExtractionErrorMessage(status: number): string | null {
   switch (status) {
     case 400:

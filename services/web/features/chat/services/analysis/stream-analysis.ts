@@ -2,10 +2,10 @@ import type {
   AnalysisStreamEvent,
   StreamAnalysisInput,
 } from "@/features/chat/services/analysis/types"
+import { ANALYSIS_UNAVAILABLE_MESSAGE } from "@/features/chat/services/analysis/errors"
 import { parseAnalysisStreamEvent } from "@/features/chat/utils/analysis/parse-analysis-stream-event"
 
 const ANALYZE_STREAM_ENDPOINT = "/api/chat/analyze/stream"
-const UNAVAILABLE_MESSAGE = "Analysis is temporarily unavailable. Please try again later."
 
 export async function* streamAnalysis(
   submission: StreamAnalysisInput,
@@ -27,7 +27,7 @@ export async function* streamAnalysis(
     })
   } catch (error) {
     if (signal.aborted) throw error
-    throw new Error(UNAVAILABLE_MESSAGE)
+    throw new Error(ANALYSIS_UNAVAILABLE_MESSAGE)
   }
 
   if (!response.ok) {
@@ -38,12 +38,12 @@ export async function* streamAnalysis(
       "error" in payload &&
       typeof payload.error === "string"
         ? payload.error
-        : UNAVAILABLE_MESSAGE
+        : ANALYSIS_UNAVAILABLE_MESSAGE
     throw new Error(message)
   }
 
   if (!response.body) {
-    throw new Error(UNAVAILABLE_MESSAGE)
+    throw new Error(ANALYSIS_UNAVAILABLE_MESSAGE)
   }
 
   const reader = response.body.getReader()

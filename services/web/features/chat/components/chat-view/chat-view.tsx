@@ -1,7 +1,7 @@
 "use client"
 
 import { useChatSession } from "@/features/chat/hooks/conversation/use-chat-session"
-import { chatLoadErrorMessage } from "@/features/chat/utils/errors/chat-load-error"
+import { chatLoadErrorMessage } from "@/features/chat/components/chat-view/errors"
 
 import { ChatEmptyState } from "../chat-empty-state"
 import { MessageList } from "../message-list"

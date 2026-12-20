@@ -16,6 +16,7 @@ Skill bullets: checkable rules only, no rationale or narration.
 - `features/<feature>/services/` — IO only: API/SDK calls, polling, handler registries.
 - `features/<feature>/utils/` — pure helpers. Side-effect helper only when shared by 2+ hooks. Pure formatting/derivations → `utils/<group>/`; stateful derivations → hooks.
 - `interfaces.ts` — interfaces only. `types.ts` — type aliases only. Colocated with owning group; layer root only for cross-group shared.
+- `errors.ts` — error resolvers + fallback messages. Colocated with owning group; layer root only for cross-group shared.
 - `constants.ts` — shared/cross-file constants. Single-file private constants stay local.
 - `app/` — route composition + metadata only. Client boundary low, inside the feature.
 

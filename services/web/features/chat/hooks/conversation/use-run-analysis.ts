@@ -4,7 +4,7 @@ import { useCallback } from "react"
 
 import { useQueryClient } from "@tanstack/react-query"
 
-import { STREAM_FAILED_MESSAGE } from "@/features/chat/hooks/constants"
+import { STREAM_FAILED_MESSAGE, isAbortError } from "@/features/chat/hooks/conversation/errors"
 import type {
   UseRunAnalysisOptions,
   UseRunAnalysisReturn,
@@ -14,7 +14,6 @@ import {
   applyAnalysisEvent,
   failAnalysisMessage,
 } from "@/features/chat/utils/analysis/apply-analysis-event"
-import { isAbortError } from "@/features/chat/utils/errors/is-abort-error"
 
 export function useRunAnalysis({
   run,

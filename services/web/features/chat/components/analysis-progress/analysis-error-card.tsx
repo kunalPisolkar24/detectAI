@@ -11,7 +11,7 @@ import { IconTile } from "@/components/ui/icon-tile"
 import { UPGRADE_ROUTE } from "@/features/chat/constants"
 import { PanelHairline } from "@/features/chat/components/panel-hairline"
 
-import { ERROR_CARD_CONFIG } from "./constants"
+import { ANALYSIS_ERROR_FALLBACK_MESSAGE, ERROR_CARD_CONFIG } from "./constants"
 import type { AnalysisErrorCardProps } from "./interfaces"
 
 export const AnalysisErrorCard = memo(function AnalysisErrorCard({
@@ -42,7 +42,7 @@ export const AnalysisErrorCard = memo(function AnalysisErrorCard({
             </span>
           </div>
           <p className="text-sm text-muted-foreground">
-            {error ?? "This analysis did not complete."}
+            {error ?? ANALYSIS_ERROR_FALLBACK_MESSAGE}
           </p>
           {isUsageLimit ? (
             <Button asChild variant="glass" size="sm" className="w-fit">

@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useRef, useState } from "react"
 import type { ChangeEvent } from "react"
 
-import { EXTRACTION_FAILED_MESSAGE } from "@/features/chat/hooks/constants"
+import { EXTRACTION_FAILED_MESSAGE } from "@/features/chat/hooks/message-input/errors"
 import type {
   UseDocumentExtractionOptions,
   UseDocumentExtractionReturn,

@@ -1,10 +1,10 @@
+import {
+  DOCUMENT_UNAVAILABLE_MESSAGE,
+  documentExtractionErrorMessage,
+} from "@/features/chat/services/analysis/errors"
 import type { ExtractDocumentResponse } from "@/features/chat/services/analysis/interfaces"
-import { documentExtractionErrorMessage } from "@/features/chat/utils/errors/document-extraction-error"
 
 const EXTRACT_DOCUMENT_ENDPOINT = "/api/chat/extract"
-
-const UNAVAILABLE_MESSAGE =
-  "Document parsing is temporarily unavailable. Please try again later."
 
 export async function extractDocument(file: File): Promise<ExtractDocumentResponse> {
   const formData = new FormData()
@@ -17,7 +17,7 @@ export async function extractDocument(file: File): Promise<ExtractDocumentRespon
       body: formData,
     })
   } catch {
-    throw new Error(UNAVAILABLE_MESSAGE)
+    throw new Error(DOCUMENT_UNAVAILABLE_MESSAGE)
   }
 
   const payload: unknown = await response.json().catch(() => null)
@@ -29,7 +29,7 @@ export async function extractDocument(file: File): Promise<ExtractDocumentRespon
       "error" in payload &&
       typeof payload.error === "string"
         ? payload.error
-        : (documentExtractionErrorMessage(response.status) ?? UNAVAILABLE_MESSAGE)
+        : (documentExtractionErrorMessage(response.status) ?? DOCUMENT_UNAVAILABLE_MESSAGE)
     throw new Error(message)
   }
 
@@ -39,7 +39,7 @@ export async function extractDocument(file: File): Promise<ExtractDocumentRespon
     !("text" in payload) ||
     typeof payload.text !== "string"
   ) {
-    throw new Error(UNAVAILABLE_MESSAGE)
+    throw new Error(DOCUMENT_UNAVAILABLE_MESSAGE)
   }
 
   return {
