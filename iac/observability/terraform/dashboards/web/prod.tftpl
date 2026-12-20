@@ -56,7 +56,7 @@
           }
         },
         {
-          "title": "Users service p95",
+          "title": "API p95 latency",
           "layout": {
             "column": 7,
             "row": 1,
@@ -70,21 +70,13 @@
             "nrqlQueries": [
               {
                 "accountId": "${account_id}",
-                "query": "FROM Metric SELECT percentile(users_service_call_duration_seconds, 95) AS `p95 s` WHERE deployment.environment = '${environment}' AND service.name = 'web'"
+                "query": "FROM Span SELECT percentile(duration.ms, 95) AS `p95 ms` WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND `http.route` LIKE '/api/%'"
               }
-            ],
-            "thresholds": {
-              "alert": {
-                "value": 2
-              },
-              "warning": {
-                "value": 1
-              }
-            }
+            ]
           }
         },
         {
-          "title": "Analysis p95",
+          "title": "All-ops p99 latency",
           "layout": {
             "column": 10,
             "row": 1,
@@ -98,26 +90,18 @@
             "nrqlQueries": [
               {
                 "accountId": "${account_id}",
-                "query": "FROM Metric SELECT percentile(analysis_duration_seconds, 95) AS `p95 s` WHERE deployment.environment = '${environment}' AND service.name = 'web'"
+                "query": "FROM Span SELECT percentile(duration.ms, 99) AS `p99 ms` WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server'"
               }
-            ],
-            "thresholds": {
-              "alert": {
-                "value": 30
-              },
-              "warning": {
-                "value": 15
-              }
-            }
+            ]
           }
         },
         {
-          "title": "Latency p50/p95/p99 by route",
+          "title": "Latency p50/p95/p99 - Chat/analysis APIs",
           "layout": {
             "column": 1,
             "row": 2,
             "height": 3,
-            "width": 12
+            "width": 6
           },
           "visualization": {
             "id": "viz.area"
@@ -129,7 +113,7 @@
             "nrqlQueries": [
               {
                 "accountId": "${account_id}",
-                "query": "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' FACET http.route TIMESERIES AUTO LIMIT 10"
+                "query": "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND `http.route` LIKE '/api/chat%' FACET http.route TIMESERIES AUTO LIMIT 10"
               }
             ],
             "yAxisLeft": {
@@ -144,7 +128,39 @@
           }
         },
         {
-          "title": "Request rate by path",
+          "title": "Latency p50/p95/p99 - Auth/session APIs",
+          "layout": {
+            "column": 7,
+            "row": 2,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": "${account_id}",
+                "query": "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/auth/%' OR `http.route` LIKE '/api/session%') FACET http.route TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Latency p50/p95/p99 - Accounts APIs",
           "layout": {
             "column": 1,
             "row": 3,
@@ -155,10 +171,238 @@
             "id": "viz.area"
           },
           "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
             "nrqlQueries": [
               {
                 "accountId": "${account_id}",
-                "query": "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' FACET http.route TIMESERIES AUTO LIMIT 10"
+                "query": "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` = '/api/me' OR `http.route` = '/api/usage' OR `http.route` LIKE '/api/linked-accounts%') FACET http.route TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Latency p50/p95/p99 - Billing APIs",
+          "layout": {
+            "column": 7,
+            "row": 3,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": "${account_id}",
+                "query": "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/subscription%' OR `http.route` LIKE '/api/transactions%' OR `http.route` = '/api/payment-methods') FACET http.route TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Latency p50/p95/p99 - Pages",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "height": 3,
+            "width": 12
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "legend": {
+              "enabled": true
+            },
+            "nrqlQueries": [
+              {
+                "accountId": "${account_id}",
+                "query": "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND `http.route` NOT LIKE '/api/%' FACET http.route TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "yAxisLeft": {
+              "zero": true
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Request rate by path - Chat/analysis APIs",
+          "layout": {
+            "column": 1,
+            "row": 5,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": "${account_id}",
+                "query": "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND `http.route` LIKE '/api/chat%' FACET http.route TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "legend": {
+              "enabled": true
+            },
+            "yAxisLeft": {
+              "zero": true,
+              "min": 0
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Request rate by path - Auth/session APIs",
+          "layout": {
+            "column": 7,
+            "row": 5,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": "${account_id}",
+                "query": "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/auth/%' OR `http.route` LIKE '/api/session%') FACET http.route TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "legend": {
+              "enabled": true
+            },
+            "yAxisLeft": {
+              "zero": true,
+              "min": 0
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Request rate by path - Accounts APIs",
+          "layout": {
+            "column": 1,
+            "row": 6,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": "${account_id}",
+                "query": "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` = '/api/me' OR `http.route` = '/api/usage' OR `http.route` LIKE '/api/linked-accounts%') FACET http.route TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "legend": {
+              "enabled": true
+            },
+            "yAxisLeft": {
+              "zero": true,
+              "min": 0
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Request rate by path - Billing APIs",
+          "layout": {
+            "column": 7,
+            "row": 6,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": "${account_id}",
+                "query": "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/subscription%' OR `http.route` LIKE '/api/transactions%' OR `http.route` = '/api/payment-methods') FACET http.route TIMESERIES AUTO LIMIT 10"
+              }
+            ],
+            "legend": {
+              "enabled": true
+            },
+            "yAxisLeft": {
+              "zero": true,
+              "min": 0
+            },
+            "chartStyles": {
+              "lineInterpolation": "smooth",
+              "gradient": {
+                "enabled": true
+              }
+            }
+          }
+        },
+        {
+          "title": "Request rate by path - Pages",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "height": 3,
+            "width": 6
+          },
+          "visualization": {
+            "id": "viz.area"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountId": "${account_id}",
+                "query": "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND `http.route` NOT LIKE '/api/%' FACET http.route TIMESERIES AUTO LIMIT 10"
               }
             ],
             "legend": {
@@ -180,7 +424,7 @@
           "title": "Responses by status code",
           "layout": {
             "column": 7,
-            "row": 3,
+            "row": 7,
             "height": 3,
             "width": 6
           },
@@ -213,276 +457,12 @@
           }
         },
         {
-          "title": "Spark inference latency",
-          "layout": {
-            "column": 1,
-            "row": 4,
-            "height": 3,
-            "width": 6
-          },
-          "visualization": {
-            "id": "viz.area"
-          },
-          "rawConfiguration": {
-            "legend": {
-              "enabled": true
-            },
-            "nrqlQueries": [
-              {
-                "accountId": "${account_id}",
-                "query": "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' AND model = 'spark' TIMESERIES AUTO"
-              }
-            ],
-            "yAxisLeft": {
-              "zero": true
-            },
-            "chartStyles": {
-              "lineInterpolation": "smooth",
-              "gradient": {
-                "enabled": true
-              }
-            }
-          }
-        },
-        {
-          "title": "Flare inference latency",
-          "layout": {
-            "column": 7,
-            "row": 4,
-            "height": 3,
-            "width": 6
-          },
-          "visualization": {
-            "id": "viz.area"
-          },
-          "rawConfiguration": {
-            "legend": {
-              "enabled": true
-            },
-            "nrqlQueries": [
-              {
-                "accountId": "${account_id}",
-                "query": "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' AND model = 'flare' TIMESERIES AUTO"
-              }
-            ],
-            "yAxisLeft": {
-              "zero": true
-            },
-            "chartStyles": {
-              "lineInterpolation": "smooth",
-              "gradient": {
-                "enabled": true
-              }
-            }
-          }
-        },
-        {
-          "title": "Users service calls/min by procedure",
-          "layout": {
-            "column": 1,
-            "row": 5,
-            "height": 3,
-            "width": 6
-          },
-          "visualization": {
-            "id": "viz.area"
-          },
-          "rawConfiguration": {
-            "legend": {
-              "enabled": true
-            },
-            "nrqlQueries": [
-              {
-                "accountId": "${account_id}",
-                "query": "FROM Metric SELECT rate(sum(users_service_calls_total), 1 minute) AS `calls/min` WHERE deployment.environment = '${environment}' AND service.name = 'web' FACET procedure TIMESERIES AUTO LIMIT 12"
-              }
-            ],
-            "yAxisLeft": {
-              "zero": true
-            },
-            "chartStyles": {
-              "lineInterpolation": "smooth",
-              "gradient": {
-                "enabled": true
-              }
-            }
-          }
-        },
-        {
-          "title": "Users service calls by status",
-          "layout": {
-            "column": 7,
-            "row": 5,
-            "height": 3,
-            "width": 6
-          },
-          "visualization": {
-            "id": "viz.stacked-bar"
-          },
-          "rawConfiguration": {
-            "legend": {
-              "enabled": true
-            },
-            "nrqlQueries": [
-              {
-                "accountId": "${account_id}",
-                "query": "FROM Metric SELECT rate(sum(users_service_calls_total), 1 minute) AS `calls/min` WHERE deployment.environment = '${environment}' AND service.name = 'web' FACET status TIMESERIES AUTO LIMIT 4"
-              }
-            ],
-            "yAxisLeft": {
-              "zero": true,
-              "min": 0
-            },
-            "chartStyles": {
-              "gradient": {
-                "enabled": true
-              },
-              "seriesOrder": "original",
-              "stacked": {
-                "enabled": true
-              }
-            }
-          }
-        },
-        {
-          "title": "Users service latency by procedure",
-          "layout": {
-            "column": 1,
-            "row": 6,
-            "height": 3,
-            "width": 6
-          },
-          "visualization": {
-            "id": "viz.area"
-          },
-          "rawConfiguration": {
-            "legend": {
-              "enabled": true
-            },
-            "nrqlQueries": [
-              {
-                "accountId": "${account_id}",
-                "query": "FROM Metric SELECT percentile(users_service_call_duration_seconds, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' FACET procedure TIMESERIES AUTO LIMIT 10"
-              }
-            ],
-            "yAxisLeft": {
-              "zero": true
-            },
-            "chartStyles": {
-              "lineInterpolation": "smooth",
-              "gradient": {
-                "enabled": true
-              }
-            }
-          }
-        },
-        {
-          "title": "Document parser latency p50/p95/p99",
-          "layout": {
-            "column": 7,
-            "row": 6,
-            "height": 3,
-            "width": 6
-          },
-          "visualization": {
-            "id": "viz.area"
-          },
-          "rawConfiguration": {
-            "legend": {
-              "enabled": true
-            },
-            "nrqlQueries": [
-              {
-                "accountId": "${account_id}",
-                "query": "FROM Metric SELECT percentile(document_parser_duration_seconds, 50, 95, 99) WHERE deployment.environment = '${environment}' AND service.name = 'web' TIMESERIES AUTO"
-              }
-            ],
-            "yAxisLeft": {
-              "zero": true
-            },
-            "chartStyles": {
-              "lineInterpolation": "smooth",
-              "gradient": {
-                "enabled": true
-              }
-            }
-          }
-        },
-        {
-          "title": "Auth failures by reason",
-          "layout": {
-            "column": 1,
-            "row": 7,
-            "height": 3,
-            "width": 6
-          },
-          "visualization": {
-            "id": "viz.stacked-bar"
-          },
-          "rawConfiguration": {
-            "legend": {
-              "enabled": true
-            },
-            "nrqlQueries": [
-              {
-                "accountId": "${account_id}",
-                "query": "FROM Metric SELECT rate(sum(auth_failures_total), 1 minute) AS `failures/min` WHERE deployment.environment = '${environment}' AND service.name = 'web' FACET reason TIMESERIES AUTO LIMIT 10"
-              }
-            ],
-            "yAxisLeft": {
-              "zero": true,
-              "min": 0
-            },
-            "chartStyles": {
-              "gradient": {
-                "enabled": true
-              },
-              "seriesOrder": "original",
-              "stacked": {
-                "enabled": true
-              }
-            }
-          }
-        },
-        {
-          "title": "Auth denials (401/403)",
-          "layout": {
-            "column": 7,
-            "row": 7,
-            "height": 3,
-            "width": 6
-          },
-          "visualization": {
-            "id": "viz.area"
-          },
-          "rawConfiguration": {
-            "legend": {
-              "enabled": true
-            },
-            "nrqlQueries": [
-              {
-                "accountId": "${account_id}",
-                "query": "FROM Span SELECT rate(count(*), 1 minute) AS `denials/min` WHERE deployment.environment = '${environment}' AND service.name = 'web' AND span.kind = 'server' AND http.status_code IN (401, 403) FACET http.route TIMESERIES AUTO LIMIT 10"
-              }
-            ],
-            "yAxisLeft": {
-              "zero": true
-            },
-            "chartStyles": {
-              "lineInterpolation": "smooth",
-              "gradient": {
-                "enabled": true
-              }
-            }
-          }
-        },
-        {
           "title": "Slowest paths",
           "layout": {
             "column": 1,
             "row": 8,
             "height": 3,
-            "width": 6
+            "width": 12
           },
           "visualization": {
             "id": "viz.table"
@@ -502,10 +482,10 @@
         {
           "title": "Service versions reporting",
           "layout": {
-            "column": 7,
-            "row": 8,
+            "column": 1,
+            "row": 9,
             "height": 3,
-            "width": 6
+            "width": 12
           },
           "visualization": {
             "id": "viz.table"

@@ -22,15 +22,10 @@ Is the app up, fast and mostly 2xx — and if not, is it web, the users service,
 
 | Panel | What it tells you |
 |-------|-------------------|
-| Requests/min · Server error % · Users service p95 · Analysis p95 | The gauge row: throughput, error share, and the two downstream latencies that dominate user-perceived time |
-| Latency p50/p95/p99 by route | Where the slow tail sits, route by route |
-| Request rate by path · Responses by status code | Which routes carry the traffic, and the 2xx/4xx/5xx split |
-| Spark inference latency · Flare inference latency | AI calls (`analysis_duration_seconds`), split into **two panels** because Spark (TF-IDF) sits roughly an order of magnitude under Flare (BERT) — a shared axis would flatten Flare's line |
-| Users service calls/min by procedure · Users service calls by status | Every downstream RPC by procedure, and its success/error split |
-| Users service latency by procedure | Which users-service RPC has the bad tail |
-| Document parser latency p50/p95/p99 | Upload/extraction latency |
-| Auth failures by reason · Auth denials (401/403) | `auth_failures_total` by reason (`service_unavailable` = users service down, distinct from users mistyping passwords) and rejections upstream of business logic |
-| Slowest paths · Service versions reporting | The ranked worst routes, and which web version served the traffic |
+| Requests/min · Server error % · API p95 latency · All-ops p99 latency | The gauge row: throughput, error share, the p95 across API routes only, and the p99 across all routes |
+| Latency p50/p95/p99 by route group (Chat/analysis APIs · Auth/session APIs · Accounts APIs · Billing APIs · Pages) | Where the slow tail sits, route by route within each path group, so groups do not share an axis |
+| Request rate by path by route group (same five groups) · Responses by status code | Which groups and routes carry the traffic, and the 2xx/4xx/5xx split |
+| Slowest paths · Service versions reporting | Full-width tables: the ranked worst routes, and which web version served the traffic |
 
 ## Logs — the paper trail
 

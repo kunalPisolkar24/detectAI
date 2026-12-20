@@ -181,55 +181,90 @@ run "boards_render" {
     error_message = "Every dev twin panel title must end with \" (dev)\"."
   }
 
-  # The AI inference panels are split per model on purpose: one faceted chart
-  # put Flare and Spark on the same axis, where Spark's scale hid Flare's
-  # latency. Each panel must stay, and each must filter on its own model.
+  # The web board groups its latency and request-rate panels by path group
+  # (chat/analysis, auth/session, accounts, billing, pages) instead of one
+  # mixed chart per metric. Each grouped panel must stay, and each must
+  # filter on its own path group.
   assert {
     condition = (
       [for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Web"]).widgets : w.title] ==
       [
         "Requests/min",
         "Server error %",
-        "Users service p95",
-        "Analysis p95",
-        "Latency p50/p95/p99 by route",
-        "Request rate by path",
+        "API p95 latency",
+        "All-ops p99 latency",
+        "Latency p50/p95/p99 - Chat/analysis APIs",
+        "Latency p50/p95/p99 - Auth/session APIs",
+        "Latency p50/p95/p99 - Accounts APIs",
+        "Latency p50/p95/p99 - Billing APIs",
+        "Latency p50/p95/p99 - Pages",
+        "Request rate by path - Chat/analysis APIs",
+        "Request rate by path - Auth/session APIs",
+        "Request rate by path - Accounts APIs",
+        "Request rate by path - Billing APIs",
+        "Request rate by path - Pages",
         "Responses by status code",
-        "Spark inference latency",
-        "Flare inference latency",
-        "Users service calls/min by procedure",
-        "Users service calls by status",
-        "Users service latency by procedure",
-        "Document parser latency p50/p95/p99",
-        "Auth failures by reason",
-        "Auth denials (401/403)",
         "Slowest paths",
         "Service versions reporting",
       ]
     )
-    error_message = "Web board Web page must keep the split Spark/Flare inference panels."
+    error_message = "Web board Web page must keep the grouped latency and request-rate panels."
   }
 
   assert {
     condition = (
-      [for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Web"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "inference latency")] ==
+      [for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Web"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "Latency p50/p95/p99")] ==
       [
-        "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND model = 'spark' TIMESERIES AUTO",
-        "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND model = 'flare' TIMESERIES AUTO",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND `http.route` LIKE '/api/chat%' FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/auth/%' OR `http.route` LIKE '/api/session%') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` = '/api/me' OR `http.route` = '/api/usage' OR `http.route` LIKE '/api/linked-accounts%') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/subscription%' OR `http.route` LIKE '/api/transactions%' OR `http.route` = '/api/payment-methods') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND `http.route` NOT LIKE '/api/%' FACET http.route TIMESERIES AUTO LIMIT 10",
       ]
     )
-    error_message = "The prod Spark and Flare panels must each filter on their own model."
+    error_message = "The prod grouped latency panels must each filter on their own path group."
   }
 
   assert {
     condition = (
-      [for w in one([for p in jsondecode(module.dashboards.boards["web-dev"].json).pages : p if p.name == "Web"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "inference latency")] ==
+      [for w in one([for p in jsondecode(module.dashboards.boards["web-dev"].json).pages : p if p.name == "Web"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "Latency p50/p95/p99")] ==
       [
-        "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND model = 'spark' TIMESERIES AUTO",
-        "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND model = 'flare' TIMESERIES AUTO",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND `http.route` LIKE '/api/chat%' FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/auth/%' OR `http.route` LIKE '/api/session%') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` = '/api/me' OR `http.route` = '/api/usage' OR `http.route` LIKE '/api/linked-accounts%') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/subscription%' OR `http.route` LIKE '/api/transactions%' OR `http.route` = '/api/payment-methods') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT percentile(duration.ms, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND `http.route` NOT LIKE '/api/%' FACET http.route TIMESERIES AUTO LIMIT 10",
       ]
     )
-    error_message = "The dev twin's Spark and Flare panels must filter the dev data."
+    error_message = "The dev twin's grouped latency panels must filter the dev data."
+  }
+
+  assert {
+    condition = (
+      [for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Web"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "Request rate by path")] ==
+      [
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND `http.route` LIKE '/api/chat%' FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/auth/%' OR `http.route` LIKE '/api/session%') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` = '/api/me' OR `http.route` = '/api/usage' OR `http.route` LIKE '/api/linked-accounts%') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/subscription%' OR `http.route` LIKE '/api/transactions%' OR `http.route` = '/api/payment-methods') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'prod' AND service.name = 'web' AND span.kind = 'server' AND `http.route` NOT LIKE '/api/%' FACET http.route TIMESERIES AUTO LIMIT 10",
+      ]
+    )
+    error_message = "The prod grouped request-rate panels must each filter on their own path group."
+  }
+
+  assert {
+    condition = (
+      [for w in one([for p in jsondecode(module.dashboards.boards["web-dev"].json).pages : p if p.name == "Web"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "Request rate by path")] ==
+      [
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND `http.route` LIKE '/api/chat%' FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/auth/%' OR `http.route` LIKE '/api/session%') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` = '/api/me' OR `http.route` = '/api/usage' OR `http.route` LIKE '/api/linked-accounts%') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND (`http.route` LIKE '/api/subscription%' OR `http.route` LIKE '/api/transactions%' OR `http.route` = '/api/payment-methods') FACET http.route TIMESERIES AUTO LIMIT 10",
+        "FROM Span SELECT rate(count(*), 1 minute) AS `rpm` WHERE deployment.environment = 'dev' AND service.name = 'web' AND span.kind = 'server' AND `http.route` NOT LIKE '/api/%' FACET http.route TIMESERIES AUTO LIMIT 10",
+      ]
+    )
+    error_message = "The dev twin's grouped request-rate panels must filter the dev data."
   }
 
   # Log tables need the full width to fit a message column, and the two chart
