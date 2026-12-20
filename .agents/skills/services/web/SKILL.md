@@ -10,7 +10,8 @@ Skill bullets: checkable rules only, no rationale or narration.
 ## Placement
 
 - `features/<feature>/components/` — feature UI. Props-only = presentational.
-- `features/<feature>/hooks/` — React hooks (queries, mutations, lifecycle, orchestration). Domain subfolders past ~8 hooks.
+- `features/<feature>/hooks/` — React hooks (queries, mutations, lifecycle, orchestration).
+- Layer root: cross-group shared only. Subfolder at ≥4 files per surface; mirror component groups where 1:1.
 - Shared callback aliases → `hooks/types.ts`; per-hook options/returns → `hooks/interfaces.ts`.
 - `features/<feature>/services/` — IO only: API/SDK calls, polling, handler registries.
 - `features/<feature>/utils/` — pure helpers. Side-effect helper only when shared by 2+ hooks.

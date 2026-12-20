@@ -5,10 +5,10 @@ import { useCallback, useState } from "react"
 import { useTheme } from "next-themes"
 
 import type { UseUserMenuOptions, UseUserMenuReturn } from "@/features/chat/hooks/interfaces"
-import { useLogoutAction } from "@/features/chat/hooks/layout/use-logout-action"
-import { useMenuNavigation } from "@/features/chat/hooks/layout/use-menu-navigation"
-import { useUpgradeEligibility } from "@/features/chat/hooks/layout/use-upgrade-eligibility"
-import { useUserIdentity } from "@/features/chat/hooks/layout/use-user-identity"
+import { useLogoutAction } from "@/features/chat/hooks/layout/user-menu/use-logout-action"
+import { useMenuNavigation } from "@/features/chat/hooks/layout/user-menu/use-menu-navigation"
+import { useUpgradeEligibility } from "@/features/chat/hooks/layout/user-menu/use-upgrade-eligibility"
+import { useUserIdentity } from "@/features/chat/hooks/layout/user-menu/use-user-identity"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 export function useUserMenu(options?: UseUserMenuOptions): UseUserMenuReturn {

@@ -7,7 +7,7 @@ import type {
   UseRetryMessageReturn,
 } from "@/features/chat/hooks/interfaces"
 import { createRunningAssistantMessage } from "@/features/chat/utils/analysis/apply-analysis-event"
-import { findRetrySubmission } from "@/features/chat/utils/find-retry-submission"
+import { findRetrySubmission } from "@/features/chat/utils/chat/find-retry-submission"
 
 export function useRetryMessage({
   isRunning,

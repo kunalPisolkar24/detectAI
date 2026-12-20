@@ -2,7 +2,7 @@
 
 import { m } from "framer-motion"
 
-import { useSidebar } from "@/features/chat/hooks/layout/use-sidebar"
+import { useSidebar } from "@/features/chat/hooks/layout/sidebar/use-sidebar"
 
 import { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_OPEN_WIDTH } from "../constants"
 import { ChatActionDialogs } from "../chat-action-dialogs"

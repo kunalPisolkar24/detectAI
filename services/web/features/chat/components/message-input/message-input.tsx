@@ -1,7 +1,7 @@
 "use client"
 
 import { MAX_TEXT_LENGTH } from "@/features/chat/constants"
-import { useMessageInput } from "@/features/chat/hooks/input/use-message-input"
+import { useMessageInput } from "@/features/chat/hooks/message-input/use-message-input"
 
 import { ACCEPTED_FILE_TYPES, INPUT_PLACEHOLDER } from "./constants"
 import { AttachmentButton } from "./attachment-button"

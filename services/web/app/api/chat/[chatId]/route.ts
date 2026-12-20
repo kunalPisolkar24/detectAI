@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 import { toChatMessage } from "@/features/chat/utils/mappers/to-chat-message"
-import { toValidChatTitle } from "@/features/chat/utils/chat-title"
+import { toValidChatTitle } from "@/features/chat/utils/chat/chat-title"
 import { deleteChat, getChatHistory, renameChat } from "@/lib/users/client"
 import { UsersServiceError } from "@/lib/users/errors"
 import { withAuth } from "@/lib/users/session"

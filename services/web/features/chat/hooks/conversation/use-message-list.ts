@@ -8,7 +8,7 @@ import type {
   UseMessageListReturn,
 } from "@/features/chat/hooks/interfaces"
 import { useLoadOlderSentinel } from "@/features/chat/hooks/use-load-older-sentinel"
-import { buildMessageContentById } from "@/features/chat/utils/message-content-by-id"
+import { buildMessageContentById } from "@/features/chat/utils/chat/message-content-by-id"
 
 export function useMessageList({
   messages,

@@ -1,6 +1,6 @@
 "use client"
 
-import { useUserMenu } from "@/features/chat/hooks/layout/use-user-menu"
+import { useUserMenu } from "@/features/chat/hooks/layout/user-menu/use-user-menu"
 
 import type { UserMenuProps } from "../interfaces"
 import { UserMenuDrawer } from "./user-menu-drawer"

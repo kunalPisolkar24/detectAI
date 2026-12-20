@@ -10,7 +10,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import { useMobileSidebar } from "@/features/chat/hooks/layout/use-mobile-sidebar"
+import { useMobileSidebar } from "@/features/chat/hooks/layout/sidebar/use-mobile-sidebar"
 
 import { ChatActionDialogs } from "../chat-action-dialogs"
 import { SidebarActions } from "./sidebar-actions"

@@ -7,7 +7,7 @@ import type {
   UseRenameChatDialogOptions,
   UseRenameChatDialogReturn,
 } from "@/features/chat/hooks/interfaces"
-import { toValidChatTitle } from "@/features/chat/utils/chat-title"
+import { toValidChatTitle } from "@/features/chat/utils/chat/chat-title"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 export function useRenameChatDialog({

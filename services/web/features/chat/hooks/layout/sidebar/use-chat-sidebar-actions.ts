@@ -5,7 +5,7 @@ import type {
   UseChatSidebarActionsOptions,
   UseChatSidebarActionsReturn,
 } from "@/features/chat/hooks/interfaces"
-import { useOpenNewChat } from "@/features/chat/hooks/layout/use-open-new-chat"
+import { useOpenNewChat } from "@/features/chat/hooks/layout/sidebar/use-open-new-chat"
 
 export function useChatSidebarActions(
   options?: UseChatSidebarActionsOptions,

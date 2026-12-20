@@ -9,7 +9,7 @@ import type {
   UseConfirmDeleteChatOptions,
   UseConfirmDeleteChatReturn,
 } from "@/features/chat/hooks/interfaces"
-import { isActiveChatRoute } from "@/features/chat/utils/chat-route"
+import { isActiveChatRoute } from "@/features/chat/utils/chat/chat-route"
 
 export function useConfirmDeleteChat({
   actionTarget,

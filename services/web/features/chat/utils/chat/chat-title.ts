@@ -1,4 +1,4 @@
-import { MAX_CHAT_TITLE_LENGTH } from "../constants"
+import { MAX_CHAT_TITLE_LENGTH } from "../../constants"
 
 export function toValidChatTitle(title: string): string | null {
   const trimmed = title.trim()

@@ -6,9 +6,9 @@ import type {
   UseSidebarHistoryOptions,
   UseSidebarHistoryReturn,
 } from "@/features/chat/hooks/interfaces"
-import { useChatList } from "@/features/chat/hooks/layout/use-chat-list"
+import { useChatList } from "@/features/chat/hooks/layout/sidebar/use-chat-list"
 import { useLoadOlderSentinel } from "@/features/chat/hooks/use-load-older-sentinel"
-import { isActiveChatRoute } from "@/features/chat/utils/chat-route"
+import { isActiveChatRoute } from "@/features/chat/utils/chat/chat-route"
 
 export function useSidebarHistory(
   options?: UseSidebarHistoryOptions,

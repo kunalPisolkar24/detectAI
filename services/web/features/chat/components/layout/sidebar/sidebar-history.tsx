@@ -1,7 +1,7 @@
 "use client"
 
 import { ErrorPill } from "@/components/ui/error-pill"
-import { useSidebarHistory } from "@/features/chat/hooks/layout/use-sidebar-history"
+import { useSidebarHistory } from "@/features/chat/hooks/layout/sidebar/use-sidebar-history"
 
 import type { SidebarHistoryProps } from "../interfaces"
 import { SidebarHistoryList } from "./sidebar-history-list"

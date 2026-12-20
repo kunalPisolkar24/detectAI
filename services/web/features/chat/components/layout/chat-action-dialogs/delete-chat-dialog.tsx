@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/drawer"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { displayTitle } from "@/features/chat/utils/display-title"
+import { displayTitle } from "@/features/chat/utils/chat/display-title"
 
 import type { DeleteChatDialogProps } from "../interfaces"
 import { DialogError } from "./dialog-error"

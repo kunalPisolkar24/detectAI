@@ -10,7 +10,7 @@ import type {
   UseSubmitMessageReturn,
 } from "@/features/chat/hooks/interfaces"
 import { createRunningAssistantMessage } from "@/features/chat/utils/analysis/apply-analysis-event"
-import { chatRoute } from "@/features/chat/utils/chat-route"
+import { chatRoute } from "@/features/chat/utils/chat/chat-route"
 
 export function useSubmitMessage({
   isRunning,

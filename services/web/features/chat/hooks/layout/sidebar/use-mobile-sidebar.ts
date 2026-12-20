@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react"
 
 import type { UseMobileSidebarReturn } from "@/features/chat/hooks/interfaces"
-import { useChatSidebarActions } from "@/features/chat/hooks/layout/use-chat-sidebar-actions"
+import { useChatSidebarActions } from "@/features/chat/hooks/layout/sidebar/use-chat-sidebar-actions"
 import type { ChatSummary } from "@/lib/users/types"
 
 export function useMobileSidebar(): UseMobileSidebarReturn {

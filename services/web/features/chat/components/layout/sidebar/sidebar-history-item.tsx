@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 
-import { chatRoute } from "@/features/chat/utils/chat-route"
+import { chatRoute } from "@/features/chat/utils/chat/chat-route"
 import { cn } from "@/lib/utils"
 
 import { SidebarHistoryItemMenu } from "./sidebar-history-item-menu"
