@@ -1,14 +1,17 @@
 ---
 name: web
-description: DetectAI's web — Next.js frontend, BFF, auth, UI (services/web). Use when working anywhere in that tree — features, components, hooks, services, types/constants placement, or app routes. Reference implementation: features/upgrade.
+description: DetectAI's web — Next.js frontend, BFF, auth, UI (services/web). Use when working anywhere in that tree — features, components, hooks, services, types/constants placement, or app routes. Reference implementations: features/upgrade (service composition), features/chat (component facades).
 ---
 
 # Web
 
+Skill bullets: checkable rules only, no rationale or narration.
+
 ## Placement
 
 - `features/<feature>/components/` — feature UI. Props-only = presentational.
-- `features/<feature>/hooks/` — React hooks (queries, mutations, lifecycle, orchestration).
+- `features/<feature>/hooks/` — React hooks (queries, mutations, lifecycle, orchestration). Domain subfolders past ~8 hooks.
+- Shared callback aliases → `hooks/types.ts`; per-hook options/returns → `hooks/interfaces.ts`.
 - `features/<feature>/services/` — IO only: API/SDK calls, polling, handler registries.
 - `features/<feature>/utils/` — pure helpers. Side-effect helper only when shared by 2+ hooks.
 - `interfaces.ts` — interfaces only. `types.ts` — type aliases only. Per layer: feature root, `components/`, `hooks/`, `services/`.
@@ -17,14 +20,24 @@ description: DetectAI's web — Next.js frontend, BFF, auth, UI (services/web). 
 
 ## Hooks
 
-- Generally one custom hook per `.tsx` file; that hook composes the leaves.
-- Extract a custom hook when a component has >2–3 states, >1 `useEffect`, or multiple coordinated hooks. Below that, keep hooks inline.
-- Large hook → single-responsibility leaf hooks + thin facade/composer. Facade keeps the original API.
-- Composer hooks own cross-hook orchestration (router, queries, mutations). Leaves own one query, effect, subscription, or action each.
-- Presentational components may own local UI state (and its hook) below the threshold; never server state or domain side effects.
+- At most one feature hook per component. >1 → facade hook in `hooks/`.
+- Exempt: single trivial library hook (`useReducedMotion`, `useIsMobile`).
+- Parent owns the hook; passes its return as one prop. Children props-only.
+- Extract at >2–3 states, >1 effect, coordinated hooks, or derived render decisions. Else inline.
+- Presentational: local UI state below threshold allowed. Never server state or domain effects.
+- Leaf: one derivation — query, mutation, stream, state-mirror, cache-write, navigation, presentation. 1 state + 1 query allowed for one derived value.
+- Facade: original API, cross-leaf state/effects, all wiring.
+- Leaves take callbacks/refs/flags only; imports point down (facade → leaf), never up.
+- Cross-leaf state in composer. Stable callbacks only, no inline arrows to children.
+- Post-`await` reads via refs.
+- Deps on destructured mutation fields, not mutation objects.
+- Shared composer only for identical leaf sets at 2+ surfaces.
+- Variants dedupe via flag; preserve asymmetries.
+- Stop: trivial wrappers, 1-effect glue (composer), genericized explicit leaves.
 
 ## Components
 
+- Presentational components receive derived handlers/booleans, not raw status to re-derive.
 - Extract repeated shell/loading/error markup as feature-local components.
 - Reuse existing components (e.g. landing `PricingPlans`) instead of duplicating UI per feature.
 - Promote to `components/common/` only for a stable cross-feature abstraction — not merely for having two callers.
@@ -33,4 +46,5 @@ description: DetectAI's web — Next.js frontend, BFF, auth, UI (services/web). 
 
 - Delete zero-consumer code (grep types/constants/helpers); ignore `slop/`.
 - Cross-feature reuse stays in the owning feature; update imports, don't relocate shared code during a feature-scoped refactor.
+- Refactor evidence: `git diff --stat` untouched consumers. Smoke async flows touched.
 - Verify: `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm build`. No test script exists in `services/web`.
