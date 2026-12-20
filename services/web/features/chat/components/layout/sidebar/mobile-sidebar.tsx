@@ -1,7 +1,5 @@
 "use client"
 
-import { useState } from "react"
-
 import { CircleFadingPlus, Menu } from "lucide-react"
 
 import { BrandLogo } from "@/components/ui/brand-logo"
@@ -12,8 +10,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import { useChatActions } from "@/features/chat/hooks/actions/use-chat-actions"
-import { useOpenNewChat } from "@/features/chat/hooks/layout/use-open-new-chat"
+import { useMobileSidebar } from "@/features/chat/hooks/layout/use-mobile-sidebar"
 
 import { ChatActionDialogs } from "../chat-action-dialogs"
 import { SidebarActions } from "./sidebar-actions"
@@ -22,9 +19,8 @@ import { SidebarHeader } from "./sidebar-header"
 import { SidebarHistory } from "./sidebar-history"
 
 export function MobileSidebar() {
-  const [open, setOpen] = useState(false)
-  const chatActions = useChatActions({ onNavigate: () => setOpen(false) })
-  const openNewChat = useOpenNewChat({ onNavigate: () => setOpen(false) })
+  const { open, setOpen, close, chatActions, openNewChat, handleRenameRequest } =
+    useMobileSidebar()
 
   return (
     <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between border-b border-border bg-background px-4 md:hidden">
@@ -47,14 +43,11 @@ export function MobileSidebar() {
             <SidebarActions onNewChat={openNewChat} />
           </div>
           <SidebarHistory
-            onNavigate={() => setOpen(false)}
-            onRenameRequest={(chat) => {
-              setOpen(false)
-              chatActions.openRename(chat)
-            }}
+            onNavigate={close}
+            onRenameRequest={handleRenameRequest}
             onDeleteRequest={chatActions.openDelete}
           />
-          <SidebarFooter onNavigate={() => setOpen(false)} />
+          <SidebarFooter onNavigate={close} />
         </SheetContent>
       </Sheet>
 

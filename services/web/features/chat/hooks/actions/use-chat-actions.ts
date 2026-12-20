@@ -2,33 +2,38 @@
 
 import { useCallback, useState } from "react"
 
-import { usePathname, useRouter } from "next/navigation"
-
-import { CHAT_ROUTE } from "@/features/chat/constants"
 import type {
   ChatActionTarget,
   UseChatActionsOptions,
   UseChatActionsReturn,
 } from "@/features/chat/hooks/interfaces"
-import { isActiveChatRoute } from "@/features/chat/utils/chat-route"
 import type { ChatSummary } from "@/lib/users/types"
+import { useConfirmDeleteChat } from "./use-confirm-delete-chat"
 import { useDeleteChat } from "./use-delete-chat"
 import { useRenameChat } from "./use-rename-chat"
 
 export function useChatActions(
   options?: UseChatActionsOptions,
 ): UseChatActionsReturn {
-  const pathname = usePathname()
-  const router = useRouter()
-  const rename = useRenameChat()
-  const deletion = useDeleteChat()
+  const {
+    renameChat,
+    isPending: renamePending,
+    errorMessage: renameErrorMessage,
+    reset: resetRename,
+  } = useRenameChat()
+  const {
+    deleteChat,
+    isPending: deletePending,
+    errorMessage: deleteErrorMessage,
+    reset: resetDelete,
+  } = useDeleteChat()
   const [actionTarget, setActionTarget] = useState<ChatActionTarget | null>(null)
 
   const closeDialogs = useCallback(() => {
     setActionTarget(null)
-    rename.reset()
-    deletion.reset()
-  }, [rename, deletion])
+    resetRename()
+    resetDelete()
+  }, [resetRename, resetDelete])
 
   const openRename = useCallback((chat: ChatSummary) => {
     setActionTarget({ chat, kind: "rename" })
@@ -44,36 +49,22 @@ export function useChatActions(
 
       void (async () => {
         try {
-          await rename.renameChat({ chatId: actionTarget.chat.id, title })
+          await renameChat({ chatId: actionTarget.chat.id, title })
           closeDialogs()
         } catch {
           // The leaf hook owns the error message; the dialog stays open to show it.
         }
       })()
     },
-    [actionTarget, rename, closeDialogs],
+    [actionTarget, renameChat, closeDialogs],
   )
 
-  const confirmDelete = useCallback(() => {
-    if (actionTarget?.kind !== "delete") return
-
-    const chatId = actionTarget.chat.id
-    const wasActive = isActiveChatRoute(pathname, chatId)
-
-    void (async () => {
-      try {
-        await deletion.deleteChat(chatId)
-      } catch {
-        return
-      }
-
-      closeDialogs()
-      if (wasActive) {
-        options?.onNavigate?.()
-        router.replace(CHAT_ROUTE)
-      }
-    })()
-  }, [actionTarget, deletion, closeDialogs, options, pathname, router])
+  const { confirmDelete } = useConfirmDeleteChat({
+    actionTarget,
+    deleteChat,
+    closeDialogs,
+    onNavigate: options?.onNavigate,
+  })
 
   return {
     actionTarget,
@@ -82,9 +73,9 @@ export function useChatActions(
     closeDialogs,
     submitRename,
     confirmDelete,
-    renamePending: rename.isPending,
-    renameErrorMessage: rename.errorMessage,
-    deletePending: deletion.isPending,
-    deleteErrorMessage: deletion.errorMessage,
+    renamePending,
+    renameErrorMessage,
+    deletePending,
+    deleteErrorMessage,
   }
 }

@@ -1,7 +1,20 @@
-import type { ChangeEvent, Dispatch, KeyboardEvent, RefObject, SetStateAction } from "react"
+import type {
+  ChangeEvent,
+  Dispatch,
+  FormEvent,
+  KeyboardEvent,
+  RefObject,
+  SetStateAction,
+} from "react"
 
 import type { ChatMessage, MessageSubmission } from "@/features/chat/interfaces"
-import type { ChatActionKind } from "@/features/chat/hooks/types"
+import type { ChatModel } from "@/features/chat/types"
+import type {
+  ChatActionKind,
+  OpenNewChatHandler,
+  RunAnalysisFor,
+  UpdateChatMessage,
+} from "@/features/chat/hooks/types"
 import type { AnalysisStreamEvent, StreamAnalysisInput } from "@/features/chat/services/types"
 import type { ChatSummary } from "@/lib/users/types"
 
@@ -17,6 +30,56 @@ export interface UseAnalysisStreamReturn {
     onEvent: (event: AnalysisStreamEvent) => void
   ) => Promise<boolean>
   cancel: () => void
+}
+
+export interface UseConversationMessagesReturn {
+  messages: ChatMessage[]
+  localMessagesRef: RefObject<ChatMessage[]>
+  appendMessages: (newMessages: ChatMessage[]) => void
+  updateMessage: UpdateChatMessage
+  seedChat: (chatId: string, messages: ChatMessage[]) => void
+  resetLocalMessages: () => void
+  isPending: boolean
+  loadError: Error | null
+  hasOlder: boolean
+  isLoadingOlder: boolean
+  loadOlder: () => void
+}
+
+export interface UseRunAnalysisOptions {
+  run: UseAnalysisStreamReturn["run"]
+  updateMessage: UpdateChatMessage
+  acceptChatId: (chatId: string) => void
+}
+
+export interface UseRunAnalysisReturn {
+  runFor: RunAnalysisFor
+}
+
+export interface UseSubmitMessageOptions {
+  isRunning: boolean
+  effectiveChatId?: string
+  acceptedChatIdRef: RefObject<string | undefined>
+  localMessagesRef: RefObject<ChatMessage[]>
+  appendMessages: (newMessages: ChatMessage[]) => void
+  seedChat: (chatId: string, messages: ChatMessage[]) => void
+  runFor: RunAnalysisFor
+}
+
+export interface UseSubmitMessageReturn {
+  submit: (submission: MessageSubmission) => void
+}
+
+export interface UseRetryMessageOptions {
+  isRunning: boolean
+  messages: ChatMessage[]
+  effectiveChatId?: string
+  updateMessage: UpdateChatMessage
+  runFor: RunAnalysisFor
+}
+
+export interface UseRetryMessageReturn {
+  retry: (messageId: string) => void
 }
 
 export interface UseChatSessionOptions {
@@ -83,6 +146,17 @@ export interface UseDeleteChatReturn {
 export interface ChatActionTarget {
   chat: ChatSummary
   kind: ChatActionKind
+}
+
+export interface UseConfirmDeleteChatOptions {
+  actionTarget: ChatActionTarget | null
+  deleteChat: (chatId: string) => Promise<void>
+  closeDialogs: () => void
+  onNavigate?: () => void
+}
+
+export interface UseConfirmDeleteChatReturn {
+  confirmDelete: () => void
 }
 
 export interface UseChatActionsOptions {
@@ -179,6 +253,102 @@ export interface UseSidebarHistoryReturn {
   isRefetchingChats: boolean
   activeChatId: string | null
   sentinelRef: RefObject<HTMLDivElement | null>
+}
+
+export interface UseChatSidebarActionsOptions {
+  onNavigate?: () => void
+}
+
+export interface UseChatSidebarActionsReturn {
+  chatActions: UseChatActionsReturn
+  openNewChat: OpenNewChatHandler
+}
+
+export interface UseSidebarReturn {
+  isOpen: boolean
+  collapsed: boolean
+  toggle: () => void
+  chatActions: UseChatActionsReturn
+  openNewChat: OpenNewChatHandler
+}
+
+export interface UseMobileSidebarReturn {
+  open: boolean
+  setOpen: Dispatch<SetStateAction<boolean>>
+  close: () => void
+  chatActions: UseChatActionsReturn
+  openNewChat: OpenNewChatHandler
+  handleRenameRequest: (chat: ChatSummary) => void
+}
+
+export interface UseRenameChatDialogOptions {
+  chat: ChatSummary
+  isPending: boolean
+  onClose: () => void
+  onSubmit: (title: string) => void
+}
+
+export interface UseRenameChatDialogReturn {
+  isMobile: boolean
+  draftTitle: string
+  titleCount: number
+  canSubmit: boolean
+  handleTitleChange: (event: ChangeEvent<HTMLInputElement>) => void
+  handleSubmit: (event: FormEvent<HTMLFormElement>) => void
+  handleOpenChange: (open: boolean) => void
+}
+
+export interface UseMessageListOptions {
+  messages: ChatMessage[]
+  onRetry?: (messageId: string) => void
+  isAnalyzing?: boolean
+  hasOlder?: boolean
+  isLoadingOlder?: boolean
+  onLoadOlder?: () => void
+}
+
+export interface UseMessageListReturn {
+  sentinelRef: RefObject<HTMLDivElement | null>
+  sourceTextFor: (sourceMessageId?: string) => string | undefined
+  retryHandlerFor: (message: ChatMessage) => (() => void) | undefined
+}
+
+export interface UseModelSelectionReturn {
+  isFlareSelected: boolean
+  toggleFlare: () => void
+  canUseFlare: boolean
+  model: ChatModel
+}
+
+export interface UseUserIdentityReturn {
+  userName: string
+  userEmail: string
+  userImage?: string
+  avatarAltName: string
+  tooltipLabel: string
+  initials: string
+  isAuthenticated: boolean
+}
+
+export interface UseLogoutActionReturn {
+  signOut: () => void
+  logoutPending: boolean
+}
+
+export interface UseUpgradeEligibilityReturn {
+  showUpgrade: boolean
+}
+
+export interface UseMenuNavigationOptions {
+  onNavigate?: () => void
+  closeDrawer: () => void
+}
+
+export interface UseMenuNavigationReturn {
+  navigate: (path: string) => void
+  navigateFromDrawer: (path: string) => void
+  selectUpgrade: () => void
+  selectUpgradeFromDrawer: () => void
 }
 
 export interface UseUserMenuOptions {

@@ -1,12 +1,8 @@
 "use client"
 
-import { useEffect } from "react"
-
 import { m } from "framer-motion"
 
-import { useChatActions } from "@/features/chat/hooks/actions/use-chat-actions"
-import { useOpenNewChat } from "@/features/chat/hooks/layout/use-open-new-chat"
-import { useSidebarStore } from "@/features/chat/stores/sidebar-store"
+import { useSidebar } from "@/features/chat/hooks/layout/use-sidebar"
 
 import { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_OPEN_WIDTH } from "../constants"
 import { ChatActionDialogs } from "../chat-action-dialogs"
@@ -17,14 +13,7 @@ import { SidebarHeader } from "./sidebar-header"
 import { SidebarHistory } from "./sidebar-history"
 
 export function Sidebar() {
-  const isOpen = useSidebarStore((state) => state.isOpen)
-  const toggle = useSidebarStore((state) => state.toggle)
-  const chatActions = useChatActions()
-  const openNewChat = useOpenNewChat()
-
-  useEffect(() => {
-    void useSidebarStore.persist.rehydrate()
-  }, [])
+  const { isOpen, collapsed, toggle, chatActions, openNewChat } = useSidebar()
 
   return (
     <>
@@ -34,10 +23,10 @@ export function Sidebar() {
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
         className="relative z-30 hidden h-full min-h-0 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex"
       >
-        <SidebarHeader collapsed={!isOpen} onToggle={toggle} />
+        <SidebarHeader collapsed={collapsed} onToggle={toggle} />
 
         <div className="px-3 py-2">
-          <SidebarActions collapsed={!isOpen} onNewChat={openNewChat} />
+          <SidebarActions collapsed={collapsed} onNewChat={openNewChat} />
         </div>
 
         {!isOpen ? (
@@ -47,11 +36,11 @@ export function Sidebar() {
         ) : null}
 
         <SidebarHistory
-          collapsed={!isOpen}
+          collapsed={collapsed}
           onRenameRequest={chatActions.openRename}
           onDeleteRequest={chatActions.openDelete}
         />
-        <SidebarFooter collapsed={!isOpen} />
+        <SidebarFooter collapsed={collapsed} />
       </m.aside>
 
       <ChatActionDialogs actions={chatActions} />

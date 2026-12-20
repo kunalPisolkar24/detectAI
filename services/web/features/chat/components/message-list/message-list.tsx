@@ -1,7 +1,5 @@
 "use client"
 
-import { useMemo } from "react"
-
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -11,8 +9,7 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller"
 import { LoadingOlderRow } from "@/features/chat/components/loading-older-row"
-import { useLoadOlderSentinel } from "@/features/chat/hooks/use-load-older-sentinel"
-import { buildMessageContentById } from "@/features/chat/utils/message-content-by-id"
+import { useMessageList } from "@/features/chat/hooks/conversation/use-message-list"
 
 import { SCROLL_PREVIOUS_ITEM_PEEK } from "./constants"
 import type { MessageListProps } from "./interfaces"
@@ -26,11 +23,14 @@ export function MessageList({
   isLoadingOlder = false,
   onLoadOlder,
 }: MessageListProps) {
-  const sentinelRef = useLoadOlderSentinel({
-    enabled: hasOlder && !isLoadingOlder,
+  const { sentinelRef, sourceTextFor, retryHandlerFor } = useMessageList({
+    messages,
+    onRetry,
+    isAnalyzing,
+    hasOlder,
+    isLoadingOlder,
     onLoadOlder,
   })
-  const contentById = useMemo(() => buildMessageContentById(messages), [messages])
   return (
     <MessageScrollerProvider
       autoScroll
@@ -50,17 +50,8 @@ export function MessageList({
               >
                 <MessageItem
                   message={message}
-                  sourceText={
-                    message.sourceMessageId
-                      ? contentById.get(message.sourceMessageId)
-                      : undefined
-                  }
-                  onRetry={
-                    onRetry &&
-                    (message.status === "failed" || message.status === "cancelled")
-                      ? () => onRetry(message.id)
-                      : undefined
-                  }
+                  sourceText={sourceTextFor(message.sourceMessageId)}
+                  onRetry={retryHandlerFor(message)}
                   isRetryDisabled={isAnalyzing}
                 />
               </MessageScrollerItem>

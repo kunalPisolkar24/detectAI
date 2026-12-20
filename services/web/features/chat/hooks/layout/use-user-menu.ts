@@ -1,81 +1,48 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useState } from "react"
 
-import { useSession } from "next-auth/react"
 import { useTheme } from "next-themes"
-import { useRouter } from "next/navigation"
 
-import { useLogout } from "@/features/settings/hooks/use-logout"
-import { useUsage } from "@/features/settings/hooks/use-usage"
-import { initialsFor } from "@/features/settings/utils/profile/initials-for"
+import type { UseUserMenuOptions, UseUserMenuReturn } from "@/features/chat/hooks/interfaces"
+import { useLogoutAction } from "@/features/chat/hooks/layout/use-logout-action"
+import { useMenuNavigation } from "@/features/chat/hooks/layout/use-menu-navigation"
+import { useUpgradeEligibility } from "@/features/chat/hooks/layout/use-upgrade-eligibility"
+import { useUserIdentity } from "@/features/chat/hooks/layout/use-user-identity"
 import { useIsMobile } from "@/hooks/use-mobile"
 
-import { UPGRADE_ROUTE } from "@/features/chat/constants"
-import type { UseUserMenuOptions, UseUserMenuReturn } from "@/features/chat/hooks/interfaces"
-
 export function useUserMenu(options?: UseUserMenuOptions): UseUserMenuReturn {
-  const { data: session, status } = useSession()
+  const identity = useUserIdentity()
   const { setTheme, resolvedTheme } = useTheme()
-  const router = useRouter()
-  const { logout, isPending } = useLogout()
-  const { usage } = useUsage()
+  const logoutAction = useLogoutAction()
+  const { showUpgrade } = useUpgradeEligibility()
   const isMobile = useIsMobile()
   const [drawerOpen, setDrawerOpen] = useState(false)
 
-  const user = session?.user
-  const isAuthenticated = status === "authenticated" && Boolean(user)
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+  const navigation = useMenuNavigation({ onNavigate: options?.onNavigate, closeDrawer })
+
   const isDark = resolvedTheme === "dark"
 
-  function navigate(path: string) {
-    router.push(path)
-  }
-
-  function navigateFromDrawer(path: string) {
-    setDrawerOpen(false)
-    options?.onNavigate?.()
-    router.push(path)
-  }
-
-  function signOut() {
-    logout()
-  }
-
   function signOutFromDrawer() {
-    setDrawerOpen(false)
-    logout()
-  }
-
-  function selectUpgrade() {
-    router.push(UPGRADE_ROUTE)
-  }
-
-  function selectUpgradeFromDrawer() {
-    setDrawerOpen(false)
-    options?.onNavigate?.()
-    router.push(UPGRADE_ROUTE)
+    closeDrawer()
+    logoutAction.signOut()
   }
 
   return {
-    userName: user?.name ?? "Guest",
-    userEmail: user?.email ?? "Not signed in",
-    userImage: user?.image ?? undefined,
-    avatarAltName: user?.name ?? "User",
-    tooltipLabel: user?.name ?? "Account",
-    initials: initialsFor(user?.name ?? ""),
-    isAuthenticated,
+    ...identity,
     isDark,
     isMobile: Boolean(isMobile),
     drawerOpen,
     setDrawerOpen,
-    showUpgrade: Boolean(usage && !usage.premium),
-    logoutPending: isPending,
+    showUpgrade,
+    logoutPending: logoutAction.logoutPending,
     toggleTheme: () => setTheme(isDark ? "light" : "dark"),
-    navigate,
-    navigateFromDrawer,
-    signOut,
+    navigate: navigation.navigate,
+    navigateFromDrawer: navigation.navigateFromDrawer,
+    signOut: logoutAction.signOut,
     signOutFromDrawer,
-    selectUpgrade,
-    selectUpgradeFromDrawer,
+    selectUpgrade: navigation.selectUpgrade,
+    selectUpgradeFromDrawer: navigation.selectUpgradeFromDrawer,
   }
 }

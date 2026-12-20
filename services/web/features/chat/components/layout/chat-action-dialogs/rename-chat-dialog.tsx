@@ -1,7 +1,6 @@
 "use client"
 
-import { useState } from "react"
-import type { CSSProperties, FormEvent } from "react"
+import type { CSSProperties } from "react"
 
 import { Save } from "lucide-react"
 
@@ -26,8 +25,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { MAX_CHAT_TITLE_LENGTH } from "@/features/chat/constants"
-import { toValidChatTitle } from "@/features/chat/utils/chat-title"
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useRenameChatDialog } from "@/features/chat/hooks/actions/use-rename-chat-dialog"
 import { RENAME_CHAT_TITLE_INPUT_MAX_LENGTH } from "../constants"
 import type { RenameChatDialogProps } from "../interfaces"
 import { DialogError } from "./dialog-error"
@@ -39,20 +37,15 @@ export function RenameChatDialog({
   onClose,
   onSubmit,
 }: RenameChatDialogProps) {
-  const isMobile = useIsMobile()
-  const [draftTitle, setDraftTitle] = useState(chat.title)
-
-  const validTitle = toValidChatTitle(draftTitle)
-  const canSubmit = validTitle !== null && validTitle !== chat.title && !isPending
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (canSubmit) onSubmit(validTitle)
-  }
-
-  function handleOpenChange(open: boolean) {
-    if (!open && !isPending) onClose()
-  }
+  const {
+    isMobile,
+    draftTitle,
+    titleCount,
+    canSubmit,
+    handleTitleChange,
+    handleSubmit,
+    handleOpenChange,
+  } = useRenameChatDialog({ chat, isPending, onClose, onSubmit })
 
   const titleField = (
     <div className={isMobile ? "grid gap-2 px-6" : "grid gap-2"}>
@@ -60,7 +53,7 @@ export function RenameChatDialog({
       <Input
         id="rename-chat-title"
         value={draftTitle}
-        onChange={(event) => setDraftTitle(event.target.value)}
+        onChange={handleTitleChange}
         onFocus={(event) => event.target.select()}
         autoFocus
         disabled={isPending}
@@ -68,12 +61,12 @@ export function RenameChatDialog({
         aria-describedby="rename-chat-title-hint"
       />
       <p id="rename-chat-title-hint" className="text-xs text-muted-foreground">
-        {[...draftTitle.trim()].length}/{MAX_CHAT_TITLE_LENGTH}
+        {titleCount}/{MAX_CHAT_TITLE_LENGTH}
       </p>
     </div>
   )
 
-  const error = <DialogError message={errorMessage} isMobile={Boolean(isMobile)} />
+  const error = <DialogError message={errorMessage} isMobile={isMobile} />
 
   const footerButtons = (
     <>

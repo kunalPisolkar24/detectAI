@@ -1,21 +1,17 @@
 import { useCallback, useRef, useState } from "react"
 import type { ChangeEvent, KeyboardEvent } from "react"
 
-import { useUsage } from "@/features/settings/hooks/use-usage"
-
-import type { ChatModel } from "@/features/chat/types"
-
 import { MAX_TEXT_LENGTH, MIN_TEXT_LENGTH } from "@/features/chat/constants"
 import type { UseMessageInputOptions, UseMessageInputReturn } from "@/features/chat/hooks/interfaces"
 import { useDocumentExtraction } from "./use-document-extraction"
+import { useModelSelection } from "./use-model-selection"
 import { useTextareaAutosize } from "./use-textarea-autosize"
 
 export function useMessageInput(
   options?: UseMessageInputOptions
 ): UseMessageInputReturn {
   const [value, setValue] = useState("")
-  const [isFlareSelected, setIsFlareSelected] = useState(false)
-  const { usage } = useUsage()
+  const modelSelection = useModelSelection()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useTextareaAutosize(textareaRef, value)
@@ -32,12 +28,6 @@ export function useMessageInput(
   const canSubmit =
     value.length >= MIN_TEXT_LENGTH && !extraction.isExtracting && !options?.isAnalyzing
 
-  const canUseFlare = usage?.premium ?? false
-
-  function toggleFlare() {
-    setIsFlareSelected((current) => !current)
-  }
-
   function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
     extraction.clearError()
     setValue(event.target.value)
@@ -46,8 +36,7 @@ export function useMessageInput(
   function handleSubmit() {
     if (!canSubmit) return
 
-    const model: ChatModel = isFlareSelected && canUseFlare ? "flare" : "spark"
-    options?.onSubmit?.({ text: value, model })
+    options?.onSubmit?.({ text: value, model: modelSelection.model })
 
     setValue("")
     textareaRef.current?.focus()
@@ -64,9 +53,9 @@ export function useMessageInput(
   return {
     value,
     canSubmit,
-    canUseFlare,
-    isFlareSelected,
-    toggleFlare,
+    canUseFlare: modelSelection.canUseFlare,
+    isFlareSelected: modelSelection.isFlareSelected,
+    toggleFlare: modelSelection.toggleFlare,
     textareaRef,
     fileInputRef: extraction.fileInputRef,
     isExtracting: extraction.isExtracting,
