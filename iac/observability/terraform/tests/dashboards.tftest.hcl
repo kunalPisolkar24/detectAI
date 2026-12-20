@@ -24,8 +24,11 @@ run "boards_render" {
   }
 
   assert {
-    condition     = length(jsondecode(module.dashboards.boards["web"].json).pages) == 4
-    error_message = "web board must have 4 pages."
+    condition = (
+      [for p in jsondecode(module.dashboards.boards["web"].json).pages : p.name] ==
+      ["Web", "Logs"]
+    )
+    error_message = "web board must have exactly two pages: Web and Logs."
   }
 
   assert {
@@ -183,29 +186,36 @@ run "boards_render" {
   # latency. Each panel must stay, and each must filter on its own model.
   assert {
     condition = (
-      [for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Service"]).widgets : w.title] ==
+      [for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Web"]).widgets : w.title] ==
       [
-        "Requests by path",
-        "Slow requests over 1s",
+        "Requests/min",
+        "Server error %",
+        "Users service p95",
+        "Analysis p95",
+        "Latency p50/p95/p99 by route",
+        "Request rate by path",
+        "Responses by status code",
         "Spark inference latency",
         "Flare inference latency",
-        "Auth failures (401/403)",
-        "Rate limit rejections",
-        "Cache hit and miss",
-        "Analytics publish failures",
-        "Usage Redis errors and sync fallback",
+        "Users service calls/min by procedure",
+        "Users service calls by status",
+        "Users service latency by procedure",
+        "Document parser latency p50/p95/p99",
+        "Auth failures by reason",
+        "Auth denials (401/403)",
         "Slowest paths",
+        "Service versions reporting",
       ]
     )
-    error_message = "Web board Service page must keep the split Spark/Flare inference panels."
+    error_message = "Web board Web page must keep the split Spark/Flare inference panels."
   }
 
   assert {
     condition = (
-      [for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Service"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "inference latency")] ==
+      [for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Web"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "inference latency")] ==
       [
-        "FROM Metric SELECT percentile(ai_inference_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND model = 'spark' TIMESERIES AUTO",
-        "FROM Metric SELECT percentile(ai_inference_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND model = 'flare' TIMESERIES AUTO",
+        "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND model = 'spark' TIMESERIES AUTO",
+        "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'prod' AND service.name = 'web' AND model = 'flare' TIMESERIES AUTO",
       ]
     )
     error_message = "The prod Spark and Flare panels must each filter on their own model."
@@ -213,10 +223,10 @@ run "boards_render" {
 
   assert {
     condition = (
-      [for w in one([for p in jsondecode(module.dashboards.boards["web-dev"].json).pages : p if p.name == "Service"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "inference latency")] ==
+      [for w in one([for p in jsondecode(module.dashboards.boards["web-dev"].json).pages : p if p.name == "Web"]).widgets : w.rawConfiguration.nrqlQueries[0].query if strcontains(w.title, "inference latency")] ==
       [
-        "FROM Metric SELECT percentile(ai_inference_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND model = 'spark' TIMESERIES AUTO",
-        "FROM Metric SELECT percentile(ai_inference_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND model = 'flare' TIMESERIES AUTO",
+        "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND model = 'spark' TIMESERIES AUTO",
+        "FROM Metric SELECT percentile(analysis_duration_seconds, 50, 95, 99) WHERE deployment.environment = 'dev' AND service.name = 'web' AND model = 'flare' TIMESERIES AUTO",
       ]
     )
     error_message = "The dev twin's Spark and Flare panels must filter the dev data."
@@ -227,20 +237,20 @@ run "boards_render" {
   # already uses.
   assert {
     condition = alltrue([
-      for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Service Logs"]).widgets :
+      for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Logs"]).widgets :
       w.visualization.id != "viz.table" || w.layout.width == 12
     ])
-    error_message = "Every table on the web Service Logs page must be full width."
+    error_message = "Every table on the web Logs page must be full width."
   }
 
   assert {
     condition = (
-      { for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Service Logs"]).widgets : w.title => [w.layout.column, w.layout.width] if w.visualization.id != "viz.table" } ==
+      { for w in one([for p in jsondecode(module.dashboards.boards["web"].json).pages : p if p.name == "Logs"]).widgets : w.title => [w.layout.column, w.layout.width] if w.visualization.id != "viz.table" } ==
       {
         "Log volume by level" = [1, 6]
         "Errors by message"   = [7, 6]
       }
     )
-    error_message = "The web Service Logs chart panels must sit side by side at half width."
+    error_message = "The web Logs chart panels must sit side by side at half width."
   }
 }

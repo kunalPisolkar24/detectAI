@@ -6,58 +6,40 @@ This page documents the **detectai-web** board: what each page shows and which a
 |---|---|
 | Watches | `apps/web` — the Next.js frontend and BFF |
 | Service name | `web` |
-| Board | `detectai-web`, 4 pages: Overview, Service, Service Logs, Infra |
+| Board | `detectai-web`, 2 pages: Web, Logs |
 | Dev twin | yes — same pages, ` (dev)` on every title |
 | Built from | `dashboards/web/{prod,dev}.tftpl` · `alerts/web.tf` |
 
 ## How data gets here
 
-- **Traces and logs** — pushed over OTLP through the collector.
-- **Metrics** — the collector scrapes `frontend:3000/api/metrics` (both sides share a bearer token from `iac/infra/docker/prod/.env`; change it in one place and re-seed, or the scrape 401s).
-- **Logs** — the `Service Logs` page only exists because the app pushes logs over OTLP; stdout alone is not ingested.
+- **All three signals** — pushed over OTLP/HTTP directly to New Relic EU (`https://otlp.eu01.nr-data.net`) by the web service's own OpenTelemetry SDK; there is no collector hop and no scrape endpoint. A blank `OTEL_EXPORTER_OTLP_ENDPOINT` selects the null realization (zero SDK, stdout-only logs).
+- **Logs** — pino to stdout, bridged to OTLP when wired (severity text, `module`/`code` fields, trace context attached); stdout alone is not ingested, which is why the `Logs` page exists only on a wired boot.
+- **Metrics** — app instruments owned by web (`users_service_calls_total`, `users_service_call_duration_seconds`, `document_parser_calls_total`, `document_parser_duration_seconds`, `auth_failures_total`, `analysis_duration_seconds`) plus Node runtime metrics (`nodejs.eventloop.delay.*`, `nodejs.eventloop.utilization`, `v8js.memory.heap.used`, `v8js.gc.duration`).
 
-## Overview — is the app up, fast, and mostly 2xx?
+## Web — golden signals, routes and dependencies
 
-| Panel | What it tells you |
-|-------|-------------------|
-| Request rate | Traffic right now |
-| Server error share | The share of requests that threw an exception |
-| p95 latency | Where the slow tail sits |
-| Satisfied requests (< 500 ms) | An Apdex-style take on user experience |
-| Request rate by path | Which routes carry the traffic |
-| Latency p50/p95/p99 | Whether the tail concentrates on specific paths |
-| Responses by status code | The 2xx/4xx/5xx split |
-| Failed responses by path | Where failures live, route by route |
-
-## Service — routes and dependencies
+Is the app up, fast and mostly 2xx — and if not, is it web, the users service, or the model? There is no Infra page; Node runtime metrics are emitted but not charted, like the other services. Datastore and broker saturation lives on the `datastores` board.
 
 | Panel | What it tells you |
 |-------|-------------------|
-| Requests by path · Slowest paths | Traffic mix and the ranked worst routes |
-| Spark inference latency · Flare inference latency | AI calls, split into **two panels** because Spark (TF-IDF) sits roughly an order of magnitude under Flare (BERT) — a shared axis would flatten Flare's line |
-| Auth failures (401/403) | Rejections upstream of business logic |
-| Rate limit rejections | The limiter firing |
-| Cache hit and miss | Whether the user cache is earning its keep |
-| Analytics publish failures · Usage Redis errors and sync fallback | Whether the app's side-channels degraded |
+| Requests/min · Server error % · Users service p95 · Analysis p95 | The gauge row: throughput, error share, and the two downstream latencies that dominate user-perceived time |
+| Latency p50/p95/p99 by route | Where the slow tail sits, route by route |
+| Request rate by path · Responses by status code | Which routes carry the traffic, and the 2xx/4xx/5xx split |
+| Spark inference latency · Flare inference latency | AI calls (`analysis_duration_seconds`), split into **two panels** because Spark (TF-IDF) sits roughly an order of magnitude under Flare (BERT) — a shared axis would flatten Flare's line |
+| Users service calls/min by procedure · Users service calls by status | Every downstream RPC by procedure, and its success/error split |
+| Users service latency by procedure | Which users-service RPC has the bad tail |
+| Document parser latency p50/p95/p99 | Upload/extraction latency |
+| Auth failures by reason · Auth denials (401/403) | `auth_failures_total` by reason (`service_unavailable` = users service down, distinct from users mistyping passwords) and rejections upstream of business logic |
+| Slowest paths · Service versions reporting | The ranked worst routes, and which web version served the traffic |
 
-## Service Logs — the paper trail
+## Logs — the paper trail
 
 | Panel | What it tells you |
 |-------|-------------------|
-| Error log stream (latest 100) | Full-width raw errors, trace ids included |
+| Error log stream (latest 100) | Full-width raw errors with `module`/`code` fields and trace ids included |
 | Log volume by level · Errors by message | Health drift and the messages that dominate it |
 | Recent errors with trace links | One click from error to trace |
 | Slow requests over 500 ms | Requests whose spans outlasted the p95 |
-
-## Infra — the runtime and its dependencies
-
-| Panel | What it tells you |
-|-------|-------------------|
-| Event loop lag, heap, resident memory, container CPU | Node runtime health |
-| Postgres backends and locks · longest transaction | Database pressure from the round-trip view |
-| Redis memory, evictions, keyspace, clients | Cache pressure |
-| RabbitMQ queue depth and consumers | Broker backpressure |
-| Exporter health | A blank exporter panel means the exporter, not the app |
 
 ## Alerts
 
