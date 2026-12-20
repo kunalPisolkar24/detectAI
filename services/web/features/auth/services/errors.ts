@@ -1,9 +1,15 @@
 import { CredentialsSignin } from "next-auth"
 
 import type { LinkOAuthErrorKey } from "@/features/auth/services/types"
+import { getLogger } from "@/lib/observability/logger"
+import { getTelemetry } from "@/lib/observability/observability"
+import type { AuthFailureReason } from "@/lib/observability/types"
 import { UsersServiceError } from "@/lib/users/errors"
 
+const log = getLogger({ module: "auth" })
+
 export function fail(code: string): never {
+  getTelemetry().recordAuthFailure(code as AuthFailureReason)
   const error = new CredentialsSignin()
   error.message = `authentication failed: ${code}`
   // Expected failures are already shown in the UI; Auth.js otherwise dumps the stack.
@@ -18,7 +24,10 @@ export function serviceFailure(error: unknown, registration: boolean): never {
       fail("invalid_credentials")
     }
   }
-  console.error("users service authentication failed", error)
+  log.error(
+    { err: error, code: error instanceof UsersServiceError ? error.code : undefined },
+    "users service authentication failed",
+  )
   fail("service_unavailable")
 }
 
@@ -38,29 +47,48 @@ export function oauthServiceFailure(error: unknown): never {
         fail("provider_linked")
     }
   }
-  console.error("oauth authentication failed", error)
+  log.error(
+    {
+      err: error,
+      code: error instanceof UsersServiceError ? error.code : undefined,
+      oauthError: error instanceof UsersServiceError ? error.oauthError : undefined,
+    },
+    "oauth authentication failed",
+  )
   fail("service_unavailable")
 }
 
 export function linkErrorKey(error: unknown): LinkOAuthErrorKey {
   if (error instanceof UsersServiceError) {
+    let key: LinkOAuthErrorKey | undefined
     switch (error.oauthError ?? error.code) {
       case "verification_failed":
-        return "verification_failed"
+        key = "verification_failed"
+        break
+      case "unauthenticated":
+        key = "session_expired"
+        break
       case "email_mismatch":
-        return "email_mismatch"
+        key = "email_mismatch"
+        break
       case "email_unverified":
       case "failed_precondition":
-        return "email_unverified"
+        key = "email_unverified"
+        break
       case "provider_linked":
       case "already_exists":
-        return "provider_linked"
+        key = "provider_linked"
+        break
       case "invalid_argument":
-        return "invalid_argument"
-      case "unauthenticated":
-        return "session_expired"
+        key = "invalid_argument"
+        break
+    }
+    if (key) {
+      getTelemetry().recordAuthFailure(key as AuthFailureReason)
+      return key
     }
   }
-  console.error("oauth account linking failed", error)
+  log.error({ err: error }, "oauth account linking failed")
+  getTelemetry().recordAuthFailure("service_unavailable")
   return "service_unavailable"
 }

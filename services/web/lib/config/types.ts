@@ -1,15 +1,27 @@
 import type { z } from "zod"
 
-import { envTypeSchema, publicSchema, serverSchema } from "./schema"
+import { envTypeSchema, logLevelSchema, publicSchema, serverSchema } from "./schema"
 
 export type EnvType = z.infer<typeof envTypeSchema>
+
+export type LogLevel = Exclude<z.infer<typeof logLevelSchema>, undefined>
 
 export type PublicConfig = z.infer<typeof publicSchema>
 export type ServerConfig = z.infer<typeof serverSchema>
 
-export type ServerInput = Omit<ServerConfig, "envType" | "turnstileSecretKey"> & {
+export type ServerInput = Omit<
+  ServerConfig,
+  | "envType"
+  | "turnstileSecretKey"
+  | "otelServiceName"
+  | "otelTraceSampleRatio"
+  | "logLevel"
+> & {
   envType?: EnvType
   turnstileSecretKey?: string
+  otelServiceName?: string
+  otelTraceSampleRatio?: number
+  logLevel?: LogLevel
 }
 
 export type RawPublicEnv = {
@@ -33,4 +45,9 @@ export type RawServerEnv = {
   usersServiceApiKey: string | undefined
   documentParserUrl: string | undefined
   documentParserApiKey: string | undefined
+  otelEndpoint: string | undefined
+  newRelicLicenseKey: string | undefined
+  otelServiceName: string | undefined
+  otelTraceSampleRatio: string | undefined
+  logLevel: string | undefined
 }

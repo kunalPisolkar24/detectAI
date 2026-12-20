@@ -2,7 +2,12 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 import { env } from "@/lib/config/env"
+import { CALL_ERROR, CALL_SUCCESS } from "@/lib/observability/constants"
+import { getLogger } from "@/lib/observability/logger"
+import { getTelemetry } from "@/lib/observability/observability"
 import { withAuth } from "@/lib/users/session"
+
+const log = getLogger({ module: "document-parser" })
 
 const UNAVAILABLE_MESSAGE =
   "Document parsing is temporarily unavailable. Please try again later."
@@ -30,6 +35,13 @@ export async function POST(request: NextRequest) {
     const upstream = new FormData()
     upstream.append("file", file)
 
+    const telemetry = getTelemetry()
+    const span = telemetry.startDownstreamSpan("document-parser extract", {
+      target: "document-parser",
+      procedure: "/api/v1/extract",
+    })
+    const startedAt = performance.now()
+
     let response: Response
     try {
       response = await fetch(`${env.documentParser.url}/api/v1/extract`, {
@@ -37,13 +49,31 @@ export async function POST(request: NextRequest) {
         headers: { "x-api-key": env.documentParser.apiKey },
         body: upstream,
       })
-    } catch {
+    } catch (error) {
+      telemetry.recordDownstreamCall(
+        "document-parser",
+        "/api/v1/extract",
+        CALL_ERROR,
+        performance.now() - startedAt,
+      )
+      span.end(CALL_ERROR)
+      log.error({ err: error }, "document parser fetch failed")
       return NextResponse.json({ error: UNAVAILABLE_MESSAGE }, { status: 502 })
     }
+
+    const callStatus = response.ok ? CALL_SUCCESS : CALL_ERROR
+    telemetry.recordDownstreamCall(
+      "document-parser",
+      "/api/v1/extract",
+      callStatus,
+      performance.now() - startedAt,
+    )
+    span.end(callStatus)
 
     const payload: unknown = await response.json().catch(() => null)
 
     if (!response.ok) {
+      log.warn({ status: response.status }, "document parser rejected upload")
       return NextResponse.json(
         { error: readStringField(payload, "detail") ?? UNAVAILABLE_MESSAGE },
         { status: response.status },

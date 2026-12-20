@@ -6,7 +6,10 @@ import { getToken } from "next-auth/jwt"
 import { signIn } from "@/auth"
 import { isRedirectError } from "@/app/api/utils/is-redirect-error"
 import { env } from "@/lib/config/env"
+import { getLogger } from "@/lib/observability/logger"
 import { LINK_INTENT_COOKIE, LINK_INTENT_MAX_AGE_SECONDS } from "@/lib/users/constants"
+
+const log = getLogger({ module: "oauth-link" })
 import { encodeLinkIntent, isProvider } from "@/lib/users/link-intent"
 
 // Entry point for linking from Settings. Records the linking intent in a
@@ -40,7 +43,7 @@ export async function GET(request: NextRequest) {
     await signIn(provider, { redirectTo: "/settings" })
   } catch (error) {
     if (isRedirectError(error)) throw error
-    console.error("failed to start oauth link flow", error)
+    log.error({ err: error }, "failed to start oauth link flow")
     return NextResponse.redirect(
       new URL("/settings?link_error=service_unavailable", request.url),
     )

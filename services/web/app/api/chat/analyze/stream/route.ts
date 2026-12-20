@@ -13,8 +13,11 @@ import {
   saveAnalysisMessage,
   saveUserMessage,
 } from "@/lib/users/client"
+import { getLogger } from "@/lib/observability/logger"
 import { UsersServiceError } from "@/lib/users/errors"
 import { withAuth } from "@/lib/users/session"
+
+const log = getLogger({ module: "analyze" })
 
 const UNAVAILABLE_MESSAGE = "Analysis is temporarily unavailable. Please try again later."
 const PERSISTENCE_FAILED_MESSAGE = "Chat could not be saved. Please try again later."
@@ -221,7 +224,10 @@ export async function POST(request: NextRequest) {
                     effectiveUserMessageId = initial.id
                   }
                 } catch (error) {
-                  console.error("analysis initial message lookup failed", error)
+                  log.error(
+                    { err: error, stage: "initial-lookup" },
+                    "analysis initial message lookup failed",
+                  )
                 }
               }
               if (effectiveUserMessageId === userMessageId) {
@@ -243,13 +249,22 @@ export async function POST(request: NextRequest) {
                 }),
               )
             } catch (error) {
-              if (request.signal.aborted || isAbortError(error)) return
+              if (request.signal.aborted || isAbortError(error)) {
+                log.debug(
+                  { stage: "persistence", reason: "aborted" },
+                  "analysis persistence aborted by client",
+                )
+                return
+              }
               if (isRateLimitedError(error)) {
-                console.warn("analysis persistence rate limited", error.code)
+                log.warn(
+                  { code: error.code, stage: "persistence" },
+                  "analysis persistence rate limited",
+                )
                 send({ type: "error", message: RATE_LIMITED_MESSAGE, kind: "rate_limited" })
                 return
               }
-              console.error("analysis persistence failed", error)
+              log.error({ err: error, stage: "persistence" }, "analysis persistence failed")
               send({ type: "error", message: PERSISTENCE_FAILED_MESSAGE })
               return
             }
@@ -278,9 +293,15 @@ export async function POST(request: NextRequest) {
                 )
               } catch (error) {
                 if (isRateLimitedError(error)) {
-                  console.warn("analysis terminal save rate limited", error.code)
+                  log.warn(
+                    { code: error.code, stage: "terminal-save" },
+                    "analysis terminal save rate limited",
+                  )
                 } else {
-                  console.error("analysis terminal save failed", error)
+                  log.error(
+                    { err: error, stage: "terminal-save" },
+                    "analysis terminal save failed",
+                  )
                 }
               }
             }
@@ -321,9 +342,9 @@ export async function POST(request: NextRequest) {
                 cancelled = true
               } else {
                 if (isRateLimitedError(error)) {
-                  console.warn("analysis stream rate limited", error.code)
+                  log.warn({ code: error.code, stage: "stream" }, "analysis stream rate limited")
                 } else {
-                  console.error("analysis stream failed", error)
+                  log.error({ err: error, stage: "stream" }, "analysis stream failed")
                 }
                 const { message, kind } = toStreamError(error, model)
                 await saveTerminal(ANALYSIS_STATE.failed, { error: message })
@@ -333,6 +354,7 @@ export async function POST(request: NextRequest) {
             }
 
             if (cancelled) {
+              log.warn({ stage: "stream", reason: "aborted" }, "analysis stream aborted by client")
               await saveTerminal(ANALYSIS_STATE.cancelled, { error: CANCELLED_MESSAGE })
             }
           } finally {

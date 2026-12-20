@@ -2,7 +2,10 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 import { publicEnv } from "@/lib/config/public-env"
+import { getLogger } from "@/lib/observability/logger"
 import { getTransactionInvoiceURL } from "@/lib/users/client"
+
+const log = getLogger({ module: "payments" })
 import { UsersServiceError } from "@/lib/users/errors"
 import { withAuth } from "@/lib/users/session"
 
@@ -20,6 +23,7 @@ export async function GET(
         publicEnv.paddle.environment,
       )
       if (!invoice.url) {
+        log.warn({ field: "url" }, "empty downstream response")
         return NextResponse.json({ error: "Bad Gateway" }, { status: 502 })
       }
       return NextResponse.json(invoice)

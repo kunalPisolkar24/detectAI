@@ -1,3 +1,4 @@
+import packageJson from "../../package.json"
 import { parseServerEnv } from "./schema"
 import type { RawServerEnv } from "./types"
 
@@ -14,6 +15,11 @@ const raw: RawServerEnv = {
   usersServiceApiKey: process.env.USERS_SERVICE_API_KEY,
   documentParserUrl: process.env.DOCUMENT_PARSER_URL,
   documentParserApiKey: process.env.DOCUMENT_PARSER_API_KEY,
+  otelEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT || undefined,
+  newRelicLicenseKey: process.env.NEW_RELIC_LICENSE_KEY || undefined,
+  otelServiceName: process.env.OTEL_SERVICE_NAME,
+  otelTraceSampleRatio: process.env.OTEL_TRACE_SAMPLE_RATIO,
+  logLevel: process.env.LOG_LEVEL,
 }
 
 const parsed = parseServerEnv(raw, process.env.VERCEL_ENV)
@@ -36,6 +42,14 @@ export const env = {
   documentParser: {
     url: parsed.documentParserUrl,
     apiKey: parsed.documentParserApiKey,
+  },
+  observability: {
+    endpoint: parsed.otelEndpoint,
+    licenseKey: parsed.newRelicLicenseKey,
+    serviceName: parsed.otelServiceName,
+    serviceVersion: packageJson.version,
+    traceSampleRatio: parsed.otelTraceSampleRatio,
+    logLevel: parsed.logLevel,
   },
 }
 

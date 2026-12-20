@@ -14,7 +14,13 @@ export const publicSchema = z.object({
   paddleYearlyPriceId: z.string().default(""),
 })
 
-export const serverSchema = z.object({
+export const logLevelSchema = z
+  .enum(["trace", "debug", "info", "warn", "error", "fatal"])
+  .default("info")
+
+export const NEW_RELIC_LICENSE_KEY_MIN_LENGTH = 16
+
+const serverObjectSchema = z.object({
   envType: envTypeSchema,
   authSecret: z.string().min(32),
   authUrl: z.url().optional(),
@@ -27,6 +33,25 @@ export const serverSchema = z.object({
   usersServiceApiKey: z.string().min(1),
   documentParserUrl: z.url(),
   documentParserApiKey: z.string().min(1),
+  otelEndpoint: z.url().optional(),
+  newRelicLicenseKey: z.string().optional(),
+  otelServiceName: z.string().min(1).default("web"),
+  otelTraceSampleRatio: z.coerce.number().min(0).max(1).default(1),
+  logLevel: logLevelSchema,
+})
+
+export const serverSchema = serverObjectSchema.superRefine((config, ctx) => {
+  if (
+    config.otelEndpoint &&
+    (config.newRelicLicenseKey === undefined ||
+      config.newRelicLicenseKey.length < NEW_RELIC_LICENSE_KEY_MIN_LENGTH)
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["newRelicLicenseKey"],
+      message: `OTEL_EXPORTER_OTLP_ENDPOINT is set, so NEW_RELIC_LICENSE_KEY must be at least ${NEW_RELIC_LICENSE_KEY_MIN_LENGTH} characters (the ingest license key)`,
+    })
+  }
 })
 
 export function parsePublicEnv(raw: RawPublicEnv): PublicConfig {
@@ -58,6 +83,11 @@ export function parseServerEnv(raw: RawServerEnv, vercelEnv?: string): ServerCon
     usersServiceApiKey: raw.usersServiceApiKey ?? defaults?.usersServiceApiKey,
     documentParserUrl: raw.documentParserUrl ?? defaults?.documentParserUrl,
     documentParserApiKey: raw.documentParserApiKey ?? defaults?.documentParserApiKey,
+    otelEndpoint: raw.otelEndpoint,
+    newRelicLicenseKey: raw.newRelicLicenseKey,
+    otelServiceName: raw.otelServiceName,
+    otelTraceSampleRatio: raw.otelTraceSampleRatio,
+    logLevel: raw.logLevel,
   })
 
   assertDeploymentGuards(config, vercelEnv)

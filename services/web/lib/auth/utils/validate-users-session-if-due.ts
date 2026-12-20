@@ -1,7 +1,10 @@
 import { validateUsersSession } from "@/features/auth/services/session"
 import { SESSION_CHECK_INTERVAL_SECONDS } from "@/lib/auth/constants"
 import type { SessionToken } from "@/lib/auth/types"
+import { getLogger } from "@/lib/observability/logger"
 import { UsersServiceError } from "@/lib/users/errors"
+
+const log = getLogger({ module: "session" })
 
 // Validates the users-service session at most hourly; GetMe also slides
 // its expiry forward server-side. Returns true when the users service
@@ -23,7 +26,7 @@ export async function validateUsersSessionIfDue(token: SessionToken): Promise<bo
     if (error instanceof UsersServiceError && error.code === "unauthenticated") {
       return true
     }
-    console.error("users service session validation failed", error)
+    log.error({ err: error, outcome: "degraded" }, "users service session validation failed")
     return false
   }
 }

@@ -2,8 +2,11 @@ import { NextResponse } from "next/server"
 import { getToken } from "next-auth/jwt"
 
 import { env } from "@/lib/config/env"
+import { getLogger } from "@/lib/observability/logger"
 
 import { UsersServiceError } from "./errors"
+
+const log = getLogger({ module: "session" })
 import type { WithAuthOptions } from "./interfaces"
 import { unauthorized } from "./utils/unauthorized"
 
@@ -30,11 +33,14 @@ export async function withAuth(
       if (error.code === "unauthenticated" && !error.oauthError) return unauthorized()
       const mapped = options?.onUsersError?.(error)
       if (mapped) return mapped
-      console.error("users service call failed", error)
+      log.warn(
+        { code: error.code, oauthError: error.oauthError },
+        "users service call failed",
+      )
       return NextResponse.json({ error: "Bad Gateway" }, { status: 502 })
     }
     if (error instanceof TypeError) {
-      console.error("users service unreachable", error)
+      log.error({ err: error }, "users service unreachable")
       return NextResponse.json({ error: "Bad Gateway" }, { status: 502 })
     }
     throw error

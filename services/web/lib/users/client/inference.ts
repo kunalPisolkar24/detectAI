@@ -1,4 +1,6 @@
 import { INFERENCE_PROCEDURES } from "../constants"
+import { CALL_ERROR, CALL_SUCCESS } from "../../observability/constants"
+import { getTelemetry } from "../../observability/observability"
 import type { AnalyzeDocumentInput, InferenceAnalyzeEvent } from "../types"
 import { client, toUsersServiceError } from "./transport"
 
@@ -7,6 +9,9 @@ export async function* analyzeDocument(
   input: AnalyzeDocumentInput,
   signal?: AbortSignal,
 ): AsyncGenerator<InferenceAnalyzeEvent> {
+  const telemetry = getTelemetry()
+  const startedAt = performance.now()
+  let completed = false
   try {
     for await (const event of client.stream<InferenceAnalyzeEvent>(
       `${INFERENCE_PROCEDURES}/AnalyzeDocument`,
@@ -16,7 +21,14 @@ export async function* analyzeDocument(
     )) {
       yield event
     }
+    completed = true
   } catch (error) {
     throw toUsersServiceError(error)
+  } finally {
+    telemetry.recordAnalysis(
+      input.modelId,
+      completed ? CALL_SUCCESS : CALL_ERROR,
+      performance.now() - startedAt,
+    )
   }
 }
