@@ -3,11 +3,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
 
+import { INVOICE_DOWNLOAD_ERROR } from "@/features/settings/hooks/billing/transactions/errors"
+import type {
+  TransactionInvoiceResponse,
+  UseInvoiceDownloadReturn,
+} from "@/features/settings/hooks/billing/transactions/interfaces"
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
-import type { TransactionInvoiceResponse } from "@/features/settings/hooks/types"
 import type { PaymentTransaction } from "@/lib/users/types"
 
-export function useInvoiceDownload() {
+export function useInvoiceDownload(): UseInvoiceDownloadReturn {
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
@@ -42,6 +46,6 @@ export function useInvoiceDownload() {
   return {
     download,
     downloadingId: mutation.isPending ? (mutation.variables?.id ?? null) : null,
-    downloadError: mutation.error,
+    downloadErrorMessage: mutation.error ? INVOICE_DOWNLOAD_ERROR : null,
   }
 }

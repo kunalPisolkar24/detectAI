@@ -1,4 +1,4 @@
-import type { UserSession } from "@/features/settings/types"
+import type { UserSession } from "@/features/settings/interfaces"
 
 function formatIpAddress(ipAddress: string): string {
   if (ipAddress === "::1") return "127.0.0.1"

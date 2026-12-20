@@ -3,7 +3,6 @@
 import { ErrorPill } from "@/components/ui/error-pill"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { INVOICE_DOWNLOAD_ERROR } from "@/features/settings/hooks/constants"
 import { useTransactionHistory } from "@/features/settings/hooks/billing/transactions/use-transaction-history"
 
 import { TransactionEmptyState } from "./transaction-empty-state"
@@ -60,7 +59,7 @@ export function TransactionHistory() {
     onPaginationChange,
     onPageIndexChange,
     onPageSizeChange,
-    downloadError,
+    downloadErrorMessage,
   } = useTransactionHistory()
 
   return (
@@ -147,8 +146,8 @@ export function TransactionHistory() {
           </>
         )}
 
-        {downloadError ? (
-          <p className="text-sm text-destructive">{INVOICE_DOWNLOAD_ERROR}</p>
+        {downloadErrorMessage ? (
+          <p className="text-sm text-destructive">{downloadErrorMessage}</p>
         ) : null}
       </div>
     </div>

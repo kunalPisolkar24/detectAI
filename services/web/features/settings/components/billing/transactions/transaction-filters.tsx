@@ -7,15 +7,9 @@ import { Input } from "@/components/ui/input"
 
 import { TRANSACTION_SEARCH_DEBOUNCE_MS } from "./constants"
 import { TransactionFilterMenu } from "./transaction-filter-menu"
-import type { TransactionFiltersProps } from "./interfaces"
+import type { SearchInputProps, TransactionFiltersProps } from "./interfaces"
 
-function SearchInput({
-  onSearchChange,
-  disabled,
-}: {
-  onSearchChange: (value: string) => void
-  disabled?: boolean
-}) {
+function SearchInput({ onSearchChange, disabled }: SearchInputProps) {
   const [value, setValue] = useState("")
   const isFirstReportRef = useRef(true)
 

@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from "react"
 
+import type { UsePaymentAddressCardReturn } from "@/features/settings/hooks/billing/payment-address/interfaces"
 import { usePaymentAddress } from "@/features/settings/hooks/billing/payment-address/use-payment-address"
 import { usePaymentAddressUpdate } from "@/features/settings/hooks/billing/payment-address/use-payment-address-update"
 import type { PaymentAddressFormValues } from "@/features/settings/schemas/types"
 import { formatPaymentAddress } from "@/features/settings/utils/billing/format-payment-address"
 
-export function usePaymentAddressCard() {
+export function usePaymentAddressCard(): UsePaymentAddressCardReturn {
   const { subscription, address, isPending, error, refetch, isRefetching } = usePaymentAddress()
   const { updateAddress, isUpdating, errorMessage, reset } = usePaymentAddressUpdate()
   const [isUpdateOpen, setIsUpdateOpen] = useState(false)

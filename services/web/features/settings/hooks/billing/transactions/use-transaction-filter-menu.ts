@@ -2,10 +2,11 @@
 
 import { useState } from "react"
 
+import type { UseTransactionFilterMenuReturn } from "@/features/settings/hooks/billing/transactions/interfaces"
 import { useMe } from "@/features/settings/hooks/use-me"
 import { fromDateKey, toDateKey } from "@/features/settings/utils/date-key"
 
-export function useTransactionFilterMenu() {
+export function useTransactionFilterMenu(): UseTransactionFilterMenuReturn {
   const [open, setOpen] = useState(false)
   const [hasOpened, setHasOpened] = useState(false)
 

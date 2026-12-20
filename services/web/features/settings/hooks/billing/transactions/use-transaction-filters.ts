@@ -3,10 +3,15 @@
 import { useCallback, useMemo, useState } from "react"
 
 import { TRANSACTION_STATUSES } from "@/features/settings/components/billing/transactions/constants"
-import type { TransactionFilters } from "@/features/settings/components/billing/transactions/types"
-import type { UseTransactionFiltersOptions } from "@/features/settings/hooks/billing/transactions/interfaces"
+import type { TransactionFilters } from "@/features/settings/components/billing/transactions/interfaces"
+import type {
+  UseTransactionFiltersOptions,
+  UseTransactionFiltersReturn,
+} from "@/features/settings/hooks/billing/transactions/interfaces"
 
-export function useTransactionFilters({ onFiltersChanged }: UseTransactionFiltersOptions) {
+export function useTransactionFilters({
+  onFiltersChanged,
+}: UseTransactionFiltersOptions): UseTransactionFiltersReturn {
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [resetNonce, setResetNonce] = useState(0)
   const [statuses, setStatuses] = useState<string[]>([...TRANSACTION_STATUSES])

@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
+import type { UseSettingsViewReturn } from "@/features/settings/hooks/layout/interfaces"
 import type { SettingsSectionId } from "@/features/settings/types"
 
-export function useSettingsView() {
+export function useSettingsView(): UseSettingsViewReturn {
   const searchParams = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()

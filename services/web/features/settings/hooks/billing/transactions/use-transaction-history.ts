@@ -4,12 +4,13 @@ import { useCallback, useMemo, useState } from "react"
 
 import { transactionColumns } from "@/features/settings/components/billing/transactions/columns"
 import { DEFAULT_TRANSACTION_PAGE_SIZE } from "@/features/settings/components/billing/transactions/constants"
-import type { TransactionPaginationState } from "@/features/settings/components/billing/transactions/types"
+import type { TransactionPaginationState } from "@/features/settings/components/billing/transactions/interfaces"
+import type { UseTransactionHistoryReturn } from "@/features/settings/hooks/billing/transactions/interfaces"
 import { useInvoiceDownload } from "@/features/settings/hooks/billing/transactions/use-invoice-download"
 import { useTransactionFilters } from "@/features/settings/hooks/billing/transactions/use-transaction-filters"
 import { useTransactions } from "@/features/settings/hooks/billing/transactions/use-transactions"
 
-export function useTransactionHistory() {
+export function useTransactionHistory(): UseTransactionHistoryReturn {
   const [pagination, setPagination] = useState<TransactionPaginationState>({
     pageIndex: 0,
     pageSize: DEFAULT_TRANSACTION_PAGE_SIZE,
@@ -80,6 +81,6 @@ export function useTransactionHistory() {
     onPaginationChange: handlePaginationChange,
     onPageIndexChange: handlePageIndexChange,
     onPageSizeChange: handlePageSizeChange,
-    downloadError: invoiceDownload.downloadError,
+    downloadErrorMessage: invoiceDownload.downloadErrorMessage,
   }
 }

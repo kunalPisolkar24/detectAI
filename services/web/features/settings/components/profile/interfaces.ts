@@ -1,5 +1,5 @@
 import type { ProfileFormValues } from "@/features/settings/schemas/types"
-import type { UserProfile } from "@/features/settings/types"
+import type { UserProfile } from "@/features/settings/interfaces"
 
 export interface ProfileFormProps {
   initialValues: ProfileFormValues

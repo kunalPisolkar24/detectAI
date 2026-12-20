@@ -3,12 +3,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useSession } from "next-auth/react"
 
+import type { MeResponse } from "@/features/settings/hooks/interfaces"
+import type { UseUpdateProfileReturn } from "@/features/settings/hooks/profile/interfaces"
 import { AuthedFetchError, fetchAuthedJson } from "@/features/settings/services/query-fetcher"
-import type { MeResponse } from "@/features/settings/hooks/types"
 import type { ProfileFormValues } from "@/features/settings/schemas/types"
-import type { UserProfile } from "@/features/settings/types"
+import type { UserProfile } from "@/features/settings/interfaces"
 
-export function useUpdateProfile() {
+export function useUpdateProfile(): UseUpdateProfileReturn {
   const queryClient = useQueryClient()
   const { update } = useSession()
 

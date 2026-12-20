@@ -48,7 +48,8 @@ export function LinkedAccounts() {
             key={provider.id}
             provider={provider}
             account={accounts.find((account) => account.provider === provider.id)}
-            connectingProvider={connectingProvider}
+            isConnecting={connectingProvider === provider.id}
+            isAnyConnecting={connectingProvider !== null}
             onConnect={link}
           />
         ))}

@@ -4,11 +4,22 @@ import type { ReactNode } from "react"
 import type { PaymentTransaction } from "@/lib/users/types"
 
 import type { DataTableFeatures } from "./data-table-features"
-import type { TransactionPaginationState, TransactionStatusBadgeVariant } from "./types"
 
-export interface TransactionStatusMeta {
-  label: string
-  variant: TransactionStatusBadgeVariant
+export interface TransactionFilters {
+  invoiceContains: string
+  statuses: string[]
+  billedFrom: string
+  billedTo: string
+}
+
+export interface TransactionPaginationState {
+  pageIndex: number
+  pageSize: number
+}
+
+export interface SearchInputProps {
+  onSearchChange: (value: string) => void
+  disabled?: boolean
 }
 
 export interface TransactionFiltersProps {

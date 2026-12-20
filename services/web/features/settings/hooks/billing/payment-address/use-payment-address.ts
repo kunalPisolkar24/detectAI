@@ -1,8 +1,9 @@
 "use client"
 
+import type { UsePaymentAddressReturn } from "@/features/settings/hooks/billing/payment-address/interfaces"
 import { useSubscription } from "@/features/upgrade/hooks/use-subscription"
 
-export function usePaymentAddress() {
+export function usePaymentAddress(): UsePaymentAddressReturn {
   const { subscription, isPending, error, refetch, isRefetching } = useSubscription()
 
   return {

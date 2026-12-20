@@ -1,39 +1,9 @@
+import type {
+  SubscriptionActionOption,
+  SubscriptionDisplay,
+} from "@/features/settings/hooks/billing/subscription/interfaces"
 import type { Subscription } from "@/lib/users/types"
 import { formatShortDate } from "@/features/settings/utils/format-date"
-
-export type SubscriptionBadgeVariant = "brand" | "secondary" | "outline"
-
-export type SubscriptionDisplayKind =
-  | "free"
-  | "active"
-  | "trialing"
-  | "past_due"
-  | "scheduled_cancel"
-  | "scheduled_pause"
-  | "paused"
-  | "scheduled_resume"
-  | "canceled"
-
-export interface SubscriptionDisplay {
-  kind: SubscriptionDisplayKind
-  heading: string
-  badgeLabel: string
-  badgeVariant: SubscriptionBadgeVariant
-  detail: string | null
-  isPremium: boolean
-  canManage: boolean
-  showUpgrade: boolean
-}
-
-export type SubscriptionActionKind = "pause" | "resume" | "cancel" | "removeScheduledChange"
-
-export interface SubscriptionActionOption {
-  kind: SubscriptionActionKind
-  title: string
-  description: string
-  resumeMode: "now-or-date" | "date-only" | null
-  cancelTiming: "both" | "immediate-only" | null
-}
 
 const ACTIVE_STATUSES = new Set(["active", "trialing", "past_due"])
 

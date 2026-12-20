@@ -1,4 +1,4 @@
-import type { UserSession } from "@/features/settings/types"
+import type { UserSession } from "@/features/settings/interfaces"
 
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1)

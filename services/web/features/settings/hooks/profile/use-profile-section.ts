@@ -2,11 +2,12 @@
 
 import { useCallback, useState } from "react"
 
+import type { UseProfileSectionReturn } from "@/features/settings/hooks/profile/interfaces"
 import { useMe } from "@/features/settings/hooks/use-me"
 import { useUpdateProfile } from "@/features/settings/hooks/profile/use-update-profile"
 import type { ProfileFormValues } from "@/features/settings/schemas/types"
 
-export function useProfileSection() {
+export function useProfileSection(): UseProfileSectionReturn {
   const { data: user, isPending, error, refetch, isFetching } = useMe()
   const {
     updateProfile,

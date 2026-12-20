@@ -9,7 +9,7 @@ import { SignOutControls } from "@/features/settings/components/sessions/sign-ou
 import { useAccountSection } from "@/features/settings/hooks/account/use-account-section"
 
 export function AccountSection() {
-  const { linkError } = useAccountSection()
+  const { linkError, onSignOutAll, isSigningOutAll, signOutAllErrorMessage } = useAccountSection()
 
   return (
     <SettingsSection
@@ -28,7 +28,11 @@ export function AccountSection() {
         <div className="space-y-3">
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h3 className="text-base font-semibold">Active sessions</h3>
-            <SignOutControls />
+            <SignOutControls
+              onSignOutAll={onSignOutAll}
+              isPending={isSigningOutAll}
+              errorMessage={signOutAllErrorMessage}
+            />
           </div>
           <SessionList />
         </div>

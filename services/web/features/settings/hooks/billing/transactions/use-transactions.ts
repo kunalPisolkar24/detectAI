@@ -2,12 +2,19 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { UseTransactionsOptions } from "@/features/settings/hooks/billing/transactions/interfaces"
-import type { TransactionsResponse } from "@/features/settings/hooks/types"
+import type {
+  TransactionsResponse,
+  UseTransactionsOptions,
+  UseTransactionsReturn,
+} from "@/features/settings/hooks/billing/transactions/interfaces"
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
 import { endOfDayExclusiveISO, startOfDayISO } from "@/features/settings/utils/date-key"
 
-export function useTransactions({ filters, pagination, enabled = true }: UseTransactionsOptions) {
+export function useTransactions({
+  filters,
+  pagination,
+  enabled = true,
+}: UseTransactionsOptions): UseTransactionsReturn {
   const queryClient = useQueryClient()
 
   const query = useQuery({

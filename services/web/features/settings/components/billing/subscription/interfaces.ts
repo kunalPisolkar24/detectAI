@@ -1,14 +1,14 @@
 import type {
-  ManageSubscriptionStep,
+  SubscriptionActionOption,
+  SubscriptionDisplay,
+  UseManageSubscriptionDialogReturn,
+} from "@/features/settings/hooks/billing/subscription/interfaces"
+import type {
   PauseResumeChoice,
   ResumeWhen,
   SubscriptionTiming,
 } from "@/features/settings/hooks/billing/subscription/types"
 import type { Subscription, Usage } from "@/lib/users/types"
-import type {
-  SubscriptionActionOption,
-  SubscriptionDisplay,
-} from "@/features/settings/utils/billing/subscription-state"
 
 export interface UsageStatsProps {
   usage: Usage
@@ -20,29 +20,17 @@ export interface PlanCardProps {
   display: SubscriptionDisplay
   onUpgrade: () => void
   onManageSubscription: () => void
-  manageDialog: ManageSubscriptionDialogProps
+  manageDialog: UseManageSubscriptionDialogReturn
 }
 
 export interface ManageSubscriptionDialogProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  step: ManageSubscriptionStep
-  actions: SubscriptionActionOption[]
-  selectedOption: SubscriptionActionOption | null
-  timing: SubscriptionTiming
-  onTimingChange: (timing: SubscriptionTiming) => void
-  pauseResume: PauseResumeChoice
-  onPauseResumeChange: (choice: PauseResumeChoice) => void
-  resumeWhen: ResumeWhen
-  onResumeWhenChange: (when: ResumeWhen) => void
-  resumeDateKey: string | null
-  onResumeDateChange: (dateKey: string | null) => void
-  canSubmit: boolean
-  isSubmitting: boolean
-  errorMessage: string | null
-  onSelectAction: (option: SubscriptionActionOption) => void
-  onBack: () => void
-  onConfirm: () => void
+  dialog: UseManageSubscriptionDialogReturn
+}
+
+export interface ActionOptionButtonProps {
+  option: SubscriptionActionOption
+  disabled: boolean
+  onSelect: (option: SubscriptionActionOption) => void
 }
 
 export interface ManageSubscriptionFormProps {
@@ -61,4 +49,25 @@ export interface ManageSubscriptionFormProps {
   errorMessage: string | null
   onBack: () => void
   onConfirm: () => void
+}
+
+export interface OptionRowProps {
+  title: string
+  description: string
+  selected: boolean
+  disabled: boolean
+  onSelect: () => void
+}
+
+export interface TimingOptionsProps {
+  timing: SubscriptionTiming
+  onTimingChange: (timing: SubscriptionTiming) => void
+  disabled: boolean
+  immediateDescription: string
+}
+
+export interface ResumeDateFieldProps {
+  value: string | null
+  onChange: (dateKey: string | null) => void
+  disabled: boolean
 }

@@ -3,9 +3,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { signOut } from "next-auth/react"
 
-import { LOGOUT_ENDPOINTS, LOGOUT_ERROR } from "@/features/settings/hooks/constants"
+import { LOGOUT_ERROR } from "@/features/settings/hooks/errors"
+import type { UseLogoutReturn } from "@/features/settings/hooks/interfaces"
 
-export function useLogout() {
+const LOGOUT_ENDPOINTS = {
+  logout: "/api/session/logout",
+  logoutAll: "/api/session/logout-all",
+} as const
+
+export function useLogout(): UseLogoutReturn {
   const queryClient = useQueryClient()
 
   async function revoke(endpoint: string): Promise<void> {

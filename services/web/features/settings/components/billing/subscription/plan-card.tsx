@@ -93,7 +93,7 @@ export function PlanCard({
         ) : null}
       </div>
 
-      {manageDialog.open ? <ManageSubscriptionDialog {...manageDialog} /> : null}
+      {manageDialog.open ? <ManageSubscriptionDialog dialog={manageDialog} /> : null}
     </div>
   )
 }

@@ -3,9 +3,15 @@
 import { useMemo, useState } from "react"
 
 import type {
+  SubscriptionActionOption,
+  UseManageSubscriptionDialogOptions,
+  UseManageSubscriptionDialogReturn,
+} from "@/features/settings/hooks/billing/subscription/interfaces"
+import type {
   ManageSubscriptionStep,
   PauseResumeChoice,
   ResumeWhen,
+  SubscriptionActionKind,
   SubscriptionTiming,
 } from "@/features/settings/hooks/billing/subscription/types"
 import { useSubscriptionManagement } from "@/features/settings/hooks/billing/subscription/use-subscription-management"
@@ -14,14 +20,12 @@ import {
   fromDateKey,
   toDateKey,
 } from "@/features/settings/utils/date-key"
-import {
-  getSubscriptionActions,
-  type SubscriptionActionKind,
-  type SubscriptionActionOption,
-} from "@/features/settings/utils/billing/subscription-state"
+import { getSubscriptionActions } from "@/features/settings/utils/billing/subscription-state"
 import type { Subscription } from "@/lib/users/types"
 
-export function useManageSubscriptionDialog(subscription: Subscription | null) {
+export function useManageSubscriptionDialog({
+  subscription,
+}: UseManageSubscriptionDialogOptions): UseManageSubscriptionDialogReturn {
   const { submitManagement, isSubmitting, errorMessage, reset } = useSubscriptionManagement()
   const [isOpen, setIsOpen] = useState(false)
   const [step, setStep] = useState<ManageSubscriptionStep>("choose")

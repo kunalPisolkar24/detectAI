@@ -10,10 +10,10 @@ import { formatDate, formatShortDate } from "@/features/settings/utils/format-da
 export function LinkedAccountRow({
   provider,
   account,
-  connectingProvider,
+  isConnecting,
+  isAnyConnecting,
   onConnect,
 }: LinkedAccountRowProps) {
-  const isConnecting = connectingProvider === provider.id
   const connectedOn = account ? formatDate(account.connectedAt) : null
   const connectedOnShort = account ? formatShortDate(account.connectedAt) : null
 
@@ -51,7 +51,7 @@ export function LinkedAccountRow({
           type="button"
           variant="outline"
           size="sm"
-          disabled={connectingProvider !== null}
+          disabled={isAnyConnecting}
           onClick={() => onConnect(provider.id)}
         >
           {isConnecting ? "Connecting..." : "Connect"}

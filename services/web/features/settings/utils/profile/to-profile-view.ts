@@ -1,4 +1,4 @@
-import type { UserProfile } from "@/features/settings/types"
+import type { UserProfile } from "@/features/settings/interfaces"
 import type { UsersServiceUser } from "@/lib/users/types"
 
 export function toProfileView(user: UsersServiceUser): UserProfile {

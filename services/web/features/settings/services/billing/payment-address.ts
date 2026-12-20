@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query"
 
 import type { PaymentAddressFormValues } from "@/features/settings/schemas/types"
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
-import type { UpdatePaymentAddressResponse } from "@/features/settings/services/billing/types"
+import type { UpdatePaymentAddressResponse } from "@/features/settings/services/billing/interfaces"
 import type { Subscription } from "@/lib/users/types"
 
 export async function updatePaymentAddress(

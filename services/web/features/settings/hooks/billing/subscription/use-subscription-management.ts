@@ -3,7 +3,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { toast } from "@/components/ui/toast"
-import { SUBSCRIPTION_MANAGEMENT_TEXT } from "@/features/settings/hooks/constants"
+import { SUBSCRIPTION_MANAGEMENT_TEXT } from "@/features/settings/hooks/billing/subscription/errors"
+import type { UseSubscriptionManagementReturn } from "@/features/settings/hooks/billing/subscription/interfaces"
 import type { SubscriptionManagementInput } from "@/features/settings/schemas/types"
 import { submitSubscriptionManagement } from "@/features/settings/services/billing/subscription-management"
 import { AuthedFetchError } from "@/features/settings/services/query-fetcher"
@@ -29,7 +30,7 @@ function successText(input: SubscriptionManagementInput): SuccessText {
   }
 }
 
-export function useSubscriptionManagement() {
+export function useSubscriptionManagement(): UseSubscriptionManagementReturn {
   const queryClient = useQueryClient()
 
   const mutation = useMutation({

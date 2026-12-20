@@ -3,10 +3,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
-import type { UsageResponse } from "@/features/settings/hooks/types"
+import type { UsageResponse, UseUsageReturn } from "@/features/settings/hooks/interfaces"
 import type { Usage } from "@/lib/users/types"
 
-export function useUsage() {
+export function useUsage(): UseUsageReturn {
   const queryClient = useQueryClient()
 
   const query = useQuery({

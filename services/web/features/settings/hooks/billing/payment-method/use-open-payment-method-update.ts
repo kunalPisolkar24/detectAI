@@ -5,13 +5,18 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useTheme } from "next-themes"
 
 import { toast } from "@/components/ui/toast"
-import { PAYMENT_METHOD_UPDATE_TEXT } from "@/features/settings/hooks/constants"
-import type { UseOpenPaymentMethodUpdateOptions } from "@/features/settings/hooks/billing/payment-method/interfaces"
+import { PAYMENT_METHOD_UPDATE_TEXT } from "@/features/settings/hooks/billing/payment-method/errors"
+import type {
+  UseOpenPaymentMethodUpdateOptions,
+  UseOpenPaymentMethodUpdateReturn,
+} from "@/features/settings/hooks/billing/payment-method/interfaces"
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
 import { UPGRADE_TEXT } from "@/features/upgrade/constants"
 import { openPaddleTransactionCheckout } from "@/features/upgrade/services/paddle"
 
-export function useOpenPaymentMethodUpdate({ isBusy }: UseOpenPaymentMethodUpdateOptions) {
+export function useOpenPaymentMethodUpdate({
+  isBusy,
+}: UseOpenPaymentMethodUpdateOptions): UseOpenPaymentMethodUpdateReturn {
   const queryClient = useQueryClient()
   const { resolvedTheme } = useTheme()
   const [isOpening, setIsOpening] = useState(false)

@@ -1,13 +1,13 @@
 import type { PaymentMethod, Subscription } from "@/lib/users/types"
 
-export type PaymentMethodsResponse = {
+export interface PaymentMethodsResponse {
   paymentMethods: PaymentMethod[]
 }
 
-export type UpdatePaymentAddressResponse = {
+export interface UpdatePaymentAddressResponse {
   subscription: Subscription
 }
 
-export type SubscriptionManagementResponse = {
+export interface SubscriptionManagementResponse {
   subscription: Subscription
 }

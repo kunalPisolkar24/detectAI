@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query"
 
 import type { SubscriptionManagementInput } from "@/features/settings/schemas/types"
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
-import type { SubscriptionManagementResponse } from "@/features/settings/services/billing/types"
+import type { SubscriptionManagementResponse } from "@/features/settings/services/billing/interfaces"
 import type { Subscription } from "@/lib/users/types"
 
 export async function submitSubscriptionManagement(
