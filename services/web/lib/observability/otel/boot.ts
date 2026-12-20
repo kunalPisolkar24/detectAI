@@ -1,4 +1,5 @@
-import { DiagLogLevel, diag } from "@opentelemetry/api"
+import { DiagLogLevel, context, diag, metrics as metricsApi, trace } from "@opentelemetry/api"
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks"
 import { registerInstrumentations } from "@opentelemetry/instrumentation"
 import { RuntimeNodeInstrumentation } from "@opentelemetry/instrumentation-runtime-node"
 
@@ -29,6 +30,18 @@ export function boot(inputs: ObservabilityInputs): TelemetryService {
 
   const traceProvider = traces.getProvider()
   const meterProvider = metrics.getProvider()
+
+  // Next.js built-in spans go through the global API, so the adapter
+  // providers must be registered globally — registerInstrumentations only
+  // reads globals, it never sets them.
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
+  if (traceProvider) {
+    trace.setGlobalTracerProvider(traceProvider)
+  }
+  if (meterProvider) {
+    metricsApi.setGlobalMeterProvider(meterProvider)
+  }
+
   registerInstrumentations({
     instrumentations: [new RuntimeNodeInstrumentation()],
     ...(traceProvider ? { tracerProvider: traceProvider } : {}),
