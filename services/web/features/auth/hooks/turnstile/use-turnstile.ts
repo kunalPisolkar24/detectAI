@@ -1,11 +1,12 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useState } from "react"
 
+import { turnstileErrorMessage } from "@/features/auth/hooks/turnstile/errors"
+import type { UseTurnstileReturn } from "@/features/auth/hooks/turnstile/interfaces"
 import { publicEnv } from "@/lib/config/public-env"
-import { AUTH_COPY, TURNSTILE_ERROR_MESSAGES } from "@/features/auth/constants"
 
-export const useTurnstile = () => {
+export function useTurnstile(): UseTurnstileReturn {
   const [token, setToken] = useState<string | null>(null)
   const [key, setKey] = useState(0)
   const [errorCode, setErrorCode] = useState<string | null>(null)
@@ -38,11 +39,7 @@ export const useTurnstile = () => {
     setErrorCode("timeout")
   }, [])
 
-  const errorMessage = useMemo(() => {
-    if (!isConfigured) return AUTH_COPY.turnstile.config
-    if (!errorCode) return null
-    return TURNSTILE_ERROR_MESSAGES[errorCode] ?? AUTH_COPY.turnstile.fallback
-  }, [errorCode, isConfigured])
+  const errorMessage = turnstileErrorMessage(errorCode, isConfigured)
 
   return {
     token,

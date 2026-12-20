@@ -1,12 +1,10 @@
 "use client"
 
-import { zodResolver } from "@hookform/resolvers/zod"
 import {
   AtSignIcon,
   SquareUnlock02Icon,
   UserIcon,
 } from "@hugeicons/core-free-icons"
-import { useForm } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -24,39 +22,11 @@ import { PasswordInput } from "@/components/ui/password-input"
 import { AuthCard } from "@/features/auth/components/auth-card"
 import { TurnstileField } from "@/features/auth/components/turnstile-field"
 import { AUTH_COPY } from "@/features/auth/constants"
-import { useCredentialsAuth } from "@/features/auth/hooks/use-credentials-auth"
-import { useTurnstile } from "@/features/auth/hooks/use-turnstile"
-import { SignupSchema } from "@/features/auth/schemas/auth"
-import type { SignupValues } from "@/features/auth/schemas/types"
+import { useSignupForm } from "@/features/auth/hooks/signup/use-signup-form"
 
 export function SignupForm() {
-  const turnstile = useTurnstile()
-  const auth = useCredentialsAuth("signup")
-  const form = useForm<SignupValues>({
-    resolver: zodResolver(SignupSchema),
-    defaultValues: {
-      email: "",
-      firstName: "",
-      lastName: "",
-      password: "",
-      confirmPassword: "",
-    },
-    mode: "onBlur",
-  })
-  const { isValid, isSubmitting } = form.formState
-
-  const onSubmit = (values: SignupValues) => {
-    if (!turnstile.token) return
-
-    auth.submit({
-      email: values.email,
-      password: values.password,
-      confirmPassword: values.confirmPassword,
-      firstName: values.firstName,
-      lastName: values.lastName,
-      turnstileToken: turnstile.token,
-    })
-  }
+  const { form, turnstile, handleSubmit, canSubmit, isSubmitting, errorMessage } =
+    useSignupForm()
 
   return (
     <AuthCard
@@ -66,7 +36,7 @@ export function SignupForm() {
       backLabel={AUTH_COPY.signup.backLabel}
     >
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
             <FormField
               control={form.control}
@@ -163,18 +133,16 @@ export function SignupForm() {
           <div className="flex justify-center pt-2">
             <TurnstileField turnstile={turnstile} />
           </div>
-          {turnstile.errorMessage || auth.errorMessage ? (
-            <ErrorPill>{turnstile.errorMessage ?? auth.errorMessage}</ErrorPill>
-          ) : null}
+          {errorMessage ? <ErrorPill>{errorMessage}</ErrorPill> : null}
           <Button
             type="submit"
             variant="brand"
             size="cta-sm"
-            disabled={isSubmitting || auth.isPending || !isValid || !turnstile.token}
+            disabled={!canSubmit}
             className="w-full"
           >
-            {isSubmitting || auth.isPending ? AUTH_COPY.signup.submitting : AUTH_COPY.signup.submit}
-            {isSubmitting || auth.isPending ? <Spinner className="size-5" /> : null}
+            {isSubmitting ? AUTH_COPY.signup.submitting : AUTH_COPY.signup.submit}
+            {isSubmitting ? <Spinner className="size-5" /> : null}
           </Button>
         </form>
       </Form>

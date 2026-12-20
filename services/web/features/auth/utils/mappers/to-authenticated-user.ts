@@ -1,4 +1,4 @@
-import type { AuthenticatedUser } from "@/features/auth/services/types"
+import type { AuthenticatedUser } from "@/features/auth/services/interfaces"
 import type { AuthSession } from "@/lib/users/types"
 
 export function toAuthenticatedUser(

@@ -4,13 +4,16 @@ import { useMutation } from "@tanstack/react-query"
 import { signIn } from "next-auth/react"
 import { useRouter } from "next/navigation"
 
-import { AUTH_ERROR_MESSAGES } from "@/features/auth/constants"
+import { authErrorMessage } from "@/features/auth/errors"
 import type {
-  CredentialsAuthIntent,
   CredentialsAuthValues,
-} from "@/features/auth/hooks/types"
+  UseCredentialsAuthOptions,
+  UseCredentialsAuthReturn,
+} from "@/features/auth/hooks/credentials/interfaces"
 
-export function useCredentialsAuth(intent: CredentialsAuthIntent) {
+export function useCredentialsAuth({
+  intent,
+}: UseCredentialsAuthOptions): UseCredentialsAuthReturn {
   const router = useRouter()
 
   const mutation = useMutation({
@@ -23,14 +26,14 @@ export function useCredentialsAuth(intent: CredentialsAuthIntent) {
           redirect: false,
         })
       } catch {
-        throw new Error(AUTH_ERROR_MESSAGES.service_unavailable)
+        throw new Error(authErrorMessage("service_unavailable"))
       }
 
       if (result?.error) {
         const code =
           result.code ??
           (result.error === "CredentialsSignin" ? "invalid_credentials" : "unknown")
-        throw new Error(AUTH_ERROR_MESSAGES[code] ?? AUTH_ERROR_MESSAGES.unknown)
+        throw new Error(authErrorMessage(code))
       }
 
       return result

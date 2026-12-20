@@ -1,29 +1,5 @@
 import type { LinkedAccount } from "@/lib/users/types"
 
-export type AuthCredentials = {
-  email?: unknown
-  password?: unknown
-  confirmPassword?: unknown
-  firstName?: unknown
-  lastName?: unknown
-  intent?: unknown
-  turnstileToken?: unknown
-}
-
-export type AuthenticatedUser = {
-  id: string
-  email: string
-  name: string
-  image?: string | null
-  sessionId: string
-}
-
-export type OAuthAccount = {
-  provider?: string | null
-  id_token?: string | null
-  access_token?: string | null
-}
-
 export type LinkOAuthErrorKey =
   | "verification_failed"
   | "email_unverified"

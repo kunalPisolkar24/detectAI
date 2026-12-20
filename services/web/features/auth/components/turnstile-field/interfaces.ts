@@ -1,5 +1,5 @@
-import type { TurnstileState } from "@/features/auth/hooks/types"
+import type { UseTurnstileReturn } from "@/features/auth/hooks/turnstile/interfaces"
 
 export interface TurnstileFieldProps {
-  turnstile: TurnstileState
+  turnstile: UseTurnstileReturn
 }

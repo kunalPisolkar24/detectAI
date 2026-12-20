@@ -1,11 +1,8 @@
 import { fail, linkErrorKey, oauthServiceFailure } from "@/features/auth/services/errors"
-import type {
-  AuthenticatedUser,
-  LinkOAuthResult,
-  OAuthAccount,
-} from "@/features/auth/services/types"
-import { oauthInputFromAccount } from "@/features/auth/utils/oauth-input-from-account"
-import { toAuthenticatedUser } from "@/features/auth/utils/to-authenticated-user"
+import type { AuthenticatedUser, OAuthAccount } from "@/features/auth/services/interfaces"
+import type { LinkOAuthResult } from "@/features/auth/services/types"
+import { oauthInputFromAccount } from "@/features/auth/utils/mappers/oauth-input-from-account"
+import { toAuthenticatedUser } from "@/features/auth/utils/mappers/to-authenticated-user"
 import { linkOAuthAccount as linkOAuthAccountRpc, oauthSignIn } from "@/lib/users/client"
 import type { ClientInfo } from "@/lib/users/types"
 

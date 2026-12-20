@@ -1,4 +1,4 @@
-import type { OAuthAccount } from "@/features/auth/services/types"
+import type { OAuthAccount } from "@/features/auth/services/interfaces"
 import type { OAuthSignInInput } from "@/lib/users/types"
 
 export function oauthInputFromAccount(account: OAuthAccount): OAuthSignInInput | null {

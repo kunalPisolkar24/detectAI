@@ -1,5 +1,7 @@
 import type { ReactNode } from "react"
 
+import type { UseSocialAuthReturn } from "@/features/auth/hooks/auth-card/interfaces"
+
 export interface AuthCardProps {
   label: string
   title: string
@@ -20,5 +22,5 @@ export interface AuthFooterProps {
 }
 
 export interface SocialButtonsProps {
-  callbackUrl?: string
+  social: UseSocialAuthReturn
 }

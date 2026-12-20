@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useSearchParams } from "next/navigation"
 
-import { AUTH_ERROR_MESSAGES } from "@/features/auth/constants"
+import { authErrorMessage } from "@/features/auth/errors"
 
 export function useAccountSection() {
   const searchParams = useSearchParams()
@@ -12,7 +12,7 @@ export function useAccountSection() {
   const [linkError] = useState<string | null>(() => {
     const linkErrorParam = searchParams.get("link_error")
     if (!linkErrorParam) return null
-    return AUTH_ERROR_MESSAGES[linkErrorParam] ?? AUTH_ERROR_MESSAGES.unknown
+    return authErrorMessage(linkErrorParam)
   })
 
   return { linkError }

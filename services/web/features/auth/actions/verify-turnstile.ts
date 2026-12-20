@@ -1,9 +1,11 @@
 "use server"
 
-import { SITEVERIFY_URL, TIMEOUT_MS } from "@/features/auth/actions/constants"
 import type { SiteverifyResponse, VerifyTurnstileResult } from "@/features/auth/actions/interfaces"
 import { TurnstileVerifyRequestSchema } from "@/features/auth/schemas/turnstile"
 import { env } from "@/lib/config/env"
+
+const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+const TIMEOUT_MS = 5000
 
 export async function verifyTurnstileAction(
   token: string,
