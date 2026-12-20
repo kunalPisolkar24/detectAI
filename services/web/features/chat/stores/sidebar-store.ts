@@ -1,10 +1,7 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 
-type SidebarState = {
-  isOpen: boolean
-  toggle: () => void
-}
+import type { SidebarState } from "./interfaces"
 
 export const useSidebarStore = create<SidebarState>()(
   persist(

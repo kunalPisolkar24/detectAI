@@ -1,27 +1,27 @@
 import type { MessageSubmission } from "@/features/chat/interfaces"
 
-export type MessageInputProps = {
+export interface MessageInputProps {
   onSubmit?: (submission: MessageSubmission) => void
   isAnalyzing?: boolean
   onCancel?: () => void
 }
 
-export type AttachmentButtonProps = {
+export interface AttachmentButtonProps {
   isExtracting: boolean
   disabled: boolean
   onClick: () => void
 }
 
-export type SubmitButtonProps = {
+export interface SubmitButtonProps {
   disabled: boolean
   onClick: () => void
 }
 
-export type CancelButtonProps = {
+export interface CancelButtonProps {
   onClick: () => void
 }
 
-export type ModelToggleButtonProps = {
+export interface ModelToggleButtonProps {
   isFlareSelected: boolean
   onToggle: () => void
 }

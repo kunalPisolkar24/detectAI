@@ -1,16 +1,14 @@
 "use client"
 
 import { MAX_TEXT_LENGTH } from "@/features/chat/constants"
-import { useMessageInput } from "@/features/chat/hooks/use-message-input"
+import { useMessageInput } from "@/features/chat/hooks/input/use-message-input"
 
+import { ACCEPTED_FILE_TYPES, INPUT_PLACEHOLDER } from "./constants"
 import { AttachmentButton } from "./attachment-button"
 import { CancelButton } from "./cancel-button"
 import type { MessageInputProps } from "./interfaces"
 import { ModelToggleButton } from "./model-toggle-button"
 import { SubmitButton } from "./submit-button"
-
-const ACCEPTED_FILE_TYPES = ".pdf,.docx,.txt"
-const PLACEHOLDER = "Paste your text here for AI detection..."
 
 export function MessageInput({ onSubmit, isAnalyzing = false, onCancel }: MessageInputProps) {
   const {
@@ -37,7 +35,7 @@ export function MessageInput({ onSubmit, isAnalyzing = false, onCancel }: Messag
         value={value}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
-        placeholder={PLACEHOLDER}
+        placeholder={INPUT_PLACEHOLDER}
         maxLength={MAX_TEXT_LENGTH}
         rows={2}
         aria-label="Text to analyze"

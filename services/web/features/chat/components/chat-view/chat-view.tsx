@@ -1,22 +1,14 @@
 "use client"
 
-import Link from "next/link"
-
-import { Button } from "@/components/ui/button"
-import { useChatSession } from "@/features/chat/hooks/use-chat-session"
+import { useChatSession } from "@/features/chat/hooks/conversation/use-chat-session"
+import { chatLoadErrorMessage } from "@/features/chat/utils/errors/chat-load-error"
 
 import { ChatEmptyState } from "../chat-empty-state"
 import { MessageList } from "../message-list"
 import { MessageInput } from "../message-input"
-
-type ChatViewProps = {
-  chatId?: string
-}
-
-function getLoadErrorMessage(error: Error): string {
-  const code = (error as { code?: unknown }).code
-  return typeof code === "string" && code ? code : error.message
-}
+import { ChatLoadErrorState } from "./chat-load-error-state"
+import { ChatLoadingState } from "./chat-loading-state"
+import type { ChatViewProps } from "./interfaces"
 
 export function ChatView({ chatId }: ChatViewProps) {
   const {
@@ -35,18 +27,9 @@ export function ChatView({ chatId }: ChatViewProps) {
   return (
     <main className="flex min-h-0 flex-1 flex-col">
       {chatId && isPending ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center" role="status">
-          <p className="text-sm text-muted-foreground">Loading conversation…</p>
-        </div>
+        <ChatLoadingState />
       ) : chatId && loadError ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-4">
-          <p role="alert" className="text-sm text-destructive">
-            {getLoadErrorMessage(loadError)}
-          </p>
-          <Button type="button" variant="glass" size="sm" asChild>
-            <Link href="/chat">Start a new chat</Link>
-          </Button>
-        </div>
+        <ChatLoadErrorState message={chatLoadErrorMessage(loadError)} />
       ) : messages.length === 0 ? (
         <ChatEmptyState />
       ) : (

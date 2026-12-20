@@ -2,6 +2,8 @@ import { memo } from "react"
 
 import { GlassPanel } from "@/components/ui/glass-panel"
 
+import { PanelHairline } from "@/features/chat/components/panel-hairline"
+
 import type { AnalysisProgressCardProps } from "./interfaces"
 import { ProgressHeader } from "./progress-header"
 import { ProgressMeter } from "./progress-meter"
@@ -21,10 +23,7 @@ export const AnalysisProgressCard = memo(function AnalysisProgressCard({
         aria-label="Analysis in progress"
         className="relative w-full max-w-sm overflow-hidden"
       >
-        <span
-          aria-hidden="true"
-          className="absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-black/10 to-transparent dark:via-white/35"
-        />
+        <PanelHairline />
         <div className="flex flex-col gap-4 px-4 py-4 sm:px-5">
           <ProgressHeader model={progress.model} />
           <ProgressMeter

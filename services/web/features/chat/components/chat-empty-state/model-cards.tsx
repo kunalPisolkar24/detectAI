@@ -1,6 +1,8 @@
 import { GlassPanel } from "@/components/ui/glass-panel"
 import { IconTile } from "@/components/ui/icon-tile"
 
+import { PanelHairline } from "@/features/chat/components/panel-hairline"
+
 import { MODELS } from "./constants"
 
 export function ModelCards() {
@@ -9,10 +11,7 @@ export function ModelCards() {
       {MODELS.map((model) => (
         <li key={model.name}>
           <GlassPanel tinted className="relative h-full overflow-hidden">
-            <span
-              aria-hidden="true"
-              className="absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-black/10 to-transparent dark:via-white/35"
-            />
+            <PanelHairline />
             <div className="flex items-center gap-3 px-4 py-3 text-left">
               <IconTile icon={model.icon} tone={model.tone} size="sm" bordered />
               <span className="flex min-w-0 flex-col">

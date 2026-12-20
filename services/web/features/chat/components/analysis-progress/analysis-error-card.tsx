@@ -2,18 +2,17 @@ import { memo } from "react"
 
 import Link from "next/link"
 
-import { Ban, CircleFadingArrowUp, RotateCcw, TriangleAlert } from "lucide-react"
+import { CircleFadingArrowUp, RotateCcw } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { GlassPanel } from "@/components/ui/glass-panel"
 import { IconTile } from "@/components/ui/icon-tile"
 
-import type { AnalysisErrorCardProps } from "./interfaces"
+import { UPGRADE_ROUTE } from "@/features/chat/constants"
+import { PanelHairline } from "@/features/chat/components/panel-hairline"
 
-const ERROR_CARD_CONFIG = {
-  failed: { icon: TriangleAlert, title: "Analysis failed" },
-  cancelled: { icon: Ban, title: "Analysis cancelled" },
-} as const
+import { ERROR_CARD_CONFIG } from "./constants"
+import type { AnalysisErrorCardProps } from "./interfaces"
 
 export const AnalysisErrorCard = memo(function AnalysisErrorCard({
   status,
@@ -34,10 +33,7 @@ export const AnalysisErrorCard = memo(function AnalysisErrorCard({
         role="alert"
         className="relative w-full max-w-sm overflow-hidden"
       >
-        <span
-          aria-hidden="true"
-          className="absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-black/10 to-transparent dark:via-white/35"
-        />
+        <PanelHairline />
         <div className="flex flex-col gap-3 px-4 py-4 sm:px-5">
           <div className="flex items-center gap-3">
             <IconTile icon={config.icon} tone="muted" size="sm" bordered />
@@ -50,7 +46,7 @@ export const AnalysisErrorCard = memo(function AnalysisErrorCard({
           </p>
           {isUsageLimit ? (
             <Button asChild variant="glass" size="sm" className="w-fit">
-              <Link href="/upgrade">
+              <Link href={UPGRADE_ROUTE}>
                 <CircleFadingArrowUp size={14} aria-hidden="true" />
                 Upgrade Plan
               </Link>

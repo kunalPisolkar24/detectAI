@@ -12,11 +12,12 @@ import { GlassPanel } from "@/components/ui/glass-panel"
 import { IconTile } from "@/components/ui/icon-tile"
 import { cn } from "@/lib/utils"
 
-import { formatPercentage } from "../../utils/formatting"
-import { buildHighlightedTextSegments } from "../../utils/highlighted-text"
-import type { AnalysisHighlightPanelProps } from "./interfaces"
+import { PanelHairline } from "@/features/chat/components/panel-hairline"
+import { buildHighlightedTextSegments } from "@/features/chat/utils/analysis/highlighted-text"
 
-const COLLAPSE_THRESHOLD = 600
+import { COLLAPSE_THRESHOLD } from "./constants"
+import { HighlightedSegment } from "./highlighted-segment"
+import type { AnalysisHighlightPanelProps } from "./interfaces"
 
 export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
   sourceText,
@@ -43,10 +44,7 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
       panel
       className="relative w-full max-w-188 overflow-hidden"
     >
-      <span
-        aria-hidden="true"
-        className="absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-black/10 to-transparent dark:via-white/35"
-      />
+      <PanelHairline />
       <div className="flex flex-col gap-4 px-2 py-4">
         <div className="flex items-center gap-3">
           <IconTile icon={HighlighterIcon} tone="purple" size="sm" bordered />
@@ -67,28 +65,9 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
               isCollapsed && "text-fade-bottom"
             )}
           >
-            {segments.map((segment, index) => {
-              if (segment.tone === "plain") {
-                return <span key={index}>{segment.text}</span>
-              }
-
-              const isAI = segment.tone === "AI"
-
-              return (
-                <span
-                  key={index}
-                  title={`AI confidence ${formatPercentage(segment.aiConfidence ?? 0)}`}
-                  className={cn(
-                    "box-decoration-clone rounded-md py-0.5",
-                    isAI
-                      ? "bg-purple-500/20 text-purple-700 dark:text-purple-300"
-                      : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                  )}
-                >
-                  {segment.text}
-                </span>
-              )
-            })}
+            {segments.map((segment, index) => (
+              <HighlightedSegment key={index} segment={segment} />
+            ))}
           </p>
         </div>
 

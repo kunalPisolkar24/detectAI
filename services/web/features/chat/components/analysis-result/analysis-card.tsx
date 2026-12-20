@@ -3,6 +3,7 @@ import { memo } from "react"
 import { GlassPanel } from "@/components/ui/glass-panel"
 import { IconTile } from "@/components/ui/icon-tile"
 
+import { PanelHairline } from "@/features/chat/components/panel-hairline"
 import { getModelDisplayName } from "../../utils/formatting"
 import { MODEL_PRESENTATION } from "./constants"
 import type { AnalysisCardProps } from "./interfaces"
@@ -19,10 +20,7 @@ export const AnalysisCard = memo(function AnalysisCard({ result }: AnalysisCardP
       panel
       className="relative w-full max-w-sm overflow-hidden"
     >
-      <span
-        aria-hidden="true"
-        className="absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-black/10 to-transparent dark:via-white/35"
-      />
+      <PanelHairline />
       <div className="flex flex-col gap-4 px-4 py-4 sm:px-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">

@@ -2,27 +2,38 @@ import type {
   AnalysisHighlightSpan,
   AnalysisResult,
   AnalysisScore,
+  HighlightedTextSegment,
 } from "@/features/chat/interfaces"
 import type { AnalysisLabel } from "@/features/chat/types"
 
-export type AnalysisResultViewProps = {
+export interface VerdictPresentation {
+  borderClassName: string
+  dotClassName: string
+  textClassName: string
+}
+
+export interface HighlightedSegmentProps {
+  segment: HighlightedTextSegment
+}
+
+export interface AnalysisResultViewProps {
   result: AnalysisResult
   sourceText: string
 }
 
-export type AnalysisCardProps = {
+export interface AnalysisCardProps {
   result: AnalysisResult
 }
 
-export type VerdictChipProps = {
+export interface VerdictChipProps {
   label: AnalysisLabel
 }
 
-export type ScoreMeterProps = {
+export interface ScoreMeterProps {
   scores: AnalysisScore
 }
 
-export type AnalysisHighlightPanelProps = {
+export interface AnalysisHighlightPanelProps {
   sourceText: string
   highlights: AnalysisHighlightSpan[]
 }

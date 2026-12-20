@@ -51,6 +51,13 @@ export interface MessageSubmission {
   model: ChatModel
 }
 
+export interface RetrySubmission {
+  assistantMessageId: string
+  sourceMessageId: string
+  text: string
+  model: ChatModel
+}
+
 export interface HighlightedTextSegment {
   text: string
   tone: HighlightTone

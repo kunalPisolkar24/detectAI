@@ -1,9 +1,9 @@
-import type { ChangeEvent, KeyboardEvent, RefObject } from "react"
+import type { ChangeEvent, Dispatch, KeyboardEvent, RefObject, SetStateAction } from "react"
 
 import type { ChatMessage, MessageSubmission } from "@/features/chat/interfaces"
+import type { ChatActionKind } from "@/features/chat/hooks/types"
+import type { AnalysisStreamEvent, StreamAnalysisInput } from "@/features/chat/services/types"
 import type { ChatSummary } from "@/lib/users/types"
-
-import type { AnalysisStreamEvent, StreamAnalysisInput } from "../services/types"
 
 export interface UseMessageInputOptions {
   onSubmit?: (submission: MessageSubmission) => void
@@ -21,6 +21,32 @@ export interface UseAnalysisStreamReturn {
 
 export interface UseChatSessionOptions {
   chatId?: string
+}
+
+export interface UseLocalMessagesReturn {
+  messages: ChatMessage[]
+  messagesRef: RefObject<ChatMessage[]>
+  appendMessages: (newMessages: ChatMessage[]) => void
+  updateMessage: (messageId: string, update: (message: ChatMessage) => ChatMessage) => void
+  reset: () => void
+}
+
+export interface UseAcceptedChatIdReturn {
+  acceptedChatId?: string
+  acceptedChatIdRef: RefObject<string | undefined>
+  effectiveChatId?: string
+  accept: (chatId: string) => void
+  reset: () => void
+}
+
+export interface UseChatHistoryCacheReturn {
+  appendMessages: (chatId: string, newMessages: ChatMessage[]) => void
+  updateMessage: (
+    chatId: string,
+    messageId: string,
+    update: (message: ChatMessage) => ChatMessage,
+  ) => void
+  seedChat: (chatId: string, messages: ChatMessage[]) => void
 }
 
 export interface UseChatListReturn {
@@ -56,7 +82,7 @@ export interface UseDeleteChatReturn {
 
 export interface ChatActionTarget {
   chat: ChatSummary
-  kind: "rename" | "delete"
+  kind: ChatActionKind
 }
 
 export interface UseChatActionsOptions {
@@ -114,4 +140,70 @@ export interface UseMessageInputReturn {
   handleChange: (event: ChangeEvent<HTMLTextAreaElement>) => void
   handleKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void
   handleSubmit: () => void
+}
+
+export interface UseDocumentExtractionOptions {
+  onTextExtracted: (text: string) => void
+}
+
+export interface UseDocumentExtractionReturn {
+  fileInputRef: RefObject<HTMLInputElement | null>
+  isExtracting: boolean
+  error: string | null
+  openFilePicker: () => void
+  handleFileChange: (event: ChangeEvent<HTMLInputElement>) => void
+  clearError: () => void
+}
+
+export interface UseLoadOlderSentinelOptions {
+  enabled: boolean
+  onLoadOlder?: () => void
+}
+
+export interface UseOpenNewChatOptions {
+  onNavigate?: () => void
+}
+
+export interface UseSidebarHistoryOptions {
+  collapsed?: boolean
+}
+
+export interface UseSidebarHistoryReturn {
+  chats: ChatSummary[]
+  isPending: boolean
+  loadError: Error | null
+  isLoadingOlder: boolean
+  isLoadingOlderError: boolean
+  loadOlder: () => void
+  refetchChats: () => void
+  isRefetchingChats: boolean
+  activeChatId: string | null
+  sentinelRef: RefObject<HTMLDivElement | null>
+}
+
+export interface UseUserMenuOptions {
+  onNavigate?: () => void
+}
+
+export interface UseUserMenuReturn {
+  userName: string
+  userEmail: string
+  userImage?: string
+  avatarAltName: string
+  tooltipLabel: string
+  initials: string
+  isAuthenticated: boolean
+  isDark: boolean
+  isMobile: boolean
+  drawerOpen: boolean
+  setDrawerOpen: Dispatch<SetStateAction<boolean>>
+  showUpgrade: boolean
+  logoutPending: boolean
+  toggleTheme: () => void
+  navigate: (path: string) => void
+  navigateFromDrawer: (path: string) => void
+  signOut: () => void
+  signOutFromDrawer: () => void
+  selectUpgrade: () => void
+  selectUpgradeFromDrawer: () => void
 }

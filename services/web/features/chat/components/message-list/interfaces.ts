@@ -1,6 +1,6 @@
 import type { ChatMessage } from "@/features/chat/interfaces"
 
-export type MessageListProps = {
+export interface MessageListProps {
   messages: ChatMessage[]
   onRetry?: (messageId: string) => void
   isAnalyzing?: boolean
@@ -9,13 +9,13 @@ export type MessageListProps = {
   onLoadOlder?: () => void
 }
 
-export type MessageItemProps = {
+export interface MessageItemProps {
   message: ChatMessage
   sourceText?: string
   onRetry?: () => void
   isRetryDisabled?: boolean
 }
 
-export type UserMessageBubbleProps = {
+export interface UserMessageBubbleProps {
   content: string
 }

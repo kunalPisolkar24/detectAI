@@ -2,10 +2,8 @@
 
 import { useEffect, useRef } from "react"
 
-type UseLoadOlderSentinelOptions = {
-  enabled: boolean
-  onLoadOlder?: () => void
-}
+import { LOAD_OLDER_SENTINEL_ROOT_MARGIN } from "@/features/chat/hooks/constants"
+import type { UseLoadOlderSentinelOptions } from "@/features/chat/hooks/interfaces"
 
 export function useLoadOlderSentinel({ enabled, onLoadOlder }: UseLoadOlderSentinelOptions) {
   const sentinelRef = useRef<HTMLDivElement | null>(null)
@@ -20,7 +18,7 @@ export function useLoadOlderSentinel({ enabled, onLoadOlder }: UseLoadOlderSenti
           onLoadOlder()
         }
       },
-      { rootMargin: "240px" },
+      { rootMargin: LOAD_OLDER_SENTINEL_ROOT_MARGIN },
     )
     observer.observe(element)
     return () => observer.disconnect()

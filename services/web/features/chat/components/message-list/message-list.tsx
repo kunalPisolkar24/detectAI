@@ -2,8 +2,6 @@
 
 import { useMemo } from "react"
 
-import { Loader2 } from "lucide-react"
-
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -12,12 +10,13 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller"
+import { LoadingOlderRow } from "@/features/chat/components/loading-older-row"
 import { useLoadOlderSentinel } from "@/features/chat/hooks/use-load-older-sentinel"
+import { buildMessageContentById } from "@/features/chat/utils/message-content-by-id"
 
+import { SCROLL_PREVIOUS_ITEM_PEEK } from "./constants"
 import type { MessageListProps } from "./interfaces"
 import { MessageItem } from "./message-item"
-
-const SCROLL_PREVIOUS_ITEM_PEEK = 64
 
 export function MessageList({
   messages,
@@ -31,10 +30,7 @@ export function MessageList({
     enabled: hasOlder && !isLoadingOlder,
     onLoadOlder,
   })
-  const contentById = useMemo(
-    () => new Map(messages.map((message) => [message.id, message.content])),
-    [messages]
-  )
+  const contentById = useMemo(() => buildMessageContentById(messages), [messages])
   return (
     <MessageScrollerProvider
       autoScroll
@@ -45,15 +41,7 @@ export function MessageList({
         <MessageScrollerViewport>
           <MessageScrollerContent className="mx-4 mt-4 mb-4 max-w-3xl sm:mx-6 sm:mt-6 sm:mb-6 lg:mx-auto">
             <div ref={sentinelRef} aria-hidden="true" className="h-1 shrink-0" />
-            {isLoadingOlder && (
-              <div
-                role="status"
-                className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground"
-              >
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Loading older messages…
-              </div>
-            )}
+            {isLoadingOlder ? <LoadingOlderRow label="Loading older messages…" /> : null}
             {messages.map((message) => (
               <MessageScrollerItem
                 key={message.id}

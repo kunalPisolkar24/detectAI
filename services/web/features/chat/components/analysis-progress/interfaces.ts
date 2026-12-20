@@ -1,24 +1,24 @@
 import type { StreamingAnalysisProgress } from "@/features/chat/interfaces"
 import type { AnalysisErrorKind, AnalysisStatus, ChatModel } from "@/features/chat/types"
 
-export type AnalysisProgressCardProps = {
+export interface AnalysisProgressCardProps {
   progress: StreamingAnalysisProgress
 }
 
-export type ProgressHeaderProps = {
+export interface ProgressHeaderProps {
   model: ChatModel
 }
 
-export type ProgressMeterProps = {
+export interface ProgressMeterProps {
   processedChunks: number
   totalChunks: number
 }
 
-export type ProgressStatusProps = {
+export interface ProgressStatusProps {
   progress: StreamingAnalysisProgress
 }
 
-export type AnalysisErrorCardProps = {
+export interface AnalysisErrorCardProps {
   status: Extract<AnalysisStatus, "failed" | "cancelled">
   error?: string
   errorKind?: AnalysisErrorKind

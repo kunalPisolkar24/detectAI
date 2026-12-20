@@ -5,7 +5,7 @@ import { MAX_TEXT_LENGTH, MIN_TEXT_LENGTH } from "@/features/chat/constants"
 import type { AnalysisStreamEvent } from "@/features/chat/services/types"
 import type { AnalysisErrorKind, ChatModel } from "@/features/chat/types"
 import { getModelDisplayName } from "@/features/chat/utils/formatting"
-import { toAnalysisResult, toSavedAnalysisResult } from "@/features/chat/utils/to-analysis-result"
+import { toAnalysisResult, toSavedAnalysisResult } from "@/features/chat/utils/mappers/to-analysis-result"
 import {
   analyzeDocument,
   createChat,
