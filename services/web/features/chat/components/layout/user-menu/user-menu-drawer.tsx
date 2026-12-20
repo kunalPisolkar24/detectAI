@@ -13,7 +13,6 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 
-import { LOGIN_ROUTE, SETTINGS_ROUTE } from "../constants"
 import type { UserMenuDrawerProps } from "./interfaces"
 import { DrawerMenuRow } from "./drawer-menu-row"
 import { UpgradePlanMenuItem } from "./upgrade-plan-menu-item"
@@ -45,7 +44,7 @@ export function UserMenuDrawer({ menu }: UserMenuDrawerProps) {
         <div className="flex flex-col gap-1 px-3 pt-4 pb-6">
           {menu.isAuthenticated ? (
             <>
-              <DrawerMenuRow onClick={() => menu.navigateFromDrawer(SETTINGS_ROUTE)}>
+              <DrawerMenuRow onClick={menu.goToSettingsFromDrawer}>
                 <Settings />
                 Settings
               </DrawerMenuRow>
@@ -56,7 +55,7 @@ export function UserMenuDrawer({ menu }: UserMenuDrawerProps) {
               />
             </>
           ) : (
-            <DrawerMenuRow onClick={() => menu.navigateFromDrawer(LOGIN_ROUTE)}>
+            <DrawerMenuRow onClick={menu.goToLoginFromDrawer}>
               <LogIn />
               Sign in
             </DrawerMenuRow>
@@ -67,7 +66,7 @@ export function UserMenuDrawer({ menu }: UserMenuDrawerProps) {
           {/* Theme toggle keeps the drawer open so the change is visible immediately */}
           <DrawerMenuRow onClick={menu.toggleTheme}>
             {menu.isDark ? <Sun /> : <Moon />}
-            {menu.isDark ? "Light mode" : "Dark mode"}
+            {menu.themeToggleLabel}
           </DrawerMenuRow>
 
           {menu.isAuthenticated ? (

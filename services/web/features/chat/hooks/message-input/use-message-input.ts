@@ -6,6 +6,7 @@ import type {
   UseMessageInputOptions,
   UseMessageInputReturn,
 } from "@/features/chat/hooks/message-input/interfaces"
+import { appendTextWithLimit } from "@/features/chat/utils/chat/append-text"
 import { useDocumentExtraction } from "./use-document-extraction"
 import { useModelSelection } from "./use-model-selection"
 import { useTextareaAutosize } from "./use-textarea-autosize"
@@ -20,10 +21,7 @@ export function useMessageInput(
   useTextareaAutosize(textareaRef, value)
 
   const appendExtractedText = useCallback((text: string) => {
-    setValue((current) => {
-      const separator = current && text ? "\n\n" : ""
-      return `${current}${separator}${text}`.slice(0, MAX_TEXT_LENGTH)
-    })
+    setValue((current) => appendTextWithLimit(current, text, MAX_TEXT_LENGTH))
   }, [])
 
   const extraction = useDocumentExtraction({ onTextExtracted: appendExtractedText })

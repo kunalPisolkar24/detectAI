@@ -4,6 +4,8 @@ import { memo } from "react"
 
 import { m, useReducedMotion } from "framer-motion"
 
+import { progressFraction } from "@/features/chat/utils/analysis/progress-fraction"
+
 import type { ProgressMeterProps } from "./interfaces"
 
 export const ProgressMeter = memo(function ProgressMeter({
@@ -12,9 +14,7 @@ export const ProgressMeter = memo(function ProgressMeter({
 }: ProgressMeterProps) {
   const prefersReducedMotion = useReducedMotion()
   const isDeterminate = totalChunks > 0
-  const fraction = isDeterminate
-    ? Math.min(1, Math.max(0, processedChunks / totalChunks))
-    : 0
+  const fraction = progressFraction(processedChunks, totalChunks)
 
   return (
     <div

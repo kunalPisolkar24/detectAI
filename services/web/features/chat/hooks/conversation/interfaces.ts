@@ -1,6 +1,11 @@
 import type { RefObject } from "react"
 
-import type { ChatMessage, MessageSubmission } from "@/features/chat/interfaces"
+import type {
+  AnalysisHighlightSpan,
+  ChatMessage,
+  HighlightedTextSegment,
+  MessageSubmission,
+} from "@/features/chat/interfaces"
 import type { RunAnalysisFor, UpdateChatMessage } from "@/features/chat/hooks/conversation/types"
 import type { AnalysisStreamEvent, StreamAnalysisInput } from "@/features/chat/services/analysis/types"
 
@@ -129,4 +134,18 @@ export interface UseMessageListReturn {
   sentinelRef: RefObject<HTMLDivElement | null>
   sourceTextFor: (sourceMessageId?: string) => string | undefined
   retryHandlerFor: (message: ChatMessage) => (() => void) | undefined
+}
+
+export interface UseAnalysisHighlightPanelOptions {
+  sourceText: string
+  highlights: AnalysisHighlightSpan[]
+}
+
+export interface UseAnalysisHighlightPanelReturn {
+  segments: HighlightedTextSegment[]
+  isEmpty: boolean
+  canCollapse: boolean
+  isExpanded: boolean
+  isCollapsed: boolean
+  toggleExpanded: () => void
 }

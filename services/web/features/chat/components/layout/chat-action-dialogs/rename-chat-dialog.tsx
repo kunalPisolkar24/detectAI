@@ -43,6 +43,7 @@ export function RenameChatDialog({
     titleCount,
     canSubmit,
     handleTitleChange,
+    handleTitleFocus,
     handleSubmit,
     handleOpenChange,
   } = useRenameChatDialog({ chat, isPending, onClose, onSubmit })
@@ -54,7 +55,7 @@ export function RenameChatDialog({
         id="rename-chat-title"
         value={draftTitle}
         onChange={handleTitleChange}
-        onFocus={(event) => event.target.select()}
+        onFocus={handleTitleFocus}
         autoFocus
         disabled={isPending}
         maxLength={RENAME_CHAT_TITLE_INPUT_MAX_LENGTH}

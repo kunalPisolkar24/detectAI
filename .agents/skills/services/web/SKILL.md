@@ -14,7 +14,7 @@ Skill bullets: checkable rules only, no rationale or narration.
 - Layer root: cross-group shared only. Subfolder at ≥4 files per surface; mirror component groups where 1:1.
 - Group callback aliases → that group's `types.ts`; per-hook options/returns → that group's `interfaces.ts`.
 - `features/<feature>/services/` — IO only: API/SDK calls, polling, handler registries.
-- `features/<feature>/utils/` — pure helpers. Side-effect helper only when shared by 2+ hooks.
+- `features/<feature>/utils/` — pure helpers. Side-effect helper only when shared by 2+ hooks. Pure formatting/derivations → `utils/<group>/`; stateful derivations → hooks.
 - `interfaces.ts` — interfaces only. `types.ts` — type aliases only. Colocated with owning group; layer root only for cross-group shared.
 - `constants.ts` — shared/cross-file constants. Single-file private constants stay local.
 - `app/` — route composition + metadata only. Client boundary low, inside the feature.
@@ -26,6 +26,7 @@ Skill bullets: checkable rules only, no rationale or narration.
 - Parent owns the hook; passes its return as one prop. Children props-only.
 - Extract at >2–3 states, >1 effect, coordinated hooks, or derived render decisions. Else inline.
 - Presentational: local UI state below threshold allowed. Never server state or domain effects.
+- Component handlers live in hooks; inline closures limited to prop arg-binding.
 - Leaf: one derivation — query, mutation, stream, state-mirror, cache-write, navigation, presentation. 1 state + 1 query allowed for one derived value.
 - Facade: original API, cross-leaf state/effects, all wiring.
 - Leaves take callbacks/refs/flags only; imports point down (facade → leaf), never up.

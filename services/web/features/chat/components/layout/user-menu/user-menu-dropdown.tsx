@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-import { LOGIN_ROUTE, SETTINGS_ROUTE } from "../constants"
 import type { UserMenuDropdownProps } from "./interfaces"
 import { UpgradePlanMenuItem } from "./upgrade-plan-menu-item"
 import { UserMenuIdentity } from "./user-menu-identity"
@@ -53,7 +52,7 @@ export function UserMenuDropdown({ menu, collapsed }: UserMenuDropdownProps) {
 
         {menu.isAuthenticated ? (
           <>
-            <DropdownMenuItem onSelect={() => menu.navigate(SETTINGS_ROUTE)}>
+            <DropdownMenuItem onSelect={menu.goToSettings}>
               <Settings />
               Settings
             </DropdownMenuItem>
@@ -64,7 +63,7 @@ export function UserMenuDropdown({ menu, collapsed }: UserMenuDropdownProps) {
             />
           </>
         ) : (
-          <DropdownMenuItem onSelect={() => menu.navigate(LOGIN_ROUTE)}>
+          <DropdownMenuItem onSelect={menu.goToLogin}>
             <LogIn />
             Sign in
           </DropdownMenuItem>
@@ -74,7 +73,7 @@ export function UserMenuDropdown({ menu, collapsed }: UserMenuDropdownProps) {
 
         <DropdownMenuItem onSelect={menu.toggleTheme}>
           {menu.isDark ? <Sun /> : <Moon />}
-          {menu.isDark ? "Light mode" : "Dark mode"}
+          {menu.themeToggleLabel}
         </DropdownMenuItem>
 
         {menu.isAuthenticated ? (

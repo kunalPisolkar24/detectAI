@@ -24,7 +24,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer"
 import { Spinner } from "@/components/ui/spinner"
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useDeleteChatDialog } from "@/features/chat/hooks/actions/use-delete-chat-dialog"
 import { displayTitle } from "@/features/chat/utils/chat/display-title"
 
 import type { DeleteChatDialogProps } from "./interfaces"
@@ -37,17 +37,13 @@ export function DeleteChatDialog({
   onClose,
   onConfirm,
 }: DeleteChatDialogProps) {
-  const isMobile = useIsMobile()
-
-  function handleOpenChange(nextOpen: boolean) {
-    if (!nextOpen && !isPending) onClose()
-  }
+  const { isMobile, handleOpenChange } = useDeleteChatDialog({ isPending, onClose })
 
   const description = (
     <>“{displayTitle(chat.title)}” would be deleted permanently and can’t be undone.</>
   )
 
-  const error = <DialogError message={errorMessage} isMobile={Boolean(isMobile)} />
+  const error = <DialogError message={errorMessage} isMobile={isMobile} />
 
   const confirmButton = (
     <Button

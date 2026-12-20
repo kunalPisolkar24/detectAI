@@ -25,10 +25,12 @@ export interface UseMenuNavigationOptions {
 }
 
 export interface UseMenuNavigationReturn {
-  navigate: (path: string) => void
-  navigateFromDrawer: (path: string) => void
   selectUpgrade: () => void
   selectUpgradeFromDrawer: () => void
+  goToSettings: () => void
+  goToLogin: () => void
+  goToSettingsFromDrawer: () => void
+  goToLoginFromDrawer: () => void
 }
 
 export interface UseUserMenuOptions {
@@ -50,10 +52,13 @@ export interface UseUserMenuReturn {
   showUpgrade: boolean
   logoutPending: boolean
   toggleTheme: () => void
-  navigate: (path: string) => void
-  navigateFromDrawer: (path: string) => void
+  themeToggleLabel: string
   signOut: () => void
   signOutFromDrawer: () => void
   selectUpgrade: () => void
   selectUpgradeFromDrawer: () => void
+  goToSettings: () => void
+  goToLogin: () => void
+  goToSettingsFromDrawer: () => void
+  goToLoginFromDrawer: () => void
 }

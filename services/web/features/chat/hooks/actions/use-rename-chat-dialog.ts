@@ -1,13 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import type { ChangeEvent, FormEvent } from "react"
+import type { ChangeEvent, FocusEvent, FormEvent } from "react"
 
 import type {
   UseRenameChatDialogOptions,
   UseRenameChatDialogReturn,
 } from "@/features/chat/hooks/actions/interfaces"
-import { toValidChatTitle } from "@/features/chat/utils/chat/chat-title"
+import { useDialogOpenChange } from "@/features/chat/hooks/actions/use-dialog-open-change"
+import { titleCharacterCount, toValidChatTitle } from "@/features/chat/utils/chat/chat-title"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 export function useRenameChatDialog({
@@ -22,8 +23,14 @@ export function useRenameChatDialog({
   const validTitle = toValidChatTitle(draftTitle)
   const canSubmit = validTitle !== null && validTitle !== chat.title && !isPending
 
+  const { handleOpenChange } = useDialogOpenChange({ isPending, onClose })
+
   function handleTitleChange(event: ChangeEvent<HTMLInputElement>) {
     setDraftTitle(event.target.value)
+  }
+
+  function handleTitleFocus(event: FocusEvent<HTMLInputElement>) {
+    event.target.select()
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -31,16 +38,13 @@ export function useRenameChatDialog({
     if (canSubmit) onSubmit(validTitle)
   }
 
-  function handleOpenChange(open: boolean) {
-    if (!open && !isPending) onClose()
-  }
-
   return {
     isMobile: Boolean(isMobile),
     draftTitle,
-    titleCount: [...draftTitle.trim()].length,
+    titleCount: titleCharacterCount(draftTitle),
     canSubmit,
     handleTitleChange,
+    handleTitleFocus,
     handleSubmit,
     handleOpenChange,
   }

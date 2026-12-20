@@ -1,4 +1,4 @@
-import type { ChangeEvent, FormEvent } from "react"
+import type { ChangeEvent, FocusEvent, FormEvent } from "react"
 
 import type { ChatActionKind } from "@/features/chat/hooks/actions/types"
 import type { ChatSummary } from "@/lib/users/types"
@@ -68,6 +68,26 @@ export interface UseRenameChatDialogReturn {
   titleCount: number
   canSubmit: boolean
   handleTitleChange: (event: ChangeEvent<HTMLInputElement>) => void
+  handleTitleFocus: (event: FocusEvent<HTMLInputElement>) => void
   handleSubmit: (event: FormEvent<HTMLFormElement>) => void
+  handleOpenChange: (open: boolean) => void
+}
+
+export interface UseDialogOpenChangeOptions {
+  isPending: boolean
+  onClose: () => void
+}
+
+export interface UseDialogOpenChangeReturn {
+  handleOpenChange: (open: boolean) => void
+}
+
+export interface UseDeleteChatDialogOptions {
+  isPending: boolean
+  onClose: () => void
+}
+
+export interface UseDeleteChatDialogReturn {
+  isMobile: boolean
   handleOpenChange: (open: boolean) => void
 }

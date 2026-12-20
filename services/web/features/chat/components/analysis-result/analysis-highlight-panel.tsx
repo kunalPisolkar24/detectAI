@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useMemo, useState } from "react"
+import { memo } from "react"
 import {
   ChevronsLeftRightIcon,
   ChevronsRightLeftIcon,
@@ -13,9 +13,8 @@ import { IconTile } from "@/components/ui/icon-tile"
 import { cn } from "@/lib/utils"
 
 import { PanelHairline } from "@/features/chat/components/panel-hairline"
-import { buildHighlightedTextSegments } from "@/features/chat/utils/analysis/highlighted-text"
+import { useAnalysisHighlightPanel } from "@/features/chat/hooks/conversation/use-analysis-highlight-panel"
 
-import { COLLAPSE_THRESHOLD } from "./constants"
 import { HighlightedSegment } from "./highlighted-segment"
 import type { AnalysisHighlightPanelProps } from "./interfaces"
 
@@ -23,19 +22,12 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
   sourceText,
   highlights,
 }: AnalysisHighlightPanelProps) {
-  const canCollapse = sourceText.length > COLLAPSE_THRESHOLD
-  const [isExpanded, setIsExpanded] = useState(!canCollapse)
+  const { segments, isEmpty, canCollapse, isExpanded, isCollapsed, toggleExpanded } =
+    useAnalysisHighlightPanel({ sourceText, highlights })
 
-  const segments = useMemo(
-    () => buildHighlightedTextSegments(sourceText, highlights),
-    [sourceText, highlights]
-  )
-
-  if (!sourceText || highlights.length === 0 || segments.length === 0) {
+  if (isEmpty) {
     return null
   }
-
-  const isCollapsed = canCollapse && !isExpanded
 
   return (
     <GlassPanel
@@ -77,7 +69,7 @@ export const AnalysisHighlightPanel = memo(function AnalysisHighlightPanel({
             variant="glass"
             size="sm"
             aria-expanded={isExpanded}
-            onClick={() => setIsExpanded((current) => !current)}
+            onClick={toggleExpanded}
             className="w-fit"
           >
             {isExpanded ? (

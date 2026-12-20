@@ -41,11 +41,14 @@ export function useUserMenu(options?: UseUserMenuOptions): UseUserMenuReturn {
     showUpgrade,
     logoutPending: logoutAction.logoutPending,
     toggleTheme: () => setTheme(isDark ? "light" : "dark"),
-    navigate: navigation.navigate,
-    navigateFromDrawer: navigation.navigateFromDrawer,
+    themeToggleLabel: isDark ? "Light mode" : "Dark mode",
     signOut: logoutAction.signOut,
     signOutFromDrawer,
     selectUpgrade: navigation.selectUpgrade,
     selectUpgradeFromDrawer: navigation.selectUpgradeFromDrawer,
+    goToSettings: navigation.goToSettings,
+    goToLogin: navigation.goToLogin,
+    goToSettingsFromDrawer: navigation.goToSettingsFromDrawer,
+    goToLoginFromDrawer: navigation.goToLoginFromDrawer,
   }
 }

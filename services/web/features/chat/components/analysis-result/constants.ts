@@ -25,5 +25,3 @@ export const VERDICT_PRESENTATION: Record<AnalysisLabel, VerdictPresentation> = 
     textClassName: "text-emerald-600 dark:text-emerald-300",
   },
 }
-
-export const COLLAPSE_THRESHOLD = 600
