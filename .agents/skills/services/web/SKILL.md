@@ -47,7 +47,7 @@ Skill bullets: checkable rules only, no rationale or narration.
 
 ## Hygiene
 
-- Delete zero-consumer code (grep types/constants/helpers); ignore `slop/`.
+- Delete zero-consumer code (grep types/constants/helpers).
 - Cross-feature reuse stays in the owning feature; update imports, don't relocate shared code during a feature-scoped refactor.
 - Refactor evidence: `git diff --stat` untouched consumers. Smoke async flows touched.
 - Verify: `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm build`. No test script exists in `services/web`.
