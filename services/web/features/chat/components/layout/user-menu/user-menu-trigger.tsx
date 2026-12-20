@@ -3,7 +3,7 @@ import { ChevronsUpDown } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 
-import type { UserMenuTriggerProps } from "../interfaces"
+import type { UserMenuTriggerProps } from "./interfaces"
 
 export function UserMenuTrigger({
   collapsed,

@@ -3,7 +3,7 @@
 import { DeleteChatDialog } from "./delete-chat-dialog"
 import { RenameChatDialog } from "./rename-chat-dialog"
 
-import type { ChatActionDialogsProps } from "../interfaces"
+import type { ChatActionDialogsProps } from "./interfaces"
 
 export function ChatActionDialogs({ actions }: ChatActionDialogsProps) {
   const { actionTarget } = actions

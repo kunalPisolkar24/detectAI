@@ -8,8 +8,8 @@ import { STREAM_FAILED_MESSAGE } from "@/features/chat/hooks/constants"
 import type {
   UseRunAnalysisOptions,
   UseRunAnalysisReturn,
-} from "@/features/chat/hooks/interfaces"
-import type { StreamAnalysisInput } from "@/features/chat/services/types"
+} from "@/features/chat/hooks/conversation/interfaces"
+import type { StreamAnalysisInput } from "@/features/chat/services/analysis/types"
 import {
   applyAnalysisEvent,
   failAnalysisMessage,

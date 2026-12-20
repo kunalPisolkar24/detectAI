@@ -1,4 +1,7 @@
-import type { AnalysisStreamEvent, StreamAnalysisInput } from "@/features/chat/services/types"
+import type {
+  AnalysisStreamEvent,
+  StreamAnalysisInput,
+} from "@/features/chat/services/analysis/types"
 import { parseAnalysisStreamEvent } from "@/features/chat/utils/analysis/parse-analysis-stream-event"
 
 const ANALYZE_STREAM_ENDPOINT = "/api/chat/analyze/stream"

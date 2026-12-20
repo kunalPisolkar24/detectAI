@@ -2,7 +2,7 @@
 
 import { useEffect } from "react"
 
-import type { UseSidebarReturn } from "@/features/chat/hooks/interfaces"
+import type { UseSidebarReturn } from "@/features/chat/hooks/layout/sidebar/interfaces"
 import { useChatSidebarActions } from "@/features/chat/hooks/layout/sidebar/use-chat-sidebar-actions"
 import { useSidebarStore } from "@/features/chat/stores/sidebar-store"
 

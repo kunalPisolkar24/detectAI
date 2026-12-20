@@ -8,7 +8,7 @@ import { CHAT_ROUTE } from "@/features/chat/constants"
 import type {
   UseConfirmDeleteChatOptions,
   UseConfirmDeleteChatReturn,
-} from "@/features/chat/hooks/interfaces"
+} from "@/features/chat/hooks/actions/interfaces"
 import { isActiveChatRoute } from "@/features/chat/utils/chat/chat-route"
 
 export function useConfirmDeleteChat({

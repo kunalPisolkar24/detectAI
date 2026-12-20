@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react"
 
-import type { UseMobileSidebarReturn } from "@/features/chat/hooks/interfaces"
+import type { UseMobileSidebarReturn } from "@/features/chat/hooks/layout/sidebar/interfaces"
 import { useChatSidebarActions } from "@/features/chat/hooks/layout/sidebar/use-chat-sidebar-actions"
 import type { ChatSummary } from "@/lib/users/types"
 

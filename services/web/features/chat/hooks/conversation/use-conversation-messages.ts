@@ -3,7 +3,7 @@
 import { useCallback } from "react"
 
 import type { ChatMessage } from "@/features/chat/interfaces"
-import type { UseConversationMessagesReturn } from "@/features/chat/hooks/interfaces"
+import type { UseConversationMessagesReturn } from "@/features/chat/hooks/conversation/interfaces"
 import { useChatHistory } from "@/features/chat/hooks/conversation/use-chat-history"
 import { useChatHistoryCache } from "@/features/chat/hooks/conversation/use-chat-history-cache"
 import { useLocalMessages } from "@/features/chat/hooks/conversation/use-local-messages"

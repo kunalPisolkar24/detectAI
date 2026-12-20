@@ -5,7 +5,7 @@ import { CircleFadingPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-import type { SidebarActionsProps } from "../interfaces"
+import type { SidebarActionsProps } from "./interfaces"
 
 export function SidebarActions({
   collapsed = false,

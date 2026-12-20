@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 
 import { SidebarHistoryItemMenu } from "./sidebar-history-item-menu"
 
-import type { SidebarHistoryItemProps } from "../interfaces"
+import type { SidebarHistoryItemProps } from "./interfaces"
 
 export function SidebarHistoryItem({
   chat,

@@ -1,4 +1,4 @@
-import type { SidebarFooterProps } from "../interfaces"
+import type { SidebarFooterProps } from "./interfaces"
 import { UserMenu } from "../user-menu"
 
 export function SidebarFooter({ collapsed = false, onNavigate }: SidebarFooterProps) {

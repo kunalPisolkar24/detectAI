@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 
-import type { SidebarHistoryItemMenuProps } from "../interfaces"
+import type { SidebarHistoryItemMenuProps } from "./interfaces"
 
 export function SidebarHistoryItemMenu({
   title,

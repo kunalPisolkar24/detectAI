@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { streamAnalysis } from "@/features/chat/services/analysis/stream-analysis"
-import type { UseAnalysisStreamReturn } from "@/features/chat/hooks/interfaces"
+import type { UseAnalysisStreamReturn } from "@/features/chat/hooks/conversation/interfaces"
 
 export function useAnalysisStream(): UseAnalysisStreamReturn {
   const controllerRef = useRef<AbortController | null>(null)

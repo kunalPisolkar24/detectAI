@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query"
 
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
 
-import type { ChatListPage } from "@/features/chat/services/interfaces"
+import type { ChatListPage } from "@/features/chat/services/chats/interfaces"
 
 export async function listChats(
   queryClient: QueryClient,

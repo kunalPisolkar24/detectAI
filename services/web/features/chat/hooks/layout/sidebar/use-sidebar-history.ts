@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation"
 import type {
   UseSidebarHistoryOptions,
   UseSidebarHistoryReturn,
-} from "@/features/chat/hooks/interfaces"
+} from "@/features/chat/hooks/layout/sidebar/interfaces"
 import { useChatList } from "@/features/chat/hooks/layout/sidebar/use-chat-list"
 import { useLoadOlderSentinel } from "@/features/chat/hooks/use-load-older-sentinel"
 import { isActiveChatRoute } from "@/features/chat/utils/chat/chat-route"

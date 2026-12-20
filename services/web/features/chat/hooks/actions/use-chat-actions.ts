@@ -6,7 +6,7 @@ import type {
   ChatActionTarget,
   UseChatActionsOptions,
   UseChatActionsReturn,
-} from "@/features/chat/hooks/interfaces"
+} from "@/features/chat/hooks/actions/interfaces"
 import type { ChatSummary } from "@/lib/users/types"
 import { useConfirmDeleteChat } from "./use-confirm-delete-chat"
 import { useDeleteChat } from "./use-delete-chat"

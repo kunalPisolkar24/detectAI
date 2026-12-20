@@ -27,7 +27,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { MAX_CHAT_TITLE_LENGTH } from "@/features/chat/constants"
 import { useRenameChatDialog } from "@/features/chat/hooks/actions/use-rename-chat-dialog"
 import { RENAME_CHAT_TITLE_INPUT_MAX_LENGTH } from "../constants"
-import type { RenameChatDialogProps } from "../interfaces"
+import type { RenameChatDialogProps } from "./interfaces"
 import { DialogError } from "./dialog-error"
 
 export function RenameChatDialog({

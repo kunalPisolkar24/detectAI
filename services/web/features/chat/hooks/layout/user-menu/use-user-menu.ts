@@ -4,7 +4,10 @@ import { useCallback, useState } from "react"
 
 import { useTheme } from "next-themes"
 
-import type { UseUserMenuOptions, UseUserMenuReturn } from "@/features/chat/hooks/interfaces"
+import type {
+  UseUserMenuOptions,
+  UseUserMenuReturn,
+} from "@/features/chat/hooks/layout/user-menu/interfaces"
 import { useLogoutAction } from "@/features/chat/hooks/layout/user-menu/use-logout-action"
 import { useMenuNavigation } from "@/features/chat/hooks/layout/user-menu/use-menu-navigation"
 import { useUpgradeEligibility } from "@/features/chat/hooks/layout/user-menu/use-upgrade-eligibility"

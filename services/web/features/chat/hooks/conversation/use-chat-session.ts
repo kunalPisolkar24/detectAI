@@ -1,6 +1,9 @@
 import { useEffect } from "react"
 
-import type { UseChatSessionOptions, UseChatSessionReturn } from "@/features/chat/hooks/interfaces"
+import type {
+  UseChatSessionOptions,
+  UseChatSessionReturn,
+} from "@/features/chat/hooks/conversation/interfaces"
 import { useAcceptedChatId } from "@/features/chat/hooks/conversation/use-accepted-chat-id"
 import { useAnalysisStream } from "@/features/chat/hooks/conversation/use-analysis-stream"
 import { useConversationMessages } from "@/features/chat/hooks/conversation/use-conversation-messages"

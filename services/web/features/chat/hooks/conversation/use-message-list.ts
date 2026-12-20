@@ -6,7 +6,7 @@ import type { ChatMessage } from "@/features/chat/interfaces"
 import type {
   UseMessageListOptions,
   UseMessageListReturn,
-} from "@/features/chat/hooks/interfaces"
+} from "@/features/chat/hooks/conversation/interfaces"
 import { useLoadOlderSentinel } from "@/features/chat/hooks/use-load-older-sentinel"
 import { buildMessageContentById } from "@/features/chat/utils/chat/message-content-by-id"
 

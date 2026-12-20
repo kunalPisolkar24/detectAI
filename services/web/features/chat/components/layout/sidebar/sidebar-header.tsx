@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 
 import { SidebarCollapseToggle } from "./sidebar-collapse-toggle"
 
-import type { SidebarHeaderProps } from "../interfaces"
+import type { SidebarHeaderProps } from "./interfaces"
 
 export function SidebarHeader({
   collapsed = false,

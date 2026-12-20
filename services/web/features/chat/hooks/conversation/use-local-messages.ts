@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react"
 
 import type { ChatMessage } from "@/features/chat/interfaces"
-import type { UseLocalMessagesReturn } from "@/features/chat/hooks/interfaces"
+import type { UseLocalMessagesReturn } from "@/features/chat/hooks/conversation/interfaces"
 
 export function useLocalMessages(): UseLocalMessagesReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])

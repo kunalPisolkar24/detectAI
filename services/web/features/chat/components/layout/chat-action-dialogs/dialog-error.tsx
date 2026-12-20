@@ -1,4 +1,4 @@
-import type { DialogErrorProps } from "../interfaces"
+import type { DialogErrorProps } from "./interfaces"
 
 export function DialogError({ message, isMobile }: DialogErrorProps) {
   if (!message) return null

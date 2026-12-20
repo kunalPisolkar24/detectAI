@@ -5,7 +5,7 @@ import { useCallback } from "react"
 import type {
   UseRetryMessageOptions,
   UseRetryMessageReturn,
-} from "@/features/chat/hooks/interfaces"
+} from "@/features/chat/hooks/conversation/interfaces"
 import { createRunningAssistantMessage } from "@/features/chat/utils/analysis/apply-analysis-event"
 import { findRetrySubmission } from "@/features/chat/utils/chat/find-retry-submission"
 

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 import { MAX_TEXT_LENGTH, MIN_TEXT_LENGTH } from "@/features/chat/constants"
-import type { AnalysisStreamEvent } from "@/features/chat/services/types"
+import type { AnalysisStreamEvent } from "@/features/chat/services/analysis/types"
 import type { AnalysisErrorKind, ChatModel } from "@/features/chat/types"
 import { getModelDisplayName } from "@/features/chat/utils/formatting"
 import { toAnalysisResult, toSavedAnalysisResult } from "@/features/chat/utils/mappers/to-analysis-result"

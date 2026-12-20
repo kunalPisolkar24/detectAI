@@ -6,7 +6,7 @@ import { EXTRACTION_FAILED_MESSAGE } from "@/features/chat/hooks/constants"
 import type {
   UseDocumentExtractionOptions,
   UseDocumentExtractionReturn,
-} from "@/features/chat/hooks/interfaces"
+} from "@/features/chat/hooks/message-input/interfaces"
 import { extractDocument } from "@/features/chat/services/analysis/extract-document"
 
 export function useDocumentExtraction({

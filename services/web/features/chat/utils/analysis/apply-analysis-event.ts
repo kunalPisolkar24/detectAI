@@ -1,7 +1,7 @@
 import type { ChatMessage } from "@/features/chat/interfaces"
 import type { AnalysisErrorKind, AnalysisStatus, ChatModel } from "@/features/chat/types"
 
-import type { AnalysisStreamEvent } from "@/features/chat/services/types"
+import type { AnalysisStreamEvent } from "@/features/chat/services/analysis/types"
 
 export function createRunningAssistantMessage(
   id: string,

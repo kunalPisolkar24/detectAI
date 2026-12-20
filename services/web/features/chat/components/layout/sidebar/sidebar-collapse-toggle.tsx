@@ -4,7 +4,7 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 
-import type { SidebarCollapseToggleProps } from "../interfaces"
+import type { SidebarCollapseToggleProps } from "./interfaces"
 
 export function SidebarCollapseToggle({
   collapsed,

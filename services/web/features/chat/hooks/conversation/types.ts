@@ -1,7 +1,5 @@
 import type { ChatMessage } from "@/features/chat/interfaces"
-import type { StreamAnalysisInput } from "@/features/chat/services/types"
-
-export type ChatActionKind = "rename" | "delete"
+import type { StreamAnalysisInput } from "@/features/chat/services/analysis/types"
 
 export type UpdateChatMessage = (
   messageId: string,
@@ -13,7 +11,3 @@ export type RunAnalysisFor = (
   submission: StreamAnalysisInput,
   onAccepted?: (chatId: string) => void,
 ) => Promise<void>
-
-export type UserMenuPresentation = "dropdown" | "drawer"
-
-export type OpenNewChatHandler = () => void

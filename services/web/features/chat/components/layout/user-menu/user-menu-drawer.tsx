@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/drawer"
 
 import { LOGIN_ROUTE, SETTINGS_ROUTE } from "../constants"
-import type { UserMenuDrawerProps } from "../interfaces"
+import type { UserMenuDrawerProps } from "./interfaces"
 import { DrawerMenuRow } from "./drawer-menu-row"
 import { UpgradePlanMenuItem } from "./upgrade-plan-menu-item"
 import { UserMenuTrigger } from "./user-menu-trigger"

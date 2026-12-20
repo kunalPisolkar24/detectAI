@@ -5,8 +5,8 @@ import { useCallback, useMemo } from "react"
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 
 import { getChatHistoryPage } from "@/features/chat/services/chats/get-chat-history"
-import type { ChatHistoryPage } from "@/features/chat/services/interfaces"
-import type { UseChatHistoryReturn } from "@/features/chat/hooks/interfaces"
+import type { ChatHistoryPage } from "@/features/chat/services/chats/interfaces"
+import type { UseChatHistoryReturn } from "@/features/chat/hooks/conversation/interfaces"
 
 export function useChatHistory(chatId?: string): UseChatHistoryReturn {
   const queryClient = useQueryClient()

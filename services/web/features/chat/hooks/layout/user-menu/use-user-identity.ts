@@ -2,7 +2,7 @@
 
 import { useSession } from "next-auth/react"
 
-import type { UseUserIdentityReturn } from "@/features/chat/hooks/interfaces"
+import type { UseUserIdentityReturn } from "@/features/chat/hooks/layout/user-menu/interfaces"
 import { initialsFor } from "@/features/settings/utils/profile/initials-for"
 
 export function useUserIdentity(): UseUserIdentityReturn {

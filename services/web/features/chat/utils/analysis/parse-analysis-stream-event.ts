@@ -1,4 +1,4 @@
-import type { AnalysisStreamEvent } from "@/features/chat/services/types"
+import type { AnalysisStreamEvent } from "@/features/chat/services/analysis/types"
 
 const EVENT_TYPES = new Set(["accepted", "started", "progress", "final", "error"])
 

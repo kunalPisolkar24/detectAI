@@ -6,7 +6,7 @@ import type { ChangeEvent, FormEvent } from "react"
 import type {
   UseRenameChatDialogOptions,
   UseRenameChatDialogReturn,
-} from "@/features/chat/hooks/interfaces"
+} from "@/features/chat/hooks/actions/interfaces"
 import { toValidChatTitle } from "@/features/chat/utils/chat/chat-title"
 import { useIsMobile } from "@/hooks/use-mobile"
 

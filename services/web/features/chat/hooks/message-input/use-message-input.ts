@@ -2,7 +2,10 @@ import { useCallback, useRef, useState } from "react"
 import type { ChangeEvent, KeyboardEvent } from "react"
 
 import { MAX_TEXT_LENGTH, MIN_TEXT_LENGTH } from "@/features/chat/constants"
-import type { UseMessageInputOptions, UseMessageInputReturn } from "@/features/chat/hooks/interfaces"
+import type {
+  UseMessageInputOptions,
+  UseMessageInputReturn,
+} from "@/features/chat/hooks/message-input/interfaces"
 import { useDocumentExtraction } from "./use-document-extraction"
 import { useModelSelection } from "./use-model-selection"
 import { useTextareaAutosize } from "./use-textarea-autosize"

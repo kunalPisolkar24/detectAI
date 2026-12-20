@@ -3,7 +3,7 @@
 import { ErrorPill } from "@/components/ui/error-pill"
 import { LoadingOlderRow } from "@/features/chat/components/loading-older-row"
 
-import type { SidebarHistoryListProps } from "../interfaces"
+import type { SidebarHistoryListProps } from "./interfaces"
 import { SidebarHistoryItem } from "./sidebar-history-item"
 
 export function SidebarHistoryList({

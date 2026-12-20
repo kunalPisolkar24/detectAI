@@ -1,4 +1,4 @@
-import type { ExtractDocumentResponse } from "@/features/chat/services/interfaces"
+import type { ExtractDocumentResponse } from "@/features/chat/services/analysis/interfaces"
 import { documentExtractionErrorMessage } from "@/features/chat/utils/errors/document-extraction-error"
 
 const EXTRACT_DOCUMENT_ENDPOINT = "/api/chat/extract"

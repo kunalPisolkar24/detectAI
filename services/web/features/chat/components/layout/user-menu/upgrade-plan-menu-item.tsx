@@ -2,7 +2,7 @@ import { CircleFadingArrowUp } from "lucide-react"
 
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 
-import type { UpgradePlanMenuItemProps } from "../interfaces"
+import type { UpgradePlanMenuItemProps } from "./interfaces"
 import { DrawerMenuRow } from "./drawer-menu-row"
 
 export function UpgradePlanMenuItem({

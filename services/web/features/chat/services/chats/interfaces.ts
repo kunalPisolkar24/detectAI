@@ -1,11 +1,6 @@
 import type { ChatMessage } from "@/features/chat/interfaces"
 import type { ChatSummary } from "@/lib/users/types"
 
-export interface ExtractDocumentResponse {
-  text: string
-  truncated: boolean
-}
-
 export interface ChatHistoryPage {
   messages: ChatMessage[]
   nextCursor?: string

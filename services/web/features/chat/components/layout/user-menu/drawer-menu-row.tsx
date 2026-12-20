@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button"
 
-import type { DrawerMenuRowProps } from "../interfaces"
+import type { DrawerMenuRowProps } from "./interfaces"
 
 export function DrawerMenuRow({ disabled, onClick, children }: DrawerMenuRowProps) {
   return (

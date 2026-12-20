@@ -1,4 +1,4 @@
-import type { UserMenuIdentityProps } from "../interfaces"
+import type { UserMenuIdentityProps } from "./interfaces"
 
 export function UserMenuIdentity({ userName, userEmail }: UserMenuIdentityProps) {
   return (

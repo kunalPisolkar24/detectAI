@@ -12,10 +12,10 @@ Skill bullets: checkable rules only, no rationale or narration.
 - `features/<feature>/components/` — feature UI. Props-only = presentational.
 - `features/<feature>/hooks/` — React hooks (queries, mutations, lifecycle, orchestration).
 - Layer root: cross-group shared only. Subfolder at ≥4 files per surface; mirror component groups where 1:1.
-- Shared callback aliases → `hooks/types.ts`; per-hook options/returns → `hooks/interfaces.ts`.
+- Group callback aliases → that group's `types.ts`; per-hook options/returns → that group's `interfaces.ts`.
 - `features/<feature>/services/` — IO only: API/SDK calls, polling, handler registries.
 - `features/<feature>/utils/` — pure helpers. Side-effect helper only when shared by 2+ hooks.
-- `interfaces.ts` — interfaces only. `types.ts` — type aliases only. Per layer: feature root, `components/`, `hooks/`, `services/`.
+- `interfaces.ts` — interfaces only. `types.ts` — type aliases only. Colocated with owning group; layer root only for cross-group shared.
 - `constants.ts` — shared/cross-file constants. Single-file private constants stay local.
 - `app/` — route composition + metadata only. Client boundary low, inside the feature.
 

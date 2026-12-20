@@ -6,8 +6,8 @@ import type { InfiniteData } from "@tanstack/react-query"
 import { useQueryClient } from "@tanstack/react-query"
 
 import type { ChatMessage } from "@/features/chat/interfaces"
-import type { UseChatHistoryCacheReturn } from "@/features/chat/hooks/interfaces"
-import type { ChatHistoryPage } from "@/features/chat/services/interfaces"
+import type { UseChatHistoryCacheReturn } from "@/features/chat/hooks/conversation/interfaces"
+import type { ChatHistoryPage } from "@/features/chat/services/chats/interfaces"
 
 export function useChatHistoryCache(): UseChatHistoryCacheReturn {
   const queryClient = useQueryClient()

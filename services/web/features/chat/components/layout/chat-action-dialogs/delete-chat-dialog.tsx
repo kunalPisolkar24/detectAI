@@ -27,7 +27,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { displayTitle } from "@/features/chat/utils/chat/display-title"
 
-import type { DeleteChatDialogProps } from "../interfaces"
+import type { DeleteChatDialogProps } from "./interfaces"
 import { DialogError } from "./dialog-error"
 
 export function DeleteChatDialog({

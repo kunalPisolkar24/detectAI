@@ -2,7 +2,7 @@
 
 import { useUserMenu } from "@/features/chat/hooks/layout/user-menu/use-user-menu"
 
-import type { UserMenuProps } from "../interfaces"
+import type { UserMenuProps } from "./interfaces"
 import { UserMenuDrawer } from "./user-menu-drawer"
 import { UserMenuDropdown } from "./user-menu-dropdown"
 

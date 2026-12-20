@@ -13,7 +13,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 import { LOGIN_ROUTE, SETTINGS_ROUTE } from "../constants"
-import type { UserMenuDropdownProps } from "../interfaces"
+import type { UserMenuDropdownProps } from "./interfaces"
 import { UpgradePlanMenuItem } from "./upgrade-plan-menu-item"
 import { UserMenuIdentity } from "./user-menu-identity"
 import { UserMenuTrigger } from "./user-menu-trigger"

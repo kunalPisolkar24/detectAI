@@ -8,7 +8,7 @@ import type { MessageSubmission } from "@/features/chat/interfaces"
 import type {
   UseSubmitMessageOptions,
   UseSubmitMessageReturn,
-} from "@/features/chat/hooks/interfaces"
+} from "@/features/chat/hooks/conversation/interfaces"
 import { createRunningAssistantMessage } from "@/features/chat/utils/analysis/apply-analysis-event"
 import { chatRoute } from "@/features/chat/utils/chat/chat-route"
 

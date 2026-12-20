@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react"
 
-import type { UseAcceptedChatIdReturn } from "@/features/chat/hooks/interfaces"
+import type { UseAcceptedChatIdReturn } from "@/features/chat/hooks/conversation/interfaces"
 
 export function useAcceptedChatId(propChatId?: string): UseAcceptedChatIdReturn {
   const [acceptedChatId, setAcceptedChatId] = useState<string | undefined>(undefined)

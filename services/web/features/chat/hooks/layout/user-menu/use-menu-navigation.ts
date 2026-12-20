@@ -6,7 +6,7 @@ import { UPGRADE_ROUTE } from "@/features/chat/constants"
 import type {
   UseMenuNavigationOptions,
   UseMenuNavigationReturn,
-} from "@/features/chat/hooks/interfaces"
+} from "@/features/chat/hooks/layout/user-menu/interfaces"
 
 export function useMenuNavigation({
   onNavigate,

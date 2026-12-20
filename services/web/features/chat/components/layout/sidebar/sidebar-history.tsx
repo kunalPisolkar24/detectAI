@@ -3,7 +3,7 @@
 import { ErrorPill } from "@/components/ui/error-pill"
 import { useSidebarHistory } from "@/features/chat/hooks/layout/sidebar/use-sidebar-history"
 
-import type { SidebarHistoryProps } from "../interfaces"
+import type { SidebarHistoryProps } from "./interfaces"
 import { SidebarHistoryList } from "./sidebar-history-list"
 import { SidebarHistorySkeleton } from "./sidebar-history-skeleton"
 

@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import { useUsage } from "@/features/settings/hooks/use-usage"
 
-import type { UseModelSelectionReturn } from "@/features/chat/hooks/interfaces"
+import type { UseModelSelectionReturn } from "@/features/chat/hooks/message-input/interfaces"
 import type { ChatModel } from "@/features/chat/types"
 
 export function useModelSelection(): UseModelSelectionReturn {
