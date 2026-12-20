@@ -9,9 +9,7 @@ import type {
   PaymentMethodUpdateActivationOptions,
   UsePaymentMethodUpdateActivationReturn,
 } from "@/features/settings/hooks/billing/payment-method/interfaces"
-import { fetchPaymentMethods } from "@/features/settings/services/billing/payment-methods"
-import { paymentMethodSignature } from "@/features/settings/utils/billing/payment-method-signature"
-import { pollUntilEntitled } from "@/features/upgrade/services/activation-polling"
+import { activateUpdatedPaymentMethod } from "@/features/settings/services/billing/payment-method-activation"
 
 export function usePaymentMethodUpdateActivation({
   previousSignature,
@@ -27,22 +25,7 @@ export function usePaymentMethodUpdateActivation({
 
   const activate = useCallback(async () => {
     setIsUpdating(true)
-
-    const previous = previousSignatureRef.current
-    const updated = await pollUntilEntitled(async () => {
-      const methods = await queryClient.fetchQuery({
-        queryKey: ["payment-methods"],
-        queryFn: () => fetchPaymentMethods(queryClient),
-        staleTime: 0,
-      })
-      const latest = methods[0]
-      return Boolean(latest) && paymentMethodSignature(latest) !== previous
-    })
-    if (!updated) throw new Error("update-timeout")
-
-    await queryClient.invalidateQueries({ queryKey: ["payment-methods"] })
-    await queryClient.invalidateQueries({ queryKey: ["subscription"] })
-    await queryClient.invalidateQueries({ queryKey: ["usage"] })
+    await activateUpdatedPaymentMethod(queryClient, previousSignatureRef.current)
   }, [queryClient])
 
   const handleCompleted = useCallback(() => {

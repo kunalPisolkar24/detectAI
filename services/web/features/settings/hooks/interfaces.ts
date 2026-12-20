@@ -27,8 +27,3 @@ export interface UseLogoutReturn {
   isPending: boolean
   errorMessage: string | null
 }
-
-export interface UseRegisterTransactionHandlersOptions {
-  onCompleted: () => void
-  onClosed: () => void
-}

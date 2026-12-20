@@ -10,7 +10,7 @@ import type {
   UseOpenPaymentMethodUpdateOptions,
   UseOpenPaymentMethodUpdateReturn,
 } from "@/features/settings/hooks/billing/payment-method/interfaces"
-import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
+import { createPaymentMethodUpdateTransaction } from "@/features/settings/services/billing/payment-methods"
 import { UPGRADE_TEXT } from "@/features/upgrade/constants"
 import { openPaddleTransactionCheckout } from "@/features/upgrade/services/paddle"
 
@@ -33,11 +33,7 @@ export function useOpenPaymentMethodUpdate({
     setIsOpening(true)
 
     try {
-      const { transactionId } = await fetchAuthedJson<{ transactionId: string }>(
-        "/api/payment-methods",
-        queryClient,
-        { method: "POST" },
-      )
+      const transactionId = await createPaymentMethodUpdateTransaction(queryClient)
       const opened = await openPaddleTransactionCheckout({
         transactionId,
         theme: resolvedTheme === "dark" ? "dark" : "light",

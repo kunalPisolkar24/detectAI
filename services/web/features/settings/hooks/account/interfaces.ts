@@ -4,6 +4,11 @@ export interface LinkedAccountsResponse {
   accounts: LinkedAccount[]
 }
 
+export interface UseLinkOAuthAccountReturn {
+  connectingProvider: OAuthProvider | null
+  link: (provider: OAuthProvider) => void
+}
+
 export interface UseLinkedAccountsReturn {
   accounts: LinkedAccount[]
   isPending: boolean

@@ -1,27 +1,17 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 import type {
   SubscriptionActionOption,
   UseManageSubscriptionDialogOptions,
   UseManageSubscriptionDialogReturn,
 } from "@/features/settings/hooks/billing/subscription/interfaces"
-import type {
-  ManageSubscriptionStep,
-  PauseResumeChoice,
-  ResumeWhen,
-  SubscriptionActionKind,
-  SubscriptionTiming,
-} from "@/features/settings/hooks/billing/subscription/types"
+import type { ManageSubscriptionStep } from "@/features/settings/hooks/billing/subscription/types"
+import { useSubscriptionActionSelection } from "@/features/settings/hooks/billing/subscription/use-subscription-action-selection"
 import { useSubscriptionManagement } from "@/features/settings/hooks/billing/subscription/use-subscription-management"
-import type { SubscriptionManagementInput } from "@/features/settings/schemas/types"
-import {
-  fromDateKey,
-  toDateKey,
-} from "@/features/settings/utils/date-key"
+import { buildSubscriptionManagementInput } from "@/features/settings/utils/billing/subscription/build-subscription-input"
 import { getSubscriptionActions } from "@/features/settings/utils/billing/subscription-state"
-import type { Subscription } from "@/lib/users/types"
 
 export function useManageSubscriptionDialog({
   subscription,
@@ -29,148 +19,89 @@ export function useManageSubscriptionDialog({
   const { submitManagement, isSubmitting, errorMessage, reset } = useSubscriptionManagement()
   const [isOpen, setIsOpen] = useState(false)
   const [step, setStep] = useState<ManageSubscriptionStep>("choose")
-  const [selectedKind, setSelectedKind] = useState<SubscriptionActionKind | null>(null)
-  const [timing, setTiming] = useState<SubscriptionTiming>("next_billing_period")
-  const [pauseResume, setPauseResume] = useState<PauseResumeChoice>("manual")
-  const [resumeWhen, setResumeWhen] = useState<ResumeWhen>("now")
-  const [resumeDateKey, setResumeDateKey] = useState<string | null>(null)
 
   const actions = useMemo(() => getSubscriptionActions(subscription), [subscription])
-  const selectedOption =
-    actions.find((action) => action.kind === selectedKind) ?? null
+  const selection = useSubscriptionActionSelection({ subscription, actions })
+  const { resetSelection } = selection
 
-  const canSubmit = resolveCanSubmit(selectedOption, pauseResume, resumeWhen, resumeDateKey)
-
-  function openManage() {
+  const openManage = useCallback(() => {
     reset()
+    resetSelection()
     setStep("choose")
-    setSelectedKind(null)
     setIsOpen(true)
-  }
+  }, [reset, resetSelection])
 
-  function handleOpenChange(open: boolean) {
-    if (isSubmitting) return
-    setIsOpen(open)
-    if (!open) {
-      setStep("choose")
-      setSelectedKind(null)
-    }
-  }
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (isSubmitting) return
+      setIsOpen(open)
+      if (!open) {
+        setStep("choose")
+        resetSelection()
+      }
+    },
+    [isSubmitting, resetSelection],
+  )
 
-  function selectAction(option: SubscriptionActionOption) {
-    reset()
-    setSelectedKind(option.kind)
-    setTiming(option.cancelTiming === "immediate-only" ? "immediately" : "next_billing_period")
-    setPauseResume("manual")
-    setResumeWhen(option.resumeMode === "date-only" ? "date" : "now")
-    setResumeDateKey(resolveInitialResumeDate(option, subscription))
-    setStep("configure")
-  }
+  const selectAction = useCallback(
+    (option: SubscriptionActionOption) => {
+      reset()
+      selection.selectAction(option)
+      setStep("configure")
+    },
+    [reset, selection],
+  )
 
-  function goBack() {
+  const goBack = useCallback(() => {
     if (isSubmitting) return
     reset()
     setStep("choose")
-    setSelectedKind(null)
-  }
+    resetSelection()
+  }, [isSubmitting, reset, resetSelection])
 
-  function handleConfirm() {
+  const handleConfirm = useCallback(() => {
+    const { selectedOption, canSubmit, timing, pauseResume, resumeWhen, resumeDateKey } =
+      selection
     if (!selectedOption || !canSubmit) return
 
-    const input = buildInput(selectedOption, timing, pauseResume, resumeWhen, resumeDateKey)
+    const input = buildSubscriptionManagementInput(
+      selectedOption,
+      timing,
+      pauseResume,
+      resumeWhen,
+      resumeDateKey,
+    )
     if (!input) return
 
     submitManagement(input, {
       onSuccess: () => {
         setIsOpen(false)
         setStep("choose")
-        setSelectedKind(null)
+        resetSelection()
       },
     })
-  }
+  }, [selection, submitManagement, resetSelection])
 
   return {
     open: isOpen,
     onOpenChange: handleOpenChange,
     step,
     actions,
-    selectedOption,
-    timing,
-    onTimingChange: setTiming,
-    pauseResume,
-    onPauseResumeChange: setPauseResume,
-    resumeWhen,
-    onResumeWhenChange: setResumeWhen,
-    resumeDateKey,
-    onResumeDateChange: setResumeDateKey,
-    canSubmit,
+    selectedOption: selection.selectedOption,
+    timing: selection.timing,
+    onTimingChange: selection.onTimingChange,
+    pauseResume: selection.pauseResume,
+    onPauseResumeChange: selection.onPauseResumeChange,
+    resumeWhen: selection.resumeWhen,
+    onResumeWhenChange: selection.onResumeWhenChange,
+    resumeDateKey: selection.resumeDateKey,
+    onResumeDateChange: selection.onResumeDateChange,
+    canSubmit: selection.canSubmit,
     isSubmitting,
     errorMessage,
     onOpenManage: openManage,
     onSelectAction: selectAction,
     onBack: goBack,
     onConfirm: handleConfirm,
-  }
-}
-
-function resolveInitialResumeDate(
-  option: SubscriptionActionOption,
-  subscription: Subscription | null,
-): string | null {
-  if (!subscription) return null
-
-  if (option.kind === "resume" && option.resumeMode === "date-only" && subscription.scheduledResumeAt) {
-    return toDateKey(new Date(subscription.scheduledResumeAt))
-  }
-
-  if (option.kind === "resume" && option.resumeMode === "now-or-date" && subscription.scheduledAction === "resume" && subscription.scheduledEffectiveAt) {
-    return toDateKey(new Date(subscription.scheduledEffectiveAt))
-  }
-
-  return null
-}
-
-function resolveCanSubmit(
-  option: SubscriptionActionOption | null,
-  pauseResume: PauseResumeChoice,
-  resumeWhen: ResumeWhen,
-  resumeDateKey: string | null,
-): boolean {
-  if (!option) return false
-
-  if (option.kind === "pause") return pauseResume === "manual" || Boolean(resumeDateKey)
-  if (option.kind === "resume") {
-    return resumeWhen === "date" ? Boolean(resumeDateKey) : true
-  }
-
-  return true
-}
-
-function buildInput(
-  option: SubscriptionActionOption,
-  timing: SubscriptionTiming,
-  pauseResume: PauseResumeChoice,
-  resumeWhen: ResumeWhen,
-  resumeDateKey: string | null,
-): SubscriptionManagementInput | null {
-  switch (option.kind) {
-    case "cancel":
-      return { action: "cancel", effectiveFrom: timing }
-    case "pause": {
-      if (pauseResume !== "date") return { action: "pause", effectiveFrom: timing }
-
-      const resumeDate = resumeDateKey ? fromDateKey(resumeDateKey) : undefined
-      if (!resumeDate) return null
-      return { action: "pause", effectiveFrom: timing, resumeAt: resumeDate.toISOString() }
-    }
-    case "resume": {
-      if (resumeWhen !== "date") return { action: "resume", immediately: true }
-
-      const resumeDate = resumeDateKey ? fromDateKey(resumeDateKey) : undefined
-      if (!resumeDate) return null
-      return { action: "resume", immediately: false, at: resumeDate.toISOString() }
-    }
-    case "removeScheduledChange":
-      return { action: "removeScheduledChange" }
   }
 }

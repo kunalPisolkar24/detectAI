@@ -1,18 +1,18 @@
 "use client"
 
-import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
 import type {
   LinkedAccountsResponse,
   UseLinkedAccountsReturn,
 } from "@/features/settings/hooks/account/interfaces"
-import type { LinkedAccount, OAuthProvider } from "@/lib/users/types"
+import { useLinkOAuthAccount } from "@/features/settings/hooks/account/use-link-oauth-account"
+import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
+import type { LinkedAccount } from "@/lib/users/types"
 
 export function useLinkedAccounts(): UseLinkedAccountsReturn {
   const queryClient = useQueryClient()
-  const [connectingProvider, setConnectingProvider] = useState<OAuthProvider | null>(null)
+  const linking = useLinkOAuthAccount()
 
   const query = useQuery({
     queryKey: ["linked-accounts"],
@@ -31,15 +31,7 @@ export function useLinkedAccounts(): UseLinkedAccountsReturn {
       void query.refetch()
     },
     isRefetching: query.isFetching,
-    // Linking is a full-page OAuth redirect, not a fetch: navigation
-    // leaves this page and returns to Settings when done.
-    connectingProvider,
-    link: (provider: OAuthProvider) => {
-      setConnectingProvider(provider)
-      // Full navigation is required: the target redirects out to the provider.
-      const linkUrl = new URL("/api/linked-accounts/link", window.location.origin)
-      linkUrl.searchParams.set("provider", provider)
-      window.location.assign(linkUrl)
-    },
+    connectingProvider: linking.connectingProvider,
+    link: linking.link,
   }
 }

@@ -31,6 +31,11 @@ export interface SubscriptionActionOption {
   cancelTiming: "both" | "immediate-only" | null
 }
 
+export interface SubscriptionSuccessText {
+  title: string
+  description: string
+}
+
 export interface UseSubscriptionManagementReturn {
   submitManagement: (
     input: SubscriptionManagementInput,
@@ -66,6 +71,26 @@ export interface UseManageSubscriptionDialogReturn {
   onSelectAction: (option: SubscriptionActionOption) => void
   onBack: () => void
   onConfirm: () => void
+}
+
+export interface UseSubscriptionActionSelectionOptions {
+  subscription: Subscription | null
+  actions: SubscriptionActionOption[]
+}
+
+export interface UseSubscriptionActionSelectionReturn {
+  selectedOption: SubscriptionActionOption | null
+  timing: SubscriptionTiming
+  onTimingChange: Dispatch<SetStateAction<SubscriptionTiming>>
+  pauseResume: PauseResumeChoice
+  onPauseResumeChange: Dispatch<SetStateAction<PauseResumeChoice>>
+  resumeWhen: ResumeWhen
+  onResumeWhenChange: Dispatch<SetStateAction<ResumeWhen>>
+  resumeDateKey: string | null
+  onResumeDateChange: Dispatch<SetStateAction<string | null>>
+  canSubmit: boolean
+  selectAction: (option: SubscriptionActionOption) => void
+  resetSelection: () => void
 }
 
 export interface UsePlanCardOptions {

@@ -4,8 +4,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useSession } from "next-auth/react"
 
 import type { MeResponse } from "@/features/settings/hooks/interfaces"
+import { updateProfileErrorMessage } from "@/features/settings/hooks/profile/errors"
 import type { UseUpdateProfileReturn } from "@/features/settings/hooks/profile/interfaces"
-import { AuthedFetchError, fetchAuthedJson } from "@/features/settings/services/query-fetcher"
+import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
 import type { ProfileFormValues } from "@/features/settings/schemas/types"
 import type { UserProfile } from "@/features/settings/interfaces"
 
@@ -29,17 +30,10 @@ export function useUpdateProfile(): UseUpdateProfileReturn {
     },
   })
 
-  const errorMessage =
-    mutation.error instanceof AuthedFetchError && mutation.error.code === "invalid_argument"
-      ? "Please check your first and last name and try again."
-      : mutation.error
-        ? "Unable to save your profile. Please try again."
-        : null
-
   return {
     updateProfile: mutation.mutate,
     isPending: mutation.isPending,
-    errorMessage,
+    errorMessage: updateProfileErrorMessage(mutation.error),
     reset: mutation.reset,
   }
 }

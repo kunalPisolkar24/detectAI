@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback } from "react"
+import { useCallback, useEffect } from "react"
 
 import type {
   UsePaymentMethodUpdateOptions,
@@ -9,7 +9,7 @@ import type {
 import type { PaymentMethodUpdateStatus } from "@/features/settings/hooks/billing/payment-method/types"
 import { useOpenPaymentMethodUpdate } from "@/features/settings/hooks/billing/payment-method/use-open-payment-method-update"
 import { usePaymentMethodUpdateActivation } from "@/features/settings/hooks/billing/payment-method/use-payment-method-update-activation"
-import { useRegisterTransactionHandlers } from "@/features/settings/hooks/billing/use-register-transaction-handlers"
+import { registerTransactionCheckoutHandlers } from "@/features/upgrade/services/paddle"
 
 export function usePaymentMethodUpdate({
   previousSignature,
@@ -33,7 +33,11 @@ export function usePaymentMethodUpdate({
     resetOpening()
   }, [activationHandleClosed, resetOpening])
 
-  useRegisterTransactionHandlers({ onCompleted: handleCompleted, onClosed: handleClosed })
+  useEffect(() => {
+    registerTransactionCheckoutHandlers({ onCompleted: handleCompleted, onClosed: handleClosed })
+
+    return () => registerTransactionCheckoutHandlers(null)
+  }, [handleCompleted, handleClosed])
 
   const status: PaymentMethodUpdateStatus = isUpdating
     ? "updating"

@@ -19,6 +19,26 @@ export interface TransactionInvoiceResponse {
   expiresAt: string | null
 }
 
+export interface UseTransactionSearchFilterOptions {
+  onFiltersChanged: () => void
+}
+
+export interface UseTransactionSearchFilterReturn {
+  resetNonce: number
+  debouncedSearch: string
+  onSearchChange: (value: string) => void
+  resetSearch: () => void
+}
+
+export interface UseTransactionPaginationReturn {
+  pageIndex: number
+  pageSize: number
+  onPaginationChange: (pagination: TransactionPaginationState) => void
+  onPageIndexChange: (pageIndex: number) => void
+  onPageSizeChange: (pageSize: number) => void
+  resetToFirstPage: () => void
+}
+
 export interface UseTransactionsOptions {
   filters: TransactionFilters
   pagination: TransactionPaginationState

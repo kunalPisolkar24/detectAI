@@ -48,10 +48,6 @@ export function ManageSubscriptionDialog({ dialog }: ManageSubscriptionDialogPro
   } = dialog
   const isMobile = useIsMobile()
 
-  function handleOpenChange(next: boolean) {
-    if (isSubmitting) return
-    onOpenChange(next)
-  }
 
   const descriptionText =
     step === "configure" && selectedOption
@@ -100,7 +96,7 @@ export function ManageSubscriptionDialog({ dialog }: ManageSubscriptionDialogPro
 
   if (isMobile) {
     return (
-      <Drawer open={open} showSwipeHandle onOpenChange={handleOpenChange}>
+      <Drawer open={open} showSwipeHandle onOpenChange={onOpenChange}>
         <DrawerContent style={{ "--drawer-inset": "12px" } as CSSProperties}>
           <DrawerHeader>
             <DrawerTitle>Manage subscription</DrawerTitle>
@@ -123,7 +119,7 @@ export function ManageSubscriptionDialog({ dialog }: ManageSubscriptionDialogPro
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="max-h-dvh overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Manage subscription</DialogTitle>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 
 import { TRANSACTION_STATUSES } from "@/features/settings/components/billing/transactions/constants"
 import type { TransactionFilters } from "@/features/settings/components/billing/transactions/interfaces"
@@ -8,35 +8,31 @@ import type {
   UseTransactionFiltersOptions,
   UseTransactionFiltersReturn,
 } from "@/features/settings/hooks/billing/transactions/interfaces"
+import { useTransactionSearchFilter } from "@/features/settings/hooks/billing/transactions/use-transaction-search-filter"
 
 export function useTransactionFilters({
   onFiltersChanged,
 }: UseTransactionFiltersOptions): UseTransactionFiltersReturn {
-  const [debouncedSearch, setDebouncedSearch] = useState("")
-  const [resetNonce, setResetNonce] = useState(0)
+  const search = useTransactionSearchFilter({ onFiltersChanged })
   const [statuses, setStatuses] = useState<string[]>([...TRANSACTION_STATUSES])
   const [billedFrom, setBilledFrom] = useState("")
   const [billedTo, setBilledTo] = useState("")
 
   const dateRangeInvalid = Boolean(billedFrom && billedTo && billedFrom >= billedTo)
   const hasActiveFilters =
-    debouncedSearch !== "" ||
+    search.debouncedSearch !== "" ||
     statuses.length !== TRANSACTION_STATUSES.length ||
     billedFrom !== "" ||
     billedTo !== ""
 
   const filters = useMemo<TransactionFilters>(
-    () => ({ invoiceContains: debouncedSearch, statuses, billedFrom, billedTo }),
-    [debouncedSearch, statuses, billedFrom, billedTo],
-  )
-
-  const handleDebouncedSearch = useCallback(
-    (value: string) => {
-      if (value === debouncedSearch) return
-      setDebouncedSearch(value)
-      onFiltersChanged()
-    },
-    [debouncedSearch, onFiltersChanged],
+    () => ({
+      invoiceContains: search.debouncedSearch,
+      statuses,
+      billedFrom,
+      billedTo,
+    }),
+    [search.debouncedSearch, statuses, billedFrom, billedTo],
   )
 
   function handleStatusesChange(next: string[]) {
@@ -55,8 +51,7 @@ export function useTransactionFilters({
   }
 
   function resetFilters() {
-    setDebouncedSearch("")
-    setResetNonce((current) => current + 1)
+    search.resetSearch()
     setStatuses([...TRANSACTION_STATUSES])
     setBilledFrom("")
     setBilledTo("")
@@ -64,14 +59,14 @@ export function useTransactionFilters({
   }
 
   return {
-    resetNonce,
+    resetNonce: search.resetNonce,
     statuses,
     billedFrom,
     billedTo,
     filters,
     dateRangeInvalid,
     hasActiveFilters,
-    onSearchChange: handleDebouncedSearch,
+    onSearchChange: search.onSearchChange,
     onStatusesChange: handleStatusesChange,
     onBilledFromChange: handleBilledFromChange,
     onBilledToChange: handleBilledToChange,
