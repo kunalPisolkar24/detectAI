@@ -4,13 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { toast } from "@/components/ui/toast"
-import { UPGRADE_TEXT } from "@/features/upgrade/constants"
-import type { UseCheckoutActivationOptions } from "@/features/upgrade/hooks/interfaces"
+import { ACTIVATION_TEXT } from "@/features/upgrade/hooks/checkout/errors"
+import type {
+  UseCheckoutActivationOptions,
+  UseCheckoutActivationReturn,
+} from "@/features/upgrade/hooks/checkout/interfaces"
 import { useSubscription } from "@/features/upgrade/hooks/use-subscription"
-import { pollUntilEntitled } from "@/features/upgrade/services/activation-polling"
-import { isEntitled } from "@/features/upgrade/utils/is-entitled"
+import { activateCheckout } from "@/features/upgrade/services/checkout-activation"
 
-export function useCheckoutActivation({ onActivated }: UseCheckoutActivationOptions) {
+export function useCheckoutActivation({
+  onActivated,
+}: UseCheckoutActivationOptions): UseCheckoutActivationReturn {
   const queryClient = useQueryClient()
   const { refetch: refetchSubscription } = useSubscription({ enabled: false })
   const [isActivating, setIsActivating] = useState(false)
@@ -23,18 +27,11 @@ export function useCheckoutActivation({ onActivated }: UseCheckoutActivationOpti
 
   const activate = useCallback(async () => {
     setIsActivating(true)
-
-    const entitled = await pollUntilEntitled(async () => {
-      const result = await refetchSubscription()
-      return isEntitled(result.data ?? null)
+    await activateCheckout({
+      queryClient,
+      refetchSubscription,
+      onActivated: () => onActivatedRef.current(),
     })
-    if (!entitled) throw new Error("activation-timeout")
-
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["usage"] }),
-      queryClient.invalidateQueries({ queryKey: ["subscription"] }),
-    ])
-    onActivatedRef.current()
   }, [queryClient, refetchSubscription])
 
   const handleCheckoutCompleted = useCallback(() => {
@@ -44,18 +41,18 @@ export function useCheckoutActivation({ onActivated }: UseCheckoutActivationOpti
     const activation = activate()
     const tracked = toast.promise(activation, {
       loading: {
-        title: UPGRADE_TEXT.activationStartedTitle,
-        description: UPGRADE_TEXT.activationStartedDescription,
+        title: ACTIVATION_TEXT.startedTitle,
+        description: ACTIVATION_TEXT.startedDescription,
         type: "loading",
       },
       success: {
-        title: UPGRADE_TEXT.activationSuccessTitle,
-        description: UPGRADE_TEXT.activationSuccessDescription,
+        title: ACTIVATION_TEXT.successTitle,
+        description: ACTIVATION_TEXT.successDescription,
         type: "success",
       },
       error: {
-        title: UPGRADE_TEXT.activationSlowTitle,
-        description: UPGRADE_TEXT.activationSlowDescription,
+        title: ACTIVATION_TEXT.slowTitle,
+        description: ACTIVATION_TEXT.slowDescription,
         type: "warning",
       },
     })

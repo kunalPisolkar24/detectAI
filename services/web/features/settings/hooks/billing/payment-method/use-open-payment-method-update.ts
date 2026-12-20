@@ -11,7 +11,7 @@ import type {
   UseOpenPaymentMethodUpdateReturn,
 } from "@/features/settings/hooks/billing/payment-method/interfaces"
 import { createPaymentMethodUpdateTransaction } from "@/features/settings/services/billing/payment-methods"
-import { UPGRADE_TEXT } from "@/features/upgrade/constants"
+import { notifyCheckoutLoadError } from "@/features/upgrade/hooks/checkout/errors"
 import { openPaddleTransactionCheckout } from "@/features/upgrade/services/paddle"
 
 export function useOpenPaymentMethodUpdate({
@@ -39,11 +39,7 @@ export function useOpenPaymentMethodUpdate({
         theme: resolvedTheme === "dark" ? "dark" : "light",
       })
       if (!opened) {
-        toast.add({
-          title: UPGRADE_TEXT.checkoutLoadErrorTitle,
-          description: UPGRADE_TEXT.checkoutLoadErrorDescription,
-          type: "error",
-        })
+        notifyCheckoutLoadError()
         resetOpening()
       }
     } catch {

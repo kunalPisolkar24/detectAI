@@ -1,8 +1,7 @@
-import {
-  ACTIVATION_POLL_INTERVAL_MS,
-  ACTIVATION_POLL_TIMEOUT_MS,
-} from "@/features/upgrade/constants"
 import type { ActivationPollingOptions } from "@/features/upgrade/services/interfaces"
+
+const ACTIVATION_POLL_INTERVAL_MS = 2_000
+const ACTIVATION_POLL_TIMEOUT_MS = 60_000
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))

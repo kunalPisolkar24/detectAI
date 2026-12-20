@@ -6,8 +6,9 @@ import { UpgradeErrorState } from "@/features/upgrade/components/upgrade-error-s
 import { UpgradeHeader } from "@/features/upgrade/components/upgrade-header"
 import { UpgradeLoadingState } from "@/features/upgrade/components/upgrade-loading-state"
 import { UpgradeShell } from "@/features/upgrade/components/upgrade-shell"
-import { FREE_PLAN_ID } from "@/features/upgrade/constants"
 import { useUpgradeView } from "@/features/upgrade/hooks/use-upgrade-view"
+
+const FREE_PLAN_ID = "spark"
 
 export function UpgradeView() {
   const {

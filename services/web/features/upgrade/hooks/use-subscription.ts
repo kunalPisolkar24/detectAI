@@ -2,11 +2,17 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
+import type {
+  SubscriptionApiResponse,
+  UseSubscriptionOptions,
+  UseSubscriptionReturn,
+} from "@/features/upgrade/hooks/interfaces"
 import { fetchAuthedJson } from "@/features/settings/services/query-fetcher"
-import type { SubscriptionApiResponse } from "@/features/upgrade/hooks/types"
 import type { Subscription } from "@/lib/users/types"
 
-export function useSubscription({ enabled = true }: { enabled?: boolean } = {}) {
+export function useSubscription({
+  enabled = true,
+}: UseSubscriptionOptions = {}): UseSubscriptionReturn {
   const queryClient = useQueryClient()
 
   const query = useQuery({

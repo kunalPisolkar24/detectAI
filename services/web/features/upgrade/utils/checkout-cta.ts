@@ -1,16 +1,21 @@
 import type { PricingPlan } from "@/features/landing/interfaces"
-import { UPGRADE_TEXT } from "@/features/upgrade/constants"
 import type { CheckoutCtaState } from "@/features/upgrade/interfaces"
 import type { CheckoutStatus } from "@/features/upgrade/types"
+
+const CTA_LABELS: Record<Exclude<CheckoutStatus, "ready">, string> = {
+  unconfigured: "Coming soon",
+  initializing: "Loading checkout…",
+  activating: "Activating Flare…",
+}
 
 export function checkoutCtaState(plan: PricingPlan, status: CheckoutStatus): CheckoutCtaState {
   switch (status) {
     case "unconfigured":
-      return { label: UPGRADE_TEXT.comingSoon, disabled: true }
+      return { label: CTA_LABELS.unconfigured, disabled: true }
     case "initializing":
-      return { label: UPGRADE_TEXT.loadingCheckout, disabled: true }
+      return { label: CTA_LABELS.initializing, disabled: true }
     case "activating":
-      return { label: UPGRADE_TEXT.activating, disabled: true }
+      return { label: CTA_LABELS.activating, disabled: true }
     case "ready":
       return { label: plan.cta, disabled: false }
   }

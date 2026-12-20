@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation"
 
 import type { PricingPlan } from "@/features/landing/interfaces"
 import { useUsage } from "@/features/settings/hooks/use-usage"
-import { CHAT_ROUTE } from "@/features/upgrade/constants"
+import { usePaddleCheckout } from "@/features/upgrade/hooks/checkout/use-paddle-checkout"
 import type { UseUpgradeViewReturn } from "@/features/upgrade/hooks/interfaces"
-import { usePaddleCheckout } from "@/features/upgrade/hooks/use-paddle-checkout"
 import { checkoutCtaState } from "@/features/upgrade/utils/checkout-cta"
+
+const CHAT_ROUTE = "/chat"
 
 export function useUpgradeView(): UseUpgradeViewReturn {
   const router = useRouter()

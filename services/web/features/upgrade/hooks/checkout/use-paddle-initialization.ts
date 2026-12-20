@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from "react"
 
-import type { PaddleInitStatus } from "@/features/upgrade/hooks/types"
+import { notifyCheckoutLoadError } from "@/features/upgrade/hooks/checkout/errors"
+import type { UsePaddleInitializationOptions } from "@/features/upgrade/hooks/checkout/interfaces"
 import { initPaddle } from "@/features/upgrade/services/paddle"
-import { notifyCheckoutLoadError } from "@/features/upgrade/utils/checkout-error-toast"
+import type { PaddleInitStatus } from "@/features/upgrade/types"
 import { publicEnv } from "@/lib/config/public-env"
 
-export function usePaddleInitialization(enabled: boolean): PaddleInitStatus {
+export function usePaddleInitialization({
+  enabled,
+}: UsePaddleInitializationOptions): PaddleInitStatus {
   const [status, setStatus] = useState<PaddleInitStatus>(() =>
     publicEnv.paddle.isConfigured ? "initializing" : "unconfigured",
   )

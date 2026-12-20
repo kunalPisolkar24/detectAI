@@ -1,1 +1,3 @@
-export type CheckoutStatus = "unconfigured" | "initializing" | "ready" | "activating"
+export type PaddleInitStatus = "initializing" | "ready" | "unconfigured"
+
+export type CheckoutStatus = PaddleInitStatus | "activating"

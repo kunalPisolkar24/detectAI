@@ -5,12 +5,14 @@ import { useTheme } from "next-themes"
 
 import type { BillingCycle } from "@/features/landing/types"
 import { useMe } from "@/features/settings/hooks/use-me"
-import { PREMIUM_PLAN_ID } from "@/features/upgrade/constants"
+import { notifyCheckoutLoadError } from "@/features/upgrade/hooks/checkout/errors"
+import type { UseOpenPaddleCheckoutReturn } from "@/features/upgrade/hooks/checkout/interfaces"
 import { openPaddleCheckout } from "@/features/upgrade/services/paddle"
-import { notifyCheckoutLoadError } from "@/features/upgrade/utils/checkout-error-toast"
 import { publicEnv } from "@/lib/config/public-env"
 
-export function useOpenPaddleCheckout() {
+const PREMIUM_PLAN_ID = "flare"
+
+export function useOpenPaddleCheckout(): UseOpenPaddleCheckoutReturn {
   const { resolvedTheme } = useTheme()
   const { refetch: refetchMe } = useMe({ enabled: false })
 
