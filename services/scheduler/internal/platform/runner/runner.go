@@ -4,8 +4,9 @@ package runner
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
@@ -17,17 +18,23 @@ type Runner struct {
 	registry     *jobs.Registry
 	params       jobs.Parameters
 	obs          observability.Telemetry
+	logger       *zap.Logger
 	jobTimeout   time.Duration
 	batchTimeout time.Duration
 }
 
 // New wires the runner from the boot dependencies.
 func New(deps Dependencies) *Runner {
+	logger := deps.Logger
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	return &Runner{
 		client:       deps.Client,
 		registry:     deps.Registry,
 		params:       deps.Params,
 		obs:          deps.Telemetry,
+		logger:       logger,
 		jobTimeout:   deps.JobTimeout,
 		batchTimeout: deps.BatchTimeout,
 	}
@@ -63,11 +70,23 @@ func (r *Runner) Run(ctx context.Context, name string) (jobs.Result, error) {
 	if err != nil {
 		status = observability.JobError
 		r.obs.RecordFailure(name, observability.FailureAPICall)
-		slog.ErrorContext(ctx, "job failed", "job", name, "status", status, "duration_ms", elapsed.Milliseconds(), "error", err)
+		observability.FromContext(ctx, r.logger).Error("job failed",
+			zap.String("job", name),
+			zap.String("status", string(status)),
+			zap.Int64("duration_ms", elapsed.Milliseconds()),
+			zap.Error(err))
 	} else {
-		slog.InfoContext(ctx, "job completed", "job", name, "status", status, "duration_ms", elapsed.Milliseconds(),
-			"deleted", result.Deleted, "canceled", result.Canceled, "applied", result.Applied,
-			"stale", result.Stale, "ignored", result.Ignored, "retried", result.Retried, "orphaned", result.Orphaned)
+		observability.FromContext(ctx, r.logger).Info("job completed",
+			zap.String("job", name),
+			zap.String("status", string(status)),
+			zap.Int64("duration_ms", elapsed.Milliseconds()),
+			zap.Int("deleted", result.Deleted),
+			zap.Int("canceled", result.Canceled),
+			zap.Int("applied", result.Applied),
+			zap.Int("stale", result.Stale),
+			zap.Int("ignored", result.Ignored),
+			zap.Int("retried", result.Retried),
+			zap.Int("orphaned", result.Orphaned))
 	}
 	r.obs.RecordJob(name, status, elapsed)
 	if err != nil {

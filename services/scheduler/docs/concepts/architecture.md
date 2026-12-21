@@ -120,7 +120,7 @@ classDiagram
 
 1. `DeploymentFlick` → `config.Load` (flick re-read inside `Load`; config freezes).
 2. `Lifecycle` created; observability shutdown registered on it during `newCore` (15 s `telemetryBudget`).
-3. `newCore`: `BootObservability` (JSON slog to stdout, then `otel.Boot` gate), users client, registry, runner.
+3. `newCore`: `BootObservability` (zap JSON logger + OTel gate), users client, registry, runner.
 4. `NewScheduler`: one cron entry per set `*_SPEC`; an invalid spec fails the boot before anything serves. Scheduler starts immediately.
 5. HTTP server on `:<PORT>` with `router.New(obs)`; `server.Run` blocks until SIGINT/SIGTERM or a listen failure.
 6. Shutdown is LIFO-deferred: cron stops first, then `Lifecycle.Drain` runs the observability shutdown. HTTP shutdown uses `DRAIN_TIMEOUT`.

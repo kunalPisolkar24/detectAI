@@ -2,8 +2,9 @@ package boot
 
 import (
 	"context"
-	"log"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 type closer struct {
@@ -15,10 +16,14 @@ type closer struct {
 // Lifecycle is a registry of named closers drained in registration order.
 type Lifecycle struct {
 	closers []closer
+	logger  *zap.Logger
 }
 
-func NewLifecycle() *Lifecycle {
-	return &Lifecycle{}
+func NewLifecycle(logger *zap.Logger) *Lifecycle {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+	return &Lifecycle{logger: logger}
 }
 
 func (l *Lifecycle) Add(name string, budget time.Duration, close func(context.Context) error) {
@@ -29,7 +34,7 @@ func (l *Lifecycle) Drain() {
 	for _, c := range l.closers {
 		ctx, cancel := context.WithTimeout(context.Background(), c.budget)
 		if err := c.close(ctx); err != nil {
-			log.Printf("%s: %v", c.name, err)
+			l.logger.Error(c.name, zap.Error(err))
 		}
 		cancel()
 	}

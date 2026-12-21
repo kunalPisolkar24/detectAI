@@ -59,6 +59,7 @@ Process env never reaches this plane (except the AWS bootstrap vars below). A ke
 | `OTEL_SERVICE_NAME` | resource `service.name` | `scheduler` | blank → default |
 | `OTEL_SERVICE_VERSION` | resource `service.version` | `dev` | blank → default |
 | `OTEL_TRACE_SAMPLE_RATIO` | trace sampling, (0, 1] | 1.0 | **boot fails** (NaN included) |
+| `LOG_LEVEL` | zap log level (`debug`, `info`, `warn`, `error`) | `info` | blank keeps default; anything else → **boot fails** |
 
 Batch limits fall back to their default when missing, blank, unparsable, < 1, or > 10000. Unknown keys are ignored. `*_SPEC` values are only trimmed by `Resolve` — cron validates them when the scheduler is built. Durations are Go durations (`30s`, `168h`, …).
 

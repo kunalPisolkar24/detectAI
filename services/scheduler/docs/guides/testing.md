@@ -42,7 +42,7 @@ Nothing skips: there are no environment-gated tests in the tree.
 
 ## How jobs are faked
 
-Jobs face the `contracts.Poster` seam, but the suites go one step further: they wire the **real** `usersclient.Client` (with `NullTelemetry`) to an `httptest.Server` standing in for the users service, then assert the exact path, the decoded JSON body, and the mapped counters. The runner suite adds a counting fake `Telemetry` and captures slog output to pin the `job completed` / `job failed` fields. Config suites fake the two AWS transport interfaces (`SecretsClient`, `ParametersClient`) structurally — no SDK mock framework.
+Jobs face the `contracts.Poster` seam, but the suites go one step further: they wire the **real** `usersclient.Client` (with `NullTelemetry`) to an `httptest.Server` standing in for the users service, then assert the exact path, the decoded JSON body, and the mapped counters. The runner suite adds a counting fake `Telemetry` and captures zap output (observer core) to pin the `job completed` / `job failed` fields. Config suites fake the two AWS transport interfaces (`SecretsClient`, `ParametersClient`) structurally — no SDK mock framework.
 
 ## Coverage
 

@@ -224,7 +224,7 @@ func TestIsLambdaEnvironment(t *testing.T) {
 }
 
 func TestLifecycleDrainsInOrder(t *testing.T) {
-	lifecycle := boot.NewLifecycle()
+	lifecycle := boot.NewLifecycle(nil)
 	var order []string
 	lifecycle.Add("first", time.Second, func(context.Context) error {
 		order = append(order, "first")

@@ -4,10 +4,10 @@ package boot
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
+
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
@@ -21,11 +21,12 @@ import (
 type Core struct {
 	Runner *runner.Runner
 	Obs    observability.Telemetry
+	Logger *zap.Logger
 }
 
 // newCore is the single composition point for the dev and Lambda entrypoints.
 func newCore(ctx context.Context, cfg config.Config, flick string, lifecycle *Lifecycle) (*Core, error) {
-	obs, err := BootObservability(cfg, flick, lifecycle)
+	obs, logger, err := BootObservability(cfg, flick, lifecycle)
 	if err != nil {
 		return nil, fmt.Errorf("boot: observability: %w", err)
 	}
@@ -49,30 +50,33 @@ func newCore(ctx context.Context, cfg config.Config, flick string, lifecycle *Li
 			Registry:     jobs.NewRegistry(),
 			Params:       params,
 			Telemetry:    obs,
+			Logger:       logger,
 			JobTimeout:   cfg.JobTimeout,
 			BatchTimeout: cfg.PaymentBatchTimeout,
 		}),
-		Obs: obs,
+		Obs:    obs,
+		Logger: logger,
 	}, nil
 }
 
-// BootObservability installs structured JSON logging and registers the drain.
-func BootObservability(cfg config.Config, flick string, lifecycle *Lifecycle) (observability.Telemetry, error) {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	obs, err := otel.Boot(otel.Config{
+// BootObservability boots telemetry and the service logger together, and
+// registers the drain.
+func BootObservability(cfg config.Config, flick string, lifecycle *Lifecycle) (observability.Telemetry, *zap.Logger, error) {
+	obs, logger, err := otel.Boot(otel.Config{
 		Endpoint:       cfg.OTelEndpoint,
 		LicenseKey:     cfg.NewRelicKey,
 		ServiceName:    cfg.OTelName,
 		ServiceVersion: cfg.OTelVersion,
 		SampleRatio:    cfg.OTelSampleRatio,
+		Level:          cfg.LogLevel,
 	}, flick)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if lifecycle != nil {
 		lifecycle.Add("observability drain incomplete", telemetryBudget, obs.Shutdown)
 	}
-	return obs, nil
+	return obs, logger, nil
 }
 
 // NewHTTPServer binds the dev probe surface.

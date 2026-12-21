@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 
+	"go.uber.org/zap"
+
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/config"
+	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
 )
 
 // Event is the constant input EventBridge Scheduler sends for one rule.
@@ -22,6 +24,8 @@ func LambdaHandler() func(context.Context, Event) error {
 	if err != nil {
 		return failedHandler(fmt.Errorf("boot: deployment flick: %w", err))
 	}
+	early := observability.NewLogger("info", "", "", flick, nil, nil)
+	zap.ReplaceGlobals(early)
 	cfg, err := config.Load()
 	if err != nil {
 		return failedHandler(fmt.Errorf("boot: load config: %w", err))
@@ -33,7 +37,7 @@ func LambdaHandler() func(context.Context, Event) error {
 	return func(ctx context.Context, event Event) error {
 		defer func() {
 			if err := core.Obs.Flush(ctx); err != nil {
-				slog.Warn("telemetry flush failed", "error", err)
+				observability.FromContext(ctx, core.Logger).Warn("telemetry flush failed", zap.Error(err))
 			}
 		}()
 		job := strings.TrimSpace(event.Job)

@@ -51,6 +51,25 @@ func TestResolveDefaults(t *testing.T) {
 	if cfg.PaddleEnvironment != "sandbox" {
 		t.Fatalf("unset PADDLE_ENVIRONMENT = %q, want sandbox default", cfg.PaddleEnvironment)
 	}
+	if cfg.LogLevel != "info" {
+		t.Fatalf("unset LOG_LEVEL = %q, want info default", cfg.LogLevel)
+	}
+}
+
+func TestResolveLogLevel(t *testing.T) {
+	for raw, want := range map[string]string{
+		"debug": "debug", "DEBUG": "debug", " warn ": "warn", "error": "error", "": "info", "  ": "info",
+	} {
+		input := valid()
+		input["LOG_LEVEL"] = raw
+		cfg, err := config.Resolve(input)
+		if err != nil {
+			t.Fatalf("LOG_LEVEL=%q: %v", raw, err)
+		}
+		if cfg.LogLevel != want {
+			t.Fatalf("LOG_LEVEL=%q resolved %q, want %q", raw, cfg.LogLevel, want)
+		}
+	}
 }
 
 func TestResolveRejectsBadMandatoryValues(t *testing.T) {
@@ -73,6 +92,7 @@ func TestResolveRejectsBadMandatoryValues(t *testing.T) {
 		"otlp without license":   validWith("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318"),
 		"bad sample ratio":       validWith("OTEL_TRACE_SAMPLE_RATIO", "NaN"),
 		"bad paddle environment": validWith("PADDLE_ENVIRONMENT", "staging"),
+		"bad log level":          validWith("LOG_LEVEL", "verbose"),
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {

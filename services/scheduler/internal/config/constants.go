@@ -16,4 +16,5 @@ const (
 	defaultOTelName               = "scheduler"
 	defaultOTelVersion            = "dev"
 	defaultSampleRatio            = 1.0
+	defaultLogLevel               = "info"
 )

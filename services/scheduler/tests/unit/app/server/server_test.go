@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/app/server"
 )
 
@@ -19,7 +21,7 @@ func TestRunReturnsListenFailure(t *testing.T) {
 	defer listener.Close()
 
 	srv := &http.Server{Addr: listener.Addr().String(), Handler: http.NewServeMux()}
-	if err := server.Run(srv, time.Second); err == nil {
+	if err := server.Run(srv, time.Second, zap.NewNop()); err == nil {
 		t.Fatal("an occupied address must fail the run")
 	}
 }
@@ -54,7 +56,7 @@ func TestShutdownReportsDrainFailure(t *testing.T) {
 	<-active
 	time.Sleep(20 * time.Millisecond)
 
-	if err := server.Shutdown(srv, time.Millisecond); err == nil {
+	if err := server.Shutdown(srv, time.Millisecond, zap.NewNop()); err == nil {
 		t.Fatal("an active handler must fail the drain")
 	}
 	close(release)
@@ -89,7 +91,7 @@ func TestShutdownDrainsTheServer(t *testing.T) {
 	if err := srv.Shutdown(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := server.Shutdown(srv, time.Second); err != nil {
+	if err := server.Shutdown(srv, time.Second, nil); err != nil {
 		t.Fatalf("a second shutdown must be harmless: %v", err)
 	}
 	if err := <-stopped; !errors.Is(err, http.ErrServerClosed) {

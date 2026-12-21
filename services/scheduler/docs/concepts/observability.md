@@ -6,7 +6,7 @@ Logs, traces, and metrics — or nothing. One env var switches the whole build: 
 
 | Endpoint | Boot |
 |----------|------|
-| unset | null build — no SDK objects, every `Telemetry` call a no-op (JSON slog to stdout still runs) |
+| unset | null build — no SDK objects, every `Telemetry` call a no-op (zap JSON to stdout still runs) |
 | set | full OTel pipeline; requires `NEW_RELIC_LICENSE_KEY` ≥ 16 chars or boot fails |
 
 ```mermaid
@@ -23,7 +23,7 @@ graph TB
 
 ## Push, not pull
 
-The SDK exports traces, metrics, and logs directly to New Relic OTLP (`otlp.eu01.nr-data.net` in the template = EU) — the `api-key` header carries the **ingest license key**. HTTP/protobuf, gzip; the signal path (`/v1/traces`, `/v1/metrics`, `/v1/logs`) is appended to the configured endpoint. Metrics: 15 s periodic export, delta temporality for counters and histograms. Traces: parent-based sampler at `OTEL_TRACE_SAMPLE_RATIO`. Logs: batch processor behind a tee handler — every slog record goes to stdout **and** the OTLP bridge, so `job completed` rows are queryable either way.
+The SDK exports traces, metrics, and logs directly to New Relic OTLP (`otlp.eu01.nr-data.net` in the template = EU) — the `api-key` header carries the **ingest license key**. HTTP/protobuf, gzip; the signal path (`/v1/traces`, `/v1/metrics`, `/v1/logs`) is appended to the configured endpoint. Metrics: 15 s periodic export, delta temporality for counters and histograms. Traces: parent-based sampler at `OTEL_TRACE_SAMPLE_RATIO`. Logs: batch processor behind the zap tee — every record goes to stdout **and** the OTLP bridge (`otelzap`), so `job completed` rows are queryable either way. The logger is `zap` JSON to stdout (`internal/platform/observability/logger.go`): an early info-level logger is installed as the global before config resolves, then the wired boot replaces it with the same logger tee'd to stdout **and** the OTLP logs bridge; the null boot returns the plain stdout logger. Shutdown restores the plain stdout logger as the global. `LOG_LEVEL` (`debug|info|warn|error`, default `info`) sets the level on both. Records logged with `observability.FromContext(ctx, logger)` — the runner's per-job records — carry `trace_id`/`span_id` when the context has a valid span, on stdout as fields and on the OTLP record via the bridge.
 
 Resource labels are app-owned (hand-spelled keys): `service.name`, `service.version`, `deployment.environment` + `deployment.environment.name` (both = the `ENV_TYPE` flick). Export failures cost a batch, never a job result.
 
@@ -51,7 +51,7 @@ Five instruments, all recorded by the runner or the client:
 | users call settles | `RecordDownstream(procedure, code, d)` (deferred in `Post`) | downstream metrics |
 | HTTP probe (service mode) | otelgin middleware via `Wire` | route spans on `/api/v1/*` |
 
-Per-run logs (JSON slog, always on):
+Per-run logs (zap JSON, always on):
 
 - success: `job completed`, `job`, `status: success`, `duration_ms`, and all seven counters — `deleted`, `canceled`, `applied`, `stale`, `ignored`, `retried`, `orphaned` (zeros included; each job fills only its endpoint's fields).
 - failure: `job failed`, `job`, `status: error`, `duration_ms`, `error`.
@@ -82,14 +82,14 @@ sequenceDiagram
 ## Flush and shutdown
 
 - **Lambda mode:** the handler defers `Flush(ctx)` after every invocation — traces, metrics, and logs force-flushed (each capped at 5 s), errors joined and warn-logged, never returned. The process stays warm; no shutdown follows.
-- **Service mode:** `BootObservability` registers `Shutdown` on the boot `Lifecycle` under a 15 s budget. Each signal adapter additionally caps its own drain at 5 s. Shutdown also restores the plain stdout slog handler.
+- **Service mode:** `BootObservability` registers `Shutdown` on the boot `Lifecycle` under a 15 s budget. Each signal adapter additionally caps its own drain at 5 s. Shutdown also restores the plain stdout zap logger as the global.
 
 Starting a signal provider twice is a wiring error, not a no-op.
 
 ## Layout
 
-- `internal/platform/observability/` — seam (`interfaces.go`), vocabularies (`constants.go`), `null.go`, `Wire` (`observability.go`).
-- `internal/platform/observability/otel/` — `boot.go` (exporters, slog tee), `service.go` (instruments + recording methods), `constants.go` (frozen names), `resource.go`, `otlp.go`.
+- `internal/platform/observability/` — seam (`interfaces.go`), vocabularies (`constants.go`), `null.go`, `Wire` (`observability.go`), zap logger (`logger.go`: `NewLogger`, `FromContext`).
+- `internal/platform/observability/otel/` — `boot.go` (exporters, zap tee), `service.go` (instruments + recording methods), `constants.go` (frozen names), `resource.go`, `otlp.go`.
 - `internal/platform/observability/adapters/` — one provider per signal (`traces.go`, `metrics.go`, `logs.go`): built once in `Start`, 5 s flush cap in `Shutdown`.
 
 ### The seam

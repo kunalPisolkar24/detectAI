@@ -10,7 +10,7 @@ import (
 )
 
 func TestProbes(t *testing.T) {
-	engine := router.New(observability.NullTelemetry{})
+	engine := router.New(observability.NullTelemetry{}, nil)
 	for path, want := range map[string]string{
 		"/api/v1/health": `{"status":"ok"}`,
 		"/api/v1/ready":  `{"status":"ready"}`,

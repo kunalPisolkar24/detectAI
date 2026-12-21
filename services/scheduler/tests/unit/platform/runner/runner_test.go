@@ -1,17 +1,18 @@
 package runner_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/jobs"
 	"github.com/kunalPisolkar24/detectAI/services/scheduler/internal/platform/observability"
@@ -48,16 +49,13 @@ func (f *fakeTelemetry) Shutdown(context.Context) error {
 
 var _ observability.Telemetry = (*fakeTelemetry)(nil)
 
-func captureLogs(t *testing.T) *bytes.Buffer {
+func captureLogs(t *testing.T) (*zap.Logger, *observer.ObservedLogs) {
 	t.Helper()
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	return &buf
+	core, logs := observer.New(zapcore.DebugLevel)
+	return zap.New(core), logs
 }
 
-func newRunner(url string, obs observability.Telemetry) *runner.Runner {
+func newRunner(url string, obs observability.Telemetry, logger *zap.Logger) *runner.Runner {
 	params := jobs.Parameters{
 		SweepEnvironment:          "sandbox",
 		SessionCleanupBatchLimit:  1000,
@@ -76,6 +74,7 @@ func newRunner(url string, obs observability.Telemetry) *runner.Runner {
 		Registry:     jobs.NewRegistry(),
 		Params:       params,
 		Telemetry:    obs,
+		Logger:       logger,
 		JobTimeout:   time.Second,
 		BatchTimeout: 20 * time.Millisecond,
 	})
@@ -86,9 +85,9 @@ func TestRunnerSuccessAndTelemetry(t *testing.T) {
 		_, _ = io.WriteString(w, `{"deleted":2}`)
 	}))
 	defer server.Close()
-	logs := captureLogs(t)
+	logger, logs := captureLogs(t)
 	obs := &fakeTelemetry{}
-	run := newRunner(server.URL, obs)
+	run := newRunner(server.URL, obs, logger)
 	if names := run.Names(); len(names) != 4 {
 		t.Fatalf("unexpected registered names: %v", names)
 	}
@@ -99,9 +98,15 @@ func TestRunnerSuccessAndTelemetry(t *testing.T) {
 	if result.Deleted != 2 || obs.tracked != 1 || obs.recorded != 1 || obs.failures != 0 {
 		t.Fatalf("unexpected run: %+v / %+v", result, obs)
 	}
-	for _, want := range []string{`"msg":"job completed"`, `"job":"session-cleanup"`, `"status":"success"`, `"deleted":2`} {
-		if !strings.Contains(logs.String(), want) {
-			t.Fatalf("completion log missing %s: %s", want, logs.String())
+	completed := logs.FilterMessage("job completed")
+	if completed.Len() != 1 {
+		t.Fatalf("completion records = %d, want one: %v", completed.Len(), logs.All())
+	}
+	entry := completed.All()[0]
+	fields := entry.ContextMap()
+	for key, want := range map[string]any{"job": "session-cleanup", "status": "success", "deleted": int64(2)} {
+		if fields[key] != want {
+			t.Fatalf("completion field %q = %v, want %v: %v", key, fields[key], want, fields)
 		}
 	}
 	if obs.lastJob != jobs.SessionCleanupName || obs.lastState != observability.JobSuccess {
@@ -116,7 +121,7 @@ func TestRunnerUnknownJob(t *testing.T) {
 	}))
 	defer server.Close()
 	obs := &fakeTelemetry{}
-	_, err := newRunner(server.URL, obs).Run(context.Background(), "unknown")
+	_, err := newRunner(server.URL, obs, nil).Run(context.Background(), "unknown")
 	if err == nil || calls != 0 || obs.recorded != 0 {
 		t.Fatalf("unknown job must fail before any call: %v / calls=%d", err, calls)
 	}
@@ -127,18 +132,21 @@ func TestRunnerRecordsFailure(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 	}))
 	defer server.Close()
-	logs := captureLogs(t)
+	logger, logs := captureLogs(t)
 	obs := &fakeTelemetry{}
-	if _, err := newRunner(server.URL, obs).Run(context.Background(), jobs.PaymentSweepName); err == nil {
+	if _, err := newRunner(server.URL, obs, logger).Run(context.Background(), jobs.PaymentSweepName); err == nil {
 		t.Fatal("expected a failure")
 	}
 	if obs.failures != 1 || obs.lastState != observability.JobError {
 		t.Fatalf("unexpected telemetry: %+v", obs)
 	}
-	for _, want := range []string{`"msg":"job failed"`, `"level":"ERROR"`, `"job":"payment-sweep"`, `"status":"error"`} {
-		if !strings.Contains(logs.String(), want) {
-			t.Fatalf("failure log missing %s: %s", want, logs.String())
-		}
+	failed := logs.FilterMessage("job failed")
+	if failed.Len() != 1 || failed.All()[0].Level != zapcore.ErrorLevel {
+		t.Fatalf("failure records = %v, want one error record", failed.All())
+	}
+	fields := failed.All()[0].ContextMap()
+	if fields["job"] != "payment-sweep" || fields["status"] != "error" {
+		t.Fatalf("failure fields = %v, want payment-sweep/error", fields)
 	}
 }
 
@@ -151,7 +159,7 @@ func TestRunnerTimeouts(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
-	run := newRunner(server.URL, &fakeTelemetry{})
+	run := newRunner(server.URL, &fakeTelemetry{}, nil)
 	if got := run.Timeout(jobs.PaymentBatchName); got != 20*time.Millisecond {
 		t.Fatalf("batch timeout: %v", got)
 	}
