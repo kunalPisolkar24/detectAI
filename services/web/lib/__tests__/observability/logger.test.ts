@@ -43,6 +43,11 @@ describe("logger", () => {
   it("redacts secret fields and sensitive headers", () => {
     getLogger({ module: "t" }).info(
       {
+        password: "root-pw-secret-0",
+        token: "root-tok-secret-0",
+        secret: "root-sec-secret-0",
+        apiKey: "root-key-secret-0",
+        deep: { inner: { password: "deep-pw-secret-10", apiKey: "deep-key-secret-11" } },
         user: {
           password: "pw-secret-1",
           token: "tok-secret-2",
@@ -59,6 +64,12 @@ describe("logger", () => {
       "redact-me",
     )
     for (const secret of [
+      "root-pw-secret-0",
+      "root-tok-secret-0",
+      "root-sec-secret-0",
+      "root-key-secret-0",
+      "deep-pw-secret-10",
+      "deep-key-secret-11",
       "pw-secret-1",
       "tok-secret-2",
       "sec-secret-3",
