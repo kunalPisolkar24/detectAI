@@ -46,6 +46,7 @@ Main line step by step: [Quick Start](../getting-started/quickstart.md).
 | `make test` | full suite, module-wide (`go test ./...`) |
 | `make test-unit` | `tests/unit/...` (no Docker) |
 | `make test-integration` | `tests/integration/...` — floci config + testcontainers queue; skips when emulator/Docker down |
+| `make test-race` | `go test -race -count=1 ./...` (full suite under the race detector; CI QA step, separate from the coverage run) |
 | `make coverage` | unit + integration coverage of `./internal/...`, prints total (needs Docker) |
 | `make coverage-unit` | unit-only coverage |
 | `make coverage-html` | `coverage.html` from the combined run |

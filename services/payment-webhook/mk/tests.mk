@@ -7,13 +7,14 @@
 COVERAGE_PKG := ./internal/...
 COVERAGE_PROFILE := coverage.out
 
-.PHONY: test test-unit test-integration coverage coverage-unit coverage-html coverage-check help-tests
+.PHONY: test test-unit test-integration test-race coverage coverage-unit coverage-html coverage-check help-tests
 
 help-tests:
 	@echo "  Tests (mk/tests.mk):"
 	@echo "    test              full suite module-wide"
 	@echo "    test-unit         the black-box unit tree (tests/unit)"
 	@echo "    test-integration  the prod planes: floci config, testcontainers queue (skips when the emulator or Docker is down)"
+	@echo "    test-race         full suite under the race detector"
 	@echo "    coverage          unit + integration coverage of ./internal/... (needs Docker)"
 	@echo "    coverage-unit     unit-only coverage, no Docker required"
 	@echo "    coverage-html     write coverage.html from the combined run"
@@ -28,6 +29,9 @@ test-unit:
 
 test-integration:
 	go test ./tests/integration/...
+
+test-race:
+	go test -race -count=1 ./...
 
 coverage:
 	go test -p 1 -timeout=900s -coverpkg=$(COVERAGE_PKG) -coverprofile=$(COVERAGE_PROFILE) ./tests/unit/... ./tests/integration/...

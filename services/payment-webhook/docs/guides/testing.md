@@ -8,8 +8,9 @@ Three layers: unit (pure logic, fakes) Â· integration (real AWS-shaped planes) Â
 | Does the prod plane read what seeding writes? | integration | `make test-integration` |
 | Does delivery really cross the queue? | integration | `make test-integration` |
 | Behaviour under traffic? | load | `make load-test` / `make load-e2e` |
+| Shared state safe under concurrency? | race | `make test-race` |
 
-`make test` = unit + integration. Exit 0 = green.
+`make test` = unit + integration. Exit 0 = green. `make test-race` runs the full suite under the race detector (CI QA step, separate from the coverage run).
 
 ```mermaid
 graph TB
