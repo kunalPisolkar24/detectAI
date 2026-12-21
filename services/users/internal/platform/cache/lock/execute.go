@@ -3,9 +3,12 @@ package lock
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"math/rand/v2"
 	"time"
+
+	"go.uber.org/zap"
+
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 )
 
 func Execute[T any](
@@ -13,8 +16,12 @@ func Execute[T any](
 	locker Locker,
 	key string,
 	policy Policy,
+	logger *zap.Logger,
 	fn func(context.Context) (T, error),
 ) (T, error) {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	var zero T
 	if err := ctx.Err(); err != nil {
 		return zero, err
@@ -22,10 +29,10 @@ func Execute[T any](
 
 	token, err := locker.Acquire(ctx, key, policy.TTL)
 	if err == nil {
-		return runLocked(ctx, locker, key, token, fn)
+		return runLocked(ctx, locker, key, token, logger, fn)
 	}
 	if !errors.Is(err, ErrLockHeld) {
-		slog.Warn("cache: lock unavailable; running without lock", "key", key, "error", err)
+		observability.FromContext(ctx, logger).Warn("cache: lock unavailable; running without lock", zap.String("key", key), zap.Error(err))
 		return fn(ctx)
 	}
 
@@ -39,16 +46,16 @@ func Execute[T any](
 
 		token, err := locker.Acquire(ctx, key, policy.TTL)
 		if err == nil {
-			return runLocked(ctx, locker, key, token, fn)
+			return runLocked(ctx, locker, key, token, logger, fn)
 		}
 		if !errors.Is(err, ErrLockHeld) {
-			slog.Warn("cache: lock unavailable; running without lock", "key", key, "error", err)
+			observability.FromContext(ctx, logger).Warn("cache: lock unavailable; running without lock", zap.String("key", key), zap.Error(err))
 			return fn(ctx)
 		}
 		delay = min(delay*2, policy.MaxDelay)
 	}
 
-	slog.Warn("cache: lock contended; running without lock", "key", key, "attempts", policy.MaxAttempts)
+	observability.FromContext(ctx, logger).Warn("cache: lock contended; running without lock", zap.String("key", key), zap.Int("attempts", policy.MaxAttempts))
 	return fn(ctx)
 }
 
@@ -56,13 +63,14 @@ func runLocked[T any](
 	ctx context.Context,
 	locker Locker,
 	key, token string,
+	logger *zap.Logger,
 	fn func(context.Context) (T, error),
 ) (T, error) {
 	defer func() {
 		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 		defer cancel()
 		if err := locker.Release(releaseCtx, key, token); err != nil {
-			slog.Warn("cache: lock release failed", "key", key, "error", err)
+			observability.FromContext(ctx, logger).Warn("cache: lock release failed", zap.String("key", key), zap.Error(err))
 		}
 	}()
 	return fn(ctx)

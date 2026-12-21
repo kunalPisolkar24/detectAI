@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
+	"go.uber.org/zap"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -147,7 +147,7 @@ func newServer(t *testing.T, toucher *fakeToucher, cacheStore *fakeStore) userco
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
-		activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: toucher, Cache: cacheStore, Logger: slog.New(slog.DiscardHandler), SessionTTL: testSessionTTL, SessionMaxLifetime: testSessionMaxLifetime}),
+		activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: toucher, Cache: cacheStore, Logger: zap.NewNop(), SessionTTL: testSessionTTL, SessionMaxLifetime: testSessionMaxLifetime}),
 	)
 	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
@@ -210,7 +210,7 @@ func TestActivityTouchErrorStillServes(t *testing.T) {
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
-		activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: toucher, Cache: newFakeStore(), Logger: slog.New(slog.DiscardHandler), SessionTTL: testSessionTTL, SessionMaxLifetime: testSessionMaxLifetime}),
+		activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: toucher, Cache: newFakeStore(), Logger: zap.NewNop(), SessionTTL: testSessionTTL, SessionMaxLifetime: testSessionMaxLifetime}),
 	)
 	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()
@@ -231,7 +231,7 @@ func TestActivityMarkerWriteFailureStillTouches(t *testing.T) {
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewUserAuthInterceptor(fakeSessions{}, observability.NullTelemetry{}),
-		activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: toucher, Cache: store, Logger: slog.New(slog.DiscardHandler), SessionTTL: testSessionTTL, SessionMaxLifetime: testSessionMaxLifetime}),
+		activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: toucher, Cache: store, Logger: zap.NewNop(), SessionTTL: testSessionTTL, SessionMaxLifetime: testSessionMaxLifetime}),
 	)
 	path, handler := userconnect.NewUserServiceHandler(stubUserHandler{}, interceptors)
 	mux := http.NewServeMux()

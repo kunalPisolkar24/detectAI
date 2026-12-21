@@ -61,7 +61,7 @@ func TestPgTracerLabelsOperations(t *testing.T) {
 }
 
 func TestBootWithoutEndpointIsNull(t *testing.T) {
-	telemetry, err := otelobs.Boot(otelobs.Config{})
+	telemetry, _, err := otelobs.Boot(otelobs.Config{})
 	if err != nil {
 		t.Fatalf("Boot: %v", err)
 	}

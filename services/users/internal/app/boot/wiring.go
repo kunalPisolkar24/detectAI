@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"go.uber.org/zap"
+
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/oauth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
@@ -30,24 +32,28 @@ type dependencies struct {
 	inferenceClient inference.Client
 	paddleClient    paddle.Client
 	telemetry       observability.Telemetry
+	logger          *zap.Logger
 }
 
-func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycle, telemetry observability.Telemetry) (*dependencies, error) {
+func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycle, telemetry observability.Telemetry, logger *zap.Logger) (*dependencies, error) {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	dbClient, err := connectDatabase(ctx, cfg, lifecycle, telemetry)
 	if err != nil {
 		return nil, err
 	}
 
-	plane, err := connectCache(cfg, lifecycle)
+	plane, err := connectCache(cfg, lifecycle, logger)
 	if err != nil {
 		return nil, err
 	}
 
-	verifier, err := newOAuthVerifier(cfg)
+	verifier, err := newOAuthVerifier(cfg, logger)
 	if err != nil {
 		return nil, err
 	}
-	locator, err := newGeoLocator(cfg, plane, lifecycle, telemetry)
+	locator, err := newGeoLocator(cfg, plane, lifecycle, telemetry, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -75,6 +81,7 @@ func newDependencies(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 		inferenceClient: inferenceClient,
 		paddleClient:    paddleClient,
 		telemetry:       telemetry,
+		logger:          logger,
 	}, nil
 }
 
@@ -111,7 +118,7 @@ func newPaddleClient(cfg config.Config, telemetry observability.Telemetry) (padd
 	return client, nil
 }
 
-func newGeoLocator(cfg config.Config, plane setup.Plane, lifecycle *lifecycle, telemetry observability.Telemetry) (geo.Locator, error) {
+func newGeoLocator(cfg config.Config, plane setup.Plane, lifecycle *lifecycle, telemetry observability.Telemetry, logger *zap.Logger) (geo.Locator, error) {
 	if !cfg.GeoTrackingEnabled {
 		return geo.Null{}, nil
 	}
@@ -123,7 +130,7 @@ func newGeoLocator(cfg config.Config, plane setup.Plane, lifecycle *lifecycle, t
 		client.Close()
 		return nil
 	})
-	return geo.NewCached(client, plane.Store, keys.GeoIPTTL, telemetry), nil
+	return geo.NewCached(client, plane.Store, keys.GeoIPTTL, telemetry, logger), nil
 }
 
 func connectDatabase(ctx context.Context, cfg config.Config, lifecycle *lifecycle, telemetry observability.Telemetry) (*db.Client, error) {
@@ -138,11 +145,11 @@ func connectDatabase(ctx context.Context, cfg config.Config, lifecycle *lifecycl
 // connectCache gives Redis its own boot budget, independent of the shared
 // boot context the database retry consumes. The budget bounds only the
 // diagnostic ping in setup; Redis being down never fails boot.
-func connectCache(cfg config.Config, lifecycle *lifecycle) (setup.Plane, error) {
+func connectCache(cfg config.Config, lifecycle *lifecycle, logger *zap.Logger) (setup.Plane, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), redisBootBudget)
 	defer cancel()
 
-	plane, disconnect, err := setup.New(ctx, cfg.RedisEndpoint)
+	plane, disconnect, err := setup.New(ctx, cfg.RedisEndpoint, logger)
 	if err != nil {
 		return setup.Plane{}, fmt.Errorf("boot: connect redis: %w", err)
 	}
@@ -150,8 +157,8 @@ func connectCache(cfg config.Config, lifecycle *lifecycle) (setup.Plane, error) 
 	return plane, nil
 }
 
-func newOAuthVerifier(cfg config.Config) (*oauth.Verifier, error) {
-	verifier, err := oauth.New(cfg.GoogleClientID)
+func newOAuthVerifier(cfg config.Config, logger *zap.Logger) (*oauth.Verifier, error) {
+	verifier, err := oauth.New(cfg.GoogleClientID, logger)
 	if err != nil {
 		return nil, fmt.Errorf("boot: oauth verifier: %w", err)
 	}

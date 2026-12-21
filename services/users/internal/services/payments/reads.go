@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"sort"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
@@ -58,7 +58,7 @@ func (s *PaymentService) subscriptionView(ctx context.Context, current *paymentm
 	if current.AddressID.Valid && current.AddressID.String != "" && s.addresses != nil {
 		address, err := s.addresses.GetPaymentAddress(ctx, current.Environment, current.AddressID.String)
 		if err != nil {
-			slog.Warn("services: subscription address read failed", "error", err, "address_id", current.AddressID.String)
+			s.logger.Warn("services: subscription address read failed", zap.Error(err), zap.String("address_id", current.AddressID.String))
 		} else {
 			view.Address = &address
 		}

@@ -2,10 +2,10 @@ package auth
 
 import (
 	"context"
-	"log/slog"
 	"strings"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
@@ -16,6 +16,7 @@ type UserService struct {
 	users    authrepo.UserRepository
 	sessions authrepo.SessionRepository
 	cache    services.UserCacheInvalidator
+	logger   *zap.Logger
 }
 
 func (s *UserService) GetMe(ctx context.Context, id uuid.UUID) (authmodels.User, error) {
@@ -73,7 +74,7 @@ func (s *UserService) Cleanup(ctx context.Context, batchLimit int) (int, error) 
 
 func (s *UserService) invalidateCache(ctx context.Context, userID uuid.UUID) error {
 	if err := s.cache.Invalidate(ctx, userID); err != nil {
-		slog.Warn("services: logout cache invalidation failed", "user", userID, "error", err)
+		s.logger.Warn("services: logout cache invalidation failed", zap.String("user", userID.String()), zap.Error(err))
 	}
 	return nil
 }

@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	auth "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	client "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/client"
-	"log/slog"
+	"go.uber.org/zap"
 	"strconv"
 	"sync"
 	"time"
@@ -87,12 +87,15 @@ func (g *logGate) allow(key string, hold time.Duration, now time.Time) bool {
 type RateLimiter struct {
 	limiter   limiter.Limiter
 	limits    Limits
-	logger    *slog.Logger
+	logger    *zap.Logger
 	gate      *logGate
 	telemetry observability.Telemetry
 }
 
-func NewRateLimiter(limiter limiter.Limiter, limits Limits, logger *slog.Logger, telemetry observability.Telemetry) *RateLimiter {
+func NewRateLimiter(limiter limiter.Limiter, limits Limits, logger *zap.Logger, telemetry observability.Telemetry) *RateLimiter {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	return &RateLimiter{limiter: limiter, limits: limits, logger: logger, gate: newLogGate(), telemetry: telemetry}
 }
 
@@ -103,10 +106,10 @@ func (r *RateLimiter) check(ctx context.Context, procedure, identity string) err
 	}
 	decision, err := r.limiter.Consume(ctx, identity, string(selected), r.limits.forScope(selected))
 	if err != nil {
-		r.logger.WarnContext(ctx, "rate limit check failed open",
-			"scope", string(selected),
-			"identity", identity,
-			"error", err)
+		observability.FromContext(ctx, r.logger).Warn("rate limit check failed open",
+			zap.String("scope", string(selected)),
+			zap.String("identity", identity),
+			zap.Error(err))
 		return nil
 	}
 	if !decision.Allowed {
@@ -180,13 +183,13 @@ func shortDigest(value string) string {
 	return hex.EncodeToString(digest[:])[:16]
 }
 
-func logRefusal(ctx context.Context, logger *slog.Logger, identity string, selected scope, decision limiter.Decision) {
-	logger.InfoContext(ctx, "rate limit refused",
-		"scope", string(selected),
-		"identity", identity,
-		"remaining", decision.Remaining,
-		"limit", decision.Limit,
-		"retry_after_ms", decision.RetryAfter.Milliseconds())
+func logRefusal(ctx context.Context, logger *zap.Logger, identity string, selected scope, decision limiter.Decision) {
+	observability.FromContext(ctx, logger).Info("rate limit refused",
+		zap.String("scope", string(selected)),
+		zap.String("identity", identity),
+		zap.Int("remaining", decision.Remaining),
+		zap.Int("limit", decision.Limit),
+		zap.Int64("retry_after_ms", decision.RetryAfter.Milliseconds()))
 }
 
 func rateLimitError(decision limiter.Decision) error {

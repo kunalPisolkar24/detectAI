@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
@@ -25,6 +25,7 @@ type OAuthService struct {
 	verifier   OAuthVerifier
 	sessionTTL time.Duration
 	locator    geo.Locator
+	logger     *zap.Logger
 }
 
 func (s *OAuthService) SignIn(ctx context.Context, in services.SignInInput) (services.AuthSession, error) {
@@ -63,7 +64,7 @@ func (s *OAuthService) verifyProfile(ctx context.Context, provider authmodels.Pr
 
 	profile, err := s.verifier.Verify(ctx, provider, credential)
 	if err != nil {
-		slog.Warn("services: oauth verification failed", "provider", provider, "error", err)
+		s.logger.Warn("services: oauth verification failed", zap.String("provider", string(provider)), zap.Error(err))
 		return authmodels.OAuthProfile{}, "", fmt.Errorf("services: verify oauth: %w", services.ErrOAuthVerification)
 	}
 
@@ -178,7 +179,7 @@ func (s *OAuthService) linkAndSignIn(ctx context.Context, user authmodels.User, 
 
 func (s *OAuthService) registerAndSignIn(ctx context.Context, provider authmodels.Provider, profile authmodels.OAuthProfile, email string, client authmodels.ClientInfo) (services.AuthSession, error) {
 	userID := uuid.New()
-	session, err := newSession(ctx, userID, client, s.locator, s.sessionTTL)
+	session, err := newSession(ctx, userID, client, s.locator, s.sessionTTL, s.logger)
 	if err != nil {
 		return services.AuthSession{}, err
 	}
@@ -216,7 +217,7 @@ func (s *OAuthService) existingIdentitySession(ctx context.Context, provider aut
 }
 
 func (s *OAuthService) newSessionFor(ctx context.Context, user authmodels.User, client authmodels.ClientInfo) (services.AuthSession, error) {
-	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL)
+	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL, s.logger)
 	if err != nil {
 		return services.AuthSession{}, err
 	}

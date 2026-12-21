@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"go.uber.org/zap"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -64,7 +64,7 @@ func TestInstrumentsExportToReceiver(t *testing.T) {
 	server := httptest.NewServer(receiver.handler())
 	defer server.Close()
 
-	telemetry, err := otelobs.Boot(otelobs.Config{
+	telemetry, logger, err := otelobs.Boot(otelobs.Config{
 		Endpoint:       server.URL,
 		LicenseKey:     "unit-test-license-key-16",
 		ServiceName:    "users-test",
@@ -93,8 +93,8 @@ func TestInstrumentsExportToReceiver(t *testing.T) {
 	telemetry.RecordPaymentEventOutcome("ignored")
 	telemetry.RecordUsageCharge(true)
 	telemetry.RecordUsageCharge(false)
-	slog.Default().With("component", "instruments-test").Info("instruments test marker")
-	slog.Default().WithGroup("probe").Info("grouped marker")
+	logger.Info("instruments test marker", zap.String("component", "instruments-test"))
+	logger.Info("grouped marker", zap.String("probe", "grouped"))
 
 	if err := telemetry.Shutdown(context.Background()); err != nil {
 		t.Fatalf("Shutdown: %v", err)
@@ -126,7 +126,7 @@ func TestBootWithEndpointDefaults(t *testing.T) {
 	server := httptest.NewServer(receiver.handler())
 	defer server.Close()
 
-	telemetry, err := otelobs.Boot(otelobs.Config{
+	telemetry, _, err := otelobs.Boot(otelobs.Config{
 		Endpoint:   server.URL,
 		LicenseKey: "unit-test-license-key-16",
 	})
@@ -143,7 +143,7 @@ func TestBootWithEndpointDefaults(t *testing.T) {
 }
 
 func TestBootWithBrokenEndpointSurfacesError(t *testing.T) {
-	telemetry, bootErr := otelobs.Boot(otelobs.Config{
+	telemetry, _, bootErr := otelobs.Boot(otelobs.Config{
 		Endpoint:   "ftp://127.0.0.1:9",
 		LicenseKey: "unit-test-license-key-16",
 	})

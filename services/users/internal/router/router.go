@@ -2,8 +2,12 @@
 package router
 
 import (
+	"time"
+
 	connectrpc "connectrpc.com/connect"
+	"github.com/gin-contrib/zap"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	telemetryintercept "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/telemetry"
@@ -18,9 +22,20 @@ import (
 
 func New(deps Dependencies) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
+	logger := deps.Logger
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+	// The trace middleware is registered first so its span brackets the
+	// recovery: a panic the recovery absorbs would otherwise leave the span
+	// open and the crash untraced.
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery())
 	observability.Wire(deps.Telemetry, r)
+	r.Use(ginzap.GinzapWithConfig(logger, &ginzap.Config{
+		TimeFormat: time.RFC3339,
+		UTC:        true,
+		SkipPaths:  []string{"/api/v1/health", "/api/v1/ready"},
+	}), ginzap.RecoveryWithZap(logger, true))
 
 	v1 := r.Group("/api/v1")
 	v1.GET("/health", probes.Health)

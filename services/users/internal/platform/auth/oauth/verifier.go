@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
+	"go.uber.org/zap"
 
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 )
@@ -25,15 +25,19 @@ type Verifier struct {
 	httpClient     *http.Client
 	githubUserURL  string
 	githubEmailURL string
+	logger         *zap.Logger
 }
 
-func New(googleClientID string) (*Verifier, error) {
-	return NewWithEndpoints(googleClientID, googleCertsURL, githubUserURL, githubEmailURL)
+func New(googleClientID string, logger *zap.Logger) (*Verifier, error) {
+	return NewWithEndpoints(googleClientID, googleCertsURL, githubUserURL, githubEmailURL, logger)
 }
 
 // NewWithEndpoints builds a Verifier against explicit provider endpoints;
 // production wires the defaults through New.
-func NewWithEndpoints(googleClientID, certsURL, userURL, emailURL string) (*Verifier, error) {
+func NewWithEndpoints(googleClientID, certsURL, userURL, emailURL string, logger *zap.Logger) (*Verifier, error) {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	if strings.TrimSpace(googleClientID) == "" {
 		return nil, fmt.Errorf("oauth: GOOGLE_CLIENT_ID is required")
 	}
@@ -43,7 +47,7 @@ func NewWithEndpoints(googleClientID, certsURL, userURL, emailURL string) (*Veri
 		RefreshInterval: time.Hour,
 		RefreshErrorHandlerFunc: func(string) func(context.Context, error) {
 			return func(_ context.Context, err error) {
-				slog.Warn("oauth: google jwks refresh failed", "error", err)
+				logger.Warn("oauth: google jwks refresh failed", zap.Error(err))
 			}
 		},
 	})
@@ -57,6 +61,7 @@ func NewWithEndpoints(googleClientID, certsURL, userURL, emailURL string) (*Veri
 		httpClient:     &http.Client{Timeout: 5 * time.Second},
 		githubUserURL:  userURL,
 		githubEmailURL: emailURL,
+		logger:         logger,
 	}, nil
 }
 

@@ -1,8 +1,9 @@
 package activity
 
 import (
-	"log/slog"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/store"
 )
@@ -10,7 +11,7 @@ import (
 type Dependencies struct {
 	Touch              SessionToucher
 	Cache              store.Store
-	Logger             *slog.Logger
+	Logger             *zap.Logger
 	SessionTTL         time.Duration
 	SessionMaxLifetime time.Duration
 }

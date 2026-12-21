@@ -17,4 +17,5 @@ const (
 	defaultInferenceTimeout   = 60 * time.Second
 	defaultPaddleTimeout      = 10 * time.Second
 	defaultUsageDailyLimit    = 100
+	defaultLogLevel           = "info"
 )

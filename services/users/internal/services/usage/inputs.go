@@ -1,6 +1,10 @@
 package usage
 
-import "github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
+import (
+	"go.uber.org/zap"
+
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
+)
 
 type Dependencies struct {
 	Counter       Counter
@@ -8,4 +12,5 @@ type Dependencies struct {
 	DailyLimit    int
 	Telemetry     observability.Telemetry
 	Environment   string
+	Logger        *zap.Logger
 }

@@ -237,4 +237,196 @@ func TestNullClientMutationsUnavailable(t *testing.T) {
 	if _, err := client.UpdateAddress(ctx, "production", "ctm_1", "add_1", paddle.AddressUpdate{CountryCode: "DE"}); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("UpdateAddress error = %v, want unavailable", err)
 	}
+	if _, err := client.GetInvoiceURL(ctx, "production", "txn_1"); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("GetInvoiceURL error = %v, want unavailable", err)
+	}
+	if _, err := client.GetPaymentMethod(ctx, "production", "ctm_1", "paymtd_1"); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("GetPaymentMethod error = %v, want unavailable", err)
+	}
+}
+
+func TestNewClientAndUnknownEnvironment(t *testing.T) {
+	client, err := paddle.New("test-key", time.Second, observability.NullTelemetry{})
+	if err != nil || client == nil {
+		t.Fatalf("New = (%v, %v), want client", client, err)
+	}
+	if _, err := client.GetInvoiceURL(context.Background(), "moon", "txn_1"); err == nil {
+		t.Fatal("GetInvoiceURL with unknown environment succeeded, want error")
+	}
+	if _, err := client.GetPaymentMethod(context.Background(), "moon", "ctm_1", "paymtd_1"); err == nil {
+		t.Fatal("GetPaymentMethod with unknown environment succeeded, want error")
+	}
+}
+
+func TestGetInvoiceURLRequestAndResponse(t *testing.T) {
+	var captured capturedRequest
+	client := newTestClient(t, 0, `{"data":{"url":"https://example.test/invoice.pdf"}}`, &captured)
+
+	invoice, err := client.GetInvoiceURL(context.Background(), "production", "txn_1")
+	if err != nil {
+		t.Fatalf("GetInvoiceURL: %v", err)
+	}
+	if invoice.URL != "https://example.test/invoice.pdf" || invoice.ExpiresAt.IsZero() {
+		t.Fatalf("invoice = %+v, want url with default expiry", invoice)
+	}
+	if captured.method != http.MethodGet || captured.path != "/transactions/txn_1/invoice" {
+		t.Fatalf("request = %s %s, want GET /transactions/txn_1/invoice", captured.method, captured.path)
+	}
+	if captured.auth != "Bearer test-key" {
+		t.Fatalf("authorization = %q, want bearer test-key", captured.auth)
+	}
+}
+
+func TestGetInvoiceURLExpiresHeaderAndErrors(t *testing.T) {
+	expires := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Expires", expires.Format(http.TimeFormat))
+		_, _ = w.Write([]byte(`{"data":{"url":"https://example.test/invoice.pdf"}}`))
+	}))
+	t.Cleanup(server.Close)
+	client, err := paddle.NewWithBaseURL("test-key", time.Second, observability.NullTelemetry{}, server.URL)
+	if err != nil {
+		t.Fatalf("NewWithBaseURL: %v", err)
+	}
+	invoice, err := client.GetInvoiceURL(context.Background(), "production", "txn_1")
+	if err != nil {
+		t.Fatalf("GetInvoiceURL: %v", err)
+	}
+	if !invoice.ExpiresAt.Equal(expires) {
+		t.Fatalf("expires = %v, want %v from Expires header", invoice.ExpiresAt, expires)
+	}
+
+	var captured capturedRequest
+	missing := newTestClient(t, 0, `{"data":{}}`, &captured)
+	if _, err := missing.GetInvoiceURL(context.Background(), "production", "txn_1"); err == nil {
+		t.Fatal("GetInvoiceURL with empty url succeeded, want error")
+	}
+
+	notFound := newTestClient(t, http.StatusNotFound, `{"error":{"code":"not_found"}}`, &captured)
+	if _, err := notFound.GetInvoiceURL(context.Background(), "production", "txn_1"); !errors.Is(err, models.ErrNotFound) {
+		t.Fatalf("GetInvoiceURL 404 error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestGetPaymentMethodCardAndPaypal(t *testing.T) {
+	var captured capturedRequest
+	card := newTestClient(t, 0, `{"data":{"id":"paymtd_1","customer_id":"ctm_1","address_id":"add_1","type":"card","card":{"type":"visa","last4":"4242","expiry_month":12,"expiry_year":2030}}}`, &captured)
+	method, err := card.GetPaymentMethod(context.Background(), "production", "ctm_1", "paymtd_1")
+	if err != nil {
+		t.Fatalf("GetPaymentMethod card: %v", err)
+	}
+	if method.ID != "paymtd_1" || method.CustomerID != "ctm_1" || method.AddressID != "add_1" ||
+		method.Type != "card" || method.Brand != "visa" || method.Last4 != "4242" ||
+		method.ExpiryMonth != 12 || method.ExpiryYear != 2030 {
+		t.Fatalf("method = %+v, want visa paymtd_1", method)
+	}
+	if captured.method != http.MethodGet || captured.path != "/customers/ctm_1/payment-methods/paymtd_1" {
+		t.Fatalf("request = %s %s, want GET payment method path", captured.method, captured.path)
+	}
+
+	paypal := newTestClient(t, 0, `{"data":{"id":"paymtd_2","customer_id":"ctm_1","type":"paypal","paypal":{"email":"buyer@example.test"}}}`, &captured)
+	method, err = paypal.GetPaymentMethod(context.Background(), "production", "ctm_1", "paymtd_2")
+	if err != nil {
+		t.Fatalf("GetPaymentMethod paypal: %v", err)
+	}
+	if method.PaypalEmail != "buyer@example.test" || method.Type != "paypal" {
+		t.Fatalf("method = %+v, want paypal buyer", method)
+	}
+
+	failing := newTestClient(t, http.StatusBadRequest, `{"error":{"code":"bad_request"}}`, &captured)
+	if _, err := failing.GetPaymentMethod(context.Background(), "production", "ctm_1", "paymtd_1"); !errors.Is(err, models.ErrInvalidArgument) {
+		t.Fatalf("GetPaymentMethod 400 error = %v, want ErrInvalidArgument", err)
+	}
+}
+
+func TestDecodeErrorAndUnexpectedStatus(t *testing.T) {
+	var captured capturedRequest
+	broken := newTestClient(t, 0, `not json`, &captured)
+	if _, err := broken.GetInvoiceURL(context.Background(), "production", "txn_1"); err == nil {
+		t.Fatal("GetInvoiceURL with malformed body succeeded, want decode error")
+	}
+
+	unexpected := newTestClient(t, http.StatusPaymentRequired, `{"error":{"code":"payment_required"}}`, &captured)
+	if _, err := unexpected.GetInvoiceURL(context.Background(), "production", "txn_1"); err == nil {
+		t.Fatal("GetInvoiceURL with 402 succeeded, want error")
+	}
+
+	codeless := newTestClient(t, http.StatusBadRequest, `oops`, &captured)
+	if _, err := codeless.GetInvoiceURL(context.Background(), "production", "txn_1"); !errors.Is(err, models.ErrInvalidArgument) {
+		t.Fatalf("GetInvoiceURL 400 codeless error = %v, want ErrInvalidArgument", err)
+	}
+}
+
+func TestMissingTransactionIDInvalidTimestampAndBadBaseURL(t *testing.T) {
+	var captured capturedRequest
+	missing := newTestClient(t, 0, `{"data":{}}`, &captured)
+	if _, err := missing.GetUpdatePaymentMethodTransaction(context.Background(), "production", "sub_1"); err == nil {
+		t.Fatal("GetUpdatePaymentMethodTransaction with empty id succeeded, want error")
+	}
+
+	badTime := newTestClient(t, 0, `{"data":{"id":"add_1","customer_id":"ctm_1","country_code":"DE","status":"active","updated_at":"not-a-time"}}`, &captured)
+	address, err := badTime.UpdateAddress(context.Background(), "production", "ctm_1", "add_1", paddle.AddressUpdate{CountryCode: "DE"})
+	if err != nil {
+		t.Fatalf("UpdateAddress: %v", err)
+	}
+	if !address.UpdatedAt.IsZero() {
+		t.Fatalf("updated_at = %v, want zero for unparseable timestamp", address.UpdatedAt)
+	}
+
+	badBase, err := paddle.NewWithBaseURL("test-key", time.Second, observability.NullTelemetry{}, "://bad")
+	if err != nil {
+		t.Fatalf("NewWithBaseURL: %v", err)
+	}
+	if _, err := badBase.GetInvoiceURL(context.Background(), "production", "txn_1"); err == nil {
+		t.Fatal("GetInvoiceURL with malformed base URL succeeded, want error")
+	}
+}
+
+func TestDownstreamErrorReturns(t *testing.T) {
+	var captured capturedRequest
+
+	txnDown := newTestClient(t, http.StatusInternalServerError, `{"error":{"code":"server_error"}}`, &captured)
+	if _, err := txnDown.GetUpdatePaymentMethodTransaction(context.Background(), "production", "sub_1"); !errors.Is(err, models.ErrUnavailable) {
+		t.Fatalf("GetUpdatePaymentMethodTransaction 500 error = %v, want ErrUnavailable", err)
+	}
+
+	addrDown := newTestClient(t, http.StatusNotFound, `{"error":{"code":"not_found"}}`, &captured)
+	if _, err := addrDown.UpdateAddress(context.Background(), "production", "ctm_1", "add_1", paddle.AddressUpdate{CountryCode: "DE"}); !errors.Is(err, models.ErrNotFound) {
+		t.Fatalf("UpdateAddress 404 error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestTransportFailures(t *testing.T) {
+	closed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	closedURL := closed.URL
+	closed.Close()
+	client, err := paddle.NewWithBaseURL("test-key", time.Second, observability.NullTelemetry{}, closedURL)
+	if err != nil {
+		t.Fatalf("NewWithBaseURL: %v", err)
+	}
+	if _, err := client.GetInvoiceURL(context.Background(), "production", "txn_1"); !errors.Is(err, models.ErrUnavailable) {
+		t.Fatalf("closed-server error = %v, want ErrUnavailable", err)
+	}
+
+	truncated := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			return
+		}
+		conn, bufrw, err := hijacker.Hijack()
+		if err != nil {
+			return
+		}
+		_, _ = bufrw.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\nshort")
+		_ = bufrw.Flush()
+		_ = conn.Close()
+	}))
+	t.Cleanup(truncated.Close)
+	client, err = paddle.NewWithBaseURL("test-key", time.Second, observability.NullTelemetry{}, truncated.URL)
+	if err != nil {
+		t.Fatalf("NewWithBaseURL: %v", err)
+	}
+	if _, err := client.GetInvoiceURL(context.Background(), "production", "txn_1"); !errors.Is(err, models.ErrUnavailable) {
+		t.Fatalf("truncated-body error = %v, want ErrUnavailable", err)
+	}
 }

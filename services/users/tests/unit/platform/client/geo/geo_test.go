@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go.uber.org/zap"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -110,7 +111,7 @@ func TestCachedLocator(t *testing.T) {
 	ctx := context.Background()
 	ip := netip.MustParseAddr("8.8.4.4")
 	underlying := &fakeLocator{loc: geo.Location{CountryCode: "US", City: "NYC"}}
-	cached := geo.NewCached(underlying, newFakeStore(), time.Minute, observability.NullTelemetry{})
+	cached := geo.NewCached(underlying, newFakeStore(), time.Minute, observability.NullTelemetry{}, zap.NewNop())
 
 	first, err := cached.Locate(ctx, ip)
 	if err != nil || first.CountryCode != "US" {
@@ -137,7 +138,7 @@ func TestCachedLocatorErrors(t *testing.T) {
 
 	// Locator failure propagates.
 	failing := &fakeLocator{err: errors.New("api down")}
-	cached := geo.NewCached(failing, newFakeStore(), time.Minute, nil)
+	cached := geo.NewCached(failing, newFakeStore(), time.Minute, nil, zap.NewNop())
 	if _, err := cached.Locate(ctx, ip); err == nil {
 		t.Fatal("Locate with failing locator succeeded, want error")
 	}
@@ -147,7 +148,7 @@ func TestCachedLocatorErrors(t *testing.T) {
 	brokenStore.getErr = errors.New("redis down")
 	brokenStore.setErr = errors.New("redis down")
 	underlying := &fakeLocator{loc: geo.Location{CountryCode: "DE"}}
-	cached = geo.NewCached(underlying, brokenStore, time.Minute, nil)
+	cached = geo.NewCached(underlying, brokenStore, time.Minute, nil, zap.NewNop())
 	loc, err := cached.Locate(ctx, ip)
 	if err != nil || loc.CountryCode != "DE" {
 		t.Fatalf("Locate with broken store = (%+v, %v), want locator result", loc, err)

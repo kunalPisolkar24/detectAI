@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
@@ -32,11 +32,12 @@ type PaymentService struct {
 	subCache      services.UserCacheInvalidator
 	telemetry     outcomeRecorder
 	environment   string
+	logger        *zap.Logger
 }
 
 func (s *PaymentService) IngestEvent(ctx context.Context, event paymentmodels.PaymentEvent) (bool, error) {
 	if reason := validateIngestPayload(event); reason != "" {
-		slog.Warn("services: ingest payment event rejected", "event_id", event.EventID, "event_type", event.EventType, "reason", reason)
+		s.logger.Warn("services: ingest payment event rejected", zap.String("event_id", event.EventID), zap.String("event_type", event.EventType), zap.String("reason", reason))
 		return false, services.ErrInvalidInput
 	}
 	if event.UserID == nil {
@@ -215,12 +216,12 @@ func (s *PaymentService) Cleanup(ctx context.Context, in services.CleanupInput) 
 func (s *PaymentService) invalidate(ctx context.Context, id uuid.UUID) {
 	if s.cache != nil {
 		if err := s.cache.Invalidate(ctx, id); err != nil {
-			slog.Warn("services: payment cache invalidation failed", "error", err, "user_id", id)
+			s.logger.Warn("services: payment cache invalidation failed", zap.Error(err), zap.String("user_id", id.String()))
 		}
 	}
 	if s.subCache != nil {
 		if err := s.subCache.Invalidate(ctx, id); err != nil {
-			slog.Warn("services: subscription cache invalidation failed", "error", err, "user_id", id)
+			s.logger.Warn("services: subscription cache invalidation failed", zap.Error(err), zap.String("user_id", id.String()))
 		}
 	}
 }
@@ -532,7 +533,7 @@ func (s *PaymentService) upsertTransactionPaymentMethods(ctx context.Context, tx
 		existing, err := tx.Methods.GetPaymentMethod(ctx, event.Environment, payment.PaymentMethodID)
 		found := err == nil
 		if err != nil && !errors.Is(err, models.ErrNotFound) {
-			slog.Warn("services: transaction payment method read failed", "error", err, "payment_method_id", payment.PaymentMethodID)
+			s.logger.Warn("services: transaction payment method read failed", zap.Error(err), zap.String("payment_method_id", payment.PaymentMethodID))
 			continue
 		}
 		if found && existing.CustomerID != parsed.CustomerID {
@@ -574,7 +575,7 @@ func (s *PaymentService) upsertTransactionPaymentMethods(ctx context.Context, tx
 		method.LastEventID = event.EventID
 		method.LastOccurredAt = event.OccurredAt
 		if err := tx.Methods.UpsertPaymentMethod(ctx, method); err != nil {
-			slog.Warn("services: transaction payment method write failed", "error", err, "payment_method_id", payment.PaymentMethodID)
+			s.logger.Warn("services: transaction payment method write failed", zap.Error(err), zap.String("payment_method_id", payment.PaymentMethodID))
 			continue
 		}
 		if (method.Type == "card" && !method.Brand.Valid) || (method.Type == "paypal" && !method.PaypalEmail.Valid) {
@@ -762,12 +763,12 @@ func (s *PaymentService) enrichPaymentMethod(ctx context.Context, ref *paymentMe
 	}
 	fetched, err := s.paddle.GetPaymentMethod(ctx, ref.environment, ref.customerID, ref.paymentMethodID)
 	if err != nil {
-		slog.Warn("services: payment method enrichment fetch failed", "error", err, "payment_method_id", ref.paymentMethodID)
+		s.logger.Warn("services: payment method enrichment fetch failed", zap.Error(err), zap.String("payment_method_id", ref.paymentMethodID))
 		return
 	}
 	current, err := s.methods.GetPaymentMethod(ctx, ref.environment, ref.paymentMethodID)
 	if err != nil {
-		slog.Warn("services: payment method enrichment read failed", "error", err, "payment_method_id", ref.paymentMethodID)
+		s.logger.Warn("services: payment method enrichment read failed", zap.Error(err), zap.String("payment_method_id", ref.paymentMethodID))
 		return
 	}
 	if current.Status == "deleted" {
@@ -806,7 +807,7 @@ func (s *PaymentService) enrichPaymentMethod(ctx context.Context, ref *paymentMe
 		return
 	}
 	if err := s.methods.UpsertPaymentMethod(ctx, current); err != nil {
-		slog.Warn("services: payment method enrichment write failed", "error", err, "payment_method_id", ref.paymentMethodID)
+		s.logger.Warn("services: payment method enrichment write failed", zap.Error(err), zap.String("payment_method_id", ref.paymentMethodID))
 	}
 }
 

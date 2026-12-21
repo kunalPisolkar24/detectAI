@@ -31,15 +31,17 @@ import (
 )
 
 type fakeStore struct {
-	mu         sync.Mutex
-	getUserErr error
-	revokeErr  error
-	listErr    error
-	cleanupErr error
-	users      map[uuid.UUID]authmodels.User
-	byEmail    map[string]uuid.UUID
-	sessions   map[uuid.UUID]authmodels.Session
-	identities map[string]authmodels.Identity
+	mu           sync.Mutex
+	getUserErr   error
+	revokeErr    error
+	revokeAllErr error
+	listErr      error
+	listIdentErr error
+	cleanupErr   error
+	users        map[uuid.UUID]authmodels.User
+	byEmail      map[string]uuid.UUID
+	sessions     map[uuid.UUID]authmodels.Session
+	identities   map[string]authmodels.Identity
 }
 
 func newFakeStore() *fakeStore {
@@ -205,6 +207,9 @@ func (f *fakeStore) RevokeSession(_ context.Context, id, _ uuid.UUID) error {
 func (f *fakeStore) RevokeAllSessionsForUser(_ context.Context, userID uuid.UUID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.revokeAllErr != nil {
+		return f.revokeAllErr
+	}
 	for id, session := range f.sessions {
 		if session.UserID == userID {
 			session.RevokedAt = sql.NullTime{Time: time.Now(), Valid: true}
@@ -254,6 +259,9 @@ func (f *fakeStore) GetAuthIdentity(_ context.Context, provider authmodels.Provi
 func (f *fakeStore) ListAuthIdentitiesForUser(_ context.Context, userID uuid.UUID) ([]authmodels.Identity, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.listIdentErr != nil {
+		return nil, f.listIdentErr
+	}
 	var out []authmodels.Identity
 	for _, identity := range f.identities {
 		if identity.UserID == userID {
@@ -778,4 +786,65 @@ func TestUserHandlerDirectUnauthenticatedBranches(t *testing.T) {
 	if _, err := handler.GetUsage(ctx, connect.NewRequest(&userv1.GetUsageRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("GetUsage error = %v, want unauthenticated", err)
 	}
+}
+
+func TestUserHandlerRemainingErrorBranches(t *testing.T) {
+	ctx := context.Background()
+	boom := errors.New("store down")
+
+	t.Run("logout all failure is internal", func(t *testing.T) {
+		stack := newStack(t, fakeVerifier{})
+		registered := register(t, stack, "logoutall-err@example.com")
+		stack.store.revokeAllErr = boom
+		req := sessionReq(connect.NewRequest(&userv1.LogoutAllRequest{}), registered.GetSessionId())
+		if _, err := stack.users.LogoutAll(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
+			t.Fatalf("LogoutAll error = %v, want internal", err)
+		}
+	})
+
+	t.Run("update profile for deleted user is not found", func(t *testing.T) {
+		stack := newStack(t, fakeVerifier{})
+		registered := register(t, stack, "upd-err@example.com")
+		userID, err := uuid.Parse(registered.GetUser().GetId())
+		if err != nil {
+			t.Fatalf("parse user id: %v", err)
+		}
+		stack.store.mu.Lock()
+		delete(stack.store.users, userID)
+		delete(stack.store.byEmail, registered.GetUser().GetEmail())
+		stack.store.mu.Unlock()
+		req := sessionReq(connect.NewRequest(&userv1.UpdateProfileRequest{FirstName: "New", LastName: "Name"}), registered.GetSessionId())
+		if _, err := stack.users.UpdateProfile(ctx, req); connect.CodeOf(err) != connect.CodeNotFound {
+			t.Fatalf("UpdateProfile error = %v, want not_found", err)
+		}
+	})
+
+	t.Run("list linked accounts failure is internal", func(t *testing.T) {
+		stack := newStack(t, fakeVerifier{})
+		registered := register(t, stack, "linked-err@example.com")
+		stack.store.listIdentErr = boom
+		req := sessionReq(connect.NewRequest(&userv1.ListLinkedAccountsRequest{}), registered.GetSessionId())
+		if _, err := stack.users.ListLinkedAccounts(ctx, req); connect.CodeOf(err) != connect.CodeInternal {
+			t.Fatalf("ListLinkedAccounts error = %v, want internal", err)
+		}
+	})
+
+	t.Run("link without credential is invalid argument", func(t *testing.T) {
+		stack := newStack(t, fakeVerifier{})
+		registered := register(t, stack, "link-err@example.com")
+		req := sessionReq(connect.NewRequest(&userv1.LinkOAuthAccountRequest{
+			Provider: userv1.OAuthProvider_OAUTH_PROVIDER_GOOGLE,
+		}), registered.GetSessionId())
+		if _, err := stack.users.LinkOAuthAccount(ctx, req); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("LinkOAuthAccount error = %v, want invalid_argument", err)
+		}
+	})
+
+	t.Run("nil oauth service is unimplemented", func(t *testing.T) {
+		store := newFakeStore()
+		handler := authhandlers.NewUser(authhandlers.UserDependencies{Users: authsvc.NewUserService(authsvc.UserDependencies{Users: store, Sessions: store, Cache: fakeInvalidator{}}), OAuth: nil})
+		if _, err := handler.ListLinkedAccounts(ctx, connect.NewRequest(&userv1.ListLinkedAccountsRequest{})); connect.CodeOf(err) != connect.CodeUnimplemented {
+			t.Fatalf("ListLinkedAccounts error = %v, want unimplemented", err)
+		}
+	})
 }

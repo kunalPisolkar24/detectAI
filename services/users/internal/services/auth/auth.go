@@ -5,16 +5,17 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	authmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/geo"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	authrepo "github.com/kunalPisolkar24/detectAI/services/users/internal/repository/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
 )
@@ -25,6 +26,7 @@ type AuthService struct {
 	hasher     password.Hasher
 	sessionTTL time.Duration
 	locator    geo.Locator
+	logger     *zap.Logger
 }
 
 func (s *AuthService) Register(ctx context.Context, in services.RegisterInput) (services.AuthSession, error) {
@@ -46,7 +48,7 @@ func (s *AuthService) Register(ctx context.Context, in services.RegisterInput) (
 		LastName:     sql.NullString{String: lastName, Valid: lastName != ""},
 		PasswordHash: sql.NullString{String: hash, Valid: true},
 	}
-	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL)
+	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL, s.logger)
 	if err != nil {
 		return services.AuthSession{}, err
 	}
@@ -89,7 +91,7 @@ func (s *AuthService) Login(ctx context.Context, in services.LoginInput) (servic
 		return services.AuthSession{}, err
 	}
 
-	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL)
+	session, err := newSession(ctx, user.ID, client, s.locator, s.sessionTTL, s.logger)
 	if err != nil {
 		return services.AuthSession{}, err
 	}
@@ -100,10 +102,13 @@ func (s *AuthService) Login(ctx context.Context, in services.LoginInput) (servic
 	return services.AuthSession{SessionID: session.ID, User: user}, nil
 }
 
-func newSession(ctx context.Context, userID uuid.UUID, client authmodels.ClientInfo, locator geo.Locator, sessionTTL time.Duration) (authmodels.Session, error) {
+func newSession(ctx context.Context, userID uuid.UUID, client authmodels.ClientInfo, locator geo.Locator, sessionTTL time.Duration, logger *zap.Logger) (authmodels.Session, error) {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	location, err := locator.Locate(ctx, client.IPAddress)
 	if err != nil {
-		slog.WarnContext(ctx, "services: geo lookup failed", "error", err)
+		observability.FromContext(ctx, logger).Warn("services: geo lookup failed", zap.Error(err))
 	}
 
 	return authmodels.Session{

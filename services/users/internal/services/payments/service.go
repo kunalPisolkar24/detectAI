@@ -1,8 +1,15 @@
 package payments
 
-import "github.com/kunalPisolkar24/detectAI/services/users/internal/services"
+import (
+	"go.uber.org/zap"
+
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
+)
 
 func NewPaymentService(deps Dependencies) *PaymentService {
+	if deps.Logger == nil {
+		deps.Logger = zap.NewNop()
+	}
 	return &PaymentService{
 		tx:            deps.Tx,
 		events:        deps.Events,
@@ -16,6 +23,7 @@ func NewPaymentService(deps Dependencies) *PaymentService {
 		subCache:      deps.SubscriptionCache,
 		telemetry:     deps.Telemetry,
 		environment:   deps.Environment,
+		logger:        deps.Logger,
 	}
 }
 

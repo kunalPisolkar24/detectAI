@@ -2,6 +2,7 @@ package cache_test
 
 import (
 	"context"
+	"go.uber.org/zap"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func TestLockAcquireReleaseAndExecute(t *testing.T) {
 	}
 
 	ran := false
-	_, err = lock.Execute(ctx, locker, "resource-2", lock.NewPolicy(time.Minute), func(context.Context) (struct{}, error) {
+	_, err = lock.Execute(ctx, locker, "resource-2", lock.NewPolicy(time.Minute), zap.NewNop(), func(context.Context) (struct{}, error) {
 		ran = true
 		return struct{}{}, nil
 	})

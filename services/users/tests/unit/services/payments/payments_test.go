@@ -15,6 +15,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/repository"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
@@ -22,22 +23,31 @@ import (
 )
 
 type fakeRepo struct {
-	mu             sync.Mutex
-	events         map[string]paymentmodels.PaymentEvent
-	eventOrder     []string
-	customers      map[string]paymentmodels.PaymentCustomer
-	addresses      map[string]paymentmodels.PaymentAddress
-	subscriptions  map[string]paymentmodels.PaymentSubscription
-	transactions   map[string]paymentmodels.PaymentTransaction
-	methods        map[string]paymentmodels.PaymentMethod
-	upsertTxnErr   error
-	custErr        error
-	markAppliedErr error
-	upsertSubErr   error
-	getSubErr      error
-	upsertCustErr  error
-	markFailedErr  error
-	setStatusErr   error
+	mu              sync.Mutex
+	events          map[string]paymentmodels.PaymentEvent
+	eventOrder      []string
+	customers       map[string]paymentmodels.PaymentCustomer
+	addresses       map[string]paymentmodels.PaymentAddress
+	subscriptions   map[string]paymentmodels.PaymentSubscription
+	transactions    map[string]paymentmodels.PaymentTransaction
+	methods         map[string]paymentmodels.PaymentMethod
+	upsertTxnErr    error
+	custErr         error
+	markAppliedErr  error
+	upsertSubErr    error
+	getSubErr       error
+	upsertCustErr   error
+	markFailedErr   error
+	setStatusErr    error
+	listSubsErr     error
+	listMethodsErr  error
+	listTxnsErr     error
+	getTxnErr       error
+	getMethodErr    error
+	upsertMethodErr error
+	getAddrErr      error
+	upsertAddrErr   error
+	sweepErr        error
 }
 
 func newFakeRepo() *fakeRepo {
@@ -238,6 +248,9 @@ func (f *fakeRepo) ListPaymentCustomersForUser(_ context.Context, userID uuid.UU
 func (f *fakeRepo) UpsertPaymentAddress(_ context.Context, address paymentmodels.PaymentAddress) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.upsertAddrErr != nil {
+		return f.upsertAddrErr
+	}
 	key := subscriptionKey(address.Environment, address.AddressID)
 	if existing, ok := f.addresses[key]; ok && !address.LastOccurredAt.After(existing.LastOccurredAt) && address.LastEventID != existing.LastEventID {
 		return nil
@@ -249,6 +262,9 @@ func (f *fakeRepo) UpsertPaymentAddress(_ context.Context, address paymentmodels
 func (f *fakeRepo) GetPaymentAddress(_ context.Context, environment, addressID string) (paymentmodels.PaymentAddress, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.getAddrErr != nil {
+		return paymentmodels.PaymentAddress{}, f.getAddrErr
+	}
 	address, ok := f.addresses[subscriptionKey(environment, addressID)]
 	if !ok {
 		return paymentmodels.PaymentAddress{}, models.ErrNotFound
@@ -289,6 +305,9 @@ func (f *fakeRepo) GetPaymentSubscription(_ context.Context, environment, subscr
 func (f *fakeRepo) ListPaymentSubscriptionsForUser(_ context.Context, userID uuid.UUID) ([]paymentmodels.PaymentSubscription, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.listSubsErr != nil {
+		return nil, f.listSubsErr
+	}
 	var out []paymentmodels.PaymentSubscription
 	for _, subscription := range f.subscriptions {
 		if subscription.UserID == userID {
@@ -347,6 +366,9 @@ func (f *fakeRepo) UpsertPaymentTransaction(_ context.Context, transaction payme
 func (f *fakeRepo) GetPaymentTransaction(_ context.Context, environment, transactionID string) (paymentmodels.PaymentTransaction, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.getTxnErr != nil {
+		return paymentmodels.PaymentTransaction{}, f.getTxnErr
+	}
 	transaction, ok := f.transactions[subscriptionKey(environment, transactionID)]
 	if !ok {
 		return paymentmodels.PaymentTransaction{}, models.ErrNotFound
@@ -357,6 +379,9 @@ func (f *fakeRepo) GetPaymentTransaction(_ context.Context, environment, transac
 func (f *fakeRepo) ListPaymentTransactionsForUser(_ context.Context, userID uuid.UUID, filter paymentmodels.TransactionFilter) ([]paymentmodels.PaymentTransaction, int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.listTxnsErr != nil {
+		return nil, 0, f.listTxnsErr
+	}
 	var filtered []paymentmodels.PaymentTransaction
 	for _, transaction := range f.transactions {
 		if transaction.UserID == nil || *transaction.UserID != userID {
@@ -410,6 +435,9 @@ func (f *fakeRepo) ListPaymentTransactionsForUser(_ context.Context, userID uuid
 func (f *fakeRepo) UpsertPaymentMethod(_ context.Context, method paymentmodels.PaymentMethod) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.upsertMethodErr != nil {
+		return f.upsertMethodErr
+	}
 	key := subscriptionKey(method.Environment, method.PaymentMethodID)
 	if existing, ok := f.methods[key]; ok && !method.LastOccurredAt.After(existing.LastOccurredAt) && method.LastEventID != existing.LastEventID {
 		return nil
@@ -421,6 +449,9 @@ func (f *fakeRepo) UpsertPaymentMethod(_ context.Context, method paymentmodels.P
 func (f *fakeRepo) SweepCancelPaymentSubscription(_ context.Context, environment, subscriptionID string, sweepTime time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.sweepErr != nil {
+		return false, f.sweepErr
+	}
 	key := subscriptionKey(environment, subscriptionID)
 	sub, ok := f.subscriptions[key]
 	if !ok {
@@ -453,6 +484,9 @@ func (f *fakeRepo) SweepCancelPaymentSubscription(_ context.Context, environment
 func (f *fakeRepo) GetPaymentMethod(_ context.Context, environment, paymentMethodID string) (paymentmodels.PaymentMethod, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.getMethodErr != nil {
+		return paymentmodels.PaymentMethod{}, f.getMethodErr
+	}
 	method, ok := f.methods[subscriptionKey(environment, paymentMethodID)]
 	if !ok {
 		return paymentmodels.PaymentMethod{}, models.ErrNotFound
@@ -463,6 +497,9 @@ func (f *fakeRepo) GetPaymentMethod(_ context.Context, environment, paymentMetho
 func (f *fakeRepo) ListPaymentMethodsForUser(_ context.Context, userID uuid.UUID, environment string) ([]paymentmodels.PaymentMethod, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.listMethodsErr != nil {
+		return nil, f.listMethodsErr
+	}
 	var out []paymentmodels.PaymentMethod
 	for _, method := range f.methods {
 		if method.Status == "deleted" {
@@ -1563,5 +1600,765 @@ func TestProcessBatchReactivationClearsCanceledAt(t *testing.T) {
 	}
 	if got := repo.subscriptions["production|sub_1"]; got.CanceledAt.Valid {
 		t.Fatalf("canceled_at still set after reactivation: %+v", got)
+	}
+}
+
+func seedAndProcess(t *testing.T, svc *paymentsvc.PaymentService, repo *fakeRepo, event paymentmodels.PaymentEvent) services.PaymentBatchResult {
+	t.Helper()
+	seedEvent(repo, event)
+	result, err := svc.ProcessBatch(context.Background(), services.ProcessBatchInput{BatchLimit: 5, Lease: time.Minute})
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	return result
+}
+
+func TestApplyCustomerBranches(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	otherID := uuid.New()
+	now := time.Now().UTC()
+	payload := `{"data":{"id":"ctm_9","email":"a@example.test","status":"active"}}`
+
+	t.Run("happy path", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "customer.created", payload)
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		got := repo.customers["production|ctm_9"]
+		if got.UserID != userID || got.Email.String != "a@example.test" {
+			t.Fatalf("customer = %+v, want linked with email", got)
+		}
+	})
+
+	t.Run("stale replay", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.customers["production|ctm_9"] = paymentmodels.PaymentCustomer{
+			Environment: "production", CustomerID: "ctm_9", UserID: userID, LastOccurredAt: now.Add(time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "customer.created", payload)
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Stale != 1 {
+			t.Fatalf("result = %+v, want 1 stale", result)
+		}
+	})
+
+	t.Run("owner mismatch", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.customers["production|ctm_9"] = paymentmodels.PaymentCustomer{
+			Environment: "production", CustomerID: "ctm_9", UserID: otherID, LastOccurredAt: now.Add(-time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "customer.created", payload)
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Ignored != 1 {
+			t.Fatalf("result = %+v, want 1 ignored", result)
+		}
+	})
+
+	t.Run("missing customer id retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "customer.created", `{"data":{}}`)
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Retried != 1 {
+			t.Fatalf("result = %+v, want 1 retried", result)
+		}
+	})
+
+	t.Run("store errors retry the claim", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.custErr = errors.New("store down")
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "customer.created", payload)
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Retried != 1 {
+			t.Fatalf("result = %+v, want 1 retried on store error", result)
+		}
+
+		repo2 := newFakeRepo()
+		repo2.upsertCustErr = errors.New("store down")
+		svc2 := newService(repo2, &fakeInvalidator{})
+		event2 := eventWithPayload(&userID, "customer.created", payload)
+		event2.OccurredAt = now
+		result2 := seedAndProcess(t, svc2, repo2, event2)
+		if result2.Retried != 1 {
+			t.Fatalf("upsert result = %+v, want 1 retried", result2)
+		}
+	})
+	_ = ctx
+}
+
+func TestApplyAddressBranches(t *testing.T) {
+	userID := uuid.New()
+	now := time.Now().UTC()
+	payload := `{"data":{"id":"add_9","customer_id":"ctm_1","country_code":"DE","city":"Berlin"}}`
+
+	t.Run("stale replay", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.addresses["production|add_9"] = paymentmodels.PaymentAddress{
+			Environment: "production", AddressID: "add_9", CustomerID: "ctm_1", CountryCode: "DE", LastOccurredAt: now.Add(time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "address.created", payload)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Stale != 1 {
+			t.Fatalf("result = %+v, want 1 stale", result)
+		}
+	})
+
+	t.Run("customer mismatch", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.addresses["production|add_9"] = paymentmodels.PaymentAddress{
+			Environment: "production", AddressID: "add_9", CustomerID: "ctm_other", CountryCode: "DE", LastOccurredAt: now.Add(-time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "address.created", payload)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Ignored != 1 {
+			t.Fatalf("result = %+v, want 1 ignored", result)
+		}
+	})
+
+	t.Run("incomplete retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "address.created", `{"data":{"id":"add_9","customer_id":"ctm_1"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Retried != 1 {
+			t.Fatalf("result = %+v, want 1 retried", result)
+		}
+	})
+
+	t.Run("store errors retry", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.getAddrErr = errors.New("store down")
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "address.created", payload)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Retried != 1 {
+			t.Fatalf("get result = %+v, want 1 retried", result)
+		}
+
+		repo2 := newFakeRepo()
+		repo2.upsertAddrErr = errors.New("store down")
+		svc2 := newService(repo2, &fakeInvalidator{})
+		event2 := eventWithPayload(&userID, "address.created", payload)
+		event2.OccurredAt = now
+		if result := seedAndProcess(t, svc2, repo2, event2); result.Retried != 1 {
+			t.Fatalf("upsert result = %+v, want 1 retried", result)
+		}
+	})
+}
+
+func TestApplyTransactionBranches(t *testing.T) {
+	userID := uuid.New()
+	otherID := uuid.New()
+	now := time.Now().UTC()
+	payload := `{"data":{"id":"txn_9","status":"completed","currency_code":"USD","customer_id":"ctm_1","subscription_id":"sub_1"}}`
+
+	t.Run("incomplete retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", `{"data":{"id":"txn_9","status":"completed"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Retried != 1 {
+			t.Fatalf("result = %+v, want 1 retried", result)
+		}
+	})
+
+	t.Run("stale replay", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.transactions["production|txn_9"] = paymentmodels.PaymentTransaction{
+			Environment: "production", TransactionID: "txn_9", UserID: &userID, Status: "completed", LastOccurredAt: now.Add(time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", payload)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Stale != 1 {
+			t.Fatalf("result = %+v, want 1 stale", result)
+		}
+	})
+
+	t.Run("owner mismatch", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.transactions["production|txn_9"] = paymentmodels.PaymentTransaction{
+			Environment: "production", TransactionID: "txn_9", UserID: &otherID, Status: "completed", LastOccurredAt: now.Add(-time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", payload)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Ignored != 1 {
+			t.Fatalf("result = %+v, want 1 ignored", result)
+		}
+	})
+
+	t.Run("store errors retry claims", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.getTxnErr = errors.New("store down")
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", payload)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Retried != 1 {
+			t.Fatalf("get result = %+v, want 1 retried", result)
+		}
+
+		repo2 := newFakeRepo()
+		repo2.upsertTxnErr = errors.New("store down")
+		svc2 := newService(repo2, &fakeInvalidator{})
+		event2 := eventWithPayload(&userID, "transaction.completed", payload)
+		event2.OccurredAt = now
+		if result := seedAndProcess(t, svc2, repo2, event2); result.Retried != 1 {
+			t.Fatalf("upsert result = %+v, want 1 retried", result)
+		}
+	})
+}
+
+func TestTransactionPaymentMethodBranches(t *testing.T) {
+	userID := uuid.New()
+	now := time.Now().UTC()
+	txnPayload := func(payments string) string {
+		return `{"data":{"id":"txn_9","status":"completed","currency_code":"USD","customer_id":"ctm_1","subscription_id":"sub_1","payments":[` + payments + `]}}`
+	}
+
+	t.Run("declined and incomplete payments are skipped", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", txnPayload(
+			`{"payment_method_id":"","status":"captured","method_details":{"type":"card"}},`+
+				`{"payment_method_id":"paymtd_bad","status":"declined","method_details":{"type":"card","card":{"type":"visa","last4":"1111"}}}`))
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		if _, ok := repo.methods["production|paymtd_bad"]; ok {
+			t.Fatal("declined payment method was stored, want skipped")
+		}
+	})
+
+	t.Run("other customer's method is not overwritten", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.methods["production|paymtd_1"] = paymentmodels.PaymentMethod{
+			Environment: "production", PaymentMethodID: "paymtd_1", CustomerID: "ctm_other", Type: "card", LastOccurredAt: now.Add(-time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", txnPayload(
+			`{"payment_method_id":"paymtd_1","status":"captured","method_details":{"type":"card","card":{"type":"visa","last4":"4242"}}}`))
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		if got := repo.methods["production|paymtd_1"]; got.CustomerID != "ctm_other" {
+			t.Fatalf("method customer = %q, want unchanged ctm_other", got.CustomerID)
+		}
+	})
+
+	t.Run("stale method is not overwritten", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.methods["production|paymtd_1"] = paymentmodels.PaymentMethod{
+			Environment: "production", PaymentMethodID: "paymtd_1", CustomerID: "ctm_1", Type: "card", LastOccurredAt: now.Add(time.Hour), LastEventID: "evt_newer",
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", txnPayload(
+			`{"payment_method_id":"paymtd_1","status":"captured","method_details":{"type":"card","card":{"type":"visa","last4":"4242"}}}`))
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		if got := repo.methods["production|paymtd_1"]; got.LastEventID != "evt_newer" {
+			t.Fatalf("method last event = %q, want unchanged evt_newer", got.LastEventID)
+		}
+	})
+
+	t.Run("method read and write failures still apply the transaction", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.getMethodErr = errors.New("store down")
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", txnPayload(
+			`{"payment_method_id":"paymtd_1","status":"captured","method_details":{"type":"card","card":{"type":"visa","last4":"4242"}}}`))
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Applied != 1 {
+			t.Fatalf("get-fail result = %+v, want 1 applied", result)
+		}
+
+		repo2 := newFakeRepo()
+		repo2.upsertMethodErr = errors.New("store down")
+		svc2 := newService(repo2, &fakeInvalidator{})
+		event2 := eventWithPayload(&userID, "transaction.completed", txnPayload(
+			`{"payment_method_id":"paymtd_1","status":"captured","method_details":{"type":"card","card":{"type":"visa","last4":"4242"}}}`))
+		event2.OccurredAt = now
+		if result := seedAndProcess(t, svc2, repo2, event2); result.Applied != 1 {
+			t.Fatalf("upsert-fail result = %+v, want 1 applied", result)
+		}
+	})
+
+	t.Run("paypal payment without created_at enriches from paddle", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newReadService(repo, fakePaddle{method: &paddle.PaymentMethod{
+			ID: "paymtd_pp", CustomerID: "ctm_1", AddressID: "add_9", Type: "paypal", PaypalEmail: "buyer@example.test",
+		}})
+		event := eventWithPayload(&userID, "transaction.completed", txnPayload(
+			`{"payment_method_id":"paymtd_pp","status":"captured","method_details":{"type":"paypal"}}`))
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		got := repo.methods["production|paymtd_pp"]
+		if got.PaypalEmail.String != "buyer@example.test" || got.AddressID.String != "add_9" {
+			t.Fatalf("method = %+v, want enriched paypal email and address", got)
+		}
+		if !got.SavedAt.Valid || !got.SavedAt.Time.Equal(now) {
+			t.Fatalf("saved_at = %+v, want event occurrence %v", got.SavedAt, now)
+		}
+	})
+
+	t.Run("paypal payment with email needs no enrichment", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "transaction.completed", txnPayload(
+			`{"payment_method_id":"paymtd_pp","status":"captured","created_at":"2026-12-16T17:08:28Z","method_details":{"type":"paypal","paypal":{"email":"payer@example.test"}}}`))
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		if got := repo.methods["production|paymtd_pp"]; got.PaypalEmail.String != "payer@example.test" {
+			t.Fatalf("method = %+v, want payer email from payload", got)
+		}
+	})
+}
+
+func TestApplyPaymentMethodBranches(t *testing.T) {
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	seedMethod := func(repo *fakeRepo, customerID string, lastOccurred time.Time) {
+		repo.methods["production|paymtd_1"] = paymentmodels.PaymentMethod{
+			Environment: "production", PaymentMethodID: "paymtd_1", CustomerID: customerID,
+			Type: "card", LastOccurredAt: lastOccurred, LastEventID: "evt_seed",
+		}
+	}
+
+	t.Run("stale replay", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedMethod(repo, "ctm_1", now.Add(time.Hour))
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "payment_method.saved", `{"data":{"id":"paymtd_1","customer_id":"ctm_1","type":"card"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Stale != 1 {
+			t.Fatalf("result = %+v, want 1 stale", result)
+		}
+	})
+
+	t.Run("customer mismatch", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedMethod(repo, "ctm_other", now.Add(-time.Hour))
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "payment_method.saved", `{"data":{"id":"paymtd_1","customer_id":"ctm_1","type":"card"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Ignored != 1 {
+			t.Fatalf("result = %+v, want 1 ignored", result)
+		}
+	})
+
+	t.Run("incomplete retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "payment_method.saved", `{"data":{"id":"paymtd_1","customer_id":"ctm_1"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Retried != 1 {
+			t.Fatalf("result = %+v, want 1 retried", result)
+		}
+	})
+
+	t.Run("store errors retry", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.getMethodErr = errors.New("store down")
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "payment_method.saved", `{"data":{"id":"paymtd_1","customer_id":"ctm_1","type":"card"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Retried != 1 {
+			t.Fatalf("get result = %+v, want 1 retried", result)
+		}
+
+		repo2 := newFakeRepo()
+		repo2.upsertMethodErr = errors.New("store down")
+		svc2 := newService(repo2, &fakeInvalidator{})
+		event2 := eventWithPayload(&userID, "payment_method.saved", `{"data":{"id":"paymtd_1","customer_id":"ctm_1","type":"card"}}`)
+		event2.OccurredAt = now
+		if result := seedAndProcess(t, svc2, repo2, event2); result.Retried != 1 {
+			t.Fatalf("upsert result = %+v, want 1 retried", result)
+		}
+	})
+
+	t.Run("card details from payload stored directly", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "payment_method.saved",
+			`{"data":{"id":"paymtd_1","customer_id":"ctm_1","address_id":"add_1","type":"card","origin":"subscription_saved_during_purchase","card":{"type":"amex","last4":"0005","expiry_month":3,"expiry_year":2031}}}`)
+		event.OccurredAt = now
+		result := seedAndProcess(t, svc, repo, event)
+		if result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		got := repo.methods["production|paymtd_1"]
+		if got.Brand.String != "amex" || got.Last4.String != "0005" || got.ExpiryMonth != 3 || got.ExpiryYear != 2031 || got.AddressID.String != "add_1" {
+			t.Fatalf("method = %+v, want payload card details", got)
+		}
+		if !got.SavedAt.Valid || !got.SavedAt.Time.Equal(now) {
+			t.Fatalf("saved_at = %+v, want event occurrence fallback", got.SavedAt)
+		}
+	})
+
+	t.Run("enrichment fetch failure and unchanged enrichment", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newReadService(repo, fakePaddle{err: errors.New("paddle down")})
+		event := eventWithPayload(&userID, "payment_method.saved", `{"data":{"id":"paymtd_1","customer_id":"ctm_1","type":"card"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Applied != 1 {
+			t.Fatalf("fetch-fail result = %+v, want 1 applied", result)
+		}
+		if got := repo.methods["production|paymtd_1"]; got.Brand.Valid {
+			t.Fatalf("method = %+v, want no brand after fetch failure", got)
+		}
+
+		repo2 := newFakeRepo()
+		svc2 := newReadService(repo2, fakePaddle{method: &paddle.PaymentMethod{}})
+		event2 := eventWithPayload(&userID, "payment_method.saved", `{"data":{"id":"paymtd_2","customer_id":"ctm_1","type":"paypal"}}`)
+		event2.OccurredAt = now
+		if result := seedAndProcess(t, svc2, repo2, event2); result.Applied != 1 {
+			t.Fatalf("unchanged result = %+v, want 1 applied", result)
+		}
+	})
+
+	t.Run("nil paddle skips enrichment", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "payment_method.saved", `{"data":{"id":"paymtd_1","customer_id":"ctm_1","type":"card"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+	})
+}
+
+func TestSubscriptionLinkCustomerBranches(t *testing.T) {
+	userID := uuid.New()
+	otherID := uuid.New()
+	now := time.Now().UTC()
+	payload := `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1","email":"linked@example.test"}}`
+
+	t.Run("email from subscription event links onto customer", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.customers["production|ctm_1"] = paymentmodels.PaymentCustomer{
+			Environment: "production", CustomerID: "ctm_1", UserID: userID, LastOccurredAt: now.Add(-time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.updated", payload)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		if got := repo.customers["production|ctm_1"]; got.Email.String != "linked@example.test" {
+			t.Fatalf("customer email = %q, want linked@example.test", got.Email.String)
+		}
+	})
+
+	t.Run("customer owned by another user is not relinked", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.customers["production|ctm_1"] = paymentmodels.PaymentCustomer{
+			Environment: "production", CustomerID: "ctm_1", UserID: otherID, LastOccurredAt: now.Add(-time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.updated", payload)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		if got := repo.customers["production|ctm_1"]; got.UserID != otherID || got.Email.Valid {
+			t.Fatalf("customer = %+v, want untouched other-owned row", got)
+		}
+	})
+
+	t.Run("customer store error retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.custErr = errors.New("store down")
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.updated", payload)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Retried != 1 {
+			t.Fatalf("result = %+v, want 1 retried", result)
+		}
+	})
+}
+
+func TestSweepAndUnknownEventBranches(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	t.Run("sweep cancel store error", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.sweepErr = errors.New("store down")
+		repo.subscriptions["production|sub_1"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_1", UserID: userID,
+			Status: "active", CurrentPeriodEnd: sql.NullTime{Time: now.Add(-time.Hour), Valid: true}, LastOccurredAt: now.Add(-2 * time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		if _, err := svc.Sweep(ctx, services.SweepInput{Environment: "production", BatchLimit: 5, SweepTime: now}); err == nil {
+			t.Fatal("Sweep succeeded, want wrapped store error")
+		}
+	})
+
+	t.Run("sweep subscription cache invalidation failure is logged only", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.subscriptions["production|sub_1"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_1", UserID: userID,
+			Status: "active", CurrentPeriodEnd: sql.NullTime{Time: now.Add(-time.Hour), Valid: true}, LastOccurredAt: now.Add(-2 * time.Hour),
+		}
+		svc := paymentsvc.NewPaymentService(paymentsvc.Dependencies{
+			Tx: repo, Events: repo, Subscriptions: repo, SubscriptionsWriter: repo,
+			Transactions: repo, Methods: repo, Addresses: repo,
+			SubscriptionCache: &fakeInvalidator{err: errors.New("cache down")},
+			Telemetry:         observability.NullTelemetry{}, Environment: "production",
+		})
+		canceled, err := svc.Sweep(ctx, services.SweepInput{Environment: "production", BatchLimit: 5, SweepTime: now})
+		if err != nil || canceled != 1 {
+			t.Fatalf("Sweep = (%d, %v), want 1 canceled despite cache failure", canceled, err)
+		}
+	})
+
+	t.Run("unknown event type ignored and status failure retries", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "ping.unknown", `{}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Ignored != 1 {
+			t.Fatalf("result = %+v, want 1 ignored", result)
+		}
+
+		repo2 := newFakeRepo()
+		repo2.setStatusErr = errors.New("store down")
+		svc2 := newService(repo2, &fakeInvalidator{})
+		event2 := eventWithPayload(&userID, "ping.unknown", `{}`)
+		event2.OccurredAt = now
+		if result := seedAndProcess(t, svc2, repo2, event2); result.Retried != 1 {
+			t.Fatalf("result = %+v, want 1 retried", result)
+		}
+	})
+}
+
+func TestApplySetStatusFailureRetries(t *testing.T) {
+	userID := uuid.New()
+	otherID := uuid.New()
+	now := time.Now().UTC()
+	boom := errors.New("store down")
+
+	run := func(t *testing.T, repo *fakeRepo, event paymentmodels.PaymentEvent) {
+		t.Helper()
+		repo.setStatusErr = boom
+		svc := newService(repo, &fakeInvalidator{})
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Retried != 1 {
+			t.Fatalf("result = %+v, want 1 retried when SetPaymentEventStatus fails", result)
+		}
+	}
+
+	t.Run("customer stale and mismatch", func(t *testing.T) {
+		payload := `{"data":{"id":"ctm_9","status":"active"}}`
+		repo := newFakeRepo()
+		repo.customers["production|ctm_9"] = paymentmodels.PaymentCustomer{
+			Environment: "production", CustomerID: "ctm_9", UserID: userID, LastOccurredAt: now.Add(time.Hour),
+		}
+		run(t, repo, eventWithPayload(&userID, "customer.created", payload))
+
+		repo2 := newFakeRepo()
+		repo2.customers["production|ctm_9"] = paymentmodels.PaymentCustomer{
+			Environment: "production", CustomerID: "ctm_9", UserID: otherID, LastOccurredAt: now.Add(-time.Hour),
+		}
+		run(t, repo2, eventWithPayload(&userID, "customer.created", payload))
+	})
+
+	t.Run("address stale and mismatch", func(t *testing.T) {
+		payload := `{"data":{"id":"add_9","customer_id":"ctm_1","country_code":"DE"}}`
+		repo := newFakeRepo()
+		repo.addresses["production|add_9"] = paymentmodels.PaymentAddress{
+			Environment: "production", AddressID: "add_9", CustomerID: "ctm_1", CountryCode: "DE", LastOccurredAt: now.Add(time.Hour),
+		}
+		run(t, repo, eventWithPayload(&userID, "address.created", payload))
+
+		repo2 := newFakeRepo()
+		repo2.addresses["production|add_9"] = paymentmodels.PaymentAddress{
+			Environment: "production", AddressID: "add_9", CustomerID: "ctm_other", CountryCode: "DE", LastOccurredAt: now.Add(-time.Hour),
+		}
+		run(t, repo2, eventWithPayload(&userID, "address.created", payload))
+	})
+
+	t.Run("payment method stale and mismatch", func(t *testing.T) {
+		payload := `{"data":{"id":"paymtd_1","customer_id":"ctm_1","type":"card"}}`
+		repo := newFakeRepo()
+		repo.methods["production|paymtd_1"] = paymentmodels.PaymentMethod{
+			Environment: "production", PaymentMethodID: "paymtd_1", CustomerID: "ctm_1", Type: "card", LastOccurredAt: now.Add(time.Hour),
+		}
+		run(t, repo, eventWithPayload(&userID, "payment_method.saved", payload))
+
+		repo2 := newFakeRepo()
+		repo2.methods["production|paymtd_1"] = paymentmodels.PaymentMethod{
+			Environment: "production", PaymentMethodID: "paymtd_1", CustomerID: "ctm_other", Type: "card", LastOccurredAt: now.Add(-time.Hour),
+		}
+		run(t, repo2, eventWithPayload(&userID, "payment_method.saved", payload))
+	})
+
+	t.Run("transaction stale and owner mismatch", func(t *testing.T) {
+		payload := `{"data":{"id":"txn_9","status":"completed","currency_code":"USD","customer_id":"ctm_1"}}`
+		repo := newFakeRepo()
+		repo.transactions["production|txn_9"] = paymentmodels.PaymentTransaction{
+			Environment: "production", TransactionID: "txn_9", UserID: &userID, Status: "completed", LastOccurredAt: now.Add(time.Hour),
+		}
+		run(t, repo, eventWithPayload(&userID, "transaction.completed", payload))
+
+		repo2 := newFakeRepo()
+		repo2.transactions["production|txn_9"] = paymentmodels.PaymentTransaction{
+			Environment: "production", TransactionID: "txn_9", UserID: &otherID, Status: "completed", LastOccurredAt: now.Add(-time.Hour),
+		}
+		run(t, repo2, eventWithPayload(&userID, "transaction.completed", payload))
+	})
+
+	t.Run("subscription owner mismatch and invalid transition", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.subscriptions["production|sub_1"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_1", UserID: otherID, Status: "active", LastOccurredAt: now.Add(-time.Hour),
+		}
+		run(t, repo, eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_1","status":"active","customer_id":"ctm_1"}}`))
+
+		repo2 := newFakeRepo()
+		repo2.subscriptions["production|sub_1"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_1", UserID: userID, Status: "canceled", LastOccurredAt: now.Add(-time.Hour),
+		}
+		run(t, repo2, eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_1","status":"paused","customer_id":"ctm_1"}}`))
+	})
+}
+
+func TestApplySubscriptionParsedTimestampsAndPaypalSaved(t *testing.T) {
+	userID := uuid.New()
+	now := time.Now().UTC()
+	pausedAt := now.Add(-2 * time.Hour).Truncate(time.Second)
+	canceledAt := now.Add(-3 * time.Hour).Truncate(time.Second)
+
+	t.Run("paused_at and canceled_at come from the payload", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.subscriptions["production|sub_1"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_1", UserID: userID, Status: "active", LastOccurredAt: now.Add(-4 * time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.paused",
+			`{"data":{"id":"sub_1","status":"paused","customer_id":"ctm_1","paused_at":"`+pausedAt.Format(time.RFC3339)+`"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Applied != 1 {
+			t.Fatalf("paused result = %+v, want 1 applied", result)
+		}
+		if got := repo.subscriptions["production|sub_1"]; !got.PausedAt.Valid || !got.PausedAt.Time.Equal(pausedAt) {
+			t.Fatalf("paused_at = %+v, want parsed %v", got.PausedAt, pausedAt)
+		}
+
+		repo2 := newFakeRepo()
+		repo2.subscriptions["production|sub_1"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_1", UserID: userID, Status: "active", LastOccurredAt: now.Add(-4 * time.Hour),
+		}
+		svc2 := newService(repo2, &fakeInvalidator{})
+		event2 := eventWithPayload(&userID, "subscription.canceled",
+			`{"data":{"id":"sub_1","status":"canceled","customer_id":"ctm_1","canceled_at":"`+canceledAt.Format(time.RFC3339)+`"}}`)
+		event2.OccurredAt = now
+		if result := seedAndProcess(t, svc2, repo2, event2); result.Applied != 1 {
+			t.Fatalf("canceled result = %+v, want 1 applied", result)
+		}
+		if got := repo2.subscriptions["production|sub_1"]; !got.CanceledAt.Valid || !got.CanceledAt.Time.Equal(canceledAt) {
+			t.Fatalf("canceled_at = %+v, want parsed %v", got.CanceledAt, canceledAt)
+		}
+	})
+
+	t.Run("paused and canceled without parsed timestamps use occurrence time", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.subscriptions["production|sub_1"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_1", UserID: userID, Status: "active", LastOccurredAt: now.Add(-4 * time.Hour),
+		}
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "subscription.paused", `{"data":{"id":"sub_1","status":"paused","customer_id":"ctm_1"}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Applied != 1 {
+			t.Fatalf("paused result = %+v, want 1 applied", result)
+		}
+		if got := repo.subscriptions["production|sub_1"]; !got.PausedAt.Valid || !got.PausedAt.Time.Equal(now) {
+			t.Fatalf("paused_at = %+v, want occurrence %v", got.PausedAt, now)
+		}
+
+		repo2 := newFakeRepo()
+		repo2.subscriptions["production|sub_1"] = paymentmodels.PaymentSubscription{
+			Environment: "production", SubscriptionID: "sub_1", UserID: userID, Status: "active", LastOccurredAt: now.Add(-4 * time.Hour),
+		}
+		svc2 := newService(repo2, &fakeInvalidator{})
+		event2 := eventWithPayload(&userID, "subscription.canceled", `{"data":{"id":"sub_1","status":"canceled","customer_id":"ctm_1"}}`)
+		event2.OccurredAt = now
+		if result := seedAndProcess(t, svc2, repo2, event2); result.Applied != 1 {
+			t.Fatalf("canceled result = %+v, want 1 applied", result)
+		}
+		if got := repo2.subscriptions["production|sub_1"]; !got.CanceledAt.Valid || !got.CanceledAt.Time.Equal(now) {
+			t.Fatalf("canceled_at = %+v, want occurrence %v", got.CanceledAt, now)
+		}
+	})
+
+	t.Run("saved paypal email stored from payload", func(t *testing.T) {
+		repo := newFakeRepo()
+		svc := newService(repo, &fakeInvalidator{})
+		event := eventWithPayload(&userID, "payment_method.saved",
+			`{"data":{"id":"paymtd_pp","customer_id":"ctm_1","type":"paypal","paypal":{"email":"saved@example.test"}}}`)
+		event.OccurredAt = now
+		if result := seedAndProcess(t, svc, repo, event); result.Applied != 1 {
+			t.Fatalf("result = %+v, want 1 applied", result)
+		}
+		if got := repo.methods["production|paymtd_pp"]; got.PaypalEmail.String != "saved@example.test" {
+			t.Fatalf("method = %+v, want saved paypal email", got)
+		}
+	})
+}
+
+func TestIngestValidationReasons(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	svc := newService(newFakeRepo(), &fakeInvalidator{})
+
+	cases := []struct {
+		name    string
+		event   paymentmodels.PaymentEvent
+		payload string
+	}{
+		{"subscription missing id", eventWithPayload(&userID, "subscription.updated", `{"data":{"status":"active"}}`), ""},
+		{"subscription missing status", eventWithPayload(&userID, "subscription.updated", `{"data":{"id":"sub_1"}}`), ""},
+		{"transaction missing id", eventWithPayload(&userID, "transaction.completed", `{"data":{"status":"completed","currency_code":"USD"}}`), ""},
+		{"transaction missing status", eventWithPayload(&userID, "transaction.completed", `{"data":{"id":"txn_1","currency_code":"USD"}}`), ""},
+		{"transaction missing currency", eventWithPayload(&userID, "transaction.completed", `{"data":{"id":"txn_1","status":"completed"}}`), ""},
+		{"customer missing id", eventWithPayload(&userID, "customer.created", `{"data":{"status":"active"}}`), ""},
+		{"address missing id", eventWithPayload(&userID, "address.created", `{"data":{"customer_id":"ctm_1","country_code":"DE"}}`), ""},
+		{"address missing customer", eventWithPayload(&userID, "address.created", `{"data":{"id":"add_1","country_code":"DE"}}`), ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := svc.IngestEvent(ctx, tc.event); !errors.Is(err, services.ErrInvalidInput) {
+				t.Fatalf("IngestEvent error = %v, want ErrInvalidInput", err)
+			}
+		})
 	}
 }

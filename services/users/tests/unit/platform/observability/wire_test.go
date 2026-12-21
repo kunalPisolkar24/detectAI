@@ -27,7 +27,7 @@ func TestWireInstrumentsEngine(t *testing.T) {
 	}))
 	t.Cleanup(receiver.Close)
 
-	telemetry, err := otelobs.Boot(otelobs.Config{
+	telemetry, _, err := otelobs.Boot(otelobs.Config{
 		Endpoint:       receiver.URL,
 		LicenseKey:     "unit-test-license-key-16",
 		ServiceName:    "users-test",

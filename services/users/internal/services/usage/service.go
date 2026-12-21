@@ -5,10 +5,10 @@ package usage
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/services"
@@ -18,17 +18,21 @@ type Service struct {
 	counter       Counter
 	subscriptions Subscriptions
 	dailyLimit    int
-	logger        *slog.Logger
+	logger        *zap.Logger
 	telemetry     observability.Telemetry
 	environment   string
 }
 
 func NewService(deps Dependencies) *Service {
+	logger := deps.Logger
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	return &Service{
 		counter:       deps.Counter,
 		subscriptions: deps.Subscriptions,
 		dailyLimit:    deps.DailyLimit,
-		logger:        slog.Default(),
+		logger:        logger,
 		telemetry:     deps.Telemetry,
 		environment:   deps.Environment,
 	}
@@ -41,7 +45,7 @@ var _ services.UsageService = (*Service)(nil)
 func (s *Service) Check(ctx context.Context, userID uuid.UUID) error {
 	limit, premium, err := s.effectiveLimit(ctx, userID)
 	if err != nil {
-		s.logger.WarnContext(ctx, "usage: limit resolution failed open", "user_id", userID, "error", err)
+		observability.FromContext(ctx, s.logger).Warn("usage: limit resolution failed open", zap.String("user_id", userID.String()), zap.Error(err))
 		return nil
 	}
 	if premium || limit <= 0 {
@@ -49,7 +53,7 @@ func (s *Service) Check(ctx context.Context, userID uuid.UUID) error {
 	}
 	usage, err := s.counter.GetUsage(ctx, userID, today(), limit)
 	if err != nil {
-		s.logger.WarnContext(ctx, "usage: gate check failed open", "user_id", userID, "error", err)
+		observability.FromContext(ctx, s.logger).Warn("usage: gate check failed open", zap.String("user_id", userID.String()), zap.Error(err))
 		return nil
 	}
 	if usage.Remaining == 0 {
@@ -66,11 +70,11 @@ func (s *Service) Check(ctx context.Context, userID uuid.UUID) error {
 func (s *Service) Charge(ctx context.Context, userID uuid.UUID) {
 	limit, premium, err := s.effectiveLimit(ctx, userID)
 	if err != nil {
-		s.logger.WarnContext(ctx, "usage: limit resolution failed, charging at configured limit", "user_id", userID, "error", err)
+		observability.FromContext(ctx, s.logger).Warn("usage: limit resolution failed, charging at configured limit", zap.String("user_id", userID.String()), zap.Error(err))
 		limit, premium = s.dailyLimit, false
 	}
 	if _, err := s.counter.ConsumeUsage(ctx, userID, today(), limit); err != nil {
-		s.logger.WarnContext(ctx, "usage: charge failed", "user_id", userID, "error", err)
+		observability.FromContext(ctx, s.logger).Warn("usage: charge failed", zap.String("user_id", userID.String()), zap.Error(err))
 		return
 	}
 	if s.telemetry != nil {
@@ -82,7 +86,7 @@ func (s *Service) Charge(ctx context.Context, userID uuid.UUID) {
 func (s *Service) Usage(ctx context.Context, userID uuid.UUID) (services.UsageView, error) {
 	limit, premium, err := s.effectiveLimit(ctx, userID)
 	if err != nil {
-		s.logger.WarnContext(ctx, "usage: limit resolution failed, reporting configured limit", "user_id", userID, "error", err)
+		observability.FromContext(ctx, s.logger).Warn("usage: limit resolution failed, reporting configured limit", zap.String("user_id", userID.String()), zap.Error(err))
 		limit, premium = s.dailyLimit, false
 	}
 	usage, err := s.counter.GetUsage(ctx, userID, today(), limit)

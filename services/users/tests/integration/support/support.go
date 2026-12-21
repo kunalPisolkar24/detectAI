@@ -6,7 +6,7 @@ package support
 import (
 	"context"
 	"fmt"
-	"log/slog"
+	"go.uber.org/zap"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -195,7 +195,7 @@ func Redis(t testing.TB) *RedisFixture {
 			redisErr = err
 			return
 		}
-		plane, _, err := setup.New(ctx, endpoint)
+		plane, _, err := setup.New(ctx, endpoint, zap.NewNop())
 		if err != nil {
 			redisErr = err
 			return
@@ -288,7 +288,7 @@ func NewStack(t testing.TB) *Stack {
 	cachedUsers := authcache.NewCachedUsers(authcache.CachedUsersDependencies{Repo: repo, Store: rd.Plane.Store, Locker: rd.Plane.Locker, Policy: policy, QueryTimeout: 3 * time.Second, Flights: flights, Telemetry: telemetry})
 	cachedSessions := authcache.NewCachedSessions(authcache.CachedSessionsDependencies{Repo: repo, Store: rd.Plane.Store, Locker: rd.Plane.Locker, Policy: policy, QueryTimeout: 3 * time.Second, Flights: flights, Telemetry: telemetry})
 
-	verifier, err := oauth.New("integration-google-client-id")
+	verifier, err := oauth.New("integration-google-client-id", zap.NewNop())
 	if err != nil {
 		t.Fatalf("oauth verifier: %v", err)
 	}
@@ -303,9 +303,9 @@ func NewStack(t testing.TB) *Stack {
 	chatsService := chatsservice.NewService(chatsservice.Dependencies{Client: chatsclient.Null{}})
 	inferenceService := inferenceservice.NewService(inferenceservice.Dependencies{Client: inferenceclient.Null{}, Gate: usageService})
 
-	discard := slog.New(slog.DiscardHandler)
+	discard := zap.NewNop()
 	rateLimiter := ratelimit.NewRateLimiter(rd.Plane.Limiter, ratelimit.Limits{Read: 100000, Write: 100000}, discard, telemetry)
-	engine := router.New(router.Dependencies{Database: pg.Client, Auth: authhandlers.NewAuth(authhandlers.Dependencies{Auth: authService, OAuth: oauthService}), User: authhandlers.NewUser(authhandlers.UserDependencies{Users: userService, Usage: usageService, OAuth: oauthService}), Payment: paymenthandlers.NewPayment(paymenthandlers.Dependencies{Payments: paymentService}), PaymentWorker: paymenthandlers.NewWorker(paymenthandlers.Dependencies{Payments: paymentService}), Chat: chathandlers.NewChat(chathandlers.Dependencies{Chats: chatsService}), Inference: inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceService}), APIKey: TestAPIKey, Sessions: cachedSessions, RateLimiter: rateLimiter, ClientInfo: clientinfo.NewClientInfoInterceptor(), ClientInfoStreaming: clientinfo.NewClientInfoStreamingInterceptor(), Activity: activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: repo, Cache: rd.Plane.Store, Logger: discard, SessionTTL: 7 * 24 * time.Hour, SessionMaxLifetime: 14 * 24 * time.Hour}), Telemetry: telemetry})
+	engine := router.New(router.Dependencies{Database: pg.Client, Auth: authhandlers.NewAuth(authhandlers.Dependencies{Auth: authService, OAuth: oauthService}), User: authhandlers.NewUser(authhandlers.UserDependencies{Users: userService, Usage: usageService, OAuth: oauthService}), Payment: paymenthandlers.NewPayment(paymenthandlers.Dependencies{Payments: paymentService}), PaymentWorker: paymenthandlers.NewWorker(paymenthandlers.Dependencies{Payments: paymentService}), Chat: chathandlers.NewChat(chathandlers.Dependencies{Chats: chatsService}), Inference: inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceService}), APIKey: TestAPIKey, Sessions: cachedSessions, RateLimiter: rateLimiter, ClientInfo: clientinfo.NewClientInfoInterceptor(), ClientInfoStreaming: clientinfo.NewClientInfoStreamingInterceptor(), Activity: activity.NewSessionActivityInterceptor(activity.Dependencies{Touch: repo, Cache: rd.Plane.Store, Logger: discard, SessionTTL: 7 * 24 * time.Hour, SessionMaxLifetime: 14 * 24 * time.Hour}), Telemetry: telemetry, Logger: discard})
 
 	server := httptest.NewServer(engine)
 	t.Cleanup(server.Close)

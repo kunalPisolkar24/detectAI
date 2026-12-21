@@ -8,8 +8,9 @@ Three layers, hard boundary between them: unit tests hold pure logic with fakes;
 | Do the planes resolve/validate correctly (incl. prod, via fakes)? | unit | `make test-unit` |
 | Do the SQL functions, cache plane, and router really work? | integration | `make test-integration` |
 | How does the service behave under traffic? | load | `make load-test` / `make load-e2e` |
+| Shared state safe under concurrency? | race | `make test-race` |
 
-`make test` runs the whole Go suite module-wide. Green = exit 0 (`go test` and k6 both propagate failures).
+`make test` runs the whole Go suite module-wide. Green = exit 0 (`go test` and k6 both propagate failures). `make test-race` runs the full suite under the race detector (CI QA step, separate from the coverage run).
 
 ```mermaid
 graph TB

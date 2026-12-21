@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"go.uber.org/zap"
 	"net"
 	"net/http"
 	"os"
@@ -19,7 +20,7 @@ func TestRunReturnsListenerError(t *testing.T) {
 	defer listener.Close()
 
 	srv := &http.Server{Addr: listener.Addr().String()}
-	if err := server.Run(srv, time.Second); err == nil {
+	if err := server.Run(srv, time.Second, zap.NewNop()); err == nil {
 		t.Fatal("listener failure did not reach the caller")
 	}
 }
@@ -37,7 +38,7 @@ func TestRunDrainsOnSignal(t *testing.T) {
 	})}
 
 	done := make(chan error, 1)
-	go func() { done <- server.Run(srv, 5*time.Second) }()
+	go func() { done <- server.Run(srv, 5*time.Second, zap.NewNop()) }()
 
 	deadline := time.Now().Add(5 * time.Second)
 	for {

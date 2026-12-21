@@ -3,7 +3,8 @@ package setup
 import (
 	"context"
 	"fmt"
-	"log/slog"
+
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/limiter"
@@ -21,13 +22,16 @@ type Plane struct {
 // misconfiguration and fails; connectivity does not. The ping is diagnostic
 // only: when Redis is unreachable the service runs on Postgres alone and
 // the same client reconnects by itself once Redis returns.
-func New(ctx context.Context, endpoint string) (Plane, func(context.Context) error, error) {
+func New(ctx context.Context, endpoint string, logger *zap.Logger) (Plane, func(context.Context) error, error) {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	conn, err := client.New(endpoint)
 	if err != nil {
 		return Plane{}, nil, fmt.Errorf("redis: setup: %w", err)
 	}
 	if err := conn.Ping(ctx); err != nil {
-		slog.Warn("redis unavailable at boot; continuing on postgres only, will reconnect", "error", err)
+		logger.Warn("redis unavailable at boot; continuing on postgres only, will reconnect", zap.Error(err))
 	}
 	return Plane{
 		Store:   store.NewRedis(conn),

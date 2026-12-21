@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
@@ -46,7 +46,7 @@ func (s *PaymentService) CancelSubscription(ctx context.Context, userID uuid.UUI
 	}
 	result, err := s.paddle.CancelSubscription(ctx, sub.Environment, sub.SubscriptionID, effectiveString(effectiveFrom))
 	if err != nil {
-		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
+		return services.SubscriptionView{}, mapPaddleMutationError(op, err, s.logger)
 	}
 	merged := mergePaddleSubscription(*sub, result)
 	s.persistSubscription(ctx, &merged, userID)
@@ -110,7 +110,7 @@ func (s *PaymentService) PauseSubscription(ctx context.Context, userID uuid.UUID
 	result, err := s.paddle.PauseSubscription(ctx, sub.Environment, sub.SubscriptionID,
 		effectiveString(opts.EffectiveFrom), opts.ResumeAt, onResumeString(opts.OnResume))
 	if err != nil {
-		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
+		return services.SubscriptionView{}, mapPaddleMutationError(op, err, s.logger)
 	}
 	merged := mergePaddleSubscription(*sub, result)
 	s.persistSubscription(ctx, &merged, userID)
@@ -161,7 +161,7 @@ func (s *PaymentService) ResumeSubscription(ctx context.Context, userID uuid.UUI
 	result, err := s.paddle.ResumeSubscription(ctx, sub.Environment, sub.SubscriptionID,
 		effectiveFrom, onResumeString(opts.OnResume))
 	if err != nil {
-		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
+		return services.SubscriptionView{}, mapPaddleMutationError(op, err, s.logger)
 	}
 	merged := mergePaddleSubscription(*sub, result)
 	s.persistSubscription(ctx, &merged, userID)
@@ -182,7 +182,7 @@ func (s *PaymentService) RemoveScheduledChange(ctx context.Context, userID uuid.
 	}
 	result, err := s.paddle.RemoveScheduledChange(ctx, sub.Environment, sub.SubscriptionID)
 	if err != nil {
-		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
+		return services.SubscriptionView{}, mapPaddleMutationError(op, err, s.logger)
 	}
 	merged := mergePaddleSubscription(*sub, result)
 	s.persistSubscription(ctx, &merged, userID)
@@ -205,8 +205,8 @@ func (s *PaymentService) GetUpdatePaymentMethodTransaction(ctx context.Context, 
 	}
 	transactionID, err := s.paddle.GetUpdatePaymentMethodTransaction(ctx, sub.Environment, sub.SubscriptionID)
 	if err != nil {
-		slog.Warn("services: get update payment method transaction failed", "environment", sub.Environment, "error", err)
-		return "", mapPaddleMutationError(op, err)
+		s.logger.Warn("services: get update payment method transaction failed", zap.String("environment", sub.Environment), zap.Error(err))
+		return "", mapPaddleMutationError(op, err, s.logger)
 	}
 	return transactionID, nil
 }
@@ -245,12 +245,12 @@ func (s *PaymentService) UpdatePaymentAddress(ctx context.Context, userID uuid.U
 	}
 	result, err := s.paddle.UpdateAddress(ctx, sub.Environment, customerID, sub.AddressID.String, update)
 	if err != nil {
-		slog.Warn("services: update payment address failed", "environment", sub.Environment, "error", err)
-		return services.SubscriptionView{}, mapPaddleMutationError(op, err)
+		s.logger.Warn("services: update payment address failed", zap.String("environment", sub.Environment), zap.Error(err))
+		return services.SubscriptionView{}, mapPaddleMutationError(op, err, s.logger)
 	}
 	updated := paymentAddressFromPaddle(result, sub.Environment, customerID, sub.AddressID.String)
 	if err := s.addresses.UpsertPaymentAddress(ctx, *updated); err != nil {
-		slog.Warn("services: payment address local upsert failed", "environment", sub.Environment, "error", err)
+		s.logger.Warn("services: payment address local upsert failed", zap.String("environment", sub.Environment), zap.Error(err))
 	}
 	return services.SubscriptionView{
 		Subscription: sub,
@@ -323,19 +323,19 @@ func paymentAddressFromPaddle(result paddle.Address, environment, customerID, ad
 
 func (s *PaymentService) persistSubscription(ctx context.Context, merged *paymentmodels.PaymentSubscription, userID uuid.UUID) {
 	if s.subWriter == nil {
-		slog.Warn("services: subscription mutation write skipped", "user_id", userID)
+		s.logger.Warn("services: subscription mutation write skipped", zap.String("user_id", userID.String()))
 		return
 	}
 	now := time.Now().UTC()
 	merged.LastEventID = fmt.Sprintf("manual:subscription:%s:%d", merged.SubscriptionID, now.UnixNano())
 	merged.LastOccurredAt = now
 	if err := s.subWriter.UpsertPaymentSubscription(ctx, *merged); err != nil {
-		slog.Warn("services: subscription mutation local upsert failed", "error", err, "user_id", userID)
+		s.logger.Warn("services: subscription mutation local upsert failed", zap.Error(err), zap.String("user_id", userID.String()))
 		return
 	}
 	if s.subCache != nil {
 		if err := s.subCache.Invalidate(ctx, userID); err != nil {
-			slog.Warn("services: subscription cache invalidation failed", "error", err, "user_id", userID)
+			s.logger.Warn("services: subscription cache invalidation failed", zap.Error(err), zap.String("user_id", userID.String()))
 		}
 	}
 }
@@ -430,8 +430,11 @@ func paddleUnavailableErr(op string) error {
 	return fmt.Errorf("services: %s: %w", op, models.ErrUnavailable)
 }
 
-func mapPaddleMutationError(op string, err error) error {
-	slog.Warn("services: paddle mutation failed", "op", op, "error", err)
+func mapPaddleMutationError(op string, err error, logger *zap.Logger) error {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+	logger.Warn("services: paddle mutation failed", zap.String("op", op), zap.Error(err))
 	switch {
 	case errors.Is(err, models.ErrInvalidArgument):
 		return fmt.Errorf("services: %s: %w: %w", op, services.ErrInvalidInput, err)

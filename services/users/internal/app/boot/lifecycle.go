@@ -2,7 +2,8 @@ package boot
 
 import (
 	"context"
-	"log"
+
+	"go.uber.org/zap"
 )
 
 type closer struct {
@@ -12,10 +13,14 @@ type closer struct {
 
 type lifecycle struct {
 	closers []closer
+	logger  *zap.Logger
 }
 
-func newLifecycle() *lifecycle {
-	return &lifecycle{}
+func newLifecycle(logger *zap.Logger) *lifecycle {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+	return &lifecycle{logger: logger}
 }
 
 func (l *lifecycle) add(name string, close func(context.Context) error) {
@@ -27,7 +32,7 @@ func (l *lifecycle) drain() {
 	defer cancel()
 	for i := len(l.closers) - 1; i >= 0; i-- {
 		if err := l.closers[i].close(ctx); err != nil {
-			log.Printf("%s disconnect: %v", l.closers[i].name, err)
+			l.logger.Error(l.closers[i].name+" disconnect", zap.Error(err))
 		}
 	}
 }

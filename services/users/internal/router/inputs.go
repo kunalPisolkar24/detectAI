@@ -2,6 +2,7 @@ package router
 
 import (
 	connectrpc "connectrpc.com/connect"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/auth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/interceptors/ratelimit"
@@ -29,4 +30,5 @@ type Dependencies struct {
 	ClientInfoStreaming connectrpc.Interceptor
 	Activity            connectrpc.UnaryInterceptorFunc
 	Telemetry           observability.Telemetry
+	Logger              *zap.Logger
 }

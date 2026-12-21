@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -722,6 +723,253 @@ func TestUpdatePaymentAddress(t *testing.T) {
 	})
 }
 
+func TestMutationBranchCoverage(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+	resumeAt := now.Add(10 * 24 * time.Hour)
+
+	activeResult := map[string]paddle.Subscription{"cancel": {Status: "canceled"}, "pause": {Status: "paused"}, "resume": {Status: "active"}, "remove": {Status: "active"}}
+
+	t.Run("cancel bogus effective and unsupported status", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "active", now))
+		svc := newReadService(repo, &recordingPaddle{results: activeResult})
+		if _, err := svc.CancelSubscription(ctx, userID, services.EffectiveFrom(99)); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("bogus effective error = %v, want ErrInvalidInput", err)
+		}
+		repo2 := newFakeRepo()
+		seedSub(repo2, baseSub(userID, "incomplete", now))
+		svc2 := newReadService(repo2, &recordingPaddle{results: activeResult})
+		if _, err := svc2.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+			t.Fatalf("incomplete cancel error = %v, want locked", err)
+		}
+	})
+
+	t.Run("cancel and pause with nil paddle", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "active", now))
+		svc := newService(repo, &fakeInvalidator{})
+		if _, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("cancel nil paddle error = %v, want ErrUnavailable", err)
+		}
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately}); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("pause nil paddle error = %v, want ErrUnavailable", err)
+		}
+	})
+
+	t.Run("pause invalid options and unsupported status", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "active", now))
+		svc := newReadService(repo, &recordingPaddle{results: activeResult})
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFrom(99)}); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("pause bogus effective error = %v, want ErrInvalidInput", err)
+		}
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately, OnResume: services.OnResume(99)}); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("pause bogus on-resume error = %v, want ErrInvalidInput", err)
+		}
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately, ResumeAt: now.Add(-time.Hour)}); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("pause past resume error = %v, want ErrInvalidInput", err)
+		}
+		repo2 := newFakeRepo()
+		seedSub(repo2, baseSub(userID, "incomplete", now))
+		svc2 := newReadService(repo2, &recordingPaddle{results: activeResult})
+		if _, err := svc2.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately}); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+			t.Fatalf("pause incomplete error = %v, want locked", err)
+		}
+	})
+
+	t.Run("paused pause idempotence and locked resume change", func(t *testing.T) {
+		repo := newFakeRepo()
+		sub := baseSub(userID, "paused", now)
+		sub.ScheduledResumeAt = nullTime(resumeAt)
+		seedSub(repo, sub)
+		client := &recordingPaddle{results: activeResult}
+		svc := newReadService(repo, client)
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately, ResumeAt: resumeAt}); err != nil {
+			t.Fatalf("paused same-resume pause: %v", err)
+		}
+		if len(client.calls) != 0 {
+			t.Fatalf("paddle calls = %v, want none for idempotent pause", client.calls)
+		}
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately, ResumeAt: resumeAt.Add(24 * time.Hour)}); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+			t.Fatalf("paused moved-resume error = %v, want locked", err)
+		}
+	})
+
+	t.Run("pause paddle error maps through mutation error", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "active", now))
+		svc := newReadService(repo, fakePaddle{err: errors.New("boom")})
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately}); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("pause paddle error = %v, want ErrUnavailable", err)
+		}
+	})
+
+	t.Run("resume invalid options", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "paused", now))
+		svc := newReadService(repo, &recordingPaddle{results: activeResult})
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{OnResume: services.OnResume(99), Immediate: true}); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("resume bogus on-resume error = %v, want ErrInvalidInput", err)
+		}
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{Immediate: true, At: resumeAt}); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("resume immediate+at error = %v, want ErrInvalidInput", err)
+		}
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{At: now.Add(-time.Hour)}); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("resume past at error = %v, want ErrInvalidInput", err)
+		}
+	})
+
+	t.Run("resume scheduled pause at future date and nil paddle", func(t *testing.T) {
+		repo := newFakeRepo()
+		sub := baseSub(userID, "active", now)
+		sub.ScheduledAction = nullStr("pause")
+		sub.ScheduledResumeAt = nullTime(resumeAt)
+		seedSub(repo, sub)
+		client := &recordingPaddle{results: activeResult}
+		svc := newReadService(repo, client)
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{At: resumeAt}); err != nil {
+			t.Fatalf("resume scheduled pause at date: %v", err)
+		}
+		if len(client.calls) != 1 || client.calls[0] != "resume" {
+			t.Fatalf("paddle calls = %v, want [resume]", client.calls)
+		}
+
+		repo2 := newFakeRepo()
+		seedSub(repo2, baseSub(userID, "paused", now))
+		svc2 := newService(repo2, &fakeInvalidator{})
+		if _, err := svc2.ResumeSubscription(ctx, userID, services.ResumeOptions{Immediate: true}); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("resume nil paddle error = %v, want ErrUnavailable", err)
+		}
+	})
+
+	t.Run("resume paddle error and missing subscription", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "paused", now))
+		svc := newReadService(repo, fakePaddle{err: errors.New("boom")})
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{Immediate: true}); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("resume paddle error = %v, want ErrUnavailable", err)
+		}
+		empty := newReadService(newFakeRepo(), &recordingPaddle{results: activeResult})
+		if _, err := empty.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod); !errors.Is(err, models.ErrNotFound) {
+			t.Fatalf("cancel missing sub error = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("remove scheduled change nil paddle and paddle error", func(t *testing.T) {
+		repo := newFakeRepo()
+		sub := baseSub(userID, "active", now)
+		sub.ScheduledAction = nullStr("cancel")
+		seedSub(repo, sub)
+		svc := newService(repo, &fakeInvalidator{})
+		if _, err := svc.RemoveScheduledChange(ctx, userID); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("remove nil paddle error = %v, want ErrUnavailable", err)
+		}
+		svc2 := newReadService(repo, fakePaddle{err: models.ErrConflict})
+		if _, err := svc2.RemoveScheduledChange(ctx, userID); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+			t.Fatalf("remove paddle conflict error = %v, want locked", err)
+		}
+	})
+
+	t.Run("get update payment method transaction branches", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "trialing", now))
+		svc := newReadService(repo, &recordingPaddle{results: activeResult})
+		if _, err := svc.GetUpdatePaymentMethodTransaction(ctx, userID); !errors.Is(err, paymentsvc.ErrSubscriptionLocked) {
+			t.Fatalf("trialing error = %v, want locked", err)
+		}
+		repo2 := newFakeRepo()
+		seedSub(repo2, baseSub(userID, "active", now))
+		svc2 := newService(repo2, &fakeInvalidator{})
+		if _, err := svc2.GetUpdatePaymentMethodTransaction(ctx, userID); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("nil paddle error = %v, want ErrUnavailable", err)
+		}
+		svc3 := newReadService(repo2, fakePaddle{err: errors.New("boom")})
+		if _, err := svc3.GetUpdatePaymentMethodTransaction(ctx, userID); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("paddle error = %v, want ErrUnavailable", err)
+		}
+	})
+
+	t.Run("update address branch coverage", func(t *testing.T) {
+		client := &recordingPaddle{results: activeResult, addressResult: paddle.Address{ID: "add_1", CustomerID: "ctm_1", CountryCode: "DE", City: "Berlin"}}
+
+		repo := newFakeRepo()
+		sub := baseSub(userID, "active", now)
+		sub.AddressID = nullStr("add_1")
+		sub.CustomerID = nullStr("ctm_1")
+		seedSub(repo, sub)
+		repo.addresses[subscriptionKey("production", "add_1")] = paymentmodels.PaymentAddress{
+			Environment: "production", AddressID: "add_1", CustomerID: "ctm_1", CountryCode: "DE",
+		}
+		svc := newReadService(repo, client)
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "D1"}); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("digit country error = %v, want ErrInvalidInput", err)
+		}
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE", City: string(make([]byte, 0)) + strings.Repeat("x", 201)}); !errors.Is(err, services.ErrInvalidInput) {
+			t.Fatalf("long city error = %v, want ErrInvalidInput", err)
+		}
+
+		boom := errors.New("store down")
+		repo.getAddrErr = boom
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE"}); !errors.Is(err, boom) {
+			t.Fatalf("address read error = %v, want wrapped boom", err)
+		}
+		repo.getAddrErr = nil
+
+		repo.upsertAddrErr = boom
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE", City: "Berlin"}); err != nil {
+			t.Fatalf("address upsert failure should still succeed: %v", err)
+		}
+		repo.upsertAddrErr = nil
+
+		paddleErrSvc := newReadService(repo, fakePaddle{err: errors.New("boom")})
+		if _, err := paddleErrSvc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE", City: "Berlin"}); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("paddle update error = %v, want ErrUnavailable", err)
+		}
+	})
+
+	t.Run("update address without addresses repo and without customer", func(t *testing.T) {
+		repo := newFakeRepo()
+		sub := baseSub(userID, "active", now)
+		sub.AddressID = nullStr("add_1")
+		seedSub(repo, sub)
+		svc := paymentsvc.NewPaymentService(paymentsvc.Dependencies{
+			Tx: repo, Events: repo, Subscriptions: repo, SubscriptionsWriter: repo,
+			Transactions: repo, Methods: repo, Addresses: nil,
+			Paddle: &recordingPaddle{}, Telemetry: observability.NullTelemetry{}, Environment: "production",
+		})
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE"}); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("nil addresses error = %v, want ErrUnavailable", err)
+		}
+
+		repo2 := newFakeRepo()
+		seedSub(repo2, sub)
+		repo2.addresses[subscriptionKey("production", "add_1")] = paymentmodels.PaymentAddress{
+			Environment: "production", AddressID: "add_1", CountryCode: "DE",
+		}
+		svc2 := newReadService(repo2, &recordingPaddle{})
+		if _, err := svc2.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE"}); !errors.Is(err, models.ErrNotFound) {
+			t.Fatalf("no customer error = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("subscription cache invalidation failure is logged only", func(t *testing.T) {
+		repo := newFakeRepo()
+		seedSub(repo, baseSub(userID, "active", now))
+		svc := paymentsvc.NewPaymentService(paymentsvc.Dependencies{
+			Tx: repo, Events: repo, Subscriptions: repo, SubscriptionsWriter: repo,
+			Transactions: repo, Methods: repo, Addresses: repo,
+			Paddle:            &recordingPaddle{results: activeResult},
+			SubscriptionCache: &fakeInvalidator{err: errors.New("cache down")},
+			Telemetry:         observability.NullTelemetry{}, Environment: "production",
+		})
+		if _, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod); err != nil {
+			t.Fatalf("cancel with failing sub cache: %v", err)
+		}
+	})
+}
+
 func TestScheduledResumeMirror(t *testing.T) {
 	repo := newFakeRepo()
 	svc := newService(repo, &fakeInvalidator{})
@@ -751,4 +999,55 @@ func TestScheduledResumeMirror(t *testing.T) {
 		!sub.PausedAt.Valid || !sub.PausedAt.Time.Equal(pausedAt) {
 		t.Fatalf("scheduled-resume subscription = %+v", sub)
 	}
+}
+
+func TestMutationLoadCurrentAndNilPaddleBranches(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+	boom := errors.New("store down")
+
+	t.Run("pause resume update-address without subscription", func(t *testing.T) {
+		svc := newReadService(newFakeRepo(), &recordingPaddle{})
+		if _, err := svc.PauseSubscription(ctx, userID, services.PauseOptions{EffectiveFrom: services.EffectiveFromImmediately}); !errors.Is(err, models.ErrNotFound) {
+			t.Fatalf("pause missing sub error = %v, want ErrNotFound", err)
+		}
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{Immediate: true}); !errors.Is(err, models.ErrNotFound) {
+			t.Fatalf("resume missing sub error = %v, want ErrNotFound", err)
+		}
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE"}); !errors.Is(err, models.ErrNotFound) {
+			t.Fatalf("update address missing sub error = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("subscription list failure surfaces from load", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.listSubsErr = boom
+		svc := newReadService(repo, &recordingPaddle{})
+		if _, err := svc.ResumeSubscription(ctx, userID, services.ResumeOptions{Immediate: true}); !errors.Is(err, boom) {
+			t.Fatalf("resume list error = %v, want wrapped boom", err)
+		}
+		if _, err := svc.CancelSubscription(ctx, userID, services.EffectiveFromNextBillingPeriod); !errors.Is(err, boom) {
+			t.Fatalf("cancel list error = %v, want wrapped boom", err)
+		}
+	})
+
+	t.Run("update address with nil paddle", func(t *testing.T) {
+		repo := newFakeRepo()
+		sub := baseSub(userID, "active", now)
+		sub.AddressID = nullStr("add_1")
+		sub.CustomerID = nullStr("ctm_1")
+		seedSub(repo, sub)
+		repo.addresses[subscriptionKey("production", "add_1")] = paymentmodels.PaymentAddress{
+			Environment: "production", AddressID: "add_1", CustomerID: "ctm_1", CountryCode: "DE",
+		}
+		svc := paymentsvc.NewPaymentService(paymentsvc.Dependencies{
+			Tx: repo, Events: repo, Subscriptions: repo, SubscriptionsWriter: repo,
+			Transactions: repo, Methods: repo, Addresses: repo, Paddle: nil,
+			Telemetry: observability.NullTelemetry{}, Environment: "production",
+		})
+		if _, err := svc.UpdatePaymentAddress(ctx, userID, services.UpdatePaymentAddressInput{CountryCode: "DE", City: "Berlin"}); !errors.Is(err, models.ErrUnavailable) {
+			t.Fatalf("nil paddle update error = %v, want ErrUnavailable", err)
+		}
+	})
 }

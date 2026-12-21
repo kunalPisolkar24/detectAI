@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"go.uber.org/zap"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -49,7 +50,7 @@ func newGoogleFixture(t *testing.T) *googleFixture {
 
 func (f *googleFixture) Verifier(t *testing.T) *oauth.Verifier {
 	t.Helper()
-	verifier, err := oauth.NewWithEndpoints(testClientID, f.server.URL, "http://127.0.0.1/user", "http://127.0.0.1/emails")
+	verifier, err := oauth.NewWithEndpoints(testClientID, f.server.URL, "http://127.0.0.1/user", "http://127.0.0.1/emails", zap.NewNop())
 	if err != nil {
 		t.Fatalf("NewWithEndpoints: %v", err)
 	}
@@ -78,10 +79,10 @@ func validGoogleClaims() jwt.MapClaims {
 }
 
 func TestNewRequiresClientID(t *testing.T) {
-	if _, err := oauth.New(""); err == nil {
+	if _, err := oauth.New("", zap.NewNop()); err == nil {
 		t.Fatal("New with empty client id succeeded, want error")
 	}
-	if _, err := oauth.NewWithEndpoints(" ", "http://127.0.0.1/certs", "http://127.0.0.1/user", "http://127.0.0.1/emails"); err == nil {
+	if _, err := oauth.NewWithEndpoints(" ", "http://127.0.0.1/certs", "http://127.0.0.1/user", "http://127.0.0.1/emails", zap.NewNop()); err == nil {
 		t.Fatal("NewWithEndpoints with blank client id succeeded, want error")
 	}
 }
@@ -155,7 +156,7 @@ func TestVerifyGitHubHappyPath(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	verifier, err := oauth.NewWithEndpoints(testClientID, "http://127.0.0.1/certs", server.URL+"/user", server.URL+"/emails")
+	verifier, err := oauth.NewWithEndpoints(testClientID, "http://127.0.0.1/certs", server.URL+"/user", server.URL+"/emails", zap.NewNop())
 	if err != nil {
 		t.Fatalf("NewWithEndpoints: %v", err)
 	}
@@ -196,7 +197,7 @@ func TestVerifyGitHubRejects(t *testing.T) {
 			server := httptest.NewServer(mux)
 			defer server.Close()
 
-			verifier, err := oauth.NewWithEndpoints(testClientID, "http://127.0.0.1/certs", server.URL+"/user", server.URL+"/emails")
+			verifier, err := oauth.NewWithEndpoints(testClientID, "http://127.0.0.1/certs", server.URL+"/user", server.URL+"/emails", zap.NewNop())
 			if err != nil {
 				t.Fatalf("NewWithEndpoints: %v", err)
 			}
@@ -208,7 +209,7 @@ func TestVerifyGitHubRejects(t *testing.T) {
 }
 
 func TestNewWithEndpointsBadCertsURL(t *testing.T) {
-	if _, err := oauth.NewWithEndpoints(testClientID, "://bad-url", "http://127.0.0.1/user", "http://127.0.0.1/emails"); err == nil {
+	if _, err := oauth.NewWithEndpoints(testClientID, "://bad-url", "http://127.0.0.1/user", "http://127.0.0.1/emails", zap.NewNop()); err == nil {
 		t.Fatal("NewWithEndpoints with bad certs URL succeeded, want error")
 	}
 }
@@ -224,7 +225,7 @@ func TestVerifyGitHubMalformedJSON(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	verifier, err := oauth.NewWithEndpoints(testClientID, "http://127.0.0.1/certs", server.URL+"/user", server.URL+"/emails")
+	verifier, err := oauth.NewWithEndpoints(testClientID, "http://127.0.0.1/certs", server.URL+"/user", server.URL+"/emails", zap.NewNop())
 	if err != nil {
 		t.Fatalf("NewWithEndpoints: %v", err)
 	}

@@ -4,10 +4,10 @@ package cache
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	paymentmodels "github.com/kunalPisolkar24/detectAI/services/users/internal/models/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/coalescer"
@@ -25,6 +25,7 @@ type CachedSubscriptions struct {
 	queryTimeout time.Duration
 	flights      coalescer.Coalescer
 	telemetry    observability.Telemetry
+	logger       *zap.Logger
 }
 
 func (s *CachedSubscriptions) ListPaymentSubscriptionsForUser(ctx context.Context, userID uuid.UUID) ([]paymentmodels.PaymentSubscription, error) {
@@ -38,7 +39,7 @@ func (s *CachedSubscriptions) ListPaymentSubscriptionsForUser(ctx context.Contex
 
 func (s *CachedSubscriptions) Invalidate(ctx context.Context, id uuid.UUID) error {
 	resource := keys.SubscriptionResource(id.String())
-	_, err := lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) (struct{}, error) {
+	_, err := lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, s.logger, func(ctx context.Context) (struct{}, error) {
 		s.invalidateKey(ctx, keys.DataKey(resource))
 		return struct{}{}, nil
 	})
@@ -53,7 +54,7 @@ func (s *CachedSubscriptions) read(
 	if subs, ok := s.cached(ctx, key); ok {
 		return subs, nil
 	}
-	return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) ([]paymentmodels.PaymentSubscription, error) {
+	return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, s.logger, func(ctx context.Context) ([]paymentmodels.PaymentSubscription, error) {
 		if subs, ok := s.cached(ctx, key); ok {
 			return subs, nil
 		}
@@ -75,7 +76,7 @@ func (s *CachedSubscriptions) cached(ctx context.Context, key string) ([]payment
 	found, err := s.store.Get(ctx, key, &entry)
 	if err != nil {
 		s.recordCache(observability.CacheOperationSubscriptionGet, observability.CacheError, start)
-		slog.Warn("cache: subscription read failed", "key", key, "error", err)
+		s.logger.Warn("cache: subscription read failed", zap.String("key", key), zap.Error(err))
 		return nil, false
 	}
 	if !found || entry.Version != envelopeVersion {
@@ -90,7 +91,7 @@ func (s *CachedSubscriptions) put(ctx context.Context, key string, value any, tt
 	start := time.Now()
 	if err := s.store.Set(ctx, key, value, ttl); err != nil {
 		s.recordCache(observability.CacheOperationSubscriptionPut, observability.CacheError, start)
-		slog.Warn("cache: subscription write failed", "key", key, "error", err)
+		s.logger.Warn("cache: subscription write failed", zap.String("key", key), zap.Error(err))
 		return
 	}
 	s.recordCache(observability.CacheOperationSubscriptionPut, observability.CacheOK, start)
@@ -100,7 +101,7 @@ func (s *CachedSubscriptions) invalidateKey(ctx context.Context, keysToDelete ..
 	start := time.Now()
 	if err := s.store.Delete(ctx, keysToDelete...); err != nil {
 		s.recordCache(observability.CacheOperationSubscriptionInvalidate, observability.CacheError, start)
-		slog.Warn("cache: subscription invalidation failed", "keys", keysToDelete, "error", err)
+		s.logger.Warn("cache: subscription invalidation failed", zap.Strings("keys", keysToDelete), zap.Error(err))
 		return
 	}
 	s.recordCache(observability.CacheOperationSubscriptionInvalidate, observability.CacheOK, start)

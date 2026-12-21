@@ -64,6 +64,7 @@ Main line step by step: [Quick Start](../getting-started/quickstart.md). Secrets
 | `make test` | `go test ./...` (full suite) |
 | `make test-unit` | `go test ./tests/unit/...` (no Docker) |
 | `make test-integration` | `go test -p 1 ./tests/integration/...` (testcontainers; skips without Docker) |
+| `make test-race` | `go test -race -count=1 ./...` (full suite under the race detector; CI QA step, separate from the coverage run) |
 | `make coverage` | unit + integration coverage of `./internal/...` (`-coverpkg`), prints total; needs Docker |
 | `make coverage-unit` | unit-only coverage → `coverage-unit.out`, no Docker |
 | `make coverage-html` | `coverage.html` from the combined run |

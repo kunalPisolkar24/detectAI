@@ -2,9 +2,9 @@ package apierrors
 
 import (
 	"errors"
-	"log/slog"
 
 	"connectrpc.com/connect"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
@@ -45,7 +45,7 @@ func ConnectError(err error) error {
 	case errors.Is(err, services.ErrInvalidInput), errors.Is(err, password.ErrTooLong):
 		code, message = connect.CodeInvalidArgument, "invalid argument"
 	default:
-		slog.Warn("handler: unexpected service error", "error", err)
+		zap.L().Warn("handler: unexpected service error", zap.Error(err))
 		code, message = connect.CodeInternal, "internal error"
 	}
 	result := connect.NewError(code, errors.New(message))
@@ -71,7 +71,7 @@ func Downstream(err error) error {
 	}
 	code := connect.CodeOf(err)
 	if code == connect.CodeUnknown {
-		slog.Warn("handler: downstream call failed", "error", err)
+		zap.L().Warn("handler: downstream call failed", zap.Error(err))
 		code = connect.CodeUnavailable
 	}
 	return connect.NewError(code, errors.New(messageForCode(code)))

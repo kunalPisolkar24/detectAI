@@ -34,6 +34,9 @@ type fakeStore struct {
 	registerErr       error
 	credErr           error
 	createIdentErr    error
+	getIdentErr       error
+	listIdentErr      error
+	getByEmailErr     error
 	oauthConflictOnce bool
 	updateProfileErr  error
 	lastCurrentID     uuid.UUID
@@ -68,6 +71,9 @@ func (f *fakeStore) GetUserByID(_ context.Context, id uuid.UUID) (authmodels.Use
 func (f *fakeStore) GetUserByEmail(_ context.Context, email string) (authmodels.User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.getByEmailErr != nil {
+		return authmodels.User{}, f.getByEmailErr
+	}
 	id, ok := f.byEmail[email]
 	if !ok {
 		return authmodels.User{}, models.ErrNotFound
@@ -281,6 +287,9 @@ func (f *fakeStore) CreateAuthIdentity(_ context.Context, identity authmodels.Id
 func (f *fakeStore) GetAuthIdentity(_ context.Context, provider authmodels.Provider, accountID string) (authmodels.Identity, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.getIdentErr != nil {
+		return authmodels.Identity{}, f.getIdentErr
+	}
 	identity, ok := f.identities[identityKey(provider, accountID)]
 	if !ok {
 		return authmodels.Identity{}, models.ErrNotFound
@@ -291,6 +300,9 @@ func (f *fakeStore) GetAuthIdentity(_ context.Context, provider authmodels.Provi
 func (f *fakeStore) ListAuthIdentitiesForUser(_ context.Context, userID uuid.UUID) ([]authmodels.Identity, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.listIdentErr != nil {
+		return nil, f.listIdentErr
+	}
 	var out []authmodels.Identity
 	for _, identity := range f.identities {
 		if identity.UserID == userID {
@@ -991,5 +1003,193 @@ func TestAuthServiceMoreErrorBranches(t *testing.T) {
 		if _, err := svc.SignIn(ctx, services.SignInInput{Provider: authmodels.ProviderGoogle, Credential: "tok", Client: clientInfo()}); !errors.Is(err, boom) {
 			t.Fatalf("SignIn register error = %v, want boom", err)
 		}
+	})
+}
+
+func TestOAuthErrorBranches(t *testing.T) {
+	ctx := context.Background()
+	boom := errors.New("store down")
+	profile := authmodels.OAuthProfile{
+		Provider: authmodels.ProviderGoogle, ProviderAccountID: "google-1",
+		Email: "Grace@Example.com", EmailVerified: true, FirstName: "Grace",
+	}
+	newSvc := func(store *fakeStore) *authsvc.OAuthService {
+		return authsvc.NewOAuthService(authsvc.OAuthDependencies{Users: store, Identities: store, Sessions: store, Verifier: fakeVerifier{profile: profile}, SessionTTL: time.Hour, Locator: geo.Null{}})
+	}
+	signIn := func(svc *authsvc.OAuthService) error {
+		_, err := svc.SignIn(ctx, services.SignInInput{Provider: authmodels.ProviderGoogle, Credential: "token", Client: clientInfo()})
+		return err
+	}
+	seedIdentity := func(store *fakeStore, userID uuid.UUID) {
+		store.identities[identityKey(authmodels.ProviderGoogle, "google-1")] = authmodels.Identity{
+			ID: uuid.New(), UserID: userID, Provider: authmodels.ProviderGoogle, ProviderAccountID: "google-1",
+		}
+	}
+	seedUser := func(store *fakeStore, email string, verified bool) uuid.UUID {
+		id := uuid.New()
+		user := authmodels.User{ID: id, Email: email}
+		if verified {
+			user.EmailVerifiedAt = sql.NullTime{Time: time.Now(), Valid: true}
+		}
+		store.users[id] = user
+		store.byEmail[strings.ToLower(email)] = id
+		return id
+	}
+
+	t.Run("identity found but user fetch fails", func(t *testing.T) {
+		store := newFakeStore()
+		seedIdentity(store, uuid.New())
+		store.getUserErr = boom
+		if err := signIn(newSvc(store)); !errors.Is(err, boom) {
+			t.Fatalf("SignIn error = %v, want boom", err)
+		}
+	})
+
+	t.Run("identity lookup generic failure", func(t *testing.T) {
+		store := newFakeStore()
+		store.getIdentErr = boom
+		if err := signIn(newSvc(store)); !errors.Is(err, boom) {
+			t.Fatalf("SignIn error = %v, want boom", err)
+		}
+	})
+
+	t.Run("email lookup generic failure", func(t *testing.T) {
+		store := newFakeStore()
+		store.getByEmailErr = boom
+		if err := signIn(newSvc(store)); !errors.Is(err, boom) {
+			t.Fatalf("SignIn error = %v, want boom", err)
+		}
+	})
+
+	t.Run("link-and-sign-in verified marking failures", func(t *testing.T) {
+		store := newFakeStore()
+		seedUser(store, "grace@example.com", false)
+		store.setVerifiedErr = boom
+		if err := signIn(newSvc(store)); !errors.Is(err, boom) {
+			t.Fatalf("SignIn set-verified error = %v, want boom", err)
+		}
+
+		store2 := newFakeStore()
+		seedUser(store2, "grace@example.com", false)
+		store2.getUserErr = boom
+		if err := signIn(newSvc(store2)); !errors.Is(err, boom) {
+			t.Fatalf("SignIn refetch error = %v, want boom", err)
+		}
+	})
+
+	t.Run("existing identity session failures", func(t *testing.T) {
+		store := newFakeStore()
+		store.registerErr = models.ErrConflict
+		store.getIdentErr = boom
+		if err := signIn(newSvc(store)); !errors.Is(err, boom) {
+			t.Fatalf("SignIn existing-identity lookup error = %v, want boom", err)
+		}
+
+		store2 := newFakeStore()
+		store2.registerErr = models.ErrConflict
+		userID := seedUser(store2, "grace@example.com", true)
+		seedIdentity(store2, userID)
+		store2.getUserErr = boom
+		if err := signIn(newSvc(store2)); !errors.Is(err, boom) {
+			t.Fatalf("SignIn existing-identity user error = %v, want boom", err)
+		}
+	})
+
+	t.Run("session creation failure", func(t *testing.T) {
+		store := newFakeStore()
+		userID := seedUser(store, "grace@example.com", true)
+		seedIdentity(store, userID)
+		store.createSessionErr = boom
+		if err := signIn(newSvc(store)); !errors.Is(err, boom) {
+			t.Fatalf("SignIn create-session error = %v, want boom", err)
+		}
+	})
+
+	t.Run("list linked accounts store failure", func(t *testing.T) {
+		store := newFakeStore()
+		store.listIdentErr = boom
+		if _, err := newSvc(store).ListLinkedAccounts(ctx, uuid.New()); !errors.Is(err, boom) {
+			t.Fatalf("ListLinkedAccounts error = %v, want boom", err)
+		}
+	})
+
+	t.Run("link branches", func(t *testing.T) {
+		link := func(svc *authsvc.OAuthService, userID uuid.UUID) ([]authmodels.Identity, error) {
+			return svc.Link(ctx, services.LinkInput{UserID: userID, Provider: authmodels.ProviderGoogle, Credential: "token"})
+		}
+
+		t.Run("user fetch failure", func(t *testing.T) {
+			store := newFakeStore()
+			store.getUserErr = boom
+			if _, err := link(newSvc(store), uuid.New()); !errors.Is(err, boom) {
+				t.Fatalf("Link error = %v, want boom", err)
+			}
+		})
+
+		t.Run("already linked to same user returns list", func(t *testing.T) {
+			store := newFakeStore()
+			userID := seedUser(store, "grace@example.com", true)
+			seedIdentity(store, userID)
+			linked, err := link(newSvc(store), userID)
+			if err != nil || len(linked) != 1 {
+				t.Fatalf("Link = (%v, %v), want existing identity listed", linked, err)
+			}
+		})
+
+		t.Run("linked to another user conflicts", func(t *testing.T) {
+			store := newFakeStore()
+			userID := seedUser(store, "grace@example.com", true)
+			seedIdentity(store, uuid.New())
+			if _, err := link(newSvc(store), userID); !errors.Is(err, services.ErrOAuthProviderLinked) {
+				t.Fatalf("Link error = %v, want ErrOAuthProviderLinked", err)
+			}
+		})
+
+		t.Run("identity lookup generic failure", func(t *testing.T) {
+			store := newFakeStore()
+			userID := seedUser(store, "grace@example.com", true)
+			store.getIdentErr = boom
+			if _, err := link(newSvc(store), userID); !errors.Is(err, boom) {
+				t.Fatalf("Link error = %v, want boom", err)
+			}
+		})
+
+		t.Run("identity list failure", func(t *testing.T) {
+			store := newFakeStore()
+			userID := seedUser(store, "grace@example.com", true)
+			store.listIdentErr = boom
+			if _, err := link(newSvc(store), userID); !errors.Is(err, boom) {
+				t.Fatalf("Link error = %v, want boom", err)
+			}
+		})
+
+		t.Run("same provider already linked", func(t *testing.T) {
+			store := newFakeStore()
+			userID := seedUser(store, "grace@example.com", true)
+			store.identities[identityKey(authmodels.ProviderGoogle, "google-other")] = authmodels.Identity{
+				ID: uuid.New(), UserID: userID, Provider: authmodels.ProviderGoogle, ProviderAccountID: "google-other",
+			}
+			if _, err := link(newSvc(store), userID); !errors.Is(err, services.ErrOAuthProviderLinked) {
+				t.Fatalf("Link error = %v, want ErrOAuthProviderLinked", err)
+			}
+		})
+
+		t.Run("create identity generic failure", func(t *testing.T) {
+			store := newFakeStore()
+			userID := seedUser(store, "grace@example.com", true)
+			store.createIdentErr = boom
+			if _, err := link(newSvc(store), userID); !errors.Is(err, boom) {
+				t.Fatalf("Link error = %v, want boom", err)
+			}
+		})
+
+		t.Run("set verified failure", func(t *testing.T) {
+			store := newFakeStore()
+			userID := seedUser(store, "grace@example.com", false)
+			store.setVerifiedErr = boom
+			if _, err := link(newSvc(store), userID); !errors.Is(err, boom) {
+				t.Fatalf("Link error = %v, want boom", err)
+			}
+		})
 	})
 }

@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"os"
 	"strings"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/gin-gonic/gin"
 	otelgin "go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
@@ -25,6 +25,7 @@ type TelemetryService struct {
 	traces      *adapters.TracesAdapter
 	metrics     *adapters.MetricsAdapter
 	logs        *adapters.LogsAdapter
+	plainLogger *zap.Logger
 
 	tracer              oteltrace.Tracer
 	rpcRequests         otelmetric.Int64Counter
@@ -45,12 +46,12 @@ type TelemetryService struct {
 
 var _ observability.Telemetry = (*TelemetryService)(nil)
 
-func newTelemetryService(serviceName string, traces *adapters.TracesAdapter, metrics *adapters.MetricsAdapter, logs *adapters.LogsAdapter) (*TelemetryService, error) {
+func newTelemetryService(serviceName string, traces *adapters.TracesAdapter, metrics *adapters.MetricsAdapter, logs *adapters.LogsAdapter, plainLogger *zap.Logger) (*TelemetryService, error) {
 	meter, err := metrics.Meter()
 	if err != nil {
 		return nil, err
 	}
-	s := &TelemetryService{serviceName: serviceName, traces: traces, metrics: metrics, logs: logs}
+	s := &TelemetryService{serviceName: serviceName, traces: traces, metrics: metrics, logs: logs, plainLogger: plainLogger}
 	counters := map[string]*otelmetric.Int64Counter{
 		InstrumentRPCRequests:         &s.rpcRequests,
 		InstrumentRPCErrors:           &s.rpcErrors,
@@ -172,9 +173,12 @@ func (s *TelemetryService) InstrumentEngine(engine *gin.Engine) {
 	engine.Use(otelgin.Middleware(s.serviceName, otelgin.WithTracerProvider(s.traces.Provider())))
 }
 
+// Shutdown drains each adapter and restores the plain stdout logger without failing the process.
 func (s *TelemetryService) Shutdown(ctx context.Context) error {
 	err := errors.Join(s.traces.Shutdown(ctx), s.metrics.Shutdown(ctx), s.logs.Shutdown(ctx))
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if s.plainLogger != nil {
+		zap.ReplaceGlobals(s.plainLogger)
+	}
 	return err
 }
 

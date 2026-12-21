@@ -246,9 +246,13 @@ func (mutationSessions) GetSessionByID(_ context.Context, id uuid.UUID) (authmod
 
 type fakeSubscriptionLister struct {
 	subs []paymentmodels.PaymentSubscription
+	err  error
 }
 
 func (f fakeSubscriptionLister) ListPaymentSubscriptionsForUser(context.Context, uuid.UUID) ([]paymentmodels.PaymentSubscription, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	return f.subs, nil
 }
 
@@ -256,6 +260,9 @@ type fakeMutationPaddle struct {
 	subscription    paddle.Subscription
 	address         paddle.Address
 	addressUpdate   paddle.AddressUpdate
+	invoice         paddle.InvoiceURL
+	invoiceErr      error
+	err             error
 	calls           []string
 	cancelEffective string
 	pauseEffective  string
@@ -283,7 +290,10 @@ func (f fakeAddresses) GetPaymentAddress(_ context.Context, environment, address
 }
 
 func (f *fakeMutationPaddle) GetInvoiceURL(context.Context, string, string) (paddle.InvoiceURL, error) {
-	return paddle.InvoiceURL{}, nil
+	if f.invoiceErr != nil {
+		return paddle.InvoiceURL{}, f.invoiceErr
+	}
+	return f.invoice, nil
 }
 
 func (f *fakeMutationPaddle) GetPaymentMethod(context.Context, string, string, string) (*paddle.PaymentMethod, error) {
@@ -293,34 +303,52 @@ func (f *fakeMutationPaddle) GetPaymentMethod(context.Context, string, string, s
 func (f *fakeMutationPaddle) CancelSubscription(_ context.Context, _, _, effectiveFrom string) (paddle.Subscription, error) {
 	f.calls = append(f.calls, "cancel")
 	f.cancelEffective = effectiveFrom
+	if f.err != nil {
+		return paddle.Subscription{}, f.err
+	}
 	return f.subscription, nil
 }
 
 func (f *fakeMutationPaddle) PauseSubscription(_ context.Context, _, _, effectiveFrom string, _ time.Time, _ string) (paddle.Subscription, error) {
 	f.calls = append(f.calls, "pause")
 	f.pauseEffective = effectiveFrom
+	if f.err != nil {
+		return paddle.Subscription{}, f.err
+	}
 	return f.subscription, nil
 }
 
 func (f *fakeMutationPaddle) ResumeSubscription(_ context.Context, _, _, effectiveFrom, _ string) (paddle.Subscription, error) {
 	f.calls = append(f.calls, "resume")
 	f.resumeEffective = effectiveFrom
+	if f.err != nil {
+		return paddle.Subscription{}, f.err
+	}
 	return f.subscription, nil
 }
 
 func (f *fakeMutationPaddle) RemoveScheduledChange(context.Context, string, string) (paddle.Subscription, error) {
 	f.calls = append(f.calls, "remove")
+	if f.err != nil {
+		return paddle.Subscription{}, f.err
+	}
 	return f.subscription, nil
 }
 
 func (f *fakeMutationPaddle) UpdateAddress(_ context.Context, _, _, _ string, update paddle.AddressUpdate) (paddle.Address, error) {
 	f.calls = append(f.calls, "update_address")
 	f.addressUpdate = update
+	if f.err != nil {
+		return paddle.Address{}, f.err
+	}
 	return f.address, nil
 }
 
 func (f *fakeMutationPaddle) GetUpdatePaymentMethodTransaction(context.Context, string, string) (string, error) {
 	f.calls = append(f.calls, "update_payment_method")
+	if f.err != nil {
+		return "", f.err
+	}
 	return "txn_update_1", nil
 }
 
@@ -517,5 +545,412 @@ func TestUpdatePaymentAddressHandler(t *testing.T) {
 
 	if _, err := client.UpdatePaymentAddress(ctx, mutationRequest(&paymentsv1.UpdatePaymentAddressRequest{CountryCode: "DE"}, uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("missing session error = %v, want unauthenticated", err)
+	}
+}
+
+type fakeTransactions struct {
+	rows    []paymentmodels.PaymentTransaction
+	total   int64
+	listErr error
+	byID    map[string]paymentmodels.PaymentTransaction
+	getErr  error
+}
+
+func (f fakeTransactions) UpsertPaymentTransaction(context.Context, paymentmodels.PaymentTransaction) error {
+	return nil
+}
+
+func (f fakeTransactions) GetPaymentTransaction(_ context.Context, environment, transactionID string) (paymentmodels.PaymentTransaction, error) {
+	if f.getErr != nil {
+		return paymentmodels.PaymentTransaction{}, f.getErr
+	}
+	row, ok := f.byID[environment+"|"+transactionID]
+	if !ok {
+		return paymentmodels.PaymentTransaction{}, models.ErrNotFound
+	}
+	return row, nil
+}
+
+func (f fakeTransactions) ListPaymentTransactionsForUser(context.Context, uuid.UUID, paymentmodels.TransactionFilter) ([]paymentmodels.PaymentTransaction, int64, error) {
+	if f.listErr != nil {
+		return nil, 0, f.listErr
+	}
+	return f.rows, f.total, nil
+}
+
+type fakeMethods struct {
+	methods []paymentmodels.PaymentMethod
+	listErr error
+}
+
+func (f fakeMethods) UpsertPaymentMethod(context.Context, paymentmodels.PaymentMethod) error {
+	return nil
+}
+
+func (f fakeMethods) GetPaymentMethod(context.Context, string, string) (paymentmodels.PaymentMethod, error) {
+	return paymentmodels.PaymentMethod{}, models.ErrNotFound
+}
+
+func (f fakeMethods) ListPaymentMethodsForUser(context.Context, uuid.UUID, string) ([]paymentmodels.PaymentMethod, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	return f.methods, nil
+}
+
+func newReadsClient(t *testing.T, lister fakeSubscriptionLister, txns fakeTransactions, methods fakeMethods, paddleFake *fakeMutationPaddle) paymentsconnect.PaymentServiceClient {
+	t.Helper()
+	svc := paymentsvc.NewPaymentService(paymentsvc.Dependencies{Tx: fakeTx{}, Events: nil, Subscriptions: lister, Transactions: txns, Methods: methods, Addresses: fakeAddresses{addresses: map[string]paymentmodels.PaymentAddress{
+		"production|add_1": {Environment: "production", AddressID: "add_1", CustomerID: "ctm_1", CountryCode: "DE", City: sql.NullString{String: "Berlin", Valid: true}},
+	}}, Paddle: paddleFake, Cache: fakeInvalidator{}, SubscriptionCache: nil, Telemetry: observability.NullTelemetry{}, Environment: "production"})
+	handler := paymenthandlers.NewPayment(paymenthandlers.Dependencies{Payments: svc})
+	interceptors := connect.WithInterceptors(
+		auth.NewAPIKeyInterceptor(mutationAPIKey, observability.NullTelemetry{}),
+		auth.NewUserAuthInterceptor(mutationSessions{}, observability.NullTelemetry{}),
+	)
+	path, h := paymentsconnect.NewPaymentServiceHandler(handler, interceptors)
+	mux := http.NewServeMux()
+	mux.Handle(path, h)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return paymentsconnect.NewPaymentServiceClient(srv.Client(), srv.URL)
+}
+
+func TestPaymentReadHandlers(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	expiresAt := now.Add(time.Hour)
+
+	sub := mutationSub("active", "", now)
+	sub.AddressID = sql.NullString{String: "add_1", Valid: true}
+	sub.CustomerID = sql.NullString{String: "ctm_1", Valid: true}
+
+	txn := paymentmodels.PaymentTransaction{
+		Environment: "production", TransactionID: "txn_1", UserID: &mutationUserID,
+		SubscriptionID: sql.NullString{String: "sub_1", Valid: true},
+		Status:         "completed", CurrencyCode: "USD", TotalMinor: 1000,
+		InvoiceNumber: sql.NullString{String: "INV-1", Valid: true},
+		BilledAt:      sql.NullTime{Time: now, Valid: true},
+	}
+	draft := paymentmodels.PaymentTransaction{
+		Environment: "production", TransactionID: "txn_draft", UserID: &mutationUserID,
+		Status: "draft", CurrencyCode: "USD", TotalMinor: 1000,
+	}
+	method := paymentmodels.PaymentMethod{
+		Environment: "production", PaymentMethodID: "paymtd_1", CustomerID: "ctm_1",
+		Type: "card", Brand: sql.NullString{String: "visa", Valid: true},
+		Last4: sql.NullString{String: "4242", Valid: true}, ExpiryMonth: 12, ExpiryYear: 2030,
+	}
+	paddleFake := &fakeMutationPaddle{invoice: paddle.InvoiceURL{URL: "https://example.test/invoice.pdf", ExpiresAt: expiresAt}}
+	client := newReadsClient(t,
+		fakeSubscriptionLister{subs: []paymentmodels.PaymentSubscription{sub}},
+		fakeTransactions{rows: []paymentmodels.PaymentTransaction{txn}, total: 1, byID: map[string]paymentmodels.PaymentTransaction{
+			"production|txn_1": txn, "production|txn_draft": draft,
+		}},
+		fakeMethods{methods: []paymentmodels.PaymentMethod{method}},
+		paddleFake)
+
+	subResp, err := client.GetSubscription(ctx, mutationRequest(&paymentsv1.GetSubscriptionRequest{}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("GetSubscription: %v", err)
+	}
+	gotSub := subResp.Msg.GetSubscription()
+	if gotSub.GetId() != "sub_1" || gotSub.GetStatus() != "active" || gotSub.GetAddress().GetCountryCode() != "DE" || gotSub.GetAddress().GetCity() != "Berlin" {
+		t.Fatalf("subscription = %+v, want sub_1 active with Berlin address", gotSub)
+	}
+
+	listResp, err := client.ListTransactions(ctx, mutationRequest(&paymentsv1.ListTransactionsRequest{
+		Environment: "production", Statuses: []string{"completed"}, InvoiceContains: "INV",
+		BilledFrom: timestamppb.New(now.Add(-time.Hour)), BilledTo: timestamppb.New(now.Add(time.Hour)),
+		Offset: 0, PageSize: 10,
+	}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("ListTransactions: %v", err)
+	}
+	if listResp.Msg.GetTotalCount() != 1 || len(listResp.Msg.GetTransactions()) != 1 ||
+		listResp.Msg.GetTransactions()[0].GetId() != "txn_1" || !listResp.Msg.GetTransactions()[0].GetInvoiceAvailable() ||
+		listResp.Msg.GetPageSize() != 10 {
+		t.Fatalf("transactions = %+v, want one available txn_1", listResp.Msg)
+	}
+
+	methodsResp, err := client.ListPaymentMethods(ctx, mutationRequest(&paymentsv1.ListPaymentMethodsRequest{Environment: "production"}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("ListPaymentMethods: %v", err)
+	}
+	if len(methodsResp.Msg.GetPaymentMethods()) != 1 || methodsResp.Msg.GetPaymentMethods()[0].GetBrand() != "visa" || methodsResp.Msg.GetPaymentMethods()[0].GetLast4() != "4242" {
+		t.Fatalf("methods = %+v, want visa paymtd_1", methodsResp.Msg.GetPaymentMethods())
+	}
+
+	invoiceResp, err := client.GetTransactionInvoiceURL(ctx, mutationRequest(&paymentsv1.GetTransactionInvoiceURLRequest{TransactionId: "txn_1", Environment: "production"}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("GetTransactionInvoiceURL: %v", err)
+	}
+	if invoiceResp.Msg.GetUrl() != "https://example.test/invoice.pdf" || !invoiceResp.Msg.GetExpiresAt().AsTime().Equal(expiresAt) {
+		t.Fatalf("invoice = %+v, want example url expiring %v", invoiceResp.Msg, expiresAt)
+	}
+
+	if _, err := client.GetTransactionInvoiceURL(ctx, mutationRequest(&paymentsv1.GetTransactionInvoiceURLRequest{TransactionId: "txn_draft", Environment: "production"}, mutationSessionID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("draft invoice error = %v, want failed_precondition", err)
+	}
+	if _, err := client.GetTransactionInvoiceURL(ctx, mutationRequest(&paymentsv1.GetTransactionInvoiceURLRequest{TransactionId: "txn_missing", Environment: "production"}, mutationSessionID)); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("missing invoice error = %v, want not_found", err)
+	}
+	if _, err := client.ListTransactions(ctx, mutationRequest(&paymentsv1.ListTransactionsRequest{Environment: "moon"}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("bad env list error = %v, want invalid_argument", err)
+	}
+	if _, err := client.ListPaymentMethods(ctx, mutationRequest(&paymentsv1.ListPaymentMethodsRequest{Environment: "moon"}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("bad env methods error = %v, want invalid_argument", err)
+	}
+	if _, err := client.GetSubscription(ctx, mutationRequest(&paymentsv1.GetSubscriptionRequest{}, uuid.Nil)); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("missing session error = %v, want unauthenticated", err)
+	}
+}
+
+func TestPaymentReadHandlerErrorBranches(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	boom := errors.New("store down")
+
+	errClient := newReadsClient(t,
+		fakeSubscriptionLister{err: boom},
+		fakeTransactions{listErr: boom},
+		fakeMethods{listErr: boom},
+		&fakeMutationPaddle{})
+	if _, err := errClient.GetSubscription(ctx, mutationRequest(&paymentsv1.GetSubscriptionRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInternal {
+		t.Fatalf("GetSubscription error = %v, want internal", err)
+	}
+	if _, err := errClient.ListTransactions(ctx, mutationRequest(&paymentsv1.ListTransactionsRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInternal {
+		t.Fatalf("ListTransactions error = %v, want internal", err)
+	}
+	if _, err := errClient.ListPaymentMethods(ctx, mutationRequest(&paymentsv1.ListPaymentMethodsRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInternal {
+		t.Fatalf("ListPaymentMethods error = %v, want internal", err)
+	}
+
+	emptyClient := newReadsClient(t,
+		fakeSubscriptionLister{},
+		fakeTransactions{},
+		fakeMethods{},
+		&fakeMutationPaddle{})
+	resp, err := emptyClient.GetSubscription(ctx, mutationRequest(&paymentsv1.GetSubscriptionRequest{}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("GetSubscription empty: %v", err)
+	}
+	if resp.Msg.GetSubscription() != nil {
+		t.Fatalf("subscription = %+v, want nil for no subscriptions", resp.Msg.GetSubscription())
+	}
+
+	failingPaddle := &fakeMutationPaddle{invoiceErr: models.ErrUnavailable}
+	txn := paymentmodels.PaymentTransaction{
+		Environment: "production", TransactionID: "txn_1", UserID: &mutationUserID,
+		Status: "completed", CurrencyCode: "USD", TotalMinor: 1000,
+		InvoiceNumber: sql.NullString{String: "INV-1", Valid: true},
+	}
+	invoiceClient := newReadsClient(t,
+		fakeSubscriptionLister{subs: []paymentmodels.PaymentSubscription{mutationSub("active", "", now)}},
+		fakeTransactions{byID: map[string]paymentmodels.PaymentTransaction{"production|txn_1": txn}},
+		fakeMethods{},
+		failingPaddle)
+	if _, err := invoiceClient.GetTransactionInvoiceURL(ctx, mutationRequest(&paymentsv1.GetTransactionInvoiceURLRequest{TransactionId: "txn_1", Environment: "production"}, mutationSessionID)); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("paddle-down invoice error = %v, want unavailable", err)
+	}
+}
+
+func TestPaymentHandlerNilService(t *testing.T) {
+	handler := paymenthandlers.NewPayment(paymenthandlers.Dependencies{Payments: nil})
+	ctx := context.Background()
+
+	calls := []struct {
+		name string
+		call func() error
+	}{
+		{"GetSubscription", func() error {
+			_, err := handler.GetSubscription(ctx, connect.NewRequest(&paymentsv1.GetSubscriptionRequest{}))
+			return err
+		}},
+		{"ListTransactions", func() error {
+			_, err := handler.ListTransactions(ctx, connect.NewRequest(&paymentsv1.ListTransactionsRequest{}))
+			return err
+		}},
+		{"ListPaymentMethods", func() error {
+			_, err := handler.ListPaymentMethods(ctx, connect.NewRequest(&paymentsv1.ListPaymentMethodsRequest{}))
+			return err
+		}},
+		{"GetTransactionInvoiceURL", func() error {
+			_, err := handler.GetTransactionInvoiceURL(ctx, connect.NewRequest(&paymentsv1.GetTransactionInvoiceURLRequest{}))
+			return err
+		}},
+		{"GetUpdatePaymentMethodTransaction", func() error {
+			_, err := handler.GetUpdatePaymentMethodTransaction(ctx, connect.NewRequest(&paymentsv1.GetUpdatePaymentMethodTransactionRequest{}))
+			return err
+		}},
+		{"CancelSubscription", func() error {
+			_, err := handler.CancelSubscription(ctx, connect.NewRequest(&paymentsv1.CancelSubscriptionRequest{}))
+			return err
+		}},
+		{"PauseSubscription", func() error {
+			_, err := handler.PauseSubscription(ctx, connect.NewRequest(&paymentsv1.PauseSubscriptionRequest{}))
+			return err
+		}},
+		{"ResumeSubscription", func() error {
+			_, err := handler.ResumeSubscription(ctx, connect.NewRequest(&paymentsv1.ResumeSubscriptionRequest{}))
+			return err
+		}},
+		{"RemoveScheduledChange", func() error {
+			_, err := handler.RemoveScheduledChange(ctx, connect.NewRequest(&paymentsv1.RemoveScheduledChangeRequest{}))
+			return err
+		}},
+		{"UpdatePaymentAddress", func() error {
+			_, err := handler.UpdatePaymentAddress(ctx, connect.NewRequest(&paymentsv1.UpdatePaymentAddressRequest{}))
+			return err
+		}},
+	}
+	for _, tc := range calls {
+		if err := tc.call(); connect.CodeOf(err) != connect.CodeUnimplemented {
+			t.Fatalf("%s error = %v, want unimplemented", tc.name, err)
+		}
+	}
+}
+
+func TestPaymentHandlerMissingUserContext(t *testing.T) {
+	svc := paymentsvc.NewPaymentService(paymentsvc.Dependencies{Subscriptions: fakeSubscriptionLister{}, Telemetry: observability.NullTelemetry{}, Environment: "production"})
+	handler := paymenthandlers.NewPayment(paymenthandlers.Dependencies{Payments: svc})
+	ctx := context.Background()
+
+	if _, err := handler.GetSubscription(ctx, connect.NewRequest(&paymentsv1.GetSubscriptionRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("GetSubscription error = %v, want unauthenticated", err)
+	}
+	if _, err := handler.ListTransactions(ctx, connect.NewRequest(&paymentsv1.ListTransactionsRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("ListTransactions error = %v, want unauthenticated", err)
+	}
+	if _, err := handler.ListPaymentMethods(ctx, connect.NewRequest(&paymentsv1.ListPaymentMethodsRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("ListPaymentMethods error = %v, want unauthenticated", err)
+	}
+	if _, err := handler.GetTransactionInvoiceURL(ctx, connect.NewRequest(&paymentsv1.GetTransactionInvoiceURLRequest{TransactionId: "txn_1"})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("GetTransactionInvoiceURL error = %v, want unauthenticated", err)
+	}
+	if _, err := handler.GetUpdatePaymentMethodTransaction(ctx, connect.NewRequest(&paymentsv1.GetUpdatePaymentMethodTransactionRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("GetUpdatePaymentMethodTransaction error = %v, want unauthenticated", err)
+	}
+	if _, err := handler.CancelSubscription(ctx, connect.NewRequest(&paymentsv1.CancelSubscriptionRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("CancelSubscription error = %v, want unauthenticated", err)
+	}
+	if _, err := handler.PauseSubscription(ctx, connect.NewRequest(&paymentsv1.PauseSubscriptionRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("PauseSubscription error = %v, want unauthenticated", err)
+	}
+	if _, err := handler.ResumeSubscription(ctx, connect.NewRequest(&paymentsv1.ResumeSubscriptionRequest{
+		EffectiveFrom: &paymentsv1.ResumeSubscriptionRequest_Immediately{Immediately: &emptypb.Empty{}},
+	})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("ResumeSubscription error = %v, want unauthenticated", err)
+	}
+	if _, err := handler.RemoveScheduledChange(ctx, connect.NewRequest(&paymentsv1.RemoveScheduledChangeRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("RemoveScheduledChange error = %v, want unauthenticated", err)
+	}
+	if _, err := handler.UpdatePaymentAddress(ctx, connect.NewRequest(&paymentsv1.UpdatePaymentAddressRequest{CountryCode: "DE"})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("UpdatePaymentAddress error = %v, want unauthenticated", err)
+	}
+}
+
+func TestPaymentMutationHandlerBranches(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	pausedFake := &fakeMutationPaddle{subscription: paddle.Subscription{Status: "active"}}
+	pausedClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("paused", "", now)}, pausedFake)
+	resp, err := pausedClient.ResumeSubscription(ctx, mutationRequest(&paymentsv1.ResumeSubscriptionRequest{
+		EffectiveFrom: &paymentsv1.ResumeSubscriptionRequest_Immediately{Immediately: &emptypb.Empty{}},
+	}, mutationSessionID))
+	if err != nil {
+		t.Fatalf("ResumeSubscription immediate: %v", err)
+	}
+	if resp.Msg.GetSubscription().GetStatus() != "active" || pausedFake.resumeEffective != paddle.EffectiveImmediately {
+		t.Fatalf("resume = %+v effective %q, want active immediately", resp.Msg.GetSubscription(), pausedFake.resumeEffective)
+	}
+
+	at := now.Add(24 * time.Hour)
+	atFake := &fakeMutationPaddle{subscription: paddle.Subscription{Status: "active"}}
+	atClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("paused", "", now)}, atFake)
+	if _, err := atClient.ResumeSubscription(ctx, mutationRequest(&paymentsv1.ResumeSubscriptionRequest{
+		EffectiveFrom: &paymentsv1.ResumeSubscriptionRequest_At{At: timestamppb.New(at)},
+	}, mutationSessionID)); err != nil {
+		t.Fatalf("ResumeSubscription at: %v", err)
+	}
+	if atFake.resumeEffective != at.Format(time.RFC3339) {
+		t.Fatalf("resume effective = %q, want %q", atFake.resumeEffective, at.Format(time.RFC3339))
+	}
+
+	if _, err := atClient.ResumeSubscription(ctx, mutationRequest(&paymentsv1.ResumeSubscriptionRequest{
+		EffectiveFrom: &paymentsv1.ResumeSubscriptionRequest_At{},
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("resume nil-at error = %v, want invalid_argument", err)
+	}
+	if _, err := atClient.ResumeSubscription(ctx, mutationRequest(&paymentsv1.ResumeSubscriptionRequest{
+		OnResume:      paymentsv1.OnResume(99),
+		EffectiveFrom: &paymentsv1.ResumeSubscriptionRequest_Immediately{Immediately: &emptypb.Empty{}},
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("resume bad on-resume error = %v, want invalid_argument", err)
+	}
+	if _, err := atClient.ResumeSubscription(ctx, mutationRequest(&paymentsv1.ResumeSubscriptionRequest{
+		OnResume:      paymentsv1.OnResume_ON_RESUME_CONTINUE_EXISTING_BILLING_PERIOD,
+		EffectiveFrom: &paymentsv1.ResumeSubscriptionRequest_At{At: timestamppb.New(now.Add(30 * 24 * time.Hour))},
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("resume past period end error = %v, want invalid_argument", err)
+	}
+	if _, err := atClient.PauseSubscription(ctx, mutationRequest(&paymentsv1.PauseSubscriptionRequest{
+		EffectiveFrom: paymentsv1.SubscriptionEffectiveFrom(99),
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("pause bad effective-from error = %v, want invalid_argument", err)
+	}
+	if _, err := atClient.PauseSubscription(ctx, mutationRequest(&paymentsv1.PauseSubscriptionRequest{
+		ResumeAt: timestamppb.New(now.Add(-time.Hour)),
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("pause past resume-at error = %v, want invalid_argument", err)
+	}
+
+	downFake := &fakeMutationPaddle{err: models.ErrUnavailable}
+	downClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "", now)}, downFake)
+	if _, err := downClient.CancelSubscription(ctx, mutationRequest(&paymentsv1.CancelSubscriptionRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("cancel paddle-down error = %v, want unavailable", err)
+	}
+
+	conflictFake := &fakeMutationPaddle{err: models.ErrConflict}
+	conflictClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "", now)}, conflictFake)
+	if _, err := conflictClient.CancelSubscription(ctx, mutationRequest(&paymentsv1.CancelSubscriptionRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("cancel paddle-conflict error = %v, want failed_precondition", err)
+	}
+
+	plainFake := &fakeMutationPaddle{subscription: paddle.Subscription{Status: "active"}}
+	plainClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "", now)}, plainFake)
+	if _, err := plainClient.RemoveScheduledChange(ctx, mutationRequest(&paymentsv1.RemoveScheduledChangeRequest{}, mutationSessionID)); err != nil {
+		t.Fatalf("RemoveScheduledChange without scheduled: %v", err)
+	}
+	if len(plainFake.calls) != 0 {
+		t.Fatalf("paddle calls = %v, want none when nothing scheduled", plainFake.calls)
+	}
+	if _, err := plainClient.UpdatePaymentAddress(ctx, mutationRequest(&paymentsv1.UpdatePaymentAddressRequest{CountryCode: "DEU"}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("bad country error = %v, want invalid_argument", err)
+	}
+	if _, err := plainClient.UpdatePaymentAddress(ctx, mutationRequest(&paymentsv1.UpdatePaymentAddressRequest{CountryCode: "DE"}, mutationSessionID)); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("missing address error = %v, want not_found", err)
+	}
+
+	if _, err := plainClient.PauseSubscription(ctx, mutationRequest(&paymentsv1.PauseSubscriptionRequest{
+		OnResume: paymentsv1.OnResume(99),
+	}, mutationSessionID)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("pause bad on-resume error = %v, want invalid_argument", err)
+	}
+
+	if _, err := plainClient.CancelSubscription(ctx, mutationRequest(&paymentsv1.CancelSubscriptionRequest{
+		EffectiveFrom: paymentsv1.SubscriptionEffectiveFrom_SUBSCRIPTION_EFFECTIVE_FROM_IMMEDIATELY,
+	}, mutationSessionID)); err != nil {
+		t.Fatalf("CancelSubscription immediately: %v", err)
+	}
+	if plainFake.cancelEffective != paddle.EffectiveImmediately {
+		t.Fatalf("cancel effective = %q, want %q", plainFake.cancelEffective, paddle.EffectiveImmediately)
+	}
+
+	removeErrFake := &fakeMutationPaddle{err: models.ErrUnavailable}
+	removeErrClient := newMutationClient(t, []paymentmodels.PaymentSubscription{mutationSub("active", "pause", now)}, removeErrFake)
+	if _, err := removeErrClient.RemoveScheduledChange(ctx, mutationRequest(&paymentsv1.RemoveScheduledChangeRequest{}, mutationSessionID)); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("remove paddle-down error = %v, want unavailable", err)
 	}
 }

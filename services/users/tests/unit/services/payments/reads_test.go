@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/models"
@@ -360,5 +362,180 @@ func TestEntitledPredicate(t *testing.T) {
 				t.Fatalf("Entitled = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestNormalizeTransactionFilterBranches(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newService(repo, &fakeInvalidator{})
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	repo.transactions["production|txn_done"] = paymentmodels.PaymentTransaction{
+		Environment: "production", TransactionID: "txn_done", UserID: &userID,
+		Status: "completed", CurrencyCode: "USD", TotalMinor: 1000,
+		InvoiceNumber: sql.NullString{String: "INV-1", Valid: true},
+		BilledAt:      sql.NullTime{Time: now, Valid: true},
+	}
+
+	if _, _, _, _, err := svc.ListTransactions(ctx, userID, paymentmodels.TransactionFilter{
+		BilledFrom: sql.NullTime{Time: now, Valid: true},
+		BilledTo:   sql.NullTime{Time: now, Valid: true},
+	}); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("equal billed range error = %v, want ErrInvalidInput", err)
+	}
+	if _, _, _, _, err := svc.ListTransactions(ctx, userID, paymentmodels.TransactionFilter{
+		InvoiceContains: strings.Repeat("a", 101),
+	}); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("long invoice filter error = %v, want ErrInvalidInput", err)
+	}
+	if _, _, _, _, err := svc.ListTransactions(ctx, userID, paymentmodels.TransactionFilter{
+		Environment: "moon",
+	}); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("bad environment error = %v, want ErrInvalidInput", err)
+	}
+
+	rows, total, _, pageSize, err := svc.ListTransactions(ctx, userID, paymentmodels.TransactionFilter{
+		Statuses: []string{" COMPLETED ", "completed", "billed"},
+		Limit:    500,
+	})
+	if err != nil || total != 1 || len(rows) != 1 || pageSize != 100 {
+		t.Fatalf("normalized list = (%v, %d, page=%d, %v), want 1 row clamped to 100", rows, total, pageSize, err)
+	}
+}
+
+func TestReadRepoErrorBranches(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	boom := errors.New("store down")
+
+	repo := newFakeRepo()
+	repo.listTxnsErr = boom
+	svc := newService(repo, &fakeInvalidator{})
+	if _, _, _, _, err := svc.ListTransactions(ctx, userID, paymentmodels.TransactionFilter{}); !errors.Is(err, boom) {
+		t.Fatalf("list transactions error = %v, want wrapped boom", err)
+	}
+
+	repo = newFakeRepo()
+	repo.listMethodsErr = boom
+	svc = newService(repo, &fakeInvalidator{})
+	if _, err := svc.ListPaymentMethods(ctx, userID, "production"); !errors.Is(err, boom) {
+		t.Fatalf("list methods error = %v, want wrapped boom", err)
+	}
+	if _, err := svc.ListPaymentMethods(ctx, userID, "moon"); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("list methods bad env error = %v, want ErrInvalidInput", err)
+	}
+
+	repo = newFakeRepo()
+	repo.listSubsErr = boom
+	svc = newService(repo, &fakeInvalidator{})
+	if _, err := svc.GetSubscription(ctx, userID); !errors.Is(err, boom) {
+		t.Fatalf("get subscription error = %v, want wrapped boom", err)
+	}
+}
+
+func TestGetSubscriptionMissingAddress(t *testing.T) {
+	repo := newFakeRepo()
+	userID := uuid.New()
+	now := time.Now().UTC()
+	repo.subscriptions["production|sub_1"] = paymentmodels.PaymentSubscription{
+		Environment: "production", SubscriptionID: "sub_1", UserID: userID,
+		Status: "active", AddressID: sql.NullString{String: "add_missing", Valid: true},
+		LastOccurredAt: now,
+	}
+	svc := newService(repo, &fakeInvalidator{})
+	view, err := svc.GetSubscription(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("GetSubscription: %v", err)
+	}
+	if view.Subscription == nil || view.Address != nil {
+		t.Fatalf("view = %+v, want subscription without address", view)
+	}
+}
+
+func TestGetInvoiceURLBranches(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	repo := newFakeRepo()
+	svc := newReadService(repo, fakePaddle{invoiceURL: "https://example.test/invoice.pdf"})
+	if _, err := svc.GetInvoiceURL(ctx, userID, "  ", "production"); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("blank transaction error = %v, want ErrInvalidInput", err)
+	}
+	if _, err := svc.GetInvoiceURL(ctx, userID, "txn_1", "moon"); !errors.Is(err, services.ErrInvalidInput) {
+		t.Fatalf("bad environment error = %v, want ErrInvalidInput", err)
+	}
+
+	repo.transactions["sandbox|txn_sb"] = paymentmodels.PaymentTransaction{
+		Environment: "sandbox", TransactionID: "txn_sb", UserID: &userID,
+		Status: "billed", CurrencyCode: "USD", TotalMinor: 500,
+		InvoiceNumber: sql.NullString{String: "INV-SB", Valid: true},
+		BilledAt:      sql.NullTime{Time: now, Valid: true},
+	}
+	invoice, err := svc.GetInvoiceURL(ctx, userID, "txn_sb", "")
+	if err != nil || invoice.URL == "" {
+		t.Fatalf("sandbox fallback invoice = (%+v, %v), want url", invoice, err)
+	}
+
+	repo.getTxnErr = errors.New("store down")
+	if _, err := svc.GetInvoiceURL(ctx, userID, "txn_sb", "sandbox"); err == nil {
+		t.Fatal("GetInvoiceURL with failing store succeeded, want error")
+	}
+	repo.getTxnErr = nil
+
+	nilPaddleSvc := newService(repo, &fakeInvalidator{})
+	if _, err := nilPaddleSvc.GetInvoiceURL(ctx, userID, "txn_sb", "sandbox"); !errors.Is(err, models.ErrUnavailable) {
+		t.Fatalf("nil paddle invoice error = %v, want ErrUnavailable", err)
+	}
+}
+
+func TestGetInvoiceURLPaddleErrorMapping(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	now := time.Now().UTC()
+
+	newSvc := func(paddleErr error) *paymentsvc.PaymentService {
+		repo := newFakeRepo()
+		repo.transactions["production|txn_1"] = paymentmodels.PaymentTransaction{
+			Environment: "production", TransactionID: "txn_1", UserID: &userID,
+			Status: "completed", CurrencyCode: "USD", TotalMinor: 1000,
+			InvoiceNumber: sql.NullString{String: "INV-1", Valid: true},
+			BilledAt:      sql.NullTime{Time: now, Valid: true},
+		}
+		return newReadService(repo, fakePaddle{err: paddleErr})
+	}
+
+	if _, err := newSvc(models.ErrConflict).GetInvoiceURL(ctx, userID, "txn_1", "production"); !errors.Is(err, paymentsvc.ErrInvoiceUnavailable) {
+		t.Fatalf("conflict invoice error = %v, want ErrInvoiceUnavailable", err)
+	}
+	if _, err := newSvc(models.ErrNotFound).GetInvoiceURL(ctx, userID, "txn_1", "production"); !errors.Is(err, models.ErrNotFound) {
+		t.Fatalf("not-found invoice error = %v, want ErrNotFound", err)
+	}
+	if _, err := newSvc(connect.NewError(connect.CodeUnavailable, errors.New("down"))).GetInvoiceURL(ctx, userID, "txn_1", "production"); !errors.Is(err, models.ErrUnavailable) {
+		t.Fatalf("connect-unavailable invoice error = %v, want ErrUnavailable", err)
+	}
+	if _, err := newSvc(errors.New("boom")).GetInvoiceURL(ctx, userID, "txn_1", "production"); !errors.Is(err, models.ErrUnavailable) {
+		t.Fatalf("generic invoice error = %v, want ErrUnavailable", err)
+	}
+}
+
+func TestInvoiceAvailableBranches(t *testing.T) {
+	cases := []struct {
+		name string
+		txn  paymentmodels.PaymentTransaction
+		want bool
+	}{
+		{"billed with number", paymentmodels.PaymentTransaction{Status: "billed", TotalMinor: 1, InvoiceNumber: sql.NullString{String: "INV-1", Valid: true}}, true},
+		{"zero total", paymentmodels.PaymentTransaction{Status: "completed", TotalMinor: 0, InvoiceNumber: sql.NullString{String: "INV-1", Valid: true}}, false},
+		{"empty number", paymentmodels.PaymentTransaction{Status: "completed", TotalMinor: 1, InvoiceNumber: sql.NullString{String: "", Valid: true}}, false},
+		{"null number", paymentmodels.PaymentTransaction{Status: "completed", TotalMinor: 1}, false},
+		{"draft", paymentmodels.PaymentTransaction{Status: "draft", TotalMinor: 1, InvoiceNumber: sql.NullString{String: "INV-1", Valid: true}}, false},
+	}
+	for _, tc := range cases {
+		if got := paymentsvc.InvoiceAvailable(tc.txn); got != tc.want {
+			t.Fatalf("%s: InvoiceAvailable = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

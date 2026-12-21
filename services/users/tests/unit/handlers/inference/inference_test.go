@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/observability"
+	"go.uber.org/zap"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -104,7 +104,7 @@ func newClient(t *testing.T, downstream *fakeInferenceClient, gate *fakeGate) in
 		serviceGate = gate
 	}
 	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceservice.NewService(inferenceservice.Dependencies{Client: downstream, Gate: serviceGate})})
-	limiter := ratelimit.NewRateLimiter(allowLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), observability.NullTelemetry{})
+	limiter := ratelimit.NewRateLimiter(allowLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, zap.NewNop(), observability.NullTelemetry{})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
 		auth.NewAPIKeyStreamingInterceptor(testAPIKey, observability.NullTelemetry{}),
@@ -235,7 +235,7 @@ func (r *recordingTelemetry) RecordRateLimitRefusal(scope string) {
 func TestStreamingRateLimitRefusal(t *testing.T) {
 	downstream := &fakeInferenceClient{}
 	recorder := &recordingTelemetry{}
-	rateLimiter := ratelimit.NewRateLimiter(denyLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), recorder)
+	rateLimiter := ratelimit.NewRateLimiter(denyLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, zap.NewNop(), recorder)
 	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceservice.NewService(inferenceservice.Dependencies{Client: downstream, Gate: nil})})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
@@ -325,7 +325,7 @@ func TestAnalyzeDocumentStreamError(t *testing.T) {
 func TestStreamingRateLimitIPIdentity(t *testing.T) {
 	downstream := &fakeInferenceClient{}
 	recorder := &recordingTelemetry{}
-	rateLimiter := ratelimit.NewRateLimiter(denyLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), recorder)
+	rateLimiter := ratelimit.NewRateLimiter(denyLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, zap.NewNop(), recorder)
 	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceservice.NewService(inferenceservice.Dependencies{Client: downstream, Gate: nil})})
 	// No session interceptor: identity must fall back to the client IP.
 	interceptors := connect.WithInterceptors(
@@ -369,7 +369,7 @@ func (errLimiter) Consume(context.Context, string, string, int) (cachelimiter.De
 
 func TestUnaryRateLimitFailsOpen(t *testing.T) {
 	downstream := &fakeInferenceClient{}
-	rateLimiter := ratelimit.NewRateLimiter(errLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, slog.Default(), observability.NullTelemetry{})
+	rateLimiter := ratelimit.NewRateLimiter(errLimiter{}, ratelimit.Limits{Read: 100, Write: 100}, zap.NewNop(), observability.NullTelemetry{})
 	handler := inferencehandlers.NewInference(inferencehandlers.Dependencies{Inference: inferenceservice.NewService(inferenceservice.Dependencies{Client: downstream, Gate: nil})})
 	interceptors := connect.WithInterceptors(
 		auth.NewAPIKeyInterceptor(testAPIKey, observability.NullTelemetry{}),
@@ -393,7 +393,7 @@ func TestUnaryRateLimitFailsOpen(t *testing.T) {
 }
 
 func TestRateLimitStreamingPassThroughs(t *testing.T) {
-	streaming := ratelimit.NewRateLimiter(allowLimiter{}, ratelimit.Limits{Read: 10, Write: 10}, slog.New(slog.DiscardHandler), observability.NullTelemetry{}).Streaming()
+	streaming := ratelimit.NewRateLimiter(allowLimiter{}, ratelimit.Limits{Read: 10, Write: 10}, zap.NewNop(), observability.NullTelemetry{}).Streaming()
 
 	clientCalled := false
 	clientNext := connect.StreamingClientFunc(func(context.Context, connect.Spec) connect.StreamingClientConn {

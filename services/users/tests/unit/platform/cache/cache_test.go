@@ -3,6 +3,7 @@ package cache_test
 import (
 	"context"
 	"errors"
+	"go.uber.org/zap"
 	"testing"
 	"time"
 
@@ -66,7 +67,7 @@ func (f *fakeLocker) Release(_ context.Context, _, token string) error {
 func TestExecuteRunsAndReleases(t *testing.T) {
 	locker := &fakeLocker{}
 	ran := false
-	value, err := lock.Execute(context.Background(), locker, "k", lock.NewPolicy(time.Minute), func(context.Context) (string, error) {
+	value, err := lock.Execute(context.Background(), locker, "k", lock.NewPolicy(time.Minute), zap.NewNop(), func(context.Context) (string, error) {
 		ran = true
 		return "done", nil
 	})
@@ -81,7 +82,7 @@ func TestExecuteRunsAndReleases(t *testing.T) {
 func TestExecutePropagatesFnErrorAndReleases(t *testing.T) {
 	locker := &fakeLocker{}
 	boom := errors.New("boom")
-	_, err := lock.Execute(context.Background(), locker, "k", lock.NewPolicy(time.Minute), func(context.Context) (string, error) {
+	_, err := lock.Execute(context.Background(), locker, "k", lock.NewPolicy(time.Minute), zap.NewNop(), func(context.Context) (string, error) {
 		return "", boom
 	})
 	if !errors.Is(err, boom) {
@@ -96,7 +97,7 @@ func TestExecuteContendedRunsWithoutLock(t *testing.T) {
 	locker := &fakeLocker{acquireErr: lock.ErrLockHeld}
 	policy := lock.Policy{TTL: time.Minute, MaxAttempts: 3, BaseDelay: time.Millisecond, MaxDelay: 2 * time.Millisecond}
 	ran := false
-	_, err := lock.Execute(context.Background(), locker, "k", policy, func(context.Context) (string, error) {
+	_, err := lock.Execute(context.Background(), locker, "k", policy, zap.NewNop(), func(context.Context) (string, error) {
 		ran = true
 		return "ran", nil
 	})
@@ -111,7 +112,7 @@ func TestExecuteContendedRunsWithoutLock(t *testing.T) {
 func TestExecuteUnavailableRunsWithoutLock(t *testing.T) {
 	locker := &fakeLocker{acquireErr: errors.New("redis down")}
 	ran := false
-	_, err := lock.Execute(context.Background(), locker, "k", lock.NewPolicy(time.Minute), func(context.Context) (string, error) {
+	_, err := lock.Execute(context.Background(), locker, "k", lock.NewPolicy(time.Minute), zap.NewNop(), func(context.Context) (string, error) {
 		ran = true
 		return "ran", nil
 	})
@@ -124,7 +125,7 @@ func TestExecuteCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	ran := false
-	_, err := lock.Execute(ctx, &fakeLocker{}, "k", lock.NewPolicy(time.Minute), func(context.Context) (string, error) {
+	_, err := lock.Execute(ctx, &fakeLocker{}, "k", lock.NewPolicy(time.Minute), zap.NewNop(), func(context.Context) (string, error) {
 		ran = true
 		return "", nil
 	})
@@ -140,7 +141,7 @@ func (failingReleaseLocker) Release(context.Context, string, string) error {
 }
 
 func TestExecuteReleaseFailureSwallowed(t *testing.T) {
-	value, err := lock.Execute(context.Background(), failingReleaseLocker{fakeLocker: &fakeLocker{}}, "k", lock.NewPolicy(time.Minute), func(context.Context) (string, error) {
+	value, err := lock.Execute(context.Background(), failingReleaseLocker{fakeLocker: &fakeLocker{}}, "k", lock.NewPolicy(time.Minute), zap.NewNop(), func(context.Context) (string, error) {
 		return "ran", nil
 	})
 	if err != nil || value != "ran" {
@@ -154,7 +155,7 @@ func TestExecuteJitterEdgePolicies(t *testing.T) {
 	locker := &fakeLocker{acquireErr: lock.ErrLockHeld}
 	policy := lock.Policy{TTL: time.Minute, MaxAttempts: 2, BaseDelay: 0, MaxDelay: 0}
 	ran := false
-	_, err := lock.Execute(context.Background(), locker, "k", policy, func(context.Context) (string, error) {
+	_, err := lock.Execute(context.Background(), locker, "k", policy, zap.NewNop(), func(context.Context) (string, error) {
 		ran = true
 		return "", nil
 	})
@@ -169,7 +170,7 @@ func TestExecuteCancelDuringBackoff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
 	ran := false
-	_, err := lock.Execute(ctx, locker, "k", policy, func(context.Context) (string, error) {
+	_, err := lock.Execute(ctx, locker, "k", policy, zap.NewNop(), func(context.Context) (string, error) {
 		ran = true
 		return "", nil
 	})
@@ -196,7 +197,7 @@ func TestExecuteRetriesUntilAcquired(t *testing.T) {
 	locker := &flakyLocker{failures: 1}
 	policy := lock.Policy{TTL: time.Minute, MaxAttempts: 5, MaxDelay: 2 * time.Millisecond}
 	ran := false
-	value, err := lock.Execute(context.Background(), locker, "k", policy, func(context.Context) (string, error) {
+	value, err := lock.Execute(context.Background(), locker, "k", policy, zap.NewNop(), func(context.Context) (string, error) {
 		ran = true
 		return "ok", nil
 	})

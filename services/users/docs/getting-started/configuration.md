@@ -66,8 +66,9 @@ Unknown keys are ignored. The credential, the two store endpoints, and the Googl
 | `OTEL_SERVICE_NAME` | resource name on all signals | `users` | falls back to default |
 | `OTEL_SERVICE_VERSION` | resource version | `dev` | falls back to default |
 | `OTEL_TRACE_SAMPLE_RATIO` | trace sample fraction, `(0, 1]` | 1.0 | **boot fails** (NaN rejected) |
+| `LOG_LEVEL` | Zap level for all log sinks: `debug`, `info`, `warn`, or `error` (case-insensitive) | `info` | **boot fails** on any other value |
 
-Fail-fast: `DATABASE_URL`, `REDIS_ENDPOINT`, `API_KEY`, `GOOGLE_CLIENT_ID`, `SESSION_TTL`/`SESSION_MAX_LIFETIME`, `QUERY_TIMEOUT`, `LOCK_TTL`, both rate limits, the downstream pairs, `PADDLE_ENVIRONMENT`, `USAGE_DAILY_LIMIT`, and the OTel gate/ratio. Fallback-to-default: `DRAIN_TIMEOUT`, blank `OTEL_SERVICE_NAME`/`OTEL_SERVICE_VERSION`. An unreachable Redis endpoint does **not** fail the boot — [Cache](../concepts/cache.md).
+Fail-fast: `DATABASE_URL`, `REDIS_ENDPOINT`, `API_KEY`, `GOOGLE_CLIENT_ID`, `SESSION_TTL`/`SESSION_MAX_LIFETIME`, `QUERY_TIMEOUT`, `LOCK_TTL`, both rate limits, the downstream pairs, `PADDLE_ENVIRONMENT`, `USAGE_DAILY_LIMIT`, the OTel gate/ratio, and `LOG_LEVEL`. Fallback-to-default: `DRAIN_TIMEOUT`, blank `OTEL_SERVICE_NAME`/`OTEL_SERVICE_VERSION`. An unreachable Redis endpoint does **not** fail the boot — [Cache](../concepts/cache.md).
 
 ## How a boot resolves
 
