@@ -9,13 +9,14 @@ ENV_FILE := $(if $(wildcard infra/environments/.env),infra/environments/.env,inf
 COMPOSE := docker compose --env-file $(ENV_FILE) -f infra/compose/compose.yml
 PROJECT := detectai-chats
 
-.PHONY: build up down logs ps db-up db-down cache-up cache-down clean help-docker
+.PHONY: build up down stop-all logs ps db-up db-down cache-up cache-down clean help-docker
 
 help-docker:
 	@echo "Docker commands (mk/docker.mk):"
 	@echo "  build      build the Docker image ($(PROJECT))"
 	@echo "  up         db-up + cache-up, then compose up --build -d (the flick rides infra/environments/.env; compose run -e for one-offs)"
 	@echo "  down       compose down; the datastores keep running under their own verbs"
+	@echo "  stop-all   down + cache-down + db-down (volumes stay; mongo data kept)"
 	@echo "  logs       compose logs -f (chats)"
 	@echo "  ps         compose ps"
 	@echo "  db-up      start the local mongo (a running one is left untouched; port lives in iac/infra/docker/mongo/.env)"
@@ -34,6 +35,8 @@ up: db-up cache-up
 
 down:
 	$(COMPOSE) down --remove-orphans
+
+stop-all: down cache-down db-down
 
 logs:
 	$(COMPOSE) logs -f chats

@@ -33,6 +33,7 @@ Main line step by step: [Quick Start](../getting-started/quickstart.md). Secrets
 | `make build` | builds image `detectai-chats` (`PROJECT`) from the service `Dockerfile` |
 | `make up` | `db-up` + `cache-up`, then compose `up --build -d`; env file is `infra/environments/.env` if present else the `.example` |
 | `make down` | compose down; datastores keep running under their own verbs |
+| `make stop-all` | `down` + `cache-down` + `db-down`; volumes stay, Mongo data kept |
 | `make logs` | `compose logs -f chats` |
 | `make ps` | `compose ps` |
 | `make db-up` / `db-down` | local Mongo via `iac/infra/docker/mongo/compose.yml` (env file `.env` else `.env.example` there; port `MONGO_PORT`); running instance left untouched; down keeps the data volume |
