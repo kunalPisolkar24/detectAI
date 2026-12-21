@@ -376,6 +376,44 @@ func TestResolveContracts(t *testing.T) {
 			t.Errorf("OTelVersion = %q, want the explicit version", cfg.OTelVersion)
 		}
 	})
+
+	for level, want := range map[string]string{
+		"debug": "debug",
+		"INFO":  "info",
+		"Warn":  "warn",
+		"error": "error",
+	} {
+		t.Run("LOG_LEVEL "+level+" resolves normalized", func(t *testing.T) {
+			cfg, err := config.Resolve(withkey(map[string]string{"LOG_LEVEL": level}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.LogLevel != want {
+				t.Errorf("LogLevel = %q, want %q", cfg.LogLevel, want)
+			}
+		})
+	}
+
+	t.Run("a missing or blank LOG_LEVEL drops to the default", func(t *testing.T) {
+		for _, plane := range []map[string]string{{}, {"LOG_LEVEL": "   "}} {
+			cfg, err := config.Resolve(withkey(plane))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.LogLevel != "info" {
+				t.Errorf("LogLevel = %q, want the info default", cfg.LogLevel)
+			}
+		}
+	})
+
+	for _, bad := range []string{"verbose", "warning", "0"} {
+		t.Run("LOG_LEVEL "+bad+" fails loud naming the var", func(t *testing.T) {
+			_, err := config.Resolve(withkey(map[string]string{"LOG_LEVEL": bad}))
+			if err == nil || !strings.Contains(err.Error(), "LOG_LEVEL must be one of debug, info, warn, error") {
+				t.Errorf("err = %v, want the LOG_LEVEL failure", err)
+			}
+		})
+	}
 }
 
 func TestLoadEndToEnd(t *testing.T) {

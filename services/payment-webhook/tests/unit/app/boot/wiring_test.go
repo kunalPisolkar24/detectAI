@@ -23,12 +23,15 @@ func TestNewHTTPServer(t *testing.T) {
 }
 
 func TestBootObservabilityWithoutEndpoint(t *testing.T) {
-	obs, err := boot.BootObservability(config.Config{}, "dev")
+	obs, logger, err := boot.BootObservability(config.Config{}, "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := obs.(observability.NullTelemetry); !ok {
 		t.Fatalf("telemetry = %T; want NullTelemetry", obs)
+	}
+	if logger == nil {
+		t.Fatal("logger = nil, want the plain stdout logger on the null boot")
 	}
 }
 

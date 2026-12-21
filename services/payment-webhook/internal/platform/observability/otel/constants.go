@@ -1,5 +1,11 @@
 package otel
 
+const (
+	defaultServiceName    = "payment-webhook"
+	defaultServiceVersion = "dev"
+	defaultSampleRatio    = 1.0
+)
+
 // Instrument names are frozen; a rename is a dashboard/alert migration, not an edit.
 const (
 	InstrumentReceived           = "payment_webhooks_received_total"

@@ -1,15 +1,17 @@
 package boot_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log"
 	"net"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/app/boot"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
@@ -83,7 +85,7 @@ func TestRunReportsServerFailure(t *testing.T) {
 func TestShutdownObservabilityBoundsDrain(t *testing.T) {
 	telemetry := deadlineTelemetry{remaining: make(chan time.Duration, 1)}
 
-	boot.ShutdownObservability(telemetry)
+	boot.ShutdownObservability(telemetry, zap.NewNop())
 
 	remaining := <-telemetry.remaining
 	if remaining <= 0 || remaining > 15*time.Second {
@@ -92,14 +94,14 @@ func TestShutdownObservabilityBoundsDrain(t *testing.T) {
 }
 
 func TestShutdownObservabilityLogsFailure(t *testing.T) {
-	original := log.Writer()
-	var output bytes.Buffer
-	log.SetOutput(&output)
-	t.Cleanup(func() { log.SetOutput(original) })
+	core, logs := observer.New(zapcore.ErrorLevel)
+	boot.ShutdownObservability(failingTelemetry{}, zap.New(core))
 
-	boot.ShutdownObservability(failingTelemetry{})
-
-	if !strings.Contains(output.String(), "observability drain incomplete: boom") {
-		t.Fatalf("unexpected log output: %q", output.String())
+	entries := logs.All()
+	if len(entries) != 1 || entries[0].Message != "observability drain incomplete" {
+		t.Fatalf("log entries = %v, want one drain-incomplete error", entries)
+	}
+	if got := entries[0].ContextMap()["error"]; got != "boom" {
+		t.Errorf("logged error = %v, want boom", got)
 	}
 }

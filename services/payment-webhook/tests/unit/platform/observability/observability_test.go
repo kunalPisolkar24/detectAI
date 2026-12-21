@@ -6,7 +6,6 @@ import (
 	"context"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability/otel"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -16,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	tracev1 "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	commonv1 "go.opentelemetry.io/proto/otlp/common/v1"
+	"go.uber.org/zap"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
@@ -100,16 +100,20 @@ func otelConfig(cfg config.Config) otel.Config {
 		ServiceName:    cfg.OTelName,
 		ServiceVersion: cfg.OTelVersion,
 		SampleRatio:    cfg.OTelSampleRatio,
+		Level:          cfg.LogLevel,
 	}
 }
 
 func TestBootWithoutEndpointBuildsTheNullBoot(t *testing.T) {
-	tel, err := otel.Boot(otelConfig(resolvePlane(t, nil)), "dev")
+	tel, logger, err := otel.Boot(otelConfig(resolvePlane(t, nil)), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := tel.(observability.NullTelemetry); !ok {
 		t.Fatalf("Boot = %T, want NullTelemetry for the blank endpoint", tel)
+	}
+	if logger == nil {
+		t.Fatal("Boot logger = nil, want the plain stdout logger on the null boot")
 	}
 	engine := gin.New()
 	before := len(engine.Handlers)
@@ -131,7 +135,7 @@ func TestWiredBootPushesAllThreeSignals(t *testing.T) {
 		"OTEL_SERVICE_NAME":           "payment-webhook-test",
 		"OTEL_SERVICE_VERSION":        "1.2.3",
 	})
-	tel, err := otel.Boot(otelConfig(cfg), "prod")
+	tel, logger, err := otel.Boot(otelConfig(cfg), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +169,7 @@ func TestWiredBootPushesAllThreeSignals(t *testing.T) {
 	tel.RecordEnvelopeRejection("data_source")
 	tel.RecordEnvelopeAdvisory(observability.AdvisoryNotificationID)
 	tel.RecordPublish("payment.order.created", observability.PublishSuccess, 12*time.Millisecond)
-	slog.Info("the tee must carry this record to OTLP and stdout")
+	logger.With(zap.String("scope", "tee")).Info("the tee must carry this record to OTLP and stdout", zap.String("key", "value"))
 
 	drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -197,7 +201,7 @@ func TestWiredBootFallsBackToTheDevVersion(t *testing.T) {
 		"OTEL_EXPORTER_OTLP_ENDPOINT": receiver.endpoint,
 		"NEW_RELIC_LICENSE_KEY":       "unit-test-license-key-16",
 	})
-	tel, err := otel.Boot(otelConfig(cfg), "dev")
+	tel, _, err := otel.Boot(otelConfig(cfg), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}

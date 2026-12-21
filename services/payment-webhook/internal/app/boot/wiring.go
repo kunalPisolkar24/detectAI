@@ -8,6 +8,7 @@ import (
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
@@ -24,18 +25,19 @@ func NewPublisher(cfg config.Config) (*queue.Service, error) {
 	return queue.NewService(queue.NewSQSAdapter(sqs.NewFromConfig(awsCfg), cfg.QueueURL), cfg.PublishBudget), nil
 }
 
-func BootObservability(cfg config.Config, flick string) (observability.Telemetry, error) {
-	obs, err := otel.Boot(otel.Config{
+func BootObservability(cfg config.Config, flick string) (observability.Telemetry, *zap.Logger, error) {
+	obs, logger, err := otel.Boot(otel.Config{
 		Endpoint:       cfg.OTelEndpoint,
 		LicenseKey:     cfg.NewRelicKey,
 		ServiceName:    cfg.OTelName,
 		ServiceVersion: cfg.OTelVersion,
 		SampleRatio:    cfg.OTelSampleRatio,
+		Level:          cfg.LogLevel,
 	}, flick)
 	if err != nil {
-		return nil, fmt.Errorf("boot: observability: %w", err)
+		return nil, nil, fmt.Errorf("boot: observability: %w", err)
 	}
-	return obs, nil
+	return obs, logger, nil
 }
 
 func NewHTTPServer(cfg config.Config, handler http.Handler) *http.Server {

@@ -4,7 +4,8 @@ package boot
 import (
 	"context"
 	"fmt"
-	"log"
+
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
@@ -17,6 +18,8 @@ func Run() error {
 	if err != nil {
 		return fmt.Errorf("boot: deployment flick: %w", err)
 	}
+	early := observability.NewLogger("info", "", "", flick, nil, nil)
+	zap.ReplaceGlobals(early)
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("boot: load config: %w", err)
@@ -26,27 +29,31 @@ func Run() error {
 	if err != nil {
 		return err
 	}
-	obs, err := BootObservability(cfg, flick)
+	obs, logger, err := BootObservability(cfg, flick)
 	if err != nil {
 		return err
 	}
-	defer ShutdownObservability(obs)
+	defer ShutdownObservability(obs, early)
 
 	srv := NewHTTPServer(cfg, router.New(router.Dependencies{
 		Config:    cfg,
 		Publisher: publisher,
 		Telemetry: obs,
+		Logger:    logger,
 	}))
-	if err := server.Run(srv, cfg.DrainTimeout); err != nil {
+	if err := server.Run(srv, cfg.DrainTimeout, early); err != nil {
 		return fmt.Errorf("server exited: %w", err)
 	}
 	return nil
 }
 
-func ShutdownObservability(obs observability.Telemetry) {
+func ShutdownObservability(obs observability.Telemetry, logger *zap.Logger) {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), telemetryBudget)
 	defer cancel()
 	if err := obs.Shutdown(ctx); err != nil {
-		log.Printf("observability drain incomplete: %v", err)
+		logger.Error("observability drain incomplete", zap.Error(err))
 	}
 }

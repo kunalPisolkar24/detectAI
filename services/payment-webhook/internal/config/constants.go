@@ -12,4 +12,5 @@ const (
 	defaultOTelName    = "payment-webhook"
 	defaultOTelVersion = "dev"
 	defaultSampleRatio = 1.0
+	defaultLogLevel    = "info"
 )

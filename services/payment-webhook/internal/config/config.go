@@ -22,6 +22,7 @@ type Config struct {
 	OTelName        string
 	OTelVersion     string
 	OTelSampleRatio float64
+	LogLevel        string
 }
 
 // Resolve reads one plane source: numeric bounds fail closed, PORT, the
@@ -35,6 +36,7 @@ func Resolve(source Source) (Config, error) {
 		OTelName:        defaultOTelName,
 		OTelVersion:     defaultOTelVersion,
 		OTelSampleRatio: defaultSampleRatio,
+		LogLevel:        defaultLogLevel,
 	}
 	if raw, ok := source.Get("PORT"); ok {
 		port, err := strconv.Atoi(strings.TrimSpace(raw))
@@ -79,7 +81,27 @@ func Resolve(source Source) (Config, error) {
 	if err := resolveObservability(source, &cfg); err != nil {
 		return Config{}, err
 	}
+	if err := resolveLogging(source, &cfg); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func resolveLogging(source Source, cfg *Config) error {
+	raw, ok := source.Get("LOG_LEVEL")
+	if !ok {
+		return nil
+	}
+	level := strings.ToLower(strings.TrimSpace(raw))
+	if level == "" {
+		return nil
+	}
+	switch level {
+	case "debug", "info", "warn", "error":
+		cfg.LogLevel = level
+		return nil
+	}
+	return fmt.Errorf("config: LOG_LEVEL must be one of debug, info, warn, error; got %q", raw)
 }
 
 // resolveObservability reads the NFR-5 keys; a set endpoint demands the license key at the credential floor.

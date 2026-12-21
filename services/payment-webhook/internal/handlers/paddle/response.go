@@ -3,12 +3,12 @@ package paddle
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
@@ -20,12 +20,12 @@ func (h *Handler) respondReadError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, validator.ErrBodyTooLarge):
 		h.telemetry.RecordBodyError(observability.ReasonTooLarge)
-		slog.Warn("paddle webhook body beyond the read bound")
+		observability.FromContext(c.Request.Context(), h.logger).Warn("paddle webhook body beyond the read bound")
 		c.JSON(http.StatusRequestEntityTooLarge,
 			gin.H{"error": fmt.Sprintf(msgBodyTooLarge, h.maxBody)})
 	case errors.Is(err, validator.ErrBodyMalformed):
 		h.telemetry.RecordBodyError(observability.ReasonUnreadable)
-		slog.Warn("paddle webhook body unreadable")
+		observability.FromContext(c.Request.Context(), h.logger).Warn("paddle webhook body unreadable")
 		c.JSON(http.StatusBadRequest, gin.H{"error": msgBodyUnreadable})
 	}
 }
@@ -39,7 +39,7 @@ func (h *Handler) publishResponse(c *gin.Context, err error) {
 		c.Header("Retry-After", strconv.Itoa(int(math.Ceil(h.publish.Budget().Seconds()))))
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": msgQueueUnavailable, "retryable": true})
 	default:
-		slog.Error("payment event enqueue failed", "error", err.Error())
+		observability.FromContext(c.Request.Context(), h.logger).Error("payment event enqueue failed", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUnexpectedError})
 	}
 }

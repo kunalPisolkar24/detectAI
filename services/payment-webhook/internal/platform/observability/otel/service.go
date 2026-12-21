@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"os"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/gin-gonic/gin"
 	otelgin "go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
@@ -24,6 +24,7 @@ type TelemetryService struct {
 	traces      *adapters.TracesAdapter
 	metrics     *adapters.MetricsAdapter
 	logs        *adapters.LogsAdapter
+	plainLogger *zap.Logger
 
 	tracer             oteltrace.Tracer
 	received           otelmetric.Int64Counter
@@ -38,12 +39,12 @@ type TelemetryService struct {
 
 var _ observability.Telemetry = (*TelemetryService)(nil)
 
-func newTelemetryService(serviceName string, traces *adapters.TracesAdapter, metrics *adapters.MetricsAdapter, logs *adapters.LogsAdapter) (*TelemetryService, error) {
+func newTelemetryService(serviceName string, traces *adapters.TracesAdapter, metrics *adapters.MetricsAdapter, logs *adapters.LogsAdapter, plainLogger *zap.Logger) (*TelemetryService, error) {
 	meter, err := metrics.Meter()
 	if err != nil {
 		return nil, err
 	}
-	s := &TelemetryService{serviceName: serviceName, traces: traces, metrics: metrics, logs: logs}
+	s := &TelemetryService{serviceName: serviceName, traces: traces, metrics: metrics, logs: logs, plainLogger: plainLogger}
 	counters := map[string]*otelmetric.Int64Counter{
 		InstrumentReceived:           &s.received,
 		InstrumentPublished:          &s.published,
@@ -112,10 +113,12 @@ func (s *TelemetryService) RecordPublish(eventType string, status PublishStatus,
 	s.enqueueDuration.Record(context.Background(), duration.Seconds(), labels)
 }
 
-// Shutdown drains each adapter and restores the plain stdout handler without failing the process.
+// Shutdown drains each adapter and restores the plain stdout logger without failing the process.
 func (s *TelemetryService) Shutdown(ctx context.Context) error {
 	err := errors.Join(s.traces.Shutdown(ctx), s.metrics.Shutdown(ctx), s.logs.Shutdown(ctx))
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
+	if s.plainLogger != nil {
+		zap.ReplaceGlobals(s.plainLogger)
+	}
 	return err
 }
 

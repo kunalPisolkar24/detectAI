@@ -46,6 +46,7 @@ Process env never reaches this plane (except bootstrap vars below). A key presen
 | `OTEL_SERVICE_NAME` | resource `service.name` | `payment-webhook` | blank → default |
 | `OTEL_SERVICE_VERSION` | resource `service.version` | `dev` | blank → default |
 | `OTEL_TRACE_SAMPLE_RATIO` | trace sampling, (0, 1] | 1.0 | **boot fails** (NaN included) |
+| `LOG_LEVEL` | Zap level for all log sinks: `debug`, `info`, `warn`, or `error` (case-insensitive) | `info` | **boot fails** on any other value |
 
 Unknown keys are ignored. Split: numeric bounds and identity fields fail closed to defaults; credential, queue URL, port, and sample ratio fail the boot. The router further clamps the effective body bound to `min(MAX_BODY_BYTES, 256 KiB)`.
 
@@ -165,6 +166,7 @@ classDiagram
         +OTelName: string
         +OTelVersion: string
         +OTelSampleRatio: float64
+        +LogLevel: string
     }
     note for Config "defaults - 8080, 10 s drain clamped over the budget, 1 MiB bound, 5 s budget, payment-webhook, dev, ratio 1"
     note for Config "the observability gate lives in OTelEndpoint alone - blank is a disabled boot, a set endpoint demands NewRelicKey at the credential floor"

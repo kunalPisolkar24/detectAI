@@ -48,14 +48,16 @@ Eight instruments. Names are frozen (`internal/platform/observability/otel/const
 
 | Verdict | Call | Instruments |
 |---------|------|-------------|
-| 400 / 413 | `RecordBodyError(reason)` + slog Warn | `payment_webhook_body_errors_total` |
-| 401 | `RecordInvalidSignature()` + slog Warn | `payment_webhook_signatures_invalid_total` |
-| 422 | `RecordEnvelopeRejection(reason)` + slog Warn | `payment_webhook_envelope_rejections_total` |
+| 400 / 413 | `RecordBodyError(reason)` + zap Warn | `payment_webhook_body_errors_total` |
+| 401 | `RecordInvalidSignature()` + zap Warn | `payment_webhook_signatures_invalid_total` |
+| 422 | `RecordEnvelopeRejection(reason)` + zap Warn | `payment_webhook_envelope_rejections_total` |
 | accepted, advisory | `RecordEnvelopeAdvisory(reason)` ×n | `payment_webhook_envelope_advisories_total` |
 | accepted | `RecordReceived(eventType)` (+ unknown counter) | received (+ unknown) |
 | publish success / fault / deadline | `RecordPublish(eventType, status, d)` | published + duration (`success`/`error`/`timeout`) |
 
 Accepted bodies also open app span `process` (attributes `event_type`, `event_id`) under the otelgin route span. A 500 publish fault logs at Error; 503s log nothing in the handler. Secrets, signature values, and bodies are never logged.
+
+`zap` is the logger: JSON to stdout (level from `LOG_LEVEL`), teed to the OTLP bridge (`otelzap`) on a wired boot. Request-path records carry `trace_id`/`span_id` from the request context (`observability.FromContext`) so a line joins the trace that produced it on both sinks. Boot and shutdown messages use the plain stdout logger only — they bypass the tee. The HTTP access/recovery logging is the gin-contrib/zap middleware (health/ready probes skipped); the route span still comes from `otelgin`, registered before it.
 
 ## Signals for one delivery
 
@@ -79,7 +81,7 @@ sequenceDiagram
     M->>T: Shutdown after the drain
     T-->>T: traces, then metrics, then logs - each within the 5 s cap
     T-->>M: a leftover drain error or nil
-    note over T,M: Shutdown also restores the plain stdout slog
+    note over T,M: Shutdown also restores the plain stdout zap logger
 ```
 
 Boot wraps shutdown in a 15 s context (`telemetryBudget`); each adapter additionally caps its own flush at 5 s and nils its provider so it cannot double-drain. A second `Start` is an error, not a no-op.
@@ -88,8 +90,8 @@ Queue-side truth (DLQ depth, oldest-message age) is not app-instrumented — Clo
 
 ## Layout
 
-- `internal/platform/observability/` — seam (`interfaces.go`), vocabularies (`constants.go`: `Reason`, `AdvisoryReason`, `PublishStatus`), `null.go`, `Wire` (`observability.go`).
-- `internal/platform/observability/otel/` — `boot.go` (exporters, slog tee to stdout+OTLP), `service.go` (instruments + recording methods), `constants.go` (frozen names), `resource.go`, `otlp.go`.
+- `internal/platform/observability/` — seam (`interfaces.go`), vocabularies (`constants.go`: `Reason`, `AdvisoryReason`, `PublishStatus`), `null.go`, `Wire` (`observability.go`), the zap logger (`logger.go`: stdout JSON core, OTLP tee, `FromContext` trace fields).
+- `internal/platform/observability/otel/` — `boot.go` (exporters, zap tee to stdout+OTLP), `service.go` (instruments + recording methods), `constants.go` (frozen names), `resource.go`, `otlp.go`.
 - `internal/platform/observability/adapters/` — one provider per signal (`traces.go`, `metrics.go`, `logs.go`): built once in `Start`, 5 s flush cap in `Shutdown`.
 
 ### The seam
@@ -175,7 +177,7 @@ classDiagram
     }
     note for TracesAdapter "a batch span processor on a ParentBased trace-ratio sampler"
     note for MetricsAdapter "a periodic reader on the 15 s export cadence - Meter feeds the seam's instruments, DeltaTemporality keeps the New Relic wire position"
-    note for LogsAdapter "a batch processor behind the boot's slog tee - stdout keeps its handler and OTLP gains the bridge"
+    note for LogsAdapter "a batch processor behind the boot's zap tee - stdout keeps its JSON core and OTLP gains the bridge"
 ```
 
 ## Next

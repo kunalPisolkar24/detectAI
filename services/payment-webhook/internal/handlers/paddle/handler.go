@@ -3,12 +3,12 @@ package paddle
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/events"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
@@ -22,14 +22,20 @@ type Handler struct {
 	maxBody   int64
 	publish   *queue.Service
 	telemetry observability.Telemetry
+	logger    *zap.Logger
 }
 
 func New(deps Dependencies) *Handler {
+	logger := deps.Logger
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	return &Handler{
 		verifier:  deps.Verifier,
 		maxBody:   deps.MaxBody,
 		publish:   deps.Publisher,
 		telemetry: deps.Telemetry,
+		logger:    logger,
 	}
 }
 
@@ -41,7 +47,7 @@ func (h *Handler) Handle(c *gin.Context) {
 	}
 	if h.verifier.Verify(c.GetHeader(paddleSignatureHeader), body) != nil {
 		h.telemetry.RecordInvalidSignature()
-		slog.Warn("paddle webhook signature rejected")
+		observability.FromContext(c.Request.Context(), h.logger).Warn("paddle webhook signature rejected")
 		c.JSON(http.StatusUnauthorized, gin.H{"error": msgUnauthorized})
 		return
 	}
@@ -49,8 +55,8 @@ func (h *Handler) Handle(c *gin.Context) {
 	issues := validator.CheckEnvelope(body)
 	if len(issues.Missing) > 0 {
 		h.telemetry.RecordEnvelopeRejection(strings.Join(issues.Missing, ","))
-		slog.Warn("paddle webhook envelope rejected",
-			slog.String("missing", strings.Join(issues.Missing, ",")))
+		observability.FromContext(c.Request.Context(), h.logger).Warn("paddle webhook envelope rejected",
+			zap.String("missing", strings.Join(issues.Missing, ",")))
 		c.JSON(http.StatusUnprocessableEntity, gin.H{
 			"error":   msgPayloadRejected,
 			"missing": issues.Missing,

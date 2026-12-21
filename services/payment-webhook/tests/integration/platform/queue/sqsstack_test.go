@@ -185,12 +185,13 @@ func bootApp(t *testing.T, endpoint string) (baseURL string, client *sqs.Client,
 	if err != nil {
 		t.Fatal(err)
 	}
-	obs, err := otel.Boot(otel.Config{
+	obs, logger, err := otel.Boot(otel.Config{
 		Endpoint:       cfg.OTelEndpoint,
 		LicenseKey:     cfg.NewRelicKey,
 		ServiceName:    cfg.OTelName,
 		ServiceVersion: cfg.OTelVersion,
 		SampleRatio:    cfg.OTelSampleRatio,
+		Level:          cfg.LogLevel,
 	}, flick)
 	if err != nil {
 		t.Fatalf("observability boot: %v", err)
@@ -205,6 +206,7 @@ func bootApp(t *testing.T, endpoint string) (baseURL string, client *sqs.Client,
 		Config:    cfg,
 		Publisher: publish,
 		Telemetry: obs,
+		Logger:    logger,
 	}))
 	t.Cleanup(server.Close)
 	return server.URL, client, queueURL

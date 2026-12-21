@@ -11,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
+
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/handlers/paddle"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/queue"
@@ -233,6 +237,34 @@ func TestPaddleWebhookRecordsTheTooLargeReason(t *testing.T) {
 		status:     http.StatusRequestEntityTooLarge,
 		bodyErrors: []observability.Reason{observability.ReasonTooLarge},
 	})
+}
+
+// The rejection rows log through the injected zap logger, fields included.
+func TestPaddleWebhookRejectionsAreLogged(t *testing.T) {
+	core, logs := observer.New(zapcore.InfoLevel)
+	handler := paddle.New(paddle.Dependencies{
+		Verifier:  validator.NewPaddle(testSecret),
+		MaxBody:   max,
+		Publisher: queue.NewService(&fakeQueue{}, testBudget),
+		Telemetry: observability.NullTelemetry{},
+		Logger:    zap.New(core),
+	}).Handle
+
+	body := []byte(`{"event_id":"evt_log","event_type":"subscription.updated"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/webhook/paddle", strings.NewReader(string(body)))
+	req.Header.Set("Paddle-Signature", sign(testSecret, freshTS(t), body))
+	w := httptest.NewRecorder()
+	serve(t, w, req, handler)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422", w.Code)
+	}
+	entries := logs.FilterMessage("paddle webhook envelope rejected").All()
+	if len(entries) != 1 {
+		t.Fatalf("rejection logs = %d, want one", len(entries))
+	}
+	if got := entries[0].ContextMap()["missing"]; got != "data,occurred_at" {
+		t.Errorf("missing field = %v, want data,occurred_at", got)
+	}
 }
 
 func assertVerdict(t *testing.T, got *recordingTelemetry, want verdictWant) {

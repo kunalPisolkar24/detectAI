@@ -9,10 +9,12 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/payment-webhook/internal/platform/observability"
@@ -24,6 +26,7 @@ const paddleSecret = "change-me-min-16-chars"
 
 // The engine mounts a fake queue; router tests never touch SQS.
 type fakeQueue struct {
+	mu        sync.Mutex
 	published []queue.Message
 	err       error
 }
@@ -32,6 +35,8 @@ func (f *fakeQueue) Publish(_ context.Context, message queue.Message) error {
 	if f.err != nil {
 		return f.err
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.published = append(f.published, message)
 	return nil
 }
@@ -46,6 +51,7 @@ func newEngine(t *testing.T, target queue.Queue) *gin.Engine {
 		},
 		Publisher: queue.NewService(target, 1500*time.Millisecond),
 		Telemetry: observability.NullTelemetry{},
+		Logger:    zap.NewNop(),
 	})
 }
 
@@ -144,5 +150,44 @@ func TestPaddleFaceRequiresAValidSignature(t *testing.T) {
 	}
 	if header := w.Header().Get("WWW-Authenticate"); header != "" {
 		t.Errorf("WWW-Authenticate = %q, want absent", header)
+	}
+}
+
+// TestConcurrentSignedDeliveries drives one engine from many goroutines so
+// `make test-race` exercises the shared handler, verifier, and queue path.
+func TestConcurrentSignedDeliveries(t *testing.T) {
+	target := &fakeQueue{}
+	engine := newEngine(t, target)
+	body := []byte(`{"event_id":"evt_router","event_type":"subscription.updated","occurred_at":"2026-11-02T07:40:26.540606Z","notification_id":"ntf_1","data":{"id":"sub_1"}}`)
+
+	const deliveries = 32
+	var wg sync.WaitGroup
+	codes := make(chan int, deliveries)
+	for range deliveries {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ts := strconv.FormatInt(time.Now().Unix(), 10)
+			mac := hmac.New(sha256.New, []byte(paddleSecret))
+			mac.Write([]byte(ts + ":"))
+			mac.Write(body)
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/webhook/paddle", strings.NewReader(string(body)))
+			req.Header.Set("Paddle-Signature", "ts="+ts+";h1="+hex.EncodeToString(mac.Sum(nil)))
+			w := httptest.NewRecorder()
+			engine.ServeHTTP(w, req)
+			codes <- w.Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	for code := range codes {
+		if code != http.StatusOK {
+			t.Errorf("concurrent status = %d, want 200", code)
+		}
+	}
+	target.mu.Lock()
+	defer target.mu.Unlock()
+	if len(target.published) != deliveries {
+		t.Errorf("published = %d, want %d", len(target.published), deliveries)
 	}
 }
