@@ -98,7 +98,7 @@ func TestClientConnectPingDisconnect(t *testing.T) {
 	fixture := support.Redis(t)
 	ctx := context.Background()
 
-	client, err := client.Connect(ctx, fixture.Endpoint)
+	client, err := client.Connect(ctx, fixture.Endpoint, client.PoolConfig{})
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}

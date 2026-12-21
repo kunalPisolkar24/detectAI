@@ -33,6 +33,7 @@ import (
 	paymenthandlers "github.com/kunalPisolkar24/detectAI/services/users/internal/handlers/payments"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/oauth"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/password"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/setup"
@@ -162,7 +163,7 @@ func Postgres(t testing.TB) *PostgresFixture {
 			pgErr = err
 			return
 		}
-		client, err := db.Connect(ctx, dsn, nil)
+		client, err := db.Connect(ctx, dsn, db.PoolConfig{}, nil)
 		if err != nil {
 			pgErr = err
 			return
@@ -195,7 +196,7 @@ func Redis(t testing.TB) *RedisFixture {
 			redisErr = err
 			return
 		}
-		plane, _, err := setup.New(ctx, endpoint, zap.NewNop())
+		plane, _, err := setup.New(ctx, endpoint, client.PoolConfig{}, zap.NewNop())
 		if err != nil {
 			redisErr = err
 			return

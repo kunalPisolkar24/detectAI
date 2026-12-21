@@ -43,6 +43,19 @@ Unknown keys are ignored. The credential, the two store endpoints, and the Googl
 | `DRAIN_TIMEOUT` | graceful drain on SIGTERM | 5s | falls back to default |
 | `DATABASE_URL` | Postgres DSN (carries credentials) | — | **boot fails** unless `postgres://` or `postgresql://` |
 | `REDIS_ENDPOINT` | Redis address | — | **boot fails** unless `redis://` or `rediss://`; `rediss://` needs no password |
+| `POSTGRES_MAX_CONNS` | Postgres pool ceiling per instance | 10 | **boot fails** on non-positive/non-integer, or below `POSTGRES_MIN_IDLE_CONNS` |
+| `POSTGRES_MIN_IDLE_CONNS` | Postgres connections kept warm | 2 | **boot fails** on non-positive/non-integer, or above `POSTGRES_MAX_CONNS` |
+| `POSTGRES_MAX_CONN_IDLE_TIME` | idle Postgres connection lifetime | 30m | **boot fails** unless positive duration |
+| `POSTGRES_MAX_CONN_LIFETIME` | max Postgres connection age | 1h | **boot fails** unless positive duration |
+| `POSTGRES_HEALTH_CHECK_PERIOD` | idle-connection health-check interval | 1m | **boot fails** unless positive duration |
+| `POSTGRES_CONNECT_TIMEOUT` | Postgres dial timeout | 5s | **boot fails** unless positive duration |
+| `REDIS_POOL_SIZE` | Redis pool size per node (cluster) | 10 | **boot fails** on non-positive/non-integer, or below `REDIS_MIN_IDLE_CONNS` |
+| `REDIS_MIN_IDLE_CONNS` | Redis connections kept warm | 2 | **boot fails** on non-positive/non-integer, or above `REDIS_POOL_SIZE` |
+| `REDIS_CONN_MAX_IDLE_TIME` | idle Redis connection lifetime | 30m | **boot fails** unless positive duration |
+| `REDIS_POOL_TIMEOUT` | wait for a free Redis connection | 4s | **boot fails** unless positive duration |
+| `REDIS_DIAL_TIMEOUT` | Redis dial timeout | 5s | **boot fails** unless positive duration |
+| `REDIS_READ_TIMEOUT` | Redis socket read timeout | 3s | **boot fails** unless positive duration |
+| `REDIS_WRITE_TIMEOUT` | Redis socket write timeout | 3s | **boot fails** unless positive duration |
 | `API_KEY` | service credential on every RPC | — | **boot fails** unless trimmed value ≥ 16 chars |
 | `GOOGLE_CLIENT_ID` | expected Google ID-token audience | — | **boot fails** when unset/blank |
 | `SESSION_TTL` | session idle lifetime, sliding on touch | 168h (7d) | **boot fails** unless positive duration |
@@ -68,7 +81,7 @@ Unknown keys are ignored. The credential, the two store endpoints, and the Googl
 | `OTEL_TRACE_SAMPLE_RATIO` | trace sample fraction, `(0, 1]` | 1.0 | **boot fails** (NaN rejected) |
 | `LOG_LEVEL` | Zap level for all log sinks: `debug`, `info`, `warn`, or `error` (case-insensitive) | `info` | **boot fails** on any other value |
 
-Fail-fast: `DATABASE_URL`, `REDIS_ENDPOINT`, `API_KEY`, `GOOGLE_CLIENT_ID`, `SESSION_TTL`/`SESSION_MAX_LIFETIME`, `QUERY_TIMEOUT`, `LOCK_TTL`, both rate limits, the downstream pairs, `PADDLE_ENVIRONMENT`, `USAGE_DAILY_LIMIT`, the OTel gate/ratio, and `LOG_LEVEL`. Fallback-to-default: `DRAIN_TIMEOUT`, blank `OTEL_SERVICE_NAME`/`OTEL_SERVICE_VERSION`. An unreachable Redis endpoint does **not** fail the boot — [Cache](../concepts/cache.md).
+Fail-fast: `DATABASE_URL`, `REDIS_ENDPOINT`, `API_KEY`, `GOOGLE_CLIENT_ID`, `SESSION_TTL`/`SESSION_MAX_LIFETIME`, `QUERY_TIMEOUT`, `LOCK_TTL`, both rate limits, the Postgres/Redis pool tunables, the downstream pairs, `PADDLE_ENVIRONMENT`, `USAGE_DAILY_LIMIT`, the OTel gate/ratio, and `LOG_LEVEL`. Absent or blank pool counts fall back to their defaults above; a present-but-invalid pool value fails. Fallback-to-default: `DRAIN_TIMEOUT`, blank `OTEL_SERVICE_NAME`/`OTEL_SERVICE_VERSION`. An unreachable Redis endpoint does **not** fail the boot — [Cache](../concepts/cache.md).
 
 ## How a boot resolves
 

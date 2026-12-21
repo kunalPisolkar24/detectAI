@@ -43,6 +43,10 @@ Defaults live in `internal/config/constants.go`. `Resolve` starts from them and 
 | `SESSION_TTL` / `SESSION_MAX_LIFETIME` | 168h / 336h |
 | `RATE_LIMIT_READ_MAX` / `RATE_LIMIT_WRITE_MAX` / `USAGE_DAILY_LIMIT` | 120 / 20 / 100 |
 | `CHATS_TIMEOUT` / `INFERENCE_TIMEOUT` / `PADDLE_TIMEOUT` | 10s / 60s / 10s |
+| `POSTGRES_MAX_CONNS` / `POSTGRES_MIN_IDLE_CONNS` | 10 / 2 |
+| `POSTGRES_MAX_CONN_IDLE_TIME` / `POSTGRES_MAX_CONN_LIFETIME` / `POSTGRES_HEALTH_CHECK_PERIOD` / `POSTGRES_CONNECT_TIMEOUT` | 30m / 1h / 1m / 5s |
+| `REDIS_POOL_SIZE` / `REDIS_MIN_IDLE_CONNS` | 10 / 2 |
+| `REDIS_CONN_MAX_IDLE_TIME` / `REDIS_POOL_TIMEOUT` / `REDIS_DIAL_TIMEOUT` / `REDIS_READ_TIMEOUT` / `REDIS_WRITE_TIMEOUT` | 30m / 4s / 5s / 3s / 3s |
 | `OTEL_SERVICE_NAME` / `OTEL_SERVICE_VERSION` / `OTEL_TRACE_SAMPLE_RATIO` | `users` / `dev` / 1.0, applied at OTel boot when blank |
 
 ## Fail-fast rules
@@ -54,6 +58,7 @@ Stop the boot on:
 - `API_KEY` missing, or under 16 characters after trim (the trimmed key is the credential). `GOOGLE_CLIENT_ID` missing or blank — it is the audience every Google ID token must name.
 - `QUERY_TIMEOUT`, `SESSION_TTL`, `SESSION_MAX_LIFETIME`, `LOCK_TTL`, `CHATS_TIMEOUT`, `INFERENCE_TIMEOUT`, or `PADDLE_TIMEOUT` present in the merged plane and unparsable or non-positive; a duration key never falls back once present-but-invalid (a blank dotenv line is dropped before it can arrive). `SESSION_MAX_LIFETIME` below `SESSION_TTL`, or `LOCK_TTL` not exceeding `QUERY_TIMEOUT` by at least 1s, also fails.
 - A rate-limit max that is present, non-blank, non-integer, or non-positive.
+- A Postgres/Redis pool count (`POSTGRES_MAX_CONNS`, `POSTGRES_MIN_IDLE_CONNS`, `REDIS_POOL_SIZE`, `REDIS_MIN_IDLE_CONNS`) present, non-blank, non-integer, or non-positive; a pool duration (`POSTGRES_MAX_CONN_IDLE_TIME`, `POSTGRES_MAX_CONN_LIFETIME`, `POSTGRES_HEALTH_CHECK_PERIOD`, `POSTGRES_CONNECT_TIMEOUT`, `REDIS_CONN_MAX_IDLE_TIME`, `REDIS_POOL_TIMEOUT`, `REDIS_DIAL_TIMEOUT`, `REDIS_READ_TIMEOUT`, `REDIS_WRITE_TIMEOUT`) present and unparsable or non-positive; `POSTGRES_MIN_IDLE_CONNS` above `POSTGRES_MAX_CONNS` or `REDIS_MIN_IDLE_CONNS` above `REDIS_POOL_SIZE`. Absent/blank pool counts fall back to defaults.
 - `GEO_TRACKING_ENABLED` present and non-boolean, or enabled with `IPGEOLOCATION_API_KEY` blank. A downstream pair half-set: `CHATS_URL` without `CHATS_API_KEY`, `INFERENCE_URL` without `INFERENCE_API_KEY`, a key under 16 characters, or a URL that is not `http://`/`https://` with a host.
 - `PADDLE_API_KEY` present, non-blank, and under 16 characters; `PADDLE_ENVIRONMENT` present, non-blank, and neither `sandbox` nor `production`. `USAGE_DAILY_LIMIT` present and non-integer or negative (zero is valid and means unlimited).
 - `OTEL_EXPORTER_OTLP_ENDPOINT` set with `NEW_RELIC_LICENSE_KEY` under 16 characters.

@@ -12,37 +12,50 @@ import (
 
 // Config is the typed boot contract; plane keys without a field are ignored.
 type Config struct {
-	Port                  int
-	DrainTimeout          time.Duration
-	APIKey                string
-	GoogleClientID        string
-	DatabaseURL           string
-	RedisEndpoint         string
-	SessionTTL            time.Duration
-	SessionMaxLifetime    time.Duration
-	QueryTimeout          time.Duration
-	LockTTL               time.Duration
-	RateLimitReadMax      int
-	RateLimitWriteMax     int
-	GeoTrackingEnabled    bool
-	IPGeolocationAPIKey   string
-	ChatsURL              string
-	ChatsAPIKey           string
-	ChatsTimeout          time.Duration
-	InferenceURL          string
-	InferenceAPIKey       string
-	InferenceTimeout      time.Duration
-	PaddleAPIKey          string
-	PaddleTimeout         time.Duration
-	PaddleEnvironment     string
-	UsageDailyLimit       int
-	OTelEndpoint          string
-	NewRelicKey           string
-	OTelName              string
-	OTelVersion           string
-	OTelSampleRatio       float64
-	LogLevel              string
-	DeploymentEnvironment string
+	Port                      int
+	DrainTimeout              time.Duration
+	APIKey                    string
+	GoogleClientID            string
+	DatabaseURL               string
+	PostgresMaxConns          int
+	PostgresMinIdleConns      int
+	PostgresMaxConnIdleTime   time.Duration
+	PostgresMaxConnLifetime   time.Duration
+	PostgresHealthCheckPeriod time.Duration
+	PostgresConnectTimeout    time.Duration
+	RedisEndpoint             string
+	RedisPoolSize             int
+	RedisMinIdleConns         int
+	RedisConnMaxIdleTime      time.Duration
+	RedisPoolTimeout          time.Duration
+	RedisDialTimeout          time.Duration
+	RedisReadTimeout          time.Duration
+	RedisWriteTimeout         time.Duration
+	SessionTTL                time.Duration
+	SessionMaxLifetime        time.Duration
+	QueryTimeout              time.Duration
+	LockTTL                   time.Duration
+	RateLimitReadMax          int
+	RateLimitWriteMax         int
+	GeoTrackingEnabled        bool
+	IPGeolocationAPIKey       string
+	ChatsURL                  string
+	ChatsAPIKey               string
+	ChatsTimeout              time.Duration
+	InferenceURL              string
+	InferenceAPIKey           string
+	InferenceTimeout          time.Duration
+	PaddleAPIKey              string
+	PaddleTimeout             time.Duration
+	PaddleEnvironment         string
+	UsageDailyLimit           int
+	OTelEndpoint              string
+	NewRelicKey               string
+	OTelName                  string
+	OTelVersion               string
+	OTelSampleRatio           float64
+	LogLevel                  string
+	DeploymentEnvironment     string
 }
 
 // Resolve reads one plane source: PORT and API_KEY fail the boot, while an
@@ -62,6 +75,20 @@ func Resolve(source Source) (Config, error) {
 		PaddleTimeout:      defaultPaddleTimeout,
 		UsageDailyLimit:    defaultUsageDailyLimit,
 		LogLevel:           defaultLogLevel,
+
+		PostgresMaxConns:          defaultPostgresMaxConns,
+		PostgresMinIdleConns:      defaultPostgresMinIdleConns,
+		PostgresMaxConnIdleTime:   defaultPostgresMaxConnIdleTime,
+		PostgresMaxConnLifetime:   defaultPostgresMaxConnLifetime,
+		PostgresHealthCheckPeriod: defaultPostgresHealthCheckPeriod,
+		PostgresConnectTimeout:    defaultPostgresConnectTimeout,
+		RedisPoolSize:             defaultRedisPoolSize,
+		RedisMinIdleConns:         defaultRedisMinIdleConns,
+		RedisConnMaxIdleTime:      defaultRedisConnMaxIdleTime,
+		RedisPoolTimeout:          defaultRedisPoolTimeout,
+		RedisDialTimeout:          defaultRedisDialTimeout,
+		RedisReadTimeout:          defaultRedisReadTimeout,
+		RedisWriteTimeout:         defaultRedisWriteTimeout,
 	}
 	if raw, ok := source.Get("PORT"); ok {
 		port, err := strconv.Atoi(strings.TrimSpace(raw))
@@ -80,6 +107,12 @@ func Resolve(source Source) (Config, error) {
 		return Config{}, err
 	}
 	if err := resolveRedis(source, &cfg); err != nil {
+		return Config{}, err
+	}
+	if err := resolvePostgresPool(source, &cfg); err != nil {
+		return Config{}, err
+	}
+	if err := resolveRedisPool(source, &cfg); err != nil {
 		return Config{}, err
 	}
 	if err := resolveAPIKey(source, &cfg); err != nil {
@@ -229,6 +262,13 @@ func resolveRateLimits(source Source, cfg *Config) error {
 }
 
 func resolveRateLimitMax(source Source, key string, fallback int) (int, error) {
+	return resolvePositiveInt(source, key, fallback)
+}
+
+// resolvePositiveInt parses an optional positive count: absent or blank
+// keeps the fallback, anything else must be a positive 32-bit integer so
+// counts map onto pool fields (pgx uses int32) without wrapping.
+func resolvePositiveInt(source Source, key string, fallback int) (int, error) {
 	raw, ok := source.Get(key)
 	if !ok {
 		return fallback, nil
@@ -237,11 +277,11 @@ func resolveRateLimitMax(source Source, key string, fallback int) (int, error) {
 	if trimmed == "" {
 		return fallback, nil
 	}
-	value, err := strconv.Atoi(trimmed)
+	value, err := strconv.ParseInt(trimmed, 10, 32)
 	if err != nil || value <= 0 {
 		return 0, fmt.Errorf("config: %s must be a positive integer; got %q", key, trimmed)
 	}
-	return value, nil
+	return int(value), nil
 }
 
 // resolveDatabaseURL reads the postgres DSN; the URL carries the credentials,
@@ -281,6 +321,65 @@ func resolveRedis(source Source, cfg *Config) error {
 
 func redisEndpointShaped(endpoint string) bool {
 	return strings.HasPrefix(endpoint, "redis://") || strings.HasPrefix(endpoint, "rediss://")
+}
+
+// resolvePostgresPool reads the pgxpool tuning; absent keys keep the
+// defaults seeded in Resolve, so a plane that sets none boots unchanged.
+func resolvePostgresPool(source Source, cfg *Config) error {
+	maxConns, err := resolvePositiveInt(source, "POSTGRES_MAX_CONNS", cfg.PostgresMaxConns)
+	if err != nil {
+		return err
+	}
+	cfg.PostgresMaxConns = maxConns
+	minIdle, err := resolvePositiveInt(source, "POSTGRES_MIN_IDLE_CONNS", cfg.PostgresMinIdleConns)
+	if err != nil {
+		return err
+	}
+	cfg.PostgresMinIdleConns = minIdle
+	if cfg.PostgresMinIdleConns > cfg.PostgresMaxConns {
+		return fmt.Errorf("config: POSTGRES_MIN_IDLE_CONNS (%d) must not exceed POSTGRES_MAX_CONNS (%d)", cfg.PostgresMinIdleConns, cfg.PostgresMaxConns)
+	}
+	if err := resolveDuration(source, "POSTGRES_MAX_CONN_IDLE_TIME", &cfg.PostgresMaxConnIdleTime); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "POSTGRES_MAX_CONN_LIFETIME", &cfg.PostgresMaxConnLifetime); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "POSTGRES_HEALTH_CHECK_PERIOD", &cfg.PostgresHealthCheckPeriod); err != nil {
+		return err
+	}
+	return resolveDuration(source, "POSTGRES_CONNECT_TIMEOUT", &cfg.PostgresConnectTimeout)
+}
+
+// resolveRedisPool reads the go-redis pool tuning under the same
+// absent-keeps-default rule as the Postgres pool.
+func resolveRedisPool(source Source, cfg *Config) error {
+	poolSize, err := resolvePositiveInt(source, "REDIS_POOL_SIZE", cfg.RedisPoolSize)
+	if err != nil {
+		return err
+	}
+	cfg.RedisPoolSize = poolSize
+	minIdle, err := resolvePositiveInt(source, "REDIS_MIN_IDLE_CONNS", cfg.RedisMinIdleConns)
+	if err != nil {
+		return err
+	}
+	cfg.RedisMinIdleConns = minIdle
+	if cfg.RedisMinIdleConns > cfg.RedisPoolSize {
+		return fmt.Errorf("config: REDIS_MIN_IDLE_CONNS (%d) must not exceed REDIS_POOL_SIZE (%d)", cfg.RedisMinIdleConns, cfg.RedisPoolSize)
+	}
+	if err := resolveDuration(source, "REDIS_CONN_MAX_IDLE_TIME", &cfg.RedisConnMaxIdleTime); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "REDIS_POOL_TIMEOUT", &cfg.RedisPoolTimeout); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "REDIS_DIAL_TIMEOUT", &cfg.RedisDialTimeout); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "REDIS_READ_TIMEOUT", &cfg.RedisReadTimeout); err != nil {
+		return err
+	}
+	return resolveDuration(source, "REDIS_WRITE_TIMEOUT", &cfg.RedisWriteTimeout)
 }
 
 // resolveAPIKey reads the service credential; an unset or short key would

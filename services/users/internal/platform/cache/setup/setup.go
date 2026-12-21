@@ -22,11 +22,11 @@ type Plane struct {
 // misconfiguration and fails; connectivity does not. The ping is diagnostic
 // only: when Redis is unreachable the service runs on Postgres alone and
 // the same client reconnects by itself once Redis returns.
-func New(ctx context.Context, endpoint string, logger *zap.Logger) (Plane, func(context.Context) error, error) {
+func New(ctx context.Context, endpoint string, pool client.PoolConfig, logger *zap.Logger) (Plane, func(context.Context) error, error) {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
-	conn, err := client.New(endpoint)
+	conn, err := client.New(endpoint, pool)
 	if err != nil {
 		return Plane{}, nil, fmt.Errorf("redis: setup: %w", err)
 	}

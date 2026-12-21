@@ -17,7 +17,7 @@ func TestConnectPingDisconnect(t *testing.T) {
 	fixture := support.Postgres(t)
 
 	ctx := context.Background()
-	client, err := db.Connect(ctx, fixture.DSN, nil)
+	client, err := db.Connect(ctx, fixture.DSN, db.PoolConfig{}, nil)
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestDisconnectHonoursContextWhileConnCheckedOut(t *testing.T) {
 	fixture := support.Postgres(t)
 	ctx := context.Background()
 
-	client, err := db.Connect(ctx, fixture.DSN, nil)
+	client, err := db.Connect(ctx, fixture.DSN, db.PoolConfig{}, nil)
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -73,10 +73,36 @@ func TestDisconnectHonoursContextWhileConnCheckedOut(t *testing.T) {
 	}
 }
 
+func TestConnectAppliesPoolConfig(t *testing.T) {
+	fixture := support.Postgres(t)
+	ctx := context.Background()
+
+	client, err := db.Connect(ctx, fixture.DSN, db.PoolConfig{
+		MaxConns:          7,
+		MinIdleConns:      3,
+		MaxConnIdleTime:   29 * time.Minute,
+		MaxConnLifetime:   59 * time.Minute,
+		HealthCheckPeriod: 2 * time.Minute,
+		ConnectTimeout:    9 * time.Second,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer func() { _ = client.Disconnect(ctx) }()
+
+	cfg := client.Pool().Config()
+	if cfg.MaxConns != 7 || cfg.MinIdleConns != 3 ||
+		cfg.MaxConnIdleTime != 29*time.Minute || cfg.MaxConnLifetime != 59*time.Minute ||
+		cfg.HealthCheckPeriod != 2*time.Minute || cfg.ConnConfig.ConnectTimeout != 9*time.Second {
+		t.Fatalf("applied pool config = max %d minIdle %d idle %s lifetime %s health %s connect %s, want 7/3/29m/59m/2m/9s",
+			cfg.MaxConns, cfg.MinIdleConns, cfg.MaxConnIdleTime, cfg.MaxConnLifetime, cfg.HealthCheckPeriod, cfg.ConnConfig.ConnectTimeout)
+	}
+}
+
 func TestConnectClosedPortFails(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := db.Connect(ctx, "postgres://users:password@127.0.0.1:1/users_db?sslmode=disable", nil); err == nil {
+	if _, err := db.Connect(ctx, "postgres://users:password@127.0.0.1:1/users_db?sslmode=disable", db.PoolConfig{}, nil); err == nil {
 		t.Fatal("Connect to closed port succeeded, want ping error")
 	}
 }

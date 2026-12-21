@@ -15,12 +15,24 @@ type Client struct {
 
 var _ Database = (*Client)(nil)
 
-func Connect(ctx context.Context, dsn string, tracer pgx.QueryTracer) (*Client, error) {
+// PoolConfig carries the pgxpool tuning resolved at boot. A zero field
+// leaves the pgxpool default (or the DSN's pool_* parameter) in place, so
+// a caller that sets nothing keeps pre-tuning behavior.
+type PoolConfig struct {
+	MaxConns          int32
+	MinIdleConns      int32
+	MaxConnIdleTime   time.Duration
+	MaxConnLifetime   time.Duration
+	HealthCheckPeriod time.Duration
+	ConnectTimeout    time.Duration
+}
+
+func Connect(ctx context.Context, dsn string, tuning PoolConfig, tracer pgx.QueryTracer) (*Client, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: connect: %w", err)
 	}
-	cfg.ConnConfig.ConnectTimeout = dialTimeout
+	applyPoolConfig(cfg, tuning)
 	cfg.ConnConfig.Tracer = tracer
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -34,12 +46,36 @@ func Connect(ctx context.Context, dsn string, tracer pgx.QueryTracer) (*Client, 
 	return &Client{pool: pool}, nil
 }
 
+// applyPoolConfig writes every positive tuning field onto the parsed pool
+// config, after ParseConfig so boot-resolved values win over DSN pool_*
+// parameters. Zero fields are left untouched.
+func applyPoolConfig(cfg *pgxpool.Config, tuning PoolConfig) {
+	if tuning.MaxConns > 0 {
+		cfg.MaxConns = tuning.MaxConns
+	}
+	if tuning.MinIdleConns > 0 {
+		cfg.MinIdleConns = tuning.MinIdleConns
+	}
+	if tuning.MaxConnIdleTime > 0 {
+		cfg.MaxConnIdleTime = tuning.MaxConnIdleTime
+	}
+	if tuning.MaxConnLifetime > 0 {
+		cfg.MaxConnLifetime = tuning.MaxConnLifetime
+	}
+	if tuning.HealthCheckPeriod > 0 {
+		cfg.HealthCheckPeriod = tuning.HealthCheckPeriod
+	}
+	if tuning.ConnectTimeout > 0 {
+		cfg.ConnConfig.ConnectTimeout = tuning.ConnectTimeout
+	}
+}
+
 // ConnectWithRetry dials until the server answers or the caller's budget runs
 // out. It absorbs the race where the process starts before postgres is ready,
 // and returns the last failure so a wrong DSN is still reported at boot.
-func ConnectWithRetry(ctx context.Context, dsn string, interval time.Duration, tracer pgx.QueryTracer) (*Client, error) {
+func ConnectWithRetry(ctx context.Context, dsn string, tuning PoolConfig, interval time.Duration, tracer pgx.QueryTracer) (*Client, error) {
 	for {
-		client, err := Connect(ctx, dsn, tracer)
+		client, err := Connect(ctx, dsn, tuning, tracer)
 		if err == nil {
 			return client, nil
 		}

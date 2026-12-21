@@ -10,6 +10,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/auth/oauth"
+	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/cache/setup"
 	"github.com/kunalPisolkar24/detectAI/services/users/internal/platform/client/chats"
@@ -134,7 +135,14 @@ func newGeoLocator(cfg config.Config, plane setup.Plane, lifecycle *lifecycle, t
 }
 
 func connectDatabase(ctx context.Context, cfg config.Config, lifecycle *lifecycle, telemetry observability.Telemetry) (*db.Client, error) {
-	dbClient, err := db.ConnectWithRetry(ctx, cfg.DatabaseURL, connectRetryInterval, observability.NewPgTracer(telemetry))
+	dbClient, err := db.ConnectWithRetry(ctx, cfg.DatabaseURL, db.PoolConfig{
+		MaxConns:          int32(cfg.PostgresMaxConns),
+		MinIdleConns:      int32(cfg.PostgresMinIdleConns),
+		MaxConnIdleTime:   cfg.PostgresMaxConnIdleTime,
+		MaxConnLifetime:   cfg.PostgresMaxConnLifetime,
+		HealthCheckPeriod: cfg.PostgresHealthCheckPeriod,
+		ConnectTimeout:    cfg.PostgresConnectTimeout,
+	}, connectRetryInterval, observability.NewPgTracer(telemetry))
 	if err != nil {
 		return nil, fmt.Errorf("boot: connect postgres: %w", err)
 	}
@@ -149,7 +157,15 @@ func connectCache(cfg config.Config, lifecycle *lifecycle, logger *zap.Logger) (
 	ctx, cancel := context.WithTimeout(context.Background(), redisBootBudget)
 	defer cancel()
 
-	plane, disconnect, err := setup.New(ctx, cfg.RedisEndpoint, logger)
+	plane, disconnect, err := setup.New(ctx, cfg.RedisEndpoint, client.PoolConfig{
+		PoolSize:        cfg.RedisPoolSize,
+		MinIdleConns:    cfg.RedisMinIdleConns,
+		PoolTimeout:     cfg.RedisPoolTimeout,
+		DialTimeout:     cfg.RedisDialTimeout,
+		ReadTimeout:     cfg.RedisReadTimeout,
+		WriteTimeout:    cfg.RedisWriteTimeout,
+		ConnMaxIdleTime: cfg.RedisConnMaxIdleTime,
+	}, logger)
 	if err != nil {
 		return setup.Plane{}, fmt.Errorf("boot: connect redis: %w", err)
 	}
