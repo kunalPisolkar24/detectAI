@@ -42,6 +42,9 @@ func TestResolveDefaults(t *testing.T) {
 	if cfg.PaddleEnvironment != "sandbox" {
 		t.Fatalf("unset PADDLE_ENVIRONMENT = %q, want sandbox default", cfg.PaddleEnvironment)
 	}
+	if cfg.LogLevel != "info" {
+		t.Fatalf("unset LOG_LEVEL = %q, want info default", cfg.LogLevel)
+	}
 }
 
 func TestResolveOverrides(t *testing.T) {
@@ -81,6 +84,7 @@ func TestResolveRejects(t *testing.T) {
 		"poll wait over ceiling": func(s mapSource) { s["POLL_WAIT"] = "21s" },
 		"bad sqs endpoint":       func(s mapSource) { s["AWS_ENDPOINT_URL_SQS"] = "nope" },
 		"bad paddle environment": func(s mapSource) { s["PADDLE_ENVIRONMENT"] = "staging" },
+		"bad log level":          func(s mapSource) { s["LOG_LEVEL"] = "verbose" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -121,6 +125,22 @@ func TestResolveObservabilityRequiresLicenseKey(t *testing.T) {
 	}
 	if cfg.OTelEndpoint == "" || cfg.NewRelicKey == "" {
 		t.Fatalf("observability not resolved: %+v", cfg)
+	}
+}
+
+func TestResolveLogLevel(t *testing.T) {
+	for raw, want := range map[string]string{
+		"debug": "debug", "DEBUG": "debug", " warn ": "warn", "error": "error", "": "info", "  ": "info",
+	} {
+		source := validSource()
+		source["LOG_LEVEL"] = raw
+		cfg, err := config.Resolve(source)
+		if err != nil {
+			t.Fatalf("LOG_LEVEL=%q: %v", raw, err)
+		}
+		if cfg.LogLevel != want {
+			t.Fatalf("LOG_LEVEL=%q resolved %q, want %q", raw, cfg.LogLevel, want)
+		}
 	}
 }
 

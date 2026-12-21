@@ -52,13 +52,14 @@ Unknown keys are ignored. `USERS_BASE_URL`, `USERS_API_KEY`, and `PAYMENTS_QUEUE
 | `POLL_WAIT` | long-poll wait per receive | 20s | **boot fails** on malformed/≤0, and above 20s (the SQS ceiling) |
 | `POLL_BATCH_SIZE` | max messages per receive | 10 | malformed or outside 1–10 → **silently falls back to 10** |
 | `INGEST_TIMEOUT` | per-message deadline around `Handle` | 30s | **boot fails** on malformed or ≤0 |
+| `LOG_LEVEL` | zap log level (`debug`, `info`, `warn`, `error`) | `info` | blank keeps default; anything else → **boot fails** |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | observability gate | unset → nothing emitted | set without a ≥16-char license key → **boot fails** |
 | `NEW_RELIC_LICENSE_KEY` | ingest key, sent as `api-key` header | unset | demanded only when the endpoint is set |
 | `OTEL_SERVICE_NAME` | resource name on all signals | `workers` | falls back to default |
 | `OTEL_SERVICE_VERSION` | resource version | `dev` | falls back to default |
 | `OTEL_TRACE_SAMPLE_RATIO` | trace sample fraction, `(0, 1]` | 1.0 | **boot fails** (NaN rejected) |
 
-Fail-fast: `PORT`, `DRAIN_TIMEOUT`, `USERS_BASE_URL`, `USERS_API_KEY`, `PADDLE_ENVIRONMENT`, `PAYMENTS_QUEUE_URL`, `AWS_ENDPOINT_URL_SQS` (when set), `POLL_WAIT`, `INGEST_TIMEOUT`, and the OTel gate/ratio. Fallback-to-default: `POLL_BATCH_SIZE` (any invalid input), `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`, blank `PADDLE_ENVIRONMENT`.
+Fail-fast: `PORT`, `DRAIN_TIMEOUT`, `USERS_BASE_URL`, `USERS_API_KEY`, `PADDLE_ENVIRONMENT`, `PAYMENTS_QUEUE_URL`, `AWS_ENDPOINT_URL_SQS` (when set), `POLL_WAIT`, `INGEST_TIMEOUT`, `LOG_LEVEL` (when set to a non-blank value), and the OTel gate/ratio. Fallback-to-default: `POLL_BATCH_SIZE` (any invalid input), `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`, blank `PADDLE_ENVIRONMENT`, blank `LOG_LEVEL`.
 
 URL normalization: `USERS_BASE_URL`, `PAYMENTS_QUEUE_URL`, `AWS_ENDPOINT_URL_SQS` are parsed as http(s), host required, trailing `/` trimmed.
 
@@ -193,6 +194,7 @@ classDiagram
         +OTelName: string
         +OTelVersion: string
         +OTelSampleRatio: float64
+        +LogLevel: string
     }
     class ConfigError {
         -cause: error

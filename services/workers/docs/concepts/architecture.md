@@ -81,7 +81,7 @@ classDiagram
 
 ## Boot wiring — both modes share one core
 
-`internal/app/boot.newCore` is the single composition point: observability (`BootObservability`, JSON slog + OTel gate) → `usersclient.New` → `payments.NewPayments(client, cfg.PaddleEnvironment)` → `consumers.NewRegistry({cfg.PaymentsQueueARN: payments})`. The two entrypoints differ only in what they do with the core:
+`internal/app/boot.newCore` is the single composition point: observability (`BootObservability`, zap JSON logger + OTel gate) → `usersclient.New` → `payments.NewPayments(client, cfg.PaddleEnvironment, logger)` → `consumers.NewRegistry({cfg.PaymentsQueueARN: payments})`. The two entrypoints differ only in what they do with the core:
 
 ```mermaid
 classDiagram

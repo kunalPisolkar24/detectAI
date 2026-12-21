@@ -4,14 +4,19 @@ package processor
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/consumers/contracts"
+	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/observability"
 )
 
 // Process handles messages in order; a failure never stops the batch.
-func Process(ctx context.Context, consumer contracts.Consumer, msgs []contracts.Message, timeout time.Duration) []string {
+func Process(ctx context.Context, consumer contracts.Consumer, msgs []contracts.Message, timeout time.Duration, logger *zap.Logger) []string {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	var failed []string
 	for _, msg := range msgs {
 		msgCtx := ctx
@@ -24,7 +29,10 @@ func Process(ctx context.Context, consumer contracts.Consumer, msgs []contracts.
 			cancel()
 		}
 		if err != nil {
-			slog.Warn("processor: message failed", "consumer", consumer.Name(), "message_id", msg.ID, "error", err)
+			observability.FromContext(ctx, logger).Warn("processor: message failed",
+				zap.String("consumer", consumer.Name()),
+				zap.String("message_id", msg.ID),
+				zap.Error(err))
 			failed = append(failed, msg.ID)
 		}
 	}

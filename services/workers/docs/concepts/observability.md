@@ -16,7 +16,7 @@ graph TB
     GATE -->|"set"| KEY{"license key ≥ 16 chars?"}
     KEY -->|"no"| FAIL["boot fails fast:<br/>named error"] --> END
     KEY -->|"yes"| BUILD["three exporters start over<br/>one shared resource; the app<br/>gets route spans auto-instrumented"]
-    BUILD --> WIRE["five instruments wired,<br/>slog teed to stdout + OTLP"] --> END
+    BUILD --> WIRE["five instruments wired,<br/>zap teed to stdout + OTLP"] --> END
 ```
 
 ## Push, not pull
@@ -76,7 +76,7 @@ sequenceDiagram
     alt Lambda
         P->>T: Flush(ctx) - deferred after the invocation (warn on error)
     else service shutdown
-        P->>T: Shutdown(ctx) - drain within caps, stdout handler restored
+        P->>T: Shutdown(ctx) - drain within caps, plain stdout logger restored
     end
     T-->>O: batch out to traces / metrics / logs
     note over T,O: the null build absorbs every one of these calls when no endpoint is set
@@ -84,7 +84,8 @@ sequenceDiagram
 
 ## Logs
 
-- Default handler is JSON `slog` to stdout (installed at boot before the gate). Wired boot tees every record to stdout **and** the OTLP logs bridge; shutdown restores the plain stdout handler.
+- The logger is `zap` JSON to stdout (`internal/platform/observability/logger.go`): an early info-level logger is installed as the global before config resolves, then the wired boot replaces it with the same logger tee'd to stdout **and** the OTLP logs bridge (`otelzap`); the null boot returns the plain stdout logger. Shutdown restores the plain stdout logger as the global. `LOG_LEVEL` (`debug|info|warn|error`, default `info`) sets the level on both.
+- Records logged with `observability.FromContext(ctx, logger)` carry `trace_id`/`span_id` when the context has a valid span — on stdout as fields, and on the OTLP record via the bridge.
 - The one structured record per batch: `batch completed` (Info) with `consumer`, `status`, `messages`, `succeeded`, `failed`, `duration_ms`. The workers alerts query this line by `message = 'batch completed'` — renaming it is a dashboard migration.
 - Never logged: message bodies, secret values, the API key. Drops log `message_id` (plus `event_id` for users rejections); failures log `consumer` + `message_id` + error. A non-UUID `user_id` logs `event_id` only.
 
@@ -154,7 +155,7 @@ classDiagram
     }
     note for TracesAdapter "a batch span processor on a ParentBased trace-ratio sampler"
     note for MetricsAdapter "a periodic reader on the 15s export cadence - DeltaTemporality pins the New Relic wire shape"
-    note for LogsAdapter "a batch processor behind the boot's slog tee - stdout keeps its handler and OTLP gains the bridge"
+    note for LogsAdapter "a batch processor behind the boot's zap tee - stdout keeps its logger and OTLP gains the bridge"
 ```
 
 Each adapter: `Start` builds its provider once (a second call is an error), `Flush` caps at 5 s, `Shutdown` nils the provider so it cannot double-drain. Queue-side truth (DLQ depth, oldest-message age) is not app-instrumented — CloudWatch/IaC territory ([Queue and Users Contract](../reference/queue-and-users-contract.md)).

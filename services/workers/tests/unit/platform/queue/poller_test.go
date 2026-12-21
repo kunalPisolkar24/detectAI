@@ -1,14 +1,16 @@
 package queue_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log/slog"
-	"strings"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/consumers/contracts"
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/observability"
@@ -55,13 +57,10 @@ func (f *fakeQueue) DeleteBatch(_ context.Context, msgs []queue.Message) error {
 
 type stubConsumer struct{ failID string }
 
-func captureLogs(t *testing.T) *bytes.Buffer {
+func captureLogs(t *testing.T) (*zap.Logger, *observer.ObservedLogs) {
 	t.Helper()
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	return &buf
+	core, logs := observer.New(zapcore.DebugLevel)
+	return zap.New(core), logs
 }
 
 func (s stubConsumer) Name() string { return "stub" }
@@ -78,7 +77,7 @@ func TestPollerDeletesOnlySuccesses(t *testing.T) {
 		{ID: "m2", ReceiptHandle: "r2"},
 		{ID: "m3", ReceiptHandle: "r3"},
 	}}}
-	logs := captureLogs(t)
+	logger, logs := captureLogs(t)
 	poller := queue.NewPoller(queue.Dependencies{
 		Queue:         fq,
 		Consumer:      stubConsumer{failID: "m2"},
@@ -87,6 +86,7 @@ func TestPollerDeletesOnlySuccesses(t *testing.T) {
 		Backoff:       time.Millisecond,
 		IngestTimeout: time.Second,
 		Telemetry:     observability.NullTelemetry{},
+		Logger:        logger,
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -98,9 +98,16 @@ func TestPollerDeletesOnlySuccesses(t *testing.T) {
 	if len(fq.deleted) != 2 || fq.deleted[0] != "m1" || fq.deleted[1] != "m3" {
 		t.Fatalf("deleted = %v, want [m1 m3] (failed m2 left for redelivery)", fq.deleted)
 	}
-	for _, want := range []string{`"msg":"batch completed"`, `"consumer":"stub"`, `"status":"error"`, `"messages":3`, `"succeeded":2`, `"failed":1`} {
-		if !strings.Contains(logs.String(), want) {
-			t.Fatalf("batch log missing %s: %s", want, logs.String())
+	entries := logs.FilterMessage("batch completed")
+	if entries.Len() != 1 {
+		t.Fatalf("batch completed records = %d, want one: %v", entries.Len(), logs.All())
+	}
+	fields := entries.All()[0].ContextMap()
+	for key, want := range map[string]string{
+		"consumer": "stub", "status": "error", "messages": "3", "succeeded": "2", "failed": "1",
+	} {
+		if got := fmt.Sprint(fields[key]); got != want {
+			t.Errorf("batch log field %q = %q, want %q (fields: %v)", key, got, want, fields)
 		}
 	}
 	if fq.receives == 0 {

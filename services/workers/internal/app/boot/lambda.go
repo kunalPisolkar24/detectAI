@@ -3,11 +3,11 @@ package boot
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/consumers/contracts"
@@ -23,6 +23,8 @@ func LambdaHandler() func(context.Context, events.SQSEvent) (events.SQSEventResp
 	if err != nil {
 		return failedHandler(fmt.Errorf("boot: deployment flick: %w", err))
 	}
+	early := observability.NewLogger("info", "", "", flick, nil, nil)
+	zap.ReplaceGlobals(early)
 	cfg, err := config.Load()
 	if err != nil {
 		return failedHandler(fmt.Errorf("boot: load config: %w", err))
@@ -34,7 +36,7 @@ func LambdaHandler() func(context.Context, events.SQSEvent) (events.SQSEventResp
 	return func(ctx context.Context, event events.SQSEvent) (events.SQSEventResponse, error) {
 		defer func() {
 			if err := core.Obs.Flush(ctx); err != nil {
-				slog.Warn("telemetry flush failed", "error", err)
+				observability.FromContext(ctx, core.Logger).Warn("telemetry flush failed", zap.Error(err))
 			}
 		}()
 		return handleBatch(ctx, core, cfg, event)
@@ -48,7 +50,9 @@ func handleBatch(ctx context.Context, core *Core, cfg config.Config, event event
 	queueARN := event.Records[0].EventSourceARN
 	consumer, ok := core.Registry.Lookup(queueARN)
 	if !ok {
-		slog.Warn("lambda: no consumer registered for queue", "queue_arn", queueARN, "records", len(event.Records))
+		observability.FromContext(ctx, core.Logger).Warn("lambda: no consumer registered for queue",
+			zap.String("queue_arn", queueARN),
+			zap.Int("records", len(event.Records)))
 		return failures(event.Records), nil
 	}
 
@@ -65,7 +69,7 @@ func handleBatch(ctx context.Context, core *Core, cfg config.Config, event event
 
 	started := time.Now()
 	trackCtx, end := core.Obs.TrackJob(ctx, consumer.Name())
-	failed := processor.Process(trackCtx, consumer, msgs, cfg.IngestTimeout)
+	failed := processor.Process(trackCtx, consumer, msgs, cfg.IngestTimeout, core.Logger)
 	elapsed := time.Since(started)
 
 	status := observability.JobSuccess
@@ -74,8 +78,13 @@ func handleBatch(ctx context.Context, core *Core, cfg config.Config, event event
 		core.Obs.RecordFailure(consumer.Name(), observability.FailureMessageFailed)
 	}
 	core.Obs.RecordJob(consumer.Name(), status, elapsed)
-	slog.InfoContext(trackCtx, "batch completed", "consumer", consumer.Name(), "status", status,
-		"messages", len(msgs), "succeeded", len(msgs)-len(failed), "failed", len(failed), "duration_ms", elapsed.Milliseconds())
+	observability.FromContext(trackCtx, core.Logger).Info("batch completed",
+		zap.String("consumer", consumer.Name()),
+		zap.String("status", string(status)),
+		zap.Int("messages", len(msgs)),
+		zap.Int("succeeded", len(msgs)-len(failed)),
+		zap.Int("failed", len(failed)),
+		zap.Int64("duration_ms", elapsed.Milliseconds()))
 	end()
 	return batchFailures(failed), nil
 }

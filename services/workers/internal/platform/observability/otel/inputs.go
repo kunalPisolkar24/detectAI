@@ -6,4 +6,5 @@ type Config struct {
 	ServiceName    string
 	ServiceVersion string
 	SampleRatio    float64
+	Level          string
 }

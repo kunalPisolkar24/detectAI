@@ -2,8 +2,9 @@ package queue
 
 import (
 	"context"
-	"log/slog"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/consumers/contracts"
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/observability"
@@ -21,12 +22,17 @@ type Poller struct {
 	backoff       time.Duration
 	ingestTimeout time.Duration
 	obs           observability.Telemetry
+	logger        *zap.Logger
 }
 
 func NewPoller(deps Dependencies) *Poller {
+	logger := deps.Logger
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	return &Poller{
 		queue: deps.Queue, consumer: deps.Consumer, batchSize: deps.BatchSize,
-		wait: deps.Wait, backoff: deps.Backoff, ingestTimeout: deps.IngestTimeout, obs: deps.Telemetry,
+		wait: deps.Wait, backoff: deps.Backoff, ingestTimeout: deps.IngestTimeout, obs: deps.Telemetry, logger: logger,
 	}
 }
 
@@ -37,7 +43,9 @@ func (p *Poller) Run(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			slog.Warn("queue: receive failed", "consumer", p.consumer.Name(), "error", err)
+			p.logger.Warn("queue: receive failed",
+				zap.String("consumer", p.consumer.Name()),
+				zap.Error(err))
 			if sleepErr := sleep(ctx, p.backoff); sleepErr != nil {
 				return
 			}
@@ -53,7 +61,7 @@ func (p *Poller) Run(ctx context.Context) {
 func (p *Poller) process(ctx context.Context, msgs []Message) {
 	started := time.Now()
 	trackCtx, end := p.obs.TrackJob(ctx, p.consumer.Name())
-	failed := processor.Process(trackCtx, p.consumer, contractsOf(msgs), p.ingestTimeout)
+	failed := processor.Process(trackCtx, p.consumer, contractsOf(msgs), p.ingestTimeout, p.logger)
 	elapsed := time.Since(started)
 
 	status := observability.JobSuccess
@@ -62,8 +70,13 @@ func (p *Poller) process(ctx context.Context, msgs []Message) {
 		p.obs.RecordFailure(p.consumer.Name(), observability.FailureMessageFailed)
 	}
 	p.obs.RecordJob(p.consumer.Name(), status, elapsed)
-	slog.InfoContext(trackCtx, "batch completed", "consumer", p.consumer.Name(), "status", status,
-		"messages", len(msgs), "succeeded", len(msgs)-len(failed), "failed", len(failed), "duration_ms", elapsed.Milliseconds())
+	observability.FromContext(trackCtx, p.logger).Info("batch completed",
+		zap.String("consumer", p.consumer.Name()),
+		zap.String("status", string(status)),
+		zap.Int("messages", len(msgs)),
+		zap.Int("succeeded", len(msgs)-len(failed)),
+		zap.Int("failed", len(failed)),
+		zap.Int64("duration_ms", elapsed.Milliseconds()))
 	end()
 
 	failedSet := make(map[string]bool, len(failed))
@@ -80,7 +93,9 @@ func (p *Poller) process(ctx context.Context, msgs []Message) {
 		return
 	}
 	if err := p.queue.DeleteBatch(ctx, succeeded); err != nil {
-		slog.Warn("queue: delete batch failed; messages will redeliver", "consumer", p.consumer.Name(), "error", err)
+		p.logger.Warn("queue: delete batch failed; messages will redeliver",
+			zap.String("consumer", p.consumer.Name()),
+			zap.Error(err))
 	}
 }
 

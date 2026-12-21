@@ -4,18 +4,18 @@ package payments
 import (
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/consumers/contracts"
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/platform/usersclient"
 )
 
 // mapMessage builds the ingest request; attributes win over the body envelope.
-func mapMessage(msg contracts.Message, environment string) (usersclient.IngestRequest, error) {
+func mapMessage(msg contracts.Message, environment string, logger *zap.Logger) (usersclient.IngestRequest, error) {
 	if len(msg.Body) == 0 {
 		return usersclient.IngestRequest{}, fmt.Errorf("payments: empty message body")
 	}
@@ -40,7 +40,7 @@ func mapMessage(msg contracts.Message, environment string) (usersclient.IngestRe
 	userID := attr(attrUserID)
 	if userID != "" {
 		if _, err := uuid.Parse(userID); err != nil {
-			slog.Warn("payments: omitting non-uuid user_id attribute", "event_id", eventID)
+			logger.Warn("payments: omitting non-uuid user_id attribute", zap.String("event_id", eventID))
 			userID = ""
 		}
 	}

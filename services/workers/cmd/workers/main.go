@@ -1,9 +1,10 @@
 package main
 
 import (
-	"log"
+	"os"
 
 	"github.com/aws/aws-lambda-go/lambda"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/workers/internal/app/boot"
 )
@@ -16,6 +17,8 @@ func main() {
 		return
 	}
 	if err := boot.Run(); err != nil {
-		log.Fatal(err)
+		zap.L().Error("boot failed", zap.Error(err))
+		_ = zap.L().Sync()
+		os.Exit(1)
 	}
 }
