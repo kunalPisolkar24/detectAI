@@ -32,7 +32,7 @@ func TestConnectFailsLoudOnUnreachable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	client, err := db.Connect(ctx, "mongodb://127.0.0.1:1", testDatabase)
+	client, err := db.Connect(ctx, "mongodb://127.0.0.1:1", testDatabase, db.PoolConfig{})
 	if err == nil {
 		_ = client.Disconnect(context.Background())
 		t.Fatal("Connect = nil error, want a failure against a closed port")
@@ -44,7 +44,7 @@ func connectContainer(t *testing.T) *db.Client {
 	uri := support.Mongo(t).URI
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	client, err := db.Connect(ctx, uri, testDatabase)
+	client, err := db.Connect(ctx, uri, testDatabase, db.PoolConfig{})
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}

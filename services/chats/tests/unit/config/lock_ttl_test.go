@@ -31,6 +31,27 @@ func TestResolveLockTTL(t *testing.T) {
 		}
 	})
 
+	t.Run("a budget is measured against the resolved selection timeout", func(t *testing.T) {
+		_, err := config.Resolve(with(map[string]string{
+			"LOCK_TTL":                       "10s",
+			"MONGO_SERVER_SELECTION_TIMEOUT": "20s",
+		}))
+		if err == nil || !strings.Contains(err.Error(), "LOCK_TTL must exceed") {
+			t.Fatalf("selection=20s LOCK_TTL=10s: err = %v, want LOCK_TTL must exceed", err)
+		}
+
+		cfg, err := config.Resolve(with(map[string]string{
+			"LOCK_TTL":                       "4s",
+			"MONGO_SERVER_SELECTION_TIMEOUT": "2s",
+		}))
+		if err != nil {
+			t.Fatalf("selection=2s LOCK_TTL=4s: %v, want boot to pass", err)
+		}
+		if cfg.LockTTL != 4*time.Second {
+			t.Errorf("LockTTL = %v, want 4s", cfg.LockTTL)
+		}
+	})
+
 	t.Run("a budget too short for a source read fails the boot", func(t *testing.T) {
 		for _, tc := range []struct {
 			value   string

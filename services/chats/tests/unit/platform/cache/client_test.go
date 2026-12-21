@@ -11,7 +11,7 @@ import (
 )
 
 func TestNewSelectsStandaloneClientForRedisScheme(t *testing.T) {
-	conn, err := client.New("redis://127.0.0.1:6379")
+	conn, err := client.New("redis://127.0.0.1:6379", client.PoolConfig{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -23,7 +23,7 @@ func TestNewSelectsStandaloneClientForRedisScheme(t *testing.T) {
 }
 
 func TestNewSelectsClusterClientForRedissScheme(t *testing.T) {
-	conn, err := client.New("rediss://127.0.0.1:6379")
+	conn, err := client.New("rediss://127.0.0.1:6379", client.PoolConfig{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -38,9 +38,62 @@ func TestConnectFailsLoudOnUnreachableRediss(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	conn, err := client.Connect(ctx, "rediss://127.0.0.1:1")
+	conn, err := client.Connect(ctx, "rediss://127.0.0.1:1", client.PoolConfig{})
 	if err == nil {
 		_ = conn.Disconnect(context.Background())
 		t.Fatal("Connect = nil error, want a failure against a closed port")
+	}
+}
+
+var testPool = client.PoolConfig{
+	PoolSize:        7,
+	MinIdleConns:    3,
+	PoolTimeout:     2 * time.Second,
+	DialTimeout:     9 * time.Second,
+	ReadTimeout:     4 * time.Second,
+	WriteTimeout:    6 * time.Second,
+	ConnMaxIdleTime: 11 * time.Minute,
+}
+
+func TestNewAppliesPoolConfig(t *testing.T) {
+	conn, err := client.New("redis://127.0.0.1:6379", testPool)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer func() { _ = conn.Disconnect(context.Background()) }()
+
+	raw, ok := conn.Raw().(*driver.Client)
+	if !ok {
+		t.Fatalf("Raw() = %T, want *driver.Client", conn.Raw())
+	}
+	opts := raw.Options()
+	if opts.PoolSize != testPool.PoolSize || opts.MinIdleConns != testPool.MinIdleConns ||
+		opts.PoolTimeout != testPool.PoolTimeout || opts.DialTimeout != testPool.DialTimeout ||
+		opts.ReadTimeout != testPool.ReadTimeout || opts.WriteTimeout != testPool.WriteTimeout ||
+		opts.ConnMaxIdleTime != testPool.ConnMaxIdleTime {
+		t.Fatalf("applied pool = %+v options, want %+v", opts, testPool)
+	}
+	if !opts.ContextTimeoutEnabled {
+		t.Fatal("ContextTimeoutEnabled = false, want true")
+	}
+}
+
+func TestNewAppliesPoolConfigToClusterClient(t *testing.T) {
+	conn, err := client.New("rediss://127.0.0.1:6379", testPool)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer func() { _ = conn.Disconnect(context.Background()) }()
+
+	raw, ok := conn.Raw().(*driver.ClusterClient)
+	if !ok {
+		t.Fatalf("Raw() = %T, want *driver.ClusterClient", conn.Raw())
+	}
+	opts := raw.Options()
+	if opts.PoolSize != testPool.PoolSize || opts.MinIdleConns != testPool.MinIdleConns ||
+		opts.PoolTimeout != testPool.PoolTimeout || opts.DialTimeout != testPool.DialTimeout ||
+		opts.ReadTimeout != testPool.ReadTimeout || opts.WriteTimeout != testPool.WriteTimeout ||
+		opts.ConnMaxIdleTime != testPool.ConnMaxIdleTime {
+		t.Fatalf("applied cluster pool = %+v options, want %+v", opts, testPool)
 	}
 }

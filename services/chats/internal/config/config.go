@@ -9,19 +9,31 @@ import (
 )
 
 type Config struct {
-	Port            int
-	DrainTimeout    time.Duration
-	OTelEndpoint    string
-	NewRelicKey     string
-	OTelName        string
-	OTelVersion     string
-	OTelSampleRatio float64
-	LogLevel        string
-	MongoURI        string
-	MongoDatabase   string
-	RedisEndpoint   string
-	APIKey          string
-	LockTTL         time.Duration
+	Port                        int
+	DrainTimeout                time.Duration
+	OTelEndpoint                string
+	NewRelicKey                 string
+	OTelName                    string
+	OTelVersion                 string
+	OTelSampleRatio             float64
+	LogLevel                    string
+	MongoURI                    string
+	MongoDatabase               string
+	MongoMaxPoolSize            int
+	MongoMinPoolSize            int
+	MongoMaxConnIdleTime        time.Duration
+	MongoConnectTimeout         time.Duration
+	MongoServerSelectionTimeout time.Duration
+	RedisEndpoint               string
+	RedisPoolSize               int
+	RedisMinIdleConns           int
+	RedisConnMaxIdleTime        time.Duration
+	RedisPoolTimeout            time.Duration
+	RedisDialTimeout            time.Duration
+	RedisReadTimeout            time.Duration
+	RedisWriteTimeout           time.Duration
+	APIKey                      string
+	LockTTL                     time.Duration
 
 	RateLimitReadMax   int
 	RateLimitCreateMax int
@@ -40,6 +52,19 @@ func Resolve(source Source) (Config, error) {
 		LogLevel:        defaultLogLevel,
 		MongoDatabase:   defaultMongoDatabase,
 		LockTTL:         defaultLockTTL,
+
+		MongoMaxPoolSize:            defaultMongoMaxPoolSize,
+		MongoMinPoolSize:            defaultMongoMinPoolSize,
+		MongoMaxConnIdleTime:        defaultMongoMaxConnIdleTime,
+		MongoConnectTimeout:         defaultMongoConnectTimeout,
+		MongoServerSelectionTimeout: defaultMongoServerSelectionTimeout,
+		RedisPoolSize:               defaultRedisPoolSize,
+		RedisMinIdleConns:           defaultRedisMinIdleConns,
+		RedisConnMaxIdleTime:        defaultRedisConnMaxIdleTime,
+		RedisPoolTimeout:            defaultRedisPoolTimeout,
+		RedisDialTimeout:            defaultRedisDialTimeout,
+		RedisReadTimeout:            defaultRedisReadTimeout,
+		RedisWriteTimeout:           defaultRedisWriteTimeout,
 	}
 	if raw, ok := source.Get("PORT"); ok {
 		port, err := strconv.Atoi(strings.TrimSpace(raw))
@@ -63,7 +88,13 @@ func Resolve(source Source) (Config, error) {
 	if err := resolveMongo(source, &cfg); err != nil {
 		return Config{}, err
 	}
+	if err := resolveMongoPool(source, &cfg); err != nil {
+		return Config{}, err
+	}
 	if err := resolveRedis(source, &cfg); err != nil {
+		return Config{}, err
+	}
+	if err := resolveRedisPool(source, &cfg); err != nil {
 		return Config{}, err
 	}
 	if err := resolveAPIKey(source, &cfg); err != nil {
@@ -84,8 +115,8 @@ func resolveLockTTL(source Source, cfg *Config) error {
 	if err := resolveDuration(source, "LOCK_TTL", &cfg.LockTTL); err != nil {
 		return err
 	}
-	if cfg.LockTTL <= mongoSelectionTimeout+lockTTLSlack {
-		return fmt.Errorf("config: LOCK_TTL must exceed the %s driver selection timeout by at least %s", mongoSelectionTimeout, lockTTLSlack)
+	if cfg.LockTTL <= cfg.MongoServerSelectionTimeout+lockTTLSlack {
+		return fmt.Errorf("config: LOCK_TTL must exceed the mongo server selection timeout (%s) by at least %s", cfg.MongoServerSelectionTimeout, lockTTLSlack)
 	}
 	return nil
 }
@@ -127,6 +158,12 @@ func resolveRateLimits(source Source, cfg *Config) error {
 }
 
 func resolveRateLimitMax(source Source, key string, fallback int) (int, error) {
+	return resolvePositiveInt(source, key, fallback)
+}
+
+// resolvePositiveInt parses an optional positive count: absent or blank
+// keeps the fallback, anything else must be a positive 32-bit integer.
+func resolvePositiveInt(source Source, key string, fallback int) (int, error) {
 	raw, ok := source.Get(key)
 	if !ok {
 		return fallback, nil
@@ -135,11 +172,11 @@ func resolveRateLimitMax(source Source, key string, fallback int) (int, error) {
 	if trimmed == "" {
 		return fallback, nil
 	}
-	value, err := strconv.Atoi(trimmed)
+	value, err := strconv.ParseInt(trimmed, 10, 32)
 	if err != nil || value <= 0 {
 		return 0, fmt.Errorf("config: %s must be a positive integer; got %q", key, trimmed)
 	}
-	return value, nil
+	return int(value), nil
 }
 
 // resolveAPIKey reads the service credential; API_KEY is required and must
@@ -174,6 +211,62 @@ func resolveRedis(source Source, cfg *Config) error {
 
 func redisEndpointShaped(endpoint string) bool {
 	return strings.HasPrefix(endpoint, "redis://") || strings.HasPrefix(endpoint, "rediss://")
+}
+
+// resolveMongoPool reads the mongo pool tuning; absent keys keep the
+// defaults seeded in Resolve, so a plane that sets none boots unchanged.
+func resolveMongoPool(source Source, cfg *Config) error {
+	maxPool, err := resolvePositiveInt(source, "MONGO_MAX_POOL_SIZE", cfg.MongoMaxPoolSize)
+	if err != nil {
+		return err
+	}
+	cfg.MongoMaxPoolSize = maxPool
+	minPool, err := resolvePositiveInt(source, "MONGO_MIN_POOL_SIZE", cfg.MongoMinPoolSize)
+	if err != nil {
+		return err
+	}
+	cfg.MongoMinPoolSize = minPool
+	if cfg.MongoMinPoolSize > cfg.MongoMaxPoolSize {
+		return fmt.Errorf("config: MONGO_MIN_POOL_SIZE (%d) must not exceed MONGO_MAX_POOL_SIZE (%d)", cfg.MongoMinPoolSize, cfg.MongoMaxPoolSize)
+	}
+	if err := resolveDuration(source, "MONGO_MAX_CONN_IDLE_TIME", &cfg.MongoMaxConnIdleTime); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "MONGO_CONNECT_TIMEOUT", &cfg.MongoConnectTimeout); err != nil {
+		return err
+	}
+	return resolveDuration(source, "MONGO_SERVER_SELECTION_TIMEOUT", &cfg.MongoServerSelectionTimeout)
+}
+
+// resolveRedisPool reads the go-redis pool tuning under the same
+// absent-keeps-default rule as the mongo pool.
+func resolveRedisPool(source Source, cfg *Config) error {
+	poolSize, err := resolvePositiveInt(source, "REDIS_POOL_SIZE", cfg.RedisPoolSize)
+	if err != nil {
+		return err
+	}
+	cfg.RedisPoolSize = poolSize
+	minIdle, err := resolvePositiveInt(source, "REDIS_MIN_IDLE_CONNS", cfg.RedisMinIdleConns)
+	if err != nil {
+		return err
+	}
+	cfg.RedisMinIdleConns = minIdle
+	if cfg.RedisMinIdleConns > cfg.RedisPoolSize {
+		return fmt.Errorf("config: REDIS_MIN_IDLE_CONNS (%d) must not exceed REDIS_POOL_SIZE (%d)", cfg.RedisMinIdleConns, cfg.RedisPoolSize)
+	}
+	if err := resolveDuration(source, "REDIS_CONN_MAX_IDLE_TIME", &cfg.RedisConnMaxIdleTime); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "REDIS_POOL_TIMEOUT", &cfg.RedisPoolTimeout); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "REDIS_DIAL_TIMEOUT", &cfg.RedisDialTimeout); err != nil {
+		return err
+	}
+	if err := resolveDuration(source, "REDIS_READ_TIMEOUT", &cfg.RedisReadTimeout); err != nil {
+		return err
+	}
+	return resolveDuration(source, "REDIS_WRITE_TIMEOUT", &cfg.RedisWriteTimeout)
 }
 
 func resolveMongo(source Source, cfg *Config) error {

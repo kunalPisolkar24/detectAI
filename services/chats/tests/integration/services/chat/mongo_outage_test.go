@@ -35,7 +35,10 @@ func TestMongoOutageKeepsCachedReadsAndFailsWrites(t *testing.T) {
 	}
 	t.Cleanup(func() { fixture.Terminate(ctx) })
 
-	dbClient, err := db.Connect(ctx, fixture.URI, testDatabase)
+	dbClient, err := db.Connect(ctx, fixture.URI, testDatabase, db.PoolConfig{
+		ConnectTimeout:         5 * time.Second,
+		ServerSelectionTimeout: 5 * time.Second,
+	})
 	if err != nil {
 		t.Fatalf("db.Connect: %v", err)
 	}
@@ -45,7 +48,7 @@ func TestMongoOutageKeepsCachedReadsAndFailsWrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("chatrepo.New: %v", err)
 	}
-	cacheClient, err := client.Connect(ctx, support.Redis(t).Endpoint)
+	cacheClient, err := client.Connect(ctx, support.Redis(t).Endpoint, client.PoolConfig{})
 	if err != nil {
 		t.Fatalf("client.Connect: %v", err)
 	}

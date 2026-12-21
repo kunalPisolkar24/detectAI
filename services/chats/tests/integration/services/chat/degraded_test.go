@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/setup"
@@ -50,7 +51,7 @@ func newDegradedService(t *testing.T) *chatservice.ChatService {
 	t.Helper()
 	ctx := testContext(t)
 
-	dbClient, err := db.Connect(ctx, support.Mongo(t).URI, testDatabase)
+	dbClient, err := db.Connect(ctx, support.Mongo(t).URI, testDatabase, db.PoolConfig{})
 	if err != nil {
 		t.Fatalf("db.Connect: %v", err)
 	}
@@ -61,7 +62,7 @@ func newDegradedService(t *testing.T) *chatservice.ChatService {
 		t.Fatalf("chatrepo.New: %v", err)
 	}
 
-	plane, drain, err := setup.New(ctx, "redis://127.0.0.1:1", zap.NewNop())
+	plane, drain, err := setup.New(ctx, "redis://127.0.0.1:1", client.PoolConfig{}, zap.NewNop())
 	if err != nil {
 		t.Fatalf("setup.New: %v", err)
 	}

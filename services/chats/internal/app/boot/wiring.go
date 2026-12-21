@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/setup"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/db"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
@@ -63,7 +64,13 @@ func BootObservability(cfg config.Config, flick string, lifecycle *Lifecycle) (o
 }
 
 func ConnectDatabase(ctx context.Context, cfg config.Config, lifecycle *Lifecycle) (*db.Client, error) {
-	dbClient, err := db.ConnectWithRetry(ctx, cfg.MongoURI, cfg.MongoDatabase, connectRetryInterval)
+	dbClient, err := db.ConnectWithRetry(ctx, cfg.MongoURI, cfg.MongoDatabase, db.PoolConfig{
+		MaxPoolSize:            uint64(cfg.MongoMaxPoolSize),
+		MinPoolSize:            uint64(cfg.MongoMinPoolSize),
+		MaxConnIdleTime:        cfg.MongoMaxConnIdleTime,
+		ConnectTimeout:         cfg.MongoConnectTimeout,
+		ServerSelectionTimeout: cfg.MongoServerSelectionTimeout,
+	}, connectRetryInterval)
 	if err != nil {
 		return nil, fmt.Errorf("boot: connect mongo: %w", err)
 	}
@@ -78,7 +85,15 @@ func ConnectCache(cfg config.Config, lifecycle *Lifecycle, logger *zap.Logger) (
 	ctx, cancel := context.WithTimeout(context.Background(), redisBootBudget)
 	defer cancel()
 
-	plane, disconnect, err := setup.New(ctx, cfg.RedisEndpoint, logger)
+	plane, disconnect, err := setup.New(ctx, cfg.RedisEndpoint, client.PoolConfig{
+		PoolSize:        cfg.RedisPoolSize,
+		MinIdleConns:    cfg.RedisMinIdleConns,
+		PoolTimeout:     cfg.RedisPoolTimeout,
+		DialTimeout:     cfg.RedisDialTimeout,
+		ReadTimeout:     cfg.RedisReadTimeout,
+		WriteTimeout:    cfg.RedisWriteTimeout,
+		ConnMaxIdleTime: cfg.RedisConnMaxIdleTime,
+	}, logger)
 	if err != nil {
 		return setup.Plane{}, fmt.Errorf("boot: connect redis: %w", err)
 	}

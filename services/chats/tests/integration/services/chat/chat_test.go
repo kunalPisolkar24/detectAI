@@ -305,7 +305,7 @@ func newStackWith(t *testing.T, endpoint string, logger *zap.Logger) *stack {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	dbClient, err := db.Connect(ctx, mongoURI, testDatabase)
+	dbClient, err := db.Connect(ctx, mongoURI, testDatabase, db.PoolConfig{})
 	if err != nil {
 		t.Fatalf("db.Connect: %v", err)
 	}
@@ -316,7 +316,7 @@ func newStackWith(t *testing.T, endpoint string, logger *zap.Logger) *stack {
 		t.Fatalf("chatrepo.New: %v", err)
 	}
 
-	cacheClient, err := client.Connect(ctx, endpoint)
+	cacheClient, err := client.Connect(ctx, endpoint, client.PoolConfig{})
 	if err != nil {
 		t.Fatalf("client.Connect: %v", err)
 	}

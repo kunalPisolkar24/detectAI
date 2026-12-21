@@ -24,11 +24,11 @@ type Plane struct {
 // only: when Redis is unreachable the service runs on Mongo alone and the
 // same client reconnects by itself once Redis returns, while every cache
 // fault is absorbed at the service layer so no RPC fails on Redis.
-func New(ctx context.Context, endpoint string, logger *zap.Logger) (Plane, func(context.Context) error, error) {
+func New(ctx context.Context, endpoint string, pool client.PoolConfig, logger *zap.Logger) (Plane, func(context.Context) error, error) {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
-	conn, err := client.New(endpoint)
+	conn, err := client.New(endpoint, pool)
 	if err != nil {
 		return Plane{}, nil, fmt.Errorf("redis: setup: %w", err)
 	}

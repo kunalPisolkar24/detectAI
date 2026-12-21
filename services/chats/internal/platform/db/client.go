@@ -16,11 +16,21 @@ type Client struct {
 
 var _ Database = (*Client)(nil)
 
-func Connect(ctx context.Context, uri, database string) (*Client, error) {
-	client, err := driver.Connect(options.Client().
-		ApplyURI(uri).
-		SetConnectTimeout(dialTimeout).
-		SetServerSelectionTimeout(dialTimeout))
+// PoolConfig carries the mongo pool tuning resolved at boot. A zero field
+// leaves the driver default (or the URI's option) in place, so a caller
+// that sets nothing keeps pre-tuning behavior.
+type PoolConfig struct {
+	MaxPoolSize            uint64
+	MinPoolSize            uint64
+	MaxConnIdleTime        time.Duration
+	ConnectTimeout         time.Duration
+	ServerSelectionTimeout time.Duration
+}
+
+func Connect(ctx context.Context, uri, database string, pool PoolConfig) (*Client, error) {
+	opts := options.Client().ApplyURI(uri)
+	applyPoolConfig(opts, pool)
+	client, err := driver.Connect(opts)
 	if err != nil {
 		return nil, fmt.Errorf("mongo: connect: %w", err)
 	}
@@ -31,12 +41,33 @@ func Connect(ctx context.Context, uri, database string) (*Client, error) {
 	return &Client{client: client, database: client.Database(database)}, nil
 }
 
+// applyPoolConfig writes every positive tuning field onto the options,
+// after ApplyURI so boot-resolved values win over URI parameters. Zero
+// fields are left untouched.
+func applyPoolConfig(opts *options.ClientOptions, pool PoolConfig) {
+	if pool.MaxPoolSize > 0 {
+		opts.SetMaxPoolSize(pool.MaxPoolSize)
+	}
+	if pool.MinPoolSize > 0 {
+		opts.SetMinPoolSize(pool.MinPoolSize)
+	}
+	if pool.MaxConnIdleTime > 0 {
+		opts.SetMaxConnIdleTime(pool.MaxConnIdleTime)
+	}
+	if pool.ConnectTimeout > 0 {
+		opts.SetConnectTimeout(pool.ConnectTimeout)
+	}
+	if pool.ServerSelectionTimeout > 0 {
+		opts.SetServerSelectionTimeout(pool.ServerSelectionTimeout)
+	}
+}
+
 // ConnectWithRetry dials until the server answers or the caller's budget runs
 // out. It absorbs the race where the process starts before mongo is ready, and
 // returns the last failure so a wrong URI is still reported at boot.
-func ConnectWithRetry(ctx context.Context, uri, database string, interval time.Duration) (*Client, error) {
+func ConnectWithRetry(ctx context.Context, uri, database string, pool PoolConfig, interval time.Duration) (*Client, error) {
 	for {
-		client, err := Connect(ctx, uri, database)
+		client, err := Connect(ctx, uri, database, pool)
 		if err == nil {
 			return client, nil
 		}

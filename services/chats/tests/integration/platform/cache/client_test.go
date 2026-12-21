@@ -30,7 +30,7 @@ func TestConnectFailsLoudOnUnreachable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	conn, err := client.Connect(ctx, "redis://127.0.0.1:1")
+	conn, err := client.Connect(ctx, "redis://127.0.0.1:1", client.PoolConfig{})
 	if err == nil {
 		_ = conn.Disconnect(context.Background())
 		t.Fatal("Connect = nil error, want a failure against a closed port")
@@ -42,7 +42,7 @@ func connectContainer(t *testing.T) *client.Client {
 	endpoint := support.Redis(t).Endpoint
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	conn, err := client.Connect(ctx, endpoint)
+	conn, err := client.Connect(ctx, endpoint, client.PoolConfig{})
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}

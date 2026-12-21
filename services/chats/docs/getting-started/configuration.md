@@ -43,12 +43,24 @@ Unknown keys are ignored. The credential and the two store endpoints have no saf
 | `DRAIN_TIMEOUT` | graceful drain on SIGTERM | 10s | falls back to default |
 | `MONGO_URI` | MongoDB connection string | — | **boot fails** unless `mongodb://` or `mongodb+srv://` |
 | `MONGO_DATABASE` | database name | `chat_db` | falls back to default |
+| `MONGO_MAX_POOL_SIZE` | Mongo pool ceiling per instance | 10 | **boot fails** on non-positive/non-integer, or below `MONGO_MIN_POOL_SIZE` |
+| `MONGO_MIN_POOL_SIZE` | Mongo connections kept warm | 2 | **boot fails** on non-positive/non-integer, or above `MONGO_MAX_POOL_SIZE` |
+| `MONGO_MAX_CONN_IDLE_TIME` | idle Mongo connection lifetime | 30m | **boot fails** unless positive duration |
+| `MONGO_CONNECT_TIMEOUT` | Mongo dial timeout | 5s | **boot fails** unless positive duration |
+| `MONGO_SERVER_SELECTION_TIMEOUT` | Mongo server-selection timeout | 5s | **boot fails** unless positive duration; `LOCK_TTL` is measured against it |
 | `REDIS_ENDPOINT` | Redis address | — | **boot fails** unless `redis://` or `rediss://`; `rediss://` needs no token |
+| `REDIS_POOL_SIZE` | Redis pool size per node (cluster) | 10 | **boot fails** on non-positive/non-integer, or below `REDIS_MIN_IDLE_CONNS` |
+| `REDIS_MIN_IDLE_CONNS` | Redis connections kept warm | 2 | **boot fails** on non-positive/non-integer, or above `REDIS_POOL_SIZE` |
+| `REDIS_CONN_MAX_IDLE_TIME` | idle Redis connection lifetime | 30m | **boot fails** unless positive duration |
+| `REDIS_POOL_TIMEOUT` | wait for a free Redis connection | 4s | **boot fails** unless positive duration |
+| `REDIS_DIAL_TIMEOUT` | Redis dial timeout | 5s | **boot fails** unless positive duration |
+| `REDIS_READ_TIMEOUT` | Redis socket read timeout | 3s | **boot fails** unless positive duration |
+| `REDIS_WRITE_TIMEOUT` | Redis socket write timeout | 3s | **boot fails** unless positive duration |
 | `API_KEY` | service credential on every RPC | — | **boot fails** unless trimmed value ≥ 16 chars |
 | `RATE_LIMIT_READ_MAX` | shared `GetChat`+`ListChats`+`GetChatHistory` budget/min | 600 | **boot fails** on ≤0 or non-integer |
 | `RATE_LIMIT_CREATE_MAX` | `CreateChat` budget/min | 10 | **boot fails** on ≤0 or non-integer |
 | `RATE_LIMIT_WRITE_MAX` | shared `RenameChat`+`DeleteChat`+`SaveUserMessage`+`SaveAnalysisMessage` budget/min | 60 | **boot fails** on ≤0 or non-integer |
-| `LOCK_TTL` | cache-fill lock lifetime | 10s | **boot fails** unless positive and > 6s (5s driver selection + 1s slack) |
+| `LOCK_TTL` | cache-fill lock lifetime | 10s | **boot fails** unless positive and > `MONGO_SERVER_SELECTION_TIMEOUT` + 1s slack |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | observability gate | unset → nothing emitted | set without a ≥16-char license key → **boot fails** |
 | `NEW_RELIC_LICENSE_KEY` | ingest key, sent as `api-key` header | unset | demanded only when the endpoint is set |
 | `OTEL_SERVICE_NAME` | resource name on all signals | `chats` | falls back to default |
@@ -56,7 +68,7 @@ Unknown keys are ignored. The credential and the two store endpoints have no saf
 | `OTEL_TRACE_SAMPLE_RATIO` | trace sample fraction, `(0, 1]` | 1.0 | **boot fails** (NaN rejected) |
 | `LOG_LEVEL` | Zap level for all log sinks: `debug`, `info`, `warn`, or `error` (case-insensitive) | `info` | **boot fails** on any other value |
 
-Fail-fast: `PORT`, `API_KEY`, `MONGO_URI`, `REDIS_ENDPOINT`, the three rate limits, `LOCK_TTL`, the OTel gate/ratio, and `LOG_LEVEL`. Fallback-to-default: `DRAIN_TIMEOUT`, `MONGO_DATABASE`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`. An unreachable Redis endpoint does **not** fail the boot — [Cache](../concepts/cache.md).
+Fail-fast: `PORT`, `API_KEY`, `MONGO_URI`, `REDIS_ENDPOINT`, the three rate limits, the Mongo/Redis pool tunables, `LOCK_TTL`, the OTel gate/ratio, and `LOG_LEVEL`. Absent or blank pool counts fall back to their defaults above; a present-but-invalid pool value fails. Fallback-to-default: `DRAIN_TIMEOUT`, `MONGO_DATABASE`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`. An unreachable Redis endpoint does **not** fail the boot — [Cache](../concepts/cache.md).
 
 ## How a boot resolves
 
@@ -178,7 +190,19 @@ classDiagram
         +DrainTimeout: Duration
         +MongoURI: string
         +MongoDatabase: string
+        +MongoMaxPoolSize: int
+        +MongoMinPoolSize: int
+        +MongoMaxConnIdleTime: Duration
+        +MongoConnectTimeout: Duration
+        +MongoServerSelectionTimeout: Duration
         +RedisEndpoint: string
+        +RedisPoolSize: int
+        +RedisMinIdleConns: int
+        +RedisConnMaxIdleTime: Duration
+        +RedisPoolTimeout: Duration
+        +RedisDialTimeout: Duration
+        +RedisReadTimeout: Duration
+        +RedisWriteTimeout: Duration
         +APIKey: string
         +LockTTL: Duration
         +RateLimitReadMax: int

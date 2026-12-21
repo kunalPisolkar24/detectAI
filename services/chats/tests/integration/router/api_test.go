@@ -593,7 +593,13 @@ func boot(t *testing.T, mongoURI, redisEndpoint string, createLimit, writeLimit 
 	bootCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	dbClient, err := db.Connect(bootCtx, cfg.MongoURI, cfg.MongoDatabase)
+	dbClient, err := db.Connect(bootCtx, cfg.MongoURI, cfg.MongoDatabase, db.PoolConfig{
+		MaxPoolSize:            uint64(cfg.MongoMaxPoolSize),
+		MinPoolSize:            uint64(cfg.MongoMinPoolSize),
+		MaxConnIdleTime:        cfg.MongoMaxConnIdleTime,
+		ConnectTimeout:         cfg.MongoConnectTimeout,
+		ServerSelectionTimeout: cfg.MongoServerSelectionTimeout,
+	})
 	if err != nil {
 		t.Fatalf("db.Connect: %v", err)
 	}
@@ -604,7 +610,15 @@ func boot(t *testing.T, mongoURI, redisEndpoint string, createLimit, writeLimit 
 		t.Fatalf("chatrepo.New: %v", err)
 	}
 
-	cacheClient, err := client.Connect(bootCtx, cfg.RedisEndpoint)
+	cacheClient, err := client.Connect(bootCtx, cfg.RedisEndpoint, client.PoolConfig{
+		PoolSize:        cfg.RedisPoolSize,
+		MinIdleConns:    cfg.RedisMinIdleConns,
+		PoolTimeout:     cfg.RedisPoolTimeout,
+		DialTimeout:     cfg.RedisDialTimeout,
+		ReadTimeout:     cfg.RedisReadTimeout,
+		WriteTimeout:    cfg.RedisWriteTimeout,
+		ConnMaxIdleTime: cfg.RedisConnMaxIdleTime,
+	})
 	if err != nil {
 		t.Fatalf("client.Connect: %v", err)
 	}

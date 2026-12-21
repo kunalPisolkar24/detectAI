@@ -80,7 +80,7 @@ func connectContainer(t *testing.T) *db.Client {
 	uri := support.Mongo(t).URI
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	client, err := db.Connect(ctx, uri, testDatabase)
+	client, err := db.Connect(ctx, uri, testDatabase, db.PoolConfig{})
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}

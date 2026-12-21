@@ -13,7 +13,7 @@ func TestConnectWithRetryStopsAtTheCallerBudget(t *testing.T) {
 	defer cancel()
 
 	start := time.Now()
-	_, err := db.ConnectWithRetry(ctx, "mongodb://127.0.0.1:1", "chats", 10*time.Millisecond)
+	_, err := db.ConnectWithRetry(ctx, "mongodb://127.0.0.1:1", "chats", db.PoolConfig{}, 10*time.Millisecond)
 	if err == nil {
 		t.Fatal("ConnectWithRetry = nil error, want the unreachable endpoint to fail")
 	}

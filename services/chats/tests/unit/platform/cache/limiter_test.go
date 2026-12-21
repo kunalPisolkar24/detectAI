@@ -25,7 +25,7 @@ func TestConsumeGivesUpOnASilentServer(t *testing.T) {
 	t.Cleanup(func() { _ = listener.Close() })
 	go serveSilentRedis(listener)
 
-	conn, err := client.Connect(context.Background(), "redis://"+listener.Addr().String())
+	conn, err := client.Connect(context.Background(), "redis://"+listener.Addr().String(), client.PoolConfig{})
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}

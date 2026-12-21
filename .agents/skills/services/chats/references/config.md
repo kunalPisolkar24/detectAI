@@ -41,6 +41,10 @@ Defaults live in `internal/config/constants.go`. `Resolve` starts from them and 
 |---|---|
 | `PORT` / `DRAIN_TIMEOUT` | 8090 / 10s |
 | `MONGO_DATABASE` / `LOCK_TTL` | `chat_db` / 10s |
+| `MONGO_MAX_POOL_SIZE` / `MONGO_MIN_POOL_SIZE` | 10 / 2 |
+| `MONGO_MAX_CONN_IDLE_TIME` / `MONGO_CONNECT_TIMEOUT` / `MONGO_SERVER_SELECTION_TIMEOUT` | 30m / 5s / 5s |
+| `REDIS_POOL_SIZE` / `REDIS_MIN_IDLE_CONNS` | 10 / 2 |
+| `REDIS_CONN_MAX_IDLE_TIME` / `REDIS_POOL_TIMEOUT` / `REDIS_DIAL_TIMEOUT` / `REDIS_READ_TIMEOUT` / `REDIS_WRITE_TIMEOUT` | 30m / 4s / 5s / 3s / 3s |
 | `RATE_LIMIT_READ_MAX` / `RATE_LIMIT_CREATE_MAX` / `RATE_LIMIT_WRITE_MAX` | 600 / 10 / 60 |
 | `OTEL_SERVICE_NAME` / `OTEL_SERVICE_VERSION` / `OTEL_TRACE_SAMPLE_RATIO` | `chats` / `dev` / 1.0 |
 
@@ -53,13 +57,14 @@ Stop the boot on:
 - `MONGO_URI` missing, or not shaped `mongodb://` or `mongodb+srv://`.
 - `REDIS_ENDPOINT` missing, or not shaped `redis://` or `rediss://`. A malformed URL beyond the prefix check fails later, in cache setup.
 - A rate-limit max that is present, non-blank, non-integer, or non-positive.
-- `LOCK_TTL` present and non-blank but unparsable or non-positive, or not exceeding the 5s driver selection timeout by at least 1s.
+- A Mongo/Redis pool count (`MONGO_MAX_POOL_SIZE`, `MONGO_MIN_POOL_SIZE`, `REDIS_POOL_SIZE`, `REDIS_MIN_IDLE_CONNS`) present, non-blank, non-integer, or non-positive; a pool duration (`MONGO_MAX_CONN_IDLE_TIME`, `MONGO_CONNECT_TIMEOUT`, `MONGO_SERVER_SELECTION_TIMEOUT`, `REDIS_CONN_MAX_IDLE_TIME`, `REDIS_POOL_TIMEOUT`, `REDIS_DIAL_TIMEOUT`, `REDIS_READ_TIMEOUT`, `REDIS_WRITE_TIMEOUT`) present and unparsable or non-positive; `MONGO_MIN_POOL_SIZE` above `MONGO_MAX_POOL_SIZE` or `REDIS_MIN_IDLE_CONNS` above `REDIS_POOL_SIZE`. Absent/blank pool counts fall back to defaults.
+- `LOCK_TTL` present and non-blank but unparsable or non-positive, or not exceeding the resolved `MONGO_SERVER_SELECTION_TIMEOUT` by at least 1s.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` set with `NEW_RELIC_LICENSE_KEY` under 16 characters.
 - `OTEL_TRACE_SAMPLE_RATIO` present and outside `(0, 1]`, including `NaN` and infinities. A present blank ratio fails.
 
 ## Fail-closed-to-default rules
 
-Fall back to the default, with no boot error, when `DRAIN_TIMEOUT` is blank, unparsable, zero, or negative; when `MONGO_DATABASE`, `OTEL_SERVICE_NAME`, or `OTEL_SERVICE_VERSION` is missing or blank; when a rate-limit max is missing or blank; and when `LOCK_TTL` is missing or blank.
+Fall back to the default, with no boot error, when `DRAIN_TIMEOUT` is blank, unparsable, zero, or negative; when `MONGO_DATABASE`, `OTEL_SERVICE_NAME`, or `OTEL_SERVICE_VERSION` is missing or blank; when a rate-limit max is missing or blank; when a pool count is missing or blank; and when `LOCK_TTL` is missing or blank.
 
 An unreachable Redis is neither: `Resolve` accepts the shaped endpoint, cache setup logs the failed diagnostic ping, and the service boots on Mongo alone. See [data](data.md).
 
