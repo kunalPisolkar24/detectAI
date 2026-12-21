@@ -40,6 +40,7 @@ ElasticMQ and users are not in this stack — start them separately ([Infrastruc
 |--------|--------------|
 | `make test` | `go test ./...` (full module; in practice the unit tree) |
 | `make test-unit` | `go test ./tests/unit/...` |
+| `make test-race` | `go test -race -count=1 ./...` (full suite under the race detector; CI QA step, separate from the coverage run) |
 | `make coverage` | unit coverage of `./internal/...` (`-coverpkg`), prints total to `coverage.out` |
 | `make coverage-unit` | alias of `coverage` |
 | `make coverage-html` | `coverage.html` from the unit run |
