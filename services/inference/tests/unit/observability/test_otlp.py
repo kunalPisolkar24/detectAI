@@ -1,6 +1,6 @@
 """The OTLP wire shaping: URLs per signal and the New Relic header scheme."""
 
-from app.observability.otlp import headers, logs_url, metrics_url, traces_url
+from app.observability.otel.otlp import headers, logs_url, metrics_url, traces_url
 
 
 def test_urls_join_the_endpoint_to_its_signal_path() -> None:

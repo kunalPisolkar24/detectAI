@@ -44,6 +44,7 @@ Use this file for config changes and boot refusals. Config resolves once at boot
 - `chunk_token_overlap` greater than or equal to `chunk_token_limit`. The model validator fails the boot before any pull.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` set with `NEW_RELIC_LICENSE_KEY` missing or shorter than 16 characters. A blank endpoint normalizes to unset and counts as unset.
 - `otel_trace_sample_ratio` outside `(0, 1]`.
+- `log_level` outside `debug`, `info`, `warn`, `error`, `critical` (case-insensitive; blank counts as `info`, `warn` normalizes to `warning`).
 
 ## Fail-closed-to-default behavior
 
@@ -52,7 +53,6 @@ Use this file for config changes and boot refusals. Config resolves once at boot
 - `ort_intra_op_threads` falls back to 0 on an unusable value. Zero leaves the ONNX Runtime default in force.
 - `ai_detection_threshold` falls back to its default outside `[0, 1]`, on a boolean, and on an unparseable value.
 - A per-model batch override that is unusable falls back to no override. The global batch knob then governs.
-- `log_level` falls back to `INFO` outside the allowed level set in `app/config/constants.py`. Valid values normalize by strip and upper-case.
 - A blank `hf_token` normalizes to unset. A public-repo pull needs no token passage.
 - Only the boot-stop list stops the boot for a bad value. Every other knob degrades to the listed default.
 

@@ -17,11 +17,13 @@ graph LR
     EP --> END(["end: exported"])
 ```
 
-Exports are gzip-compressed and carry the New Relic license key in an `api-key` header (`app/observability/otlp.py` shapes the paths and header for New Relic–style endpoints; the endpoint itself is configuration). Histogram metrics use DELTA temporality. Trace sampling follows `OTEL_TRACE_SAMPLE_RATIO`.
+Exports are gzip-compressed and carry the New Relic license key in an `api-key` header (`app/observability/otel/otlp.py` shapes the paths and header for New Relic–style endpoints; the endpoint itself is configuration). Histogram metrics use DELTA temporality. Trace sampling follows `OTEL_TRACE_SAMPLE_RATIO`.
 
 ## What is recorded
 
-Instrument names and attribute keys live in `app/observability/constants.py` and are external contracts — dashboards query them by name. Do not rename casually.
+Instrument names and attribute keys live in `app/observability/otel/constants.py` and are external contracts — dashboards query them by name. Do not rename casually.
+
+Logs on stdout are JSON in both realizations (`app/observability/logger.py`, structlog over stdlib transport): `time`, `level`, `logger`, `msg`, plus `service`/`version`/`environment` once settings resolve, `trace_id`/`span_id` inside a span, and `stacktrace` on exceptions, gated by `LOG_LEVEL`. `app/main.py` configures at INFO with blank identity; assembly re-configures with the resolved level and identity. The wired `LogsAdapter` handler unwraps structlog records — event text is the OTLP body, remaining fields become attributes — while plain stdlib records (grpc, the hub client) pass through untouched to both sinks.
 
 | Signal | Name | Shape |
 | --- | --- | --- |
@@ -30,7 +32,7 @@ Instrument names and attribute keys live in `app/observability/constants.py` and
 | Observable gauge | `inference_inflight_chunks` | chunks currently on the engine |
 | Histogram | `inference_engine_duration_seconds` | one forward pass, attribute `model` |
 
-Span attributes, set on the gRPC request span: `model.id`, `model.revision`, `inference.provider`. The gRPC instrumentation owns the span; the service only decorates it. Health and reflection traffic is filtered out (`PROBE_SERVICES`), so panels show inference calls only. Logs keep the stdout baseline and add an OTel handler on the root logger when enabled.
+Span attributes, set on the gRPC request span: `model.id`, `model.revision`, `inference.provider`. The gRPC instrumentation owns the span; the service only decorates it. Health and reflection traffic is filtered out (`PROBE_SERVICES`), so panels show inference calls only. Logs are JSON on stdout in both realizations; a wired boot adds the OTel handler on the root logger, which unwraps structlog records to body plus attributes.
 
 Failed calls are marked explicitly on the live span. The gRPC instrumentation marks only some statuses as errors, so the handlers mark every contract code failed (`mark_failed`) — otherwise `INVALID_ARGUMENT` and `RESOURCE_EXHAUSTED` would reach the board as successes.
 

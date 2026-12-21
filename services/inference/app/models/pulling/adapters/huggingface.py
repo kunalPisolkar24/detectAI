@@ -1,10 +1,10 @@
 """The hub-backed artifact store: per-file pulls with progress logs and typed failures."""
 
-import logging
 import time
 from pathlib import Path
 from typing import Any
 
+import structlog
 from huggingface_hub import hf_hub_download
 from huggingface_hub.errors import (
     EntryNotFoundError,
@@ -18,7 +18,7 @@ from ...errors import ArtifactPullError, MissingArtifact
 from ..types import ModelSpec
 from .constants import PERMANENT_ERRNOS, PULL_ATTEMPTS, TRANSIENT_WORDS
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class HuggingFaceStore:
@@ -61,17 +61,17 @@ class HuggingFaceStore:
         disable_progress_bars()
         started = time.perf_counter()
         logger.info(
-            "%s: pulling %d files from %s@%s",
-            spec.key,
-            len(spec.files),
-            spec.repo,
-            spec.revision,
+            "pulling model files",
+            model=spec.key,
+            files=len(spec.files),
+            repo=spec.repo,
+            revision=spec.revision,
         )
         self._root.mkdir(parents=True, exist_ok=True)
         for index, filename in enumerate(spec.files, start=1):
             self._pull_file(spec, filename, index)
         logger.info(
-            "%s: pull complete in %.1fs", spec.key, time.perf_counter() - started
+            "pull complete", model=spec.key, seconds=time.perf_counter() - started
         )
         return self._artifact_dir(spec)
 
@@ -86,22 +86,22 @@ class HuggingFaceStore:
                     ) from error
                 backoff = attempt
                 logger.warning(
-                    "%s: retry %s in %ds (attempt %d/%d): %s",
-                    spec.key,
-                    filename,
-                    backoff,
-                    attempt,
-                    PULL_ATTEMPTS,
-                    error,
+                    "pull retrying",
+                    model=spec.key,
+                    file=filename,
+                    backoff_seconds=backoff,
+                    attempt=attempt,
+                    max_attempts=PULL_ATTEMPTS,
+                    error=str(error),
                 )
                 time.sleep(backoff)
             else:
                 logger.info(
-                    "%s: file %d/%d done: %s",
-                    spec.key,
-                    index,
-                    len(spec.files),
-                    filename,
+                    "pull file done",
+                    model=spec.key,
+                    index=index,
+                    total=len(spec.files),
+                    file=filename,
                 )
                 return
 

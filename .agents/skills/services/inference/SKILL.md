@@ -16,7 +16,7 @@ Submitted text enters. A detect verdict exits, unary or streamed. The service ho
 - Error details expose input faults and capacity faults. Internal faults return one generic detail.
 - Config resolves once at boot into `Settings`. A config change requires a restart.
 - Enabled models decide the pull set and the load set. The served set in Settings governs both.
-- Instrument names and attribute keys in `app/observability/constants.py` are external contracts. Dashboards query the names.
+- Instrument names and attribute keys in `app/observability/otel/constants.py` are external contracts. Dashboards query the names.
 - Every requested execution provider must be effective on the loaded session. A missing provider fails the boot.
 
 ## Map

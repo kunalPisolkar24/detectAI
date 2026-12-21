@@ -1,17 +1,18 @@
 """The pull orchestrator: probe every spec offline, pull the misses in parallel, fail fast."""
 
-import logging
 import threading
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+
+import structlog
 
 from ..errors import MissingArtifact
 from .constants import POLL_SECONDS
 from .inputs import ModelArtifactManagerDependencies
 from .types import ModelSpec
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class ModelArtifactManager:
@@ -23,7 +24,8 @@ class ModelArtifactManager:
         """Every spec resolved locally: cache hits skip, misses pull in parallel; a failure aborts."""
         started = time.perf_counter()
         logger.info(
-            "model artifacts: ensuring %s", ", ".join(spec.key for spec in self._specs)
+            "model artifacts: ensuring",
+            models=", ".join(spec.key for spec in self._specs),
         )
 
         artifacts: dict[str, Path] = {}
@@ -38,9 +40,11 @@ class ModelArtifactManager:
             artifacts.update(self._pull_in_parallel(misses))
 
         logger.info(
-            "model artifacts: ready in %.1fs (%s)",
-            time.perf_counter() - started,
-            ", ".join(f"{key}={path}" for key, path in sorted(artifacts.items())),
+            "model artifacts: ready",
+            seconds=time.perf_counter() - started,
+            artifacts=", ".join(
+                f"{key}={path}" for key, path in sorted(artifacts.items())
+            ),
         )
         return artifacts
 

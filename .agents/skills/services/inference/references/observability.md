@@ -1,6 +1,6 @@
 # Observability: signal decisions
 
-Use this file for telemetry changes. One env var selects the realization. Instrument names, attribute keys, and signal paths live in `app/observability/constants.py` and `app/observability/adapters/constants.py`. Treat every value in those files as an external contract. Read the literals there.
+Use this file for telemetry changes. One env var selects the realization. Instrument names, attribute keys, and signal paths live in `app/observability/otel/constants.py` and `app/observability/adapters/constants.py`. Treat every value in those files as an external contract. Read the literals there. The wired realization (boot, service, constants, OTLP shaping, resource) lives in `app/observability/otel/`; the seam, null realization, and adapters stay at `app/observability/` level, mirroring document-parser.
 
 ## Selection and boot
 
@@ -19,7 +19,7 @@ Use this file for telemetry changes. One env var selects the realization. Instru
 ## Instruments and gauges
 
 - Build instruments from the metrics adapter meter. The engine-duration histogram records seconds with a `model` attribute carrying the model id.
-- The three observable gauges carry no attributes. Read the instrument names in `app/observability/constants.py`.
+- The three observable gauges carry no attributes. Read the instrument names in `app/observability/otel/constants.py`.
 - The queue-depth gauge counts admitted documents in flight. `track_document` opens only after permit acquisition. The service holds no queue behind the gauge.
 - The inflight-chunks gauge adds the batch size on batch entry and subtracts the batch size in a `finally` block.
 - The batch-size gauge holds the last batch width. The gauge persists at that value while idle. No code path resets the batch-size gauge to zero.
@@ -37,10 +37,11 @@ Use this file for telemetry changes. One env var selects the realization. Instru
 
 ## Logs
 
-- `app/main.py` configures stdlib logging to stdout at INFO before boot. The null realization leaves logs on stdout.
-- The wired logs adapter adds one handler to the root logger with code attributes. Shutdown removes that handler before flushing.
-- Use `logging.getLogger(__name__)` per module. Log with %-args. Never log a secret value. Never log submitted text.
-- Boot logs the config plane, the observability realization type, per-model runtime widths, and warmup durations. See [architecture](architecture.md).
+- `app/main.py` installs the JSON logger (`app/observability/logger.py`: structlog over stdlib transport, stdlib `JSONRenderer`) at INFO with blank identity before boot; assembly re-configures with `settings.log_level` and the service/version/environment identity after Settings resolve. Both realizations log JSON to stdout; re-configure replaces the marked handler, never stacks or clears foreign handlers.
+- Stdout fields: `time`, `level`, `logger`, `msg`, identity fields when known, `trace_id`/`span_id` inside a valid span, `stacktrace` on exceptions. Plain stdlib records (grpc, huggingface_hub, third-party) render through the same foreign pre-chain.
+- The wired `LogsAdapter` handler unwraps structlog records: the event text is the OTLP body, remaining fields become attributes, and `exception` becomes `exception.stacktrace`; plain stdlib records pass through untouched to both sinks. Shutdown removes that handler before flushing.
+- Use `structlog.get_logger(__name__)` per module. Log an event string plus keyword fields, never %-args, and never a reserved stdlib `LogRecord` key as a field name. Never log a secret value. Never log submitted text.
+- Boot logs the config plane (`plane`) and the observability realization type (`realization`) as events with fields, plus per-model runtime widths and warmup durations. See [architecture](architecture.md).
 
 ## Shutdown
 

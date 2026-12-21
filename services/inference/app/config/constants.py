@@ -57,7 +57,7 @@ AI_DETECTION_THRESHOLD_DEFAULT = 0.5
 
 GIT_SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 
-LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+DEFAULT_LOG_LEVEL = "info"
 
 # Pure strings so Settings never imports onnxruntime; the loader consumes the names.
 EXECUTION_PROVIDERS = frozenset(

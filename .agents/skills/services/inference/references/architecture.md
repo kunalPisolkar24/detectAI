@@ -22,7 +22,7 @@ Use this file to decide where new code belongs and what boot must do. Read the c
 `app/boot/assembly/wiring.py` performs these steps in this order:
 
 1. Read the deployment flick from `ENV_TYPE` in the process environment.
-2. Resolve `Settings` once from the selected config plane. Apply `settings.log_level` to the root logger.
+2. Resolve `Settings` once from the selected config plane. Re-configure the JSON logger with `settings.log_level` and the service/version/environment identity.
 3. Build observability from `settings` and the flick.
 4. Pull every enabled model artifact. Load every pulled model.
 5. Build one runtime per loaded model, in sorted key order.

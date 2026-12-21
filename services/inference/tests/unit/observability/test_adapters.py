@@ -56,8 +56,8 @@ def _resource() -> Resource:
 
 @pytest.fixture(name="app_log")
 def _app_log() -> Iterator[logging.Logger]:
-    # The logger the app logs to; in prod main.py's basicConfig(level=INFO)
-    # is the root gate, so the test logger carries the equivalent level.
+    # The logger the app logs to; in prod configure_logging(level=INFO) is
+    # the root gate, so the test logger carries the equivalent level.
     logger = logging.getLogger("app.test.subject")
     logger.setLevel(logging.INFO)
     yield logger

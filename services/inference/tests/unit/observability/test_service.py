@@ -17,7 +17,7 @@ from app.observability.inputs import (
     RecordEngineDurationInput,
     TrackBatchInput,
 )
-from app.observability.service import ObservabilityService
+from app.observability.otel.service import ObservabilityService
 from tests.unit.observability.memory import (
     MemoryLogExporter,
     MemoryMetricExporter,

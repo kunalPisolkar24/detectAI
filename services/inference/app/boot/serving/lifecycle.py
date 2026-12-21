@@ -1,15 +1,15 @@
 """The serving lifecycle: stop signals, graceful drain, and final shutdown."""
 
 import asyncio
-import logging
 import signal
 
+import structlog
 from grpc_health.v1 import health_pb2
 
 from .constants import SERVICE_NAME
 from .inputs import ServeInput
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 async def serve(serve_input: ServeInput) -> None:

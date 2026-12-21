@@ -22,6 +22,7 @@ opentelemetry-sdk = "^1.45.1"
 opentelemetry-exporter-otlp-proto-http = "^1.45.1"
 opentelemetry-instrumentation-grpc = "^0.66b1"
 opentelemetry-instrumentation-logging = "^0.66b2"
+structlog = "^26.1.0"
 
 [build-system]
 requires = ["poetry-core"]

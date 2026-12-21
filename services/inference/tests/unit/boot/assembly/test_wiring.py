@@ -318,4 +318,9 @@ def test_the_plane_is_announced_after_the_log_level_lands(
     finally:
         root.setLevel(original)
 
-    assert "config plane: dev" in caplog.text
+    assert any(
+        isinstance(record.msg, dict)
+        and record.msg.get("event") == "config plane"
+        and record.msg.get("plane") == "dev"
+        for record in caplog.records
+    )

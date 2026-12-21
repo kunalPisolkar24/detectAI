@@ -1,6 +1,7 @@
 """The analysis use case: one document in, one verdict out, unary or streamed."""
 
 import asyncio
+import io
 import logging
 import threading
 from collections.abc import Iterator
@@ -30,6 +31,7 @@ from app.inference.types import (
     ModelRuntime,
 )
 from app.observability import NullObservability
+from app.observability.logger import configure_logging
 from tests.support.observability import RecordingObservability
 
 # The pinned artifact identity the runtime carries into the span.
@@ -377,6 +379,7 @@ def test_a_shed_request_says_so_in_a_way_the_alert_can_read(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The alert matches on 'dropped' and 'RESOURCE_EXHAUSTED': the wording is the contract."""
+    configure_logging(stream=io.StringIO())
 
     async def scenario() -> None:
         engine = BlockingEngine()
@@ -401,6 +404,8 @@ def test_a_shed_request_says_so_in_a_way_the_alert_can_read(
         asyncio.run(scenario())
 
     assert any(
-        "dropped" in message and "RESOURCE_EXHAUSTED" in message
-        for message in caplog.messages
+        isinstance(record.msg, dict)
+        and "dropped" in str(record.msg.get("event", ""))
+        and record.msg.get("reason") == "RESOURCE_EXHAUSTED"
+        for record in caplog.records
     )

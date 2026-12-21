@@ -1,9 +1,10 @@
 """The analysis use case: one document in, one verdict out - unary or streamed."""
 
 import asyncio
-import logging
 import time
 from collections.abc import AsyncGenerator, Sequence
+
+import structlog
 
 from ..observability.inputs import (
     AnnotateModelInput,
@@ -22,7 +23,7 @@ from .types import (
     ModelRuntime,
 )
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class DocumentAnalysis:
@@ -79,8 +80,9 @@ class DocumentAnalysis:
             raise OverloadedError("the service is draining")
         if permit.locked():
             logger.warning(
-                "%s is at capacity; the request was dropped (RESOURCE_EXHAUSTED)",
-                runtime.key,
+                "model at capacity; the request was dropped",
+                model=runtime.key,
+                reason="RESOURCE_EXHAUSTED",
             )
             raise OverloadedError(f"{runtime.key} is at capacity")
         await permit.acquire()
@@ -89,10 +91,10 @@ class DocumentAnalysis:
                 prepared = await self._prepare(runtime, analyze_input.text)
                 total = len(prepared.chunks)
                 logger.info(
-                    "%s: %d chunks over %d tokens",
-                    runtime.key,
-                    total,
-                    prepared.total_tokens,
+                    "document prepared",
+                    model=runtime.key,
+                    chunks=total,
+                    tokens=prepared.total_tokens,
                 )
                 yield AnalysisStarted(
                     total_chars=prepared.total_chars, total_chunks=total

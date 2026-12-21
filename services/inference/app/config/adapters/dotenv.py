@@ -1,15 +1,15 @@
 """The dotenv plane reader: one in-memory parse, nothing ever written to os.environ."""
 
-import logging
 import os
 from pathlib import Path
 
+import structlog
 from dotenv import dotenv_values
 
 from ..errors import DotEnvError
 from .constants import DOTENV_FETCH_FIX, DOTENV_PATH_VAR
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 # Anchored to the package, never the CWD, so pytest and the runtime find the same plane.
 _DEFAULT_DOTENV_PATH = (
@@ -42,8 +42,8 @@ class DotEnvAdapter:
                     f"missing or not a file; {DOTENV_FETCH_FIX}"
                 )
             logger.info(
-                "no dev dotenv plane at %s; values come from the process environment",
-                self._path,
+                "no dev dotenv plane; values come from the process environment",
+                path=str(self._path),
             )
             return {}
         try:

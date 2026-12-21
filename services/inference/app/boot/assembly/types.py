@@ -1,8 +1,9 @@
 """The assembled service, owned by the process until shutdown."""
 
-import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
+
+import structlog
 
 from ...config.settings import Settings
 from ...config.types import DeploymentEnvironment
@@ -10,7 +11,7 @@ from ...inference.interfaces import DocumentAnalyzer
 from ...inference.types import ModelRuntime
 from ...observability.types import ObservabilityWiring
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 def close(runtimes: Mapping[str, ModelRuntime], wiring: ObservabilityWiring) -> None:

@@ -1,9 +1,10 @@
 """Boot-time composition: resolve the plane and assemble a Runtime."""
 
-import logging
 import time
 from collections.abc import Mapping
 from pathlib import Path
+
+import structlog
 
 from ...config import ConfigFactory, Settings, deployment_flick
 from ...config.types import DeploymentEnvironment
@@ -22,9 +23,10 @@ from ...models.pulling import HuggingFaceStore
 from ...models.pulling.inputs import ModelArtifactManagerDependencies
 from ...observability import build_observability_service
 from ...observability.inputs import BuildObservabilityInput
+from ...observability.logger import configure_logging
 from .types import Runtime, close
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 def build() -> Runtime:
@@ -35,7 +37,7 @@ def build() -> Runtime:
     wiring = build_observability_service(
         BuildObservabilityInput(settings=settings, flick=plane)
     )
-    logger.info("observability: %s", type(wiring.observability).__name__)
+    logger.info("observability", realization=type(wiring.observability).__name__)
 
     runtimes: Mapping[str, ModelRuntime] = {}
     try:
@@ -63,8 +65,13 @@ def resolve_plane() -> DeploymentEnvironment:
 def resolve_settings(flick: DeploymentEnvironment) -> Settings:
     provider = ConfigFactory.create(flick)
     settings = Settings.from_provider(provider)
-    logging.getLogger().setLevel(settings.log_level)
-    logger.info("config plane: %s", flick)
+    configure_logging(
+        settings.log_level,
+        service=settings.otel_service_name,
+        version=settings.otel_service_version or "dev",
+        environment=str(flick),
+    )
+    logger.info("config plane", plane=str(flick))
     return settings
 
 
@@ -127,8 +134,8 @@ def build_runtimes(
             )
         )
     logger.info(
-        "model runtimes: %s",
-        ", ".join(
+        "model runtimes ready",
+        runtimes=", ".join(
             f"{key} (batch {runtime.batch_size})"
             for key, runtime in sorted(runtimes.items())
         ),
@@ -140,4 +147,4 @@ def warm_runtimes(runtimes: Mapping[str, ModelRuntime]) -> None:
     for key, runtime in sorted(runtimes.items()):
         started = time.perf_counter()
         runtime.engine.warmup(runtime.preprocessor.window_tokens)
-        logger.info("%s: warmed up in %.1fs", key, time.perf_counter() - started)
+        logger.info("model warmed up", model=key, seconds=time.perf_counter() - started)

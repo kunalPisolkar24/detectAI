@@ -167,7 +167,7 @@ sequenceDiagram
 
 ## Where things live
 
-- `app/main.py` — process entry point; calls `app.boot.run()`.
+- `app/main.py` — process entry point; installs the blank-identity JSON logger, then calls `app.boot.run()`.
 - `app/boot/run.py` — build, serve, close.
 - `app/boot/assembly/wiring.py` — `build()`: resolve, pull, load, warm, assemble. Failures close whatever was built.
 - `app/boot/assembly/types.py` — `Runtime` and its teardown order.

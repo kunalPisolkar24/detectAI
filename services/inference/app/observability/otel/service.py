@@ -1,28 +1,25 @@
 """The observability service itself: instruments, gauges, drain.
 
-One class rather than a split telemetry layer: no caller wants the extra
-hop, and the package is the only place that imports opentelemetry.
+Instruments build from the adapters' own providers, never OTel globals;
+the wired construction lives in boot.py.
 """
 
-import logging
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-import grpc
+import structlog
 from opentelemetry import trace
-from opentelemetry.exporter.otlp.proto.http import Compression
-from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.instrumentation.grpc import aio_server_interceptor, filters
 from opentelemetry.metrics import Histogram as ApiHistogram
 from opentelemetry.metrics import Meter, Observation
-from opentelemetry.sdk.metrics import Histogram
-from opentelemetry.sdk.metrics.export import AggregationTemporality
 from opentelemetry.trace import Status, StatusCode
 
-from .adapters import LogsAdapter, MetricsAdapter, TracesAdapter
+from ..inputs import (
+    AnnotateModelInput,
+    ObservabilityDependencies,
+    RecordEngineDurationInput,
+    TrackBatchInput,
+)
 from .constants import (
     ATTR_MODEL_ID,
     ATTR_MODEL_REVISION,
@@ -31,27 +28,9 @@ from .constants import (
     INSTRUMENT_ENGINE_DURATION,
     INSTRUMENT_INFLIGHT_CHUNKS,
     INSTRUMENT_QUEUE_DEPTH,
-    PROBE_SERVICES,
 )
-from .inputs import (
-    AnnotateModelInput,
-    BuildObservabilityInput,
-    ObservabilityDependencies,
-    RecordEngineDurationInput,
-    TrackBatchInput,
-)
-from .null import NullObservability
-from .otlp import headers, logs_url, metrics_url, traces_url
-from .resource import build_resource
-from .types import ObservabilityWiring
 
-logger = logging.getLogger(__name__)
-
-
-def _is_inference_traffic(details: grpc.HandlerCallDetails) -> bool:
-    """Keep the health check and the reflection schema out of the traffic panels."""
-    probes = filters.any_of(*(filters.service_prefix(name) for name in PROBE_SERVICES))
-    return not probes(details)
+logger = structlog.get_logger(__name__)
 
 
 class _Gauge:
@@ -159,64 +138,7 @@ class ObservabilityService:
                 adapter.shutdown()
             except Exception:
                 logger.warning(
-                    "observability drain: %s flush failed",
-                    type(adapter).__name__,
+                    "observability drain failed",
+                    adapter=type(adapter).__name__,
                     exc_info=True,
                 )
-
-
-def build_observability_service(build: BuildObservabilityInput) -> ObservabilityWiring:
-    """Unset endpoint -> the null seam (zero SDK objects); otherwise build ready or fail the boot."""
-    settings = build.settings
-    endpoint = settings.otel_exporter_otlp_endpoint
-    if endpoint is None:
-        return ObservabilityWiring(
-            observability=NullObservability(), server_interceptor=None
-        )
-    license_key = settings.new_relic_license_key
-    # Catches a bypassed Settings gate with an immediate, named error.
-    if license_key is None:
-        raise RuntimeError("an OTLP endpoint demands its ingest license key")
-    resource = build_resource(
-        settings.otel_service_name,
-        settings.otel_service_version or "dev",
-        str(build.flick),
-    )
-    traces = TracesAdapter(
-        OTLPSpanExporter(
-            endpoint=traces_url(endpoint),
-            headers=headers(license_key),
-            compression=Compression.Gzip,
-        ),
-        sample_ratio=settings.otel_trace_sample_ratio,
-    )
-    metrics = MetricsAdapter(
-        OTLPMetricExporter(
-            endpoint=metrics_url(endpoint),
-            headers=headers(license_key),
-            compression=Compression.Gzip,
-            preferred_temporality={
-                Histogram: AggregationTemporality.DELTA,
-            },
-        ),
-    )
-    logs = LogsAdapter(
-        OTLPLogExporter(
-            endpoint=logs_url(endpoint),
-            headers=headers(license_key),
-            compression=Compression.Gzip,
-        ),
-    )
-    traces.start(resource)
-    metrics.start(resource)
-    logs.start(resource)
-    interceptor = aio_server_interceptor(
-        tracer_provider=traces.provider(),
-        filter_=_is_inference_traffic,
-    )
-    return ObservabilityWiring(
-        observability=ObservabilityService(
-            ObservabilityDependencies(traces=traces, metrics=metrics, logs=logs)
-        ),
-        server_interceptor=interceptor,
-    )

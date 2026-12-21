@@ -1,6 +1,6 @@
 """Config plane selection; anything not exactly prod boots the dev plane."""
 
-import logging
+import structlog
 
 from ..adapters.dotenv import DotEnvAdapter
 from ..adapters.parameters import ParameterStoreAdapter
@@ -10,7 +10,7 @@ from ..provider import DevConfig, ProdConfig
 from ..types import DeploymentEnvironment
 from .aws_client_factory import AWSClientFactory
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class ConfigFactory:
@@ -25,6 +25,7 @@ class ConfigFactory:
             return ProdConfig(parameters, secrets)
         if str(env_type).strip().lower() != "dev":
             logger.warning(
-                "ENV_TYPE %r is neither dev nor prod; booting the dev plane", env_type
+                "ENV_TYPE is neither dev nor prod; booting the dev plane",
+                env_type=str(env_type),
             )
         return DevConfig(DotEnvAdapter())

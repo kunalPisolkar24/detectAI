@@ -81,7 +81,6 @@ def test_a_short_required_key_fails_the_boot() -> None:
 # non-positive values land on the default, the boot lives.
 _SERVER_KNOBS: dict[str, object] = {
     "grpc_port": 50051,
-    "log_level": "INFO",
     "max_text_chars": MAX_TEXT_CHARS_DEFAULT,
     "chunk_token_limit": CHUNK_TOKEN_LIMIT_DEFAULT,
     "chunk_token_overlap": CHUNK_TOKEN_OVERLAP_DEFAULT,
@@ -116,7 +115,6 @@ def test_the_server_knobs_read_plain_seeds_from_the_string_plane() -> None:
     )
 
     assert settings.grpc_port == 50052
-    assert settings.log_level == "DEBUG"
     assert settings.max_text_chars == 2_000_000
     assert settings.chunk_token_limit == 256
     assert settings.chunk_token_overlap == 64
@@ -131,8 +129,6 @@ def test_the_server_knobs_read_plain_seeds_from_the_string_plane() -> None:
         ("grpc_port", "-1"),
         ("grpc_port", "0"),
         ("grpc_port", "1.5"),
-        ("log_level", "bogus"),
-        ("log_level", " "),
         ("max_text_chars", "not a number"),
         ("max_text_chars", "-1"),
         ("max_text_chars", "0"),
@@ -179,6 +175,37 @@ def test_the_threshold_endpoints_are_legal_seeds() -> None:
     )
 
     assert settings.ai_detection_threshold == 0.0
+
+
+@pytest.mark.parametrize(
+    ("seeded", "expected"),
+    [
+        ("DEBUG", "debug"),
+        ("Info", "info"),
+        ("warn", "warning"),
+        ("WARNING", "warning"),
+        ("error", "error"),
+        ("critical", "critical"),
+        ("", "info"),
+        ("  ", "info"),
+    ],
+)
+def test_the_log_level_normalizes(seeded: str, expected: str) -> None:
+    settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20, "LOG_LEVEL": seeded}))
+
+    assert settings.log_level == expected
+
+
+def test_the_log_level_defaults_to_info() -> None:
+    settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20}))
+
+    assert settings.log_level == "info"
+
+
+@pytest.mark.parametrize("seeded", ["bogus", "verbose", "1"])
+def test_an_unknown_log_level_fails_the_boot(seeded: str) -> None:
+    with pytest.raises(ValidationError, match="LOG_LEVEL"):
+        Settings.from_provider(StubProvider({"API_KEY": "a" * 20, "LOG_LEVEL": seeded}))
 
 
 # The batch knobs: the global width, a per-model override, and the rule that

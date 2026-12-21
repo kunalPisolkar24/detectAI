@@ -17,13 +17,13 @@ from .constants import (
     API_KEY_MIN_LENGTH,
     CHUNK_TOKEN_LIMIT_DEFAULT,
     CHUNK_TOKEN_OVERLAP_DEFAULT,
+    DEFAULT_LOG_LEVEL,
     EXECUTION_PROVIDERS,
     FLARE_MODEL_DIR,
     FLARE_MODEL_REPO,
     FLARE_MODEL_REVISION,
     GIT_SHA_PATTERN,
     INFERENCE_BATCH_SIZE_DEFAULT,
-    LOG_LEVELS,
     MAX_CONCURRENT_BATCHES_DEFAULT,
     MAX_INFLIGHT_REQUESTS_DEFAULT,
     MAX_TEXT_CHARS_DEFAULT,
@@ -103,7 +103,10 @@ class Settings(BaseModel):
 
     # The gRPC server knob fails closed: unreadable or non-positive -> 50051.
     grpc_port: int = 50051
-    log_level: str = "INFO"
+
+    # LOG_LEVEL gates every log sink; an unknown level fails the boot rather
+    # than silently logging at the wrong verbosity.
+    log_level: str = DEFAULT_LOG_LEVEL
 
     # The submission bound is admission, not truncation: a truncated document
     # changes the analysis, so over-limit text is rejected instead.
@@ -180,13 +183,24 @@ class Settings(BaseModel):
 
     @field_validator("log_level", mode="before")
     @classmethod
-    def _fail_closed_log_level(cls, value: object) -> str:
-        normalized = value.strip().upper() if isinstance(value, str) else None
-        return (
-            normalized
-            if normalized in LOG_LEVELS
-            else cls.model_fields["log_level"].default
-        )
+    def _known_log_level(cls, value: object) -> str:
+        if value is None:
+            return DEFAULT_LOG_LEVEL
+        if not isinstance(value, str):
+            raise TypeError(
+                "LOG_LEVEL must be one of debug, info, warn, error, critical"
+            )
+        normalized = value.strip().lower()
+        if not normalized:
+            return DEFAULT_LOG_LEVEL
+        if normalized == "warn":
+            normalized = "warning"
+        if normalized not in ("debug", "info", "warning", "error", "critical"):
+            raise ValueError(
+                "LOG_LEVEL must be one of debug, info, warn, error, critical; "
+                f"got {value!r}"
+            )
+        return normalized
 
     @field_validator("max_text_chars", mode="before")
     @classmethod

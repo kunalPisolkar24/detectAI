@@ -1,6 +1,6 @@
 # Configuration
 
-All settings resolve once at boot into one typed `Settings` object (`app/config/settings.py`). A config change needs a restart. Most malformed values fall back to their default; credential, revision, provider, and overlap violations fail the boot.
+All settings resolve once at boot into one typed `Settings` object (`app/config/settings.py`). A config change needs a restart. Most malformed values fall back to their default; credential, revision, provider, overlap, and log-level violations fail the boot.
 
 ## The two planes
 
@@ -35,7 +35,7 @@ Dev file plane, in detail (`app/config/adapters/dotenv.py`):
 | `GRPC_PORT` | `50051` | bind port; unreadable or non-positive values fall back |
 | `API_KEY` | — | required, at least 16 chars; `x-api-key` metadata must match |
 | `HF_TOKEN` | unset | Hugging Face token for artifact pulls; public repos need none |
-| `LOG_LEVEL` | `INFO` | DEBUG/INFO/WARNING/ERROR/CRITICAL; other values fall back |
+| `LOG_LEVEL` | `info` | base log level for every sink: `debug`, `info`, `warn`, `error`, `critical`; unknown values fail the boot, blank = `info` |
 | `MAX_TEXT_CHARS` | `1000000` | over-limit text is rejected, never truncated |
 | `MAX_INFLIGHT_REQUESTS` | `8` | server-wide concurrent RPC ceiling (`maximum_concurrent_rpcs`) |
 
@@ -92,6 +92,7 @@ Allowed provider names: `CPUExecutionProvider`, `CUDAExecutionProvider`, `Tensor
 | Batch width | 8 sequences | a wider engine call raises `EngineError` → `INTERNAL` |
 | Threshold | `[0, 1]` | out-of-range falls back to 0.5 |
 | Trace sample ratio | `(0, 1]` | boot fails outside the interval |
+| Log level | `debug`/`info`/`warn`/`error`/`critical` | boot fails on an unknown value; blank = `info`; `warn` normalizes to `warning` |
 
 ## CPU and GPU
 

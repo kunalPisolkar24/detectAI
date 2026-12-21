@@ -1,12 +1,13 @@
 """The process entry point."""
 
 import asyncio
-import logging
 
 from .boot import run
+from .observability.logger import configure_logging
 
-# Stdout is the baseline level until the plane resolves; the seeded knob follows.
-logging.basicConfig(level=logging.INFO)
+# Early JSON logger at INFO with blank identity; assembly re-configures
+# with the resolved level and identity before anything serves.
+configure_logging()
 
 
 def main() -> None:

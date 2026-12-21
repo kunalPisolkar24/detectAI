@@ -1,6 +1,6 @@
 """The shared Resource: the attributes the New Relic dashboards facet."""
 
-from app.observability.resource import build_resource
+from app.observability.otel.resource import build_resource
 
 
 def test_resource_carries_the_three_dashboard_facets() -> None:

@@ -1,9 +1,9 @@
 """The contract's error semantics: bad input, shed load, or an internal fault."""
 
-import logging
 from typing import Any, NoReturn
 
 import grpc
+import structlog
 from grpc import aio
 
 from ...inference.errors import OverloadedError, UnknownModelError
@@ -11,7 +11,7 @@ from ...inference.preprocessing import InvalidDocument
 from ...observability.interfaces import Observability
 from .constants import INTERNAL_DETAIL, MAX_DETAIL_CHARS
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 def status_for(error: Exception) -> tuple[grpc.StatusCode, str]:
@@ -31,7 +31,7 @@ async def abort(
 ) -> NoReturn:
     code, detail = status_for(error)
     if code is grpc.StatusCode.INTERNAL:
-        logger.error("inference failed: %s", error, exc_info=error)
+        logger.error("inference failed", error=str(error), exc_info=error)
     # The call failed: the board's error share counts it.
     observability.mark_failed(code.name)
     await context.abort(code, detail)

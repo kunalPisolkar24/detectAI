@@ -1,5 +1,6 @@
 """Process runtime teardown: pools close before telemetry drains."""
 
+import io
 import logging
 from types import SimpleNamespace
 from typing import Any, cast
@@ -7,6 +8,7 @@ from typing import Any, cast
 import pytest
 
 from app.boot.assembly import types as module
+from app.observability.logger import configure_logging
 
 
 def test_close_walks_runtimes_then_drains(caplog: pytest.LogCaptureFixture) -> None:
@@ -19,11 +21,16 @@ def test_close_walks_runtimes_then_drains(caplog: pytest.LogCaptureFixture) -> N
         observability=SimpleNamespace(shutdown=lambda: calls.append("shutdown"))
     )
 
+    configure_logging(stream=io.StringIO())
     with caplog.at_level(logging.INFO):
         module.close(cast(Any, runtimes), cast(Any, wiring))
 
     assert calls == ["flare", "spark", "shutdown"]
-    assert "inference shutdown complete" in caplog.text
+    assert any(
+        isinstance(record.msg, dict)
+        and record.msg.get("event") == "inference shutdown complete"
+        for record in caplog.records
+    )
 
 
 def test_the_bundle_delegates_its_close(monkeypatch: Any) -> None:

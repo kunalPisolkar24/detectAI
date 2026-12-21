@@ -1,13 +1,13 @@
 """The ONNX Runtime loader: offline session and tokenizer builds from pulled artifacts."""
 
 import json
-import logging
 import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import onnxruntime as ort
+import structlog
 from transformers import AutoTokenizer
 
 from ...errors import ModelLoadError
@@ -15,7 +15,7 @@ from ..inputs import OnnxModelLoaderDependencies
 from ..types import LoadedModel
 from .constants import ONNX_MODEL_FILENAME, TOKENIZER_CONFIG_FILENAME
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class OnnxModelLoader:
@@ -29,13 +29,13 @@ class OnnxModelLoader:
     def load_all(self, artifacts: Mapping[str, Path]) -> Mapping[str, LoadedModel]:
         """Every key resolved to a runtime pair, walked sorted; the first failure aborts."""
         started = time.perf_counter()
-        logger.info("model loading: ensuring %s", ", ".join(sorted(artifacts)))
+        logger.info("model loading: ensuring", models=", ".join(sorted(artifacts)))
 
         loaded: dict[str, LoadedModel] = {}
         for key in sorted(artifacts):
             loaded[key] = self._load(key, artifacts[key])
 
-        logger.info("model loading: ready in %.1fs", time.perf_counter() - started)
+        logger.info("model loading: ready", seconds=time.perf_counter() - started)
         return loaded
 
     def _load(self, key: str, path: Path) -> LoadedModel:
@@ -48,7 +48,7 @@ class OnnxModelLoader:
             raise ModelLoadError(f"{key}: load failed from {path}: {error}") from error
         max_sequence_length = self._max_sequence_length(key, path)
         providers = self._check_effective_providers(key, session)
-        logger.info("%s: loaded in %.1fs", key, time.perf_counter() - started)
+        logger.info("model loaded", model=key, seconds=time.perf_counter() - started)
         return LoadedModel(
             key=key,
             session=session,
@@ -123,5 +123,5 @@ class OnnxModelLoader:
                 f"{key}: the requested provider(s) {', '.join(missing)} are not "
                 f"effective; the session offers {', '.join(effective)}"
             )
-        logger.info("%s: providers %s", key, effective)
+        logger.info("model providers", model=key, providers=", ".join(effective))
         return tuple(effective)
