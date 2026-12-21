@@ -3,7 +3,8 @@ package setup
 import (
 	"context"
 	"fmt"
-	"log/slog"
+
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/client"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
@@ -23,13 +24,16 @@ type Plane struct {
 // only: when Redis is unreachable the service runs on Mongo alone and the
 // same client reconnects by itself once Redis returns, while every cache
 // fault is absorbed at the service layer so no RPC fails on Redis.
-func New(ctx context.Context, endpoint string) (Plane, func(context.Context) error, error) {
+func New(ctx context.Context, endpoint string, logger *zap.Logger) (Plane, func(context.Context) error, error) {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	conn, err := client.New(endpoint)
 	if err != nil {
 		return Plane{}, nil, fmt.Errorf("redis: setup: %w", err)
 	}
 	if err := conn.Ping(ctx); err != nil {
-		slog.Warn("redis unavailable at boot; continuing on mongo only, will reconnect", "error", err)
+		logger.Warn("redis unavailable at boot; continuing on mongo only, will reconnect", zap.Error(err))
 	}
 	return Plane{
 		Entries: entries.New(store.NewRedis(conn)),

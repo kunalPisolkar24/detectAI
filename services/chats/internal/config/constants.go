@@ -9,6 +9,7 @@ const (
 	defaultOTelName    = "chats"
 	defaultOTelVersion = "dev"
 	defaultSampleRatio = 1.0
+	defaultLogLevel    = "info"
 
 	defaultMongoDatabase = "chat_db"
 

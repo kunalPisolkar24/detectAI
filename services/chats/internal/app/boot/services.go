@@ -1,7 +1,6 @@
 package boot
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
@@ -25,7 +24,7 @@ func NewRouter(cfg config.Config, deps *Dependencies) http.Handler {
 		APIKey:      cfg.APIKey,
 		RateLimiter: deps.Plane.Limiter,
 		Limits:      limits,
-		Logger:      slog.Default(),
+		Logger:      deps.Logger,
 		Telemetry:   deps.Obs,
 	})
 }
@@ -37,7 +36,7 @@ func NewChatService(cfg config.Config, deps *Dependencies) *chatservice.ChatServ
 		Locker:    deps.Plane.Locker,
 		Flights:   coalescer.NewFlightGroup(),
 		Policy:    lock.NewPolicy(cfg.LockTTL),
-		Logger:    slog.Default(),
+		Logger:    deps.Logger,
 		Telemetry: deps.Obs,
 	})
 }

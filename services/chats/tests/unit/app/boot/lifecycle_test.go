@@ -1,19 +1,21 @@
 package boot_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log"
 	"strings"
 	"testing"
 	"time"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/boot"
 )
 
 func TestLifecycleDrainInRegistrationOrder(t *testing.T) {
-	lifecycle := boot.NewLifecycle()
+	lifecycle := boot.NewLifecycle(zap.NewNop())
 	var order []string
 	lifecycle.Add("telemetry", 15*time.Second, func(ctx context.Context) error {
 		order = append(order, "telemetry")
@@ -44,12 +46,8 @@ func TestLifecycleDrainInRegistrationOrder(t *testing.T) {
 }
 
 func TestLifecycleDrainLogsFailureAndContinues(t *testing.T) {
-	original := log.Writer()
-	var output bytes.Buffer
-	log.SetOutput(&output)
-	t.Cleanup(func() { log.SetOutput(original) })
-
-	lifecycle := boot.NewLifecycle()
+	core, logs := observer.New(zapcore.ErrorLevel)
+	lifecycle := boot.NewLifecycle(zap.New(core))
 	called := false
 	lifecycle.Add("observability drain incomplete", time.Second, func(context.Context) error {
 		return errors.New("boom")
@@ -64,7 +62,11 @@ func TestLifecycleDrainLogsFailureAndContinues(t *testing.T) {
 	if !called {
 		t.Fatal("a failing closer blocked the next one")
 	}
-	if !strings.Contains(output.String(), "observability drain incomplete: boom") {
-		t.Fatalf("unexpected log output: %q", output.String())
+	entries := logs.FilterMessage("observability drain incomplete").All()
+	if len(entries) != 1 {
+		t.Fatalf("drain failure entries = %d, want exactly one", len(entries))
+	}
+	if got := entries[0].ContextMap()["error"]; got != "boom" {
+		t.Errorf("error field = %v, want %q", got, "boom")
 	}
 }

@@ -125,7 +125,7 @@ func attributesOf(attributes []*commonv1.KeyValue) map[string]string {
 
 func TestTheWiredServiceExportsTheFrozenInstruments(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, _, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestTheWiredServiceExportsTheFrozenInstruments(t *testing.T) {
 
 func TestTheProcedureSpanCarriesTheRPCConventions(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, _, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}

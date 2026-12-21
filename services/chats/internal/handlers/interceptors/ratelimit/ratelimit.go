@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 
 	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
-	"log/slog"
+	"go.uber.org/zap"
 	"strconv"
 	"strings"
 	"sync"
@@ -85,7 +85,10 @@ func (g *logGate) allow(key string, hold time.Duration, now time.Time) bool {
 }
 
 // The check fails open: a cache fault lets the call through.
-func NewRateLimitInterceptor(limiter limiter.Limiter, limits Limits, logger *slog.Logger, obs observability.Telemetry) connect.UnaryInterceptorFunc {
+func NewRateLimitInterceptor(limiter limiter.Limiter, limits Limits, logger *zap.Logger, obs observability.Telemetry) connect.UnaryInterceptorFunc {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	gate := newLogGate()
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -99,10 +102,10 @@ func NewRateLimitInterceptor(limiter limiter.Limiter, limits Limits, logger *slo
 			}
 			decision, err := limiter.Consume(ctx, ownerID, string(selected), limits.forScope(selected))
 			if err != nil {
-				logger.WarnContext(ctx, "rate limit check failed open",
-					"scope", string(selected),
-					"owner", ownerIDHash(ownerID),
-					"error", err)
+				observability.FromContext(ctx, logger).Warn("rate limit check failed open",
+					zap.String("scope", string(selected)),
+					zap.String("owner", ownerIDHash(ownerID)),
+					zap.Error(err))
 				return next(ctx, req)
 			}
 			if !decision.Allowed {
@@ -124,13 +127,13 @@ func ownerIDHash(ownerID string) string {
 	return hex.EncodeToString(digest[:])[:16]
 }
 
-func logRefusal(ctx context.Context, logger *slog.Logger, ownerHash string, selected scope, decision limiter.Decision) {
-	logger.InfoContext(ctx, "rate limit refused",
-		"scope", string(selected),
-		"owner", ownerHash,
-		"remaining", decision.Remaining,
-		"limit", decision.Limit,
-		"retry_after_ms", decision.RetryAfter.Milliseconds())
+func logRefusal(ctx context.Context, logger *zap.Logger, ownerHash string, selected scope, decision limiter.Decision) {
+	observability.FromContext(ctx, logger).Info("rate limit refused",
+		zap.String("scope", string(selected)),
+		zap.String("owner", ownerHash),
+		zap.Int("remaining", decision.Remaining),
+		zap.Int("limit", decision.Limit),
+		zap.Int64("retry_after_ms", decision.RetryAfter.Milliseconds()))
 }
 
 func rateLimitError(decision limiter.Decision) error {

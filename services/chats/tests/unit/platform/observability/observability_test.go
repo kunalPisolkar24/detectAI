@@ -6,7 +6,6 @@ import (
 	"context"
 	otelobs "github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/otel"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -78,7 +77,7 @@ func wiredConfig(endpoint string) otelobs.Config {
 }
 
 func TestBootWithoutEndpointBuildsTheNullBoot(t *testing.T) {
-	tel, err := otelobs.Boot(otelobs.Config{}, "dev")
+	tel, _, err := otelobs.Boot(otelobs.Config{}, "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +98,7 @@ func TestBootWithoutEndpointBuildsTheNullBoot(t *testing.T) {
 
 func TestWiredBootPushesAllThreeSignals(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, logger, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +130,7 @@ func TestWiredBootPushesAllThreeSignals(t *testing.T) {
 	tel.RecordRateLimitRefusal("create")
 	tel.RecordValidationRejection("title")
 	end(observability.RPCStatusOK)
-	slog.Info("the tee must carry this record to OTLP and stdout")
+	logger.Info("the tee must carry this record to OTLP and stdout")
 
 	drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -159,7 +158,7 @@ func TestWiredBootPushesAllThreeSignals(t *testing.T) {
 
 func TestWiredBootFallsBackToTheServiceDefaults(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := otelobs.Boot(otelobs.Config{
+	tel, _, err := otelobs.Boot(otelobs.Config{
 		Endpoint:   receiver.endpoint,
 		LicenseKey: "unit-test-license-key-16",
 	}, "dev")

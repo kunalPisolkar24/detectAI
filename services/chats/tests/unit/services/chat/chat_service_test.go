@@ -3,7 +3,7 @@ package services_test
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"go.uber.org/zap"
 	"slices"
 	"testing"
 	"time"
@@ -232,7 +232,7 @@ func (f *fakeCache) ClearMissing(_ context.Context, ownerID, chatID string) erro
 }
 
 func newService(repo chatrepo.Repository, cachePlane entries.Cache) *chatservice.ChatService {
-	return chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: cachePlane, Locker: lock.Null{}, Flights: coalescer.NewFlightGroup(), Policy: testPolicy(), Logger: slog.New(slog.DiscardHandler), Telemetry: observability.NullTelemetry{}})
+	return chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: cachePlane, Locker: lock.Null{}, Flights: coalescer.NewFlightGroup(), Policy: testPolicy(), Logger: zap.NewNop(), Telemetry: observability.NullTelemetry{}})
 }
 
 func testPolicy() lock.Policy {

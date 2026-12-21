@@ -1,6 +1,6 @@
 # Request Flow
 
-One path for all eight RPCs. `gin.Logger()` and `gin.Recovery()` wrap the engine; `otelgin` (when telemetry is on) is registered first so its span brackets a recovered panic. Four Connect interceptors wrap every RPC, outermost first:
+One path for all eight RPCs. The gin-contrib/zap access log (health/ready probes skipped) and recovery wrap the engine; `otelgin` (when telemetry is on) is registered first so its span brackets a recovered panic. Four Connect interceptors wrap every RPC, outermost first:
 
 | Order | Interceptor | Job | Refusal |
 |-------|-------------|-----|---------|
@@ -136,7 +136,7 @@ classDiagram
         -locker: Locker
         -flights: Coalescer
         -policy: Policy
-        -logger: slog.Logger
+        -logger: zap.Logger
         -telemetry: Telemetry
     }
     class ValidationError {

@@ -1,16 +1,16 @@
 package services_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log/slog"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	driver "github.com/redis/go-redis/v9"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/models"
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
@@ -268,8 +268,8 @@ func TestARedisOutageDegradesToTheSource(t *testing.T) {
 	}
 	t.Cleanup(func() { fixture.Terminate(ctx) })
 
-	var logs bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	core, logs := observer.New(zapcore.WarnLevel)
+	logger := zap.New(core)
 	stack := newStackWith(t, fixture.Endpoint, logger)
 	owner := owner()
 
@@ -289,17 +289,17 @@ func TestARedisOutageDegradesToTheSource(t *testing.T) {
 	if _, err := stack.service.CreateChat(ctx, owner, "another question"); err != nil {
 		t.Fatalf("CreateChat over a dead redis: %v", err)
 	}
-	if !strings.Contains(logs.String(), "cache fault absorbed") {
-		t.Errorf("the cache fault was not logged: %s", logs.String())
+	if logs.FilterMessage("cache fault absorbed").Len() == 0 {
+		t.Errorf("the cache fault was not logged: %v", logs.All())
 	}
 }
 
 func newStack(t *testing.T) *stack {
 	t.Helper()
-	return newStackWith(t, support.Redis(t).Endpoint, slog.Default())
+	return newStackWith(t, support.Redis(t).Endpoint, zap.NewNop())
 }
 
-func newStackWith(t *testing.T, endpoint string, logger *slog.Logger) *stack {
+func newStackWith(t *testing.T, endpoint string, logger *zap.Logger) *stack {
 	t.Helper()
 	mongoURI := support.Mongo(t).URI
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

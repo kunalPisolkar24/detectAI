@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/server"
+	"go.uber.org/zap"
 )
 
 func TestRunReturnsListenerError(t *testing.T) {
@@ -19,13 +20,13 @@ func TestRunReturnsListenerError(t *testing.T) {
 	defer listener.Close()
 
 	srv := &http.Server{Addr: listener.Addr().String()}
-	if err := server.Run(srv, time.Second); err == nil {
+	if err := server.Run(srv, time.Second, zap.NewNop()); err == nil {
 		t.Fatal("listener failure did not reach the caller")
 	}
 }
 
 func TestShutdownDrains(t *testing.T) {
-	if err := server.Shutdown(&http.Server{}, time.Second); err != nil {
+	if err := server.Shutdown(&http.Server{}, time.Second, zap.NewNop()); err != nil {
 		t.Fatalf("shutdown: %v", err)
 	}
 }
@@ -57,7 +58,7 @@ func TestShutdownReportsIncompleteDrain(t *testing.T) {
 	go func() { _ = srv.Serve(listener) }()
 	<-listener.started
 
-	if err := server.Shutdown(srv, time.Second); err == nil {
+	if err := server.Shutdown(srv, time.Second, zap.NewNop()); err == nil {
 		t.Fatal("listener close failure did not reach the caller")
 	}
 }

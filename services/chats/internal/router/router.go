@@ -1,10 +1,14 @@
 package router
 
 import (
+	"time"
+
 	connectrpc "connectrpc.com/connect"
 	"connectrpc.com/grpchealth"
 	"connectrpc.com/grpcreflect"
+	"github.com/gin-contrib/zap"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	chathandler "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/chat"
 	auth "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/auth"
@@ -18,12 +22,20 @@ import (
 
 func New(deps Dependencies) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
+	logger := deps.Logger
+	if logger == nil {
+		logger = zap.NewNop()
+	}
 	// The trace middleware is registered first so its span brackets the
 	// recovery: a panic the recovery absorbs would otherwise leave the span
 	// open and the crash untraced.
 	r := gin.New()
 	observability.Wire(deps.Telemetry, r)
-	r.Use(gin.Logger(), gin.Recovery())
+	r.Use(ginzap.GinzapWithConfig(logger, &ginzap.Config{
+		TimeFormat: time.RFC3339,
+		UTC:        true,
+		SkipPaths:  []string{"/api/v1/health", "/api/v1/ready"},
+	}), ginzap.RecoveryWithZap(logger, true))
 
 	v1 := r.Group("/api/v1")
 	v1.GET("/health", probes.Health)
@@ -44,7 +56,7 @@ func New(deps Dependencies) *gin.Engine {
 			telemetry.NewTelemetryInterceptor(deps.Telemetry),
 			timeout.NewTimeoutInterceptor(rpcTimeout),
 			auth.NewAuthInterceptor(deps.APIKey),
-			ratelimit.NewRateLimitInterceptor(deps.RateLimiter, deps.Limits, deps.Logger, deps.Telemetry),
+			ratelimit.NewRateLimitInterceptor(deps.RateLimiter, deps.Limits, logger, deps.Telemetry),
 		),
 	)
 	r.Any(chatPath+"*any", gin.WrapH(chatHandler))

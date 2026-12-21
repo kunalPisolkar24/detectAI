@@ -2,12 +2,13 @@ package observability_test
 
 import (
 	"context"
-	otelobs "github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/otel"
-	"log/slog"
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
+	otelobs "github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/otel"
 )
 
 func TestNullTelemetryAcceptsEveryRecordingCall(t *testing.T) {
@@ -25,15 +26,15 @@ func TestNullTelemetryAcceptsEveryRecordingCall(t *testing.T) {
 	tel.RecordValidationRejection("title")
 }
 
-func TestWiredLoggerForwardsAttrsAndGroups(t *testing.T) {
+func TestWiredLoggerForwardsFieldsToOTLP(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "dev")
+	tel, logger, err := otelobs.Boot(wiredConfig(receiver.endpoint), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(t.Context()) })
 
-	slog.Default().With("scope", "tee").WithGroup("nested").Info("attrs and groups reach both handlers", "key", "value")
+	logger.With(zap.String("scope", "tee")).Info("fields reach both sinks", zap.String("key", "value"))
 
 	drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -41,6 +42,6 @@ func TestWiredLoggerForwardsAttrsAndGroups(t *testing.T) {
 		t.Fatalf("Shutdown: %v", err)
 	}
 	if receiver.hits("/v1/logs") == 0 {
-		t.Error("the receiver never saw the log emitted through WithAttrs and WithGroup")
+		t.Error("the receiver never saw the log emitted through With fields")
 	}
 }

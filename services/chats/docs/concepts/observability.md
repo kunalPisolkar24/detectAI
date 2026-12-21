@@ -16,7 +16,7 @@ graph TB
     GATE -->|"set"| KEY{"license key ≥ 16 chars?"}
     KEY -->|"no"| FAIL["boot fails fast:<br/>named error"] --> END
     KEY -->|"yes"| BUILD["three exporters start over<br/>one shared resource; the app<br/>gets route spans auto-instrumented"]
-    BUILD --> WIRE["nine instruments wired,<br/>slog teed to stdout + OTLP"] --> END
+    BUILD --> WIRE["nine instruments wired,<br/>zap teed to stdout + OTLP"] --> END
 ```
 
 ## Push, not pull
@@ -137,7 +137,7 @@ classDiagram
     Wire ..> engineInstrumenter : installed only on the wired boot
     note for TracesAdapter "ParentBased(TraceIDRatioBased) · BatchSpanProcessor · 5s flush cap"
     note for MetricsAdapter "delta for counters and histograms, cumulative otherwise"
-    note for LogsAdapter "slog tees stdout and the OTLP bridge - stdout stays the JSON contract"
+    note for LogsAdapter "zap tees stdout and the OTLP bridge - stdout stays the JSON contract"
     note for engineInstrumenter "the null boot installs nothing - the engine stays identical"
 ```
 
@@ -147,7 +147,7 @@ classDiagram
 
 Boot registers the global `TraceContext` propagator and the global tracer provider. The global **meter** provider stays unset on purpose — otelgin would emit its own `http.server.*` metrics and break the nine-instrument inventory.
 
-`slog` stays the stdout logger (JSON, unchanged) and is teed to the OTLP bridge with request context attached.
+`zap` is the logger: JSON to stdout (level from `LOG_LEVEL`), teed to the OTLP bridge (`otelzap`) on a wired boot. Request-path records carry `trace_id`/`span_id` from the request context (`observability.FromContext`) so a line joins the trace that produced it on both sinks. Boot and shutdown messages use the plain stdout logger only — they bypass the tee, as they bypassed it under `slog`. The HTTP access/recovery logging is the gin-contrib/zap middleware (health/ready probes skipped); the route span still comes from `otelgin`, registered before it.
 
 ## See also
 

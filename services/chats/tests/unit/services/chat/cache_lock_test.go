@@ -2,7 +2,7 @@ package services_test
 
 import (
 	"context"
-	"log/slog"
+	"go.uber.org/zap"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -136,7 +136,7 @@ func TestConcurrentColdReadsFetchTheSourceOnce(t *testing.T) {
 	entries := &stampedeCache{chats: map[string]chatmodels.Chat{}, misses: map[string]bool{}}
 	service := chatservice.NewChatService(chatservice.Dependencies{
 		Repo: repo, Cache: entries, Locker: newSingleHolderLocker(), Flights: passthroughCoalescer{},
-		Policy: lock.NewPolicy(time.Second), Logger: slog.New(slog.DiscardHandler), Telemetry: observability.NullTelemetry{},
+		Policy: lock.NewPolicy(time.Second), Logger: zap.NewNop(), Telemetry: observability.NullTelemetry{},
 	})
 
 	var wg sync.WaitGroup

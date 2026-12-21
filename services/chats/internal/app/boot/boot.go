@@ -5,8 +5,11 @@ import (
 	"context"
 	"fmt"
 
+	"go.uber.org/zap"
+
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/server"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
+	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 )
 
 func Run() error {
@@ -14,12 +17,14 @@ func Run() error {
 	if err != nil {
 		return fmt.Errorf("boot: deployment flick: %w", err)
 	}
+	early := observability.NewLogger("info", "", "", flick, nil, nil)
+	zap.ReplaceGlobals(early)
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("boot: load config: %w", err)
 	}
 
-	lifecycle := NewLifecycle()
+	lifecycle := NewLifecycle(early)
 	defer lifecycle.Drain()
 
 	bootCtx, cancel := context.WithTimeout(context.Background(), bootBudget)
@@ -31,7 +36,7 @@ func Run() error {
 	}
 
 	srv := NewHTTPServer(cfg, NewRouter(cfg, deps))
-	if err := server.Run(srv, cfg.DrainTimeout); err != nil {
+	if err := server.Run(srv, cfg.DrainTimeout, early); err != nil {
 		return fmt.Errorf("server exited: %w", err)
 	}
 	return nil

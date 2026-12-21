@@ -9,6 +9,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/app/boot"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/config"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
+	"go.uber.org/zap"
 )
 
 func TestNewHTTPServer(t *testing.T) {
@@ -27,8 +28,8 @@ func TestNewHTTPServer(t *testing.T) {
 }
 
 func TestBootObservabilityWithoutEndpoint(t *testing.T) {
-	lifecycle := boot.NewLifecycle()
-	obs, err := boot.BootObservability(config.Config{}, "dev", lifecycle)
+	lifecycle := boot.NewLifecycle(zap.NewNop())
+	obs, _, err := boot.BootObservability(config.Config{}, "dev", lifecycle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +40,8 @@ func TestBootObservabilityWithoutEndpoint(t *testing.T) {
 }
 
 func TestConnectCacheReportsBadEndpoint(t *testing.T) {
-	lifecycle := boot.NewLifecycle()
-	plane, err := boot.ConnectCache(config.Config{RedisEndpoint: "not-a-url"}, lifecycle)
+	lifecycle := boot.NewLifecycle(zap.NewNop())
+	plane, err := boot.ConnectCache(config.Config{RedisEndpoint: "not-a-url"}, lifecycle, zap.NewNop())
 
 	if err == nil || !strings.Contains(err.Error(), "boot: connect redis:") {
 		t.Fatalf("unexpected error: %v", err)
@@ -54,7 +55,7 @@ func TestConnectCacheReportsBadEndpoint(t *testing.T) {
 func TestConnectDatabaseReportsFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	lifecycle := boot.NewLifecycle()
+	lifecycle := boot.NewLifecycle(zap.NewNop())
 
 	_, err := boot.ConnectDatabase(ctx, config.Config{MongoURI: "mongodb://127.0.0.1:1", MongoDatabase: "test"}, lifecycle)
 	if err == nil || !strings.Contains(err.Error(), "boot: connect mongo:") {
@@ -66,7 +67,7 @@ func TestConnectDatabaseReportsFailure(t *testing.T) {
 func TestNewDependenciesReportsDatabaseFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	lifecycle := boot.NewLifecycle()
+	lifecycle := boot.NewLifecycle(zap.NewNop())
 
 	_, err := boot.NewDependencies(ctx, config.Config{MongoURI: "mongodb://127.0.0.1:1", MongoDatabase: "test"}, "dev", lifecycle)
 	if err == nil || !strings.Contains(err.Error(), "boot: connect mongo:") {

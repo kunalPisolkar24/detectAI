@@ -3,7 +3,7 @@ package services_test
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"go.uber.org/zap"
 	"testing"
 
 	chatmodels "github.com/kunalPisolkar24/detectAI/services/chats/internal/models/chat"
@@ -17,7 +17,7 @@ import (
 
 func newRecordingService(repo *fakeRepository, entries *fakeCache) (*chatservice.ChatService, *testsupport.RecordingTelemetry) {
 	recorder := &testsupport.RecordingTelemetry{}
-	service := chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries, Locker: lock.Null{}, Flights: coalescer.NewFlightGroup(), Policy: testPolicy(), Logger: slog.New(slog.DiscardHandler), Telemetry: recorder})
+	service := chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries, Locker: lock.Null{}, Flights: coalescer.NewFlightGroup(), Policy: testPolicy(), Logger: zap.NewNop(), Telemetry: recorder})
 	return service, recorder
 }
 

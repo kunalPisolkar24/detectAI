@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	otelobs "github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability/otel"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -28,7 +27,7 @@ const (
 
 func TestTheWiredBootJoinsTheInboundTrace(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, _, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +54,7 @@ func TestTheWiredBootJoinsTheInboundTrace(t *testing.T) {
 
 func TestTheLogRecordCarriesTheRequestTrace(t *testing.T) {
 	receiver := newOTLPReceiver(t)
-	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, logger, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +63,7 @@ func TestTheLogRecordCarriesTheRequestTrace(t *testing.T) {
 	engine := gin.New()
 	observability.Wire(tel, engine)
 	engine.GET("/v1/chat", func(c *gin.Context) {
-		slog.InfoContext(c.Request.Context(), "the record must carry the request trace")
+		observability.FromContext(c.Request.Context(), logger).Info("the record must carry the request trace")
 		c.Status(http.StatusOK)
 	})
 
@@ -76,7 +75,7 @@ func TestTheLogRecordCarriesTheRequestTrace(t *testing.T) {
 
 	ids := logTraceIDs(t, receiver.payloads("/v1/logs"))
 	if len(ids) == 0 {
-		t.Fatal("the receiver saw no log record; the tee must carry the slog record")
+		t.Fatal("the receiver saw no log record; the tee must carry the zap record")
 	}
 	if !contains(ids, inboundTraceID) {
 		t.Errorf("no log record carried the request trace %s; the exported trace ids were %v", inboundTraceID, ids)
@@ -90,7 +89,7 @@ func TestTheAppLabelsWinOverTheEnvironment(t *testing.T) {
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment=loadtest,team=chats")
 
 	receiver := newOTLPReceiver(t)
-	tel, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
+	tel, _, err := otelobs.Boot(wiredConfig(receiver.endpoint), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}

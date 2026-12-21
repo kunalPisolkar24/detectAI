@@ -3,7 +3,7 @@ package services_test
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"go.uber.org/zap"
 	"testing"
 	"time"
 
@@ -51,7 +51,7 @@ func TestMongoOutageKeepsCachedReadsAndFailsWrites(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cacheClient.Disconnect(context.Background()) })
 
-	svc := chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries.New(store.NewRedis(cacheClient)), Locker: lock.NewRedis(cacheClient), Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: slog.New(slog.DiscardHandler), Telemetry: observability.NullTelemetry{}})
+	svc := chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries.New(store.NewRedis(cacheClient)), Locker: lock.NewRedis(cacheClient), Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: zap.NewNop(), Telemetry: observability.NullTelemetry{}})
 	ownerID := owner()
 	chat, err := svc.CreateChat(ctx, ownerID, "a question")
 	if err != nil {

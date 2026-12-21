@@ -9,6 +9,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/setup"
+	"go.uber.org/zap"
 )
 
 func assertRedisPlane(t *testing.T, plane setup.Plane) {
@@ -28,7 +29,7 @@ func TestNewReturnsRedisPlaneWhenRedisUnreachable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	plane, disconnect, err := setup.New(ctx, "redis://127.0.0.1:0")
+	plane, disconnect, err := setup.New(ctx, "redis://127.0.0.1:0", zap.NewNop())
 	if err != nil {
 		t.Fatalf("setup.New err = %v, want nil (redis down must not fail boot)", err)
 	}
@@ -41,7 +42,7 @@ func TestNewReturnsRedisPlaneWithCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	plane, disconnect, err := setup.New(ctx, "redis://127.0.0.1:0")
+	plane, disconnect, err := setup.New(ctx, "redis://127.0.0.1:0", zap.NewNop())
 	if err != nil {
 		t.Fatalf("setup.New err = %v, want nil (diagnostic ping failure is not fatal)", err)
 	}
@@ -51,7 +52,7 @@ func TestNewReturnsRedisPlaneWithCancelledContext(t *testing.T) {
 }
 
 func TestNewFailsOnMalformedEndpoint(t *testing.T) {
-	_, _, err := setup.New(context.Background(), "://bad")
+	_, _, err := setup.New(context.Background(), "://bad", zap.NewNop())
 	if err == nil {
 		t.Fatal("setup.New err = nil, want error for malformed endpoint")
 	}

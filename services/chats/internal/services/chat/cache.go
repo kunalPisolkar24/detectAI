@@ -12,6 +12,7 @@ import (
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/observability"
 	chatrepo "github.com/kunalPisolkar24/detectAI/services/chats/internal/repository/chat"
+	"go.uber.org/zap"
 )
 
 // loadThrough is the cache-aside skeleton every cold read shares: coalesce
@@ -28,7 +29,7 @@ func loadThrough[T any](
 		if value, found, err := read(ctx); found || err != nil {
 			return value, err
 		}
-		return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, func(ctx context.Context) (T, error) {
+		return lock.Execute(ctx, s.locker, keys.LockKey(resource), s.policy, s.logger, func(ctx context.Context) (T, error) {
 			if value, found, err := read(ctx); found || err != nil {
 				return value, err
 			}
@@ -242,7 +243,7 @@ func (s *ChatService) recordCacheWrite(operation string, err error, start time.T
 }
 
 func (s *ChatService) absorb(ctx context.Context, op string, err error) {
-	s.logger.WarnContext(ctx, "cache fault absorbed", "op", op, "error", err)
+	observability.FromContext(ctx, s.logger).Warn("cache fault absorbed", zap.String("op", op), zap.Error(err))
 }
 
 func trimPage(chatID string, page chatmodels.Page, limit int) (chatmodels.Page, error) {

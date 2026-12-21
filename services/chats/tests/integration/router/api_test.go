@@ -3,7 +3,7 @@ package router_test
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"go.uber.org/zap"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -610,9 +610,9 @@ func boot(t *testing.T, mongoURI, redisEndpoint string, createLimit, writeLimit 
 	}
 	t.Cleanup(func() { _ = cacheClient.Disconnect(context.Background()) })
 
-	service := chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries.New(store.NewRedis(cacheClient)), Locker: lock.NewRedis(cacheClient), Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: slog.Default(), Telemetry: observability.NullTelemetry{}})
+	service := chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: entries.New(store.NewRedis(cacheClient)), Locker: lock.NewRedis(cacheClient), Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: zap.NewNop(), Telemetry: observability.NullTelemetry{}})
 	limits := ratelimit.Limits{Read: cfg.RateLimitReadMax, Create: cfg.RateLimitCreateMax, Write: cfg.RateLimitWriteMax}
-	srv := httptest.NewServer(router.New(router.Dependencies{Database: dbClient, Service: service, APIKey: cfg.APIKey, RateLimiter: limiter.NewRedis(cacheClient), Limits: limits, Logger: slog.Default(), Telemetry: observability.NullTelemetry{}}))
+	srv := httptest.NewServer(router.New(router.Dependencies{Database: dbClient, Service: service, APIKey: cfg.APIKey, RateLimiter: limiter.NewRedis(cacheClient), Limits: limits, Logger: zap.NewNop(), Telemetry: observability.NullTelemetry{}}))
 	t.Cleanup(srv.Close)
 
 	return &stack{

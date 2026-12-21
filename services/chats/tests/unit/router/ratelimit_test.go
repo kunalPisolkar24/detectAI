@@ -1,16 +1,18 @@
 package router_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log/slog"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/limiter"
 	"github.com/kunalPisolkar24/detectAI/services/chats/proto/chats"
@@ -168,18 +170,25 @@ func TestAnOverLimitCallIsRefused(t *testing.T) {
 
 func TestACacheFaultFailsOpen(t *testing.T) {
 	limiter := &stubLimiter{err: errors.New("redis: rate limit increment: connection refused")}
-	var logs bytes.Buffer
-	srv := newServerWithLogger(t, testsupport.FakeDatabase{}, testsupport.StubService{}, limiter, slog.New(slog.NewTextHandler(&logs, nil)))
+	core, logs := observer.New(zapcore.InfoLevel)
+	srv := newServerWithLogger(t, testsupport.FakeDatabase{}, testsupport.StubService{}, limiter, zap.New(core))
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
 	if _, err := client.CreateChat(context.Background(), authenticated(&chatv1.CreateChatRequest{InitialMessage: "hello"})); err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	if !strings.Contains(logs.String(), "rate limit check failed open") {
-		t.Errorf("the fault was not logged: %s", logs.String())
+	entries := logs.FilterMessage("rate limit check failed open").All()
+	if len(entries) != 1 {
+		t.Fatalf("fail-open entries = %d, want exactly one", len(entries))
 	}
-	if strings.Contains(logs.String(), "owner-1") {
-		t.Errorf("the log carries the raw owner id: %s", logs.String())
+	fields := entries[0].ContextMap()
+	if fields["scope"] != "create" {
+		t.Errorf("scope field = %v, want %q", fields["scope"], "create")
+	}
+	for key, value := range fields {
+		if strings.Contains(key, "owner-1") || strings.Contains(fmt.Sprint(value), "owner-1") {
+			t.Errorf("the log carries the raw owner id in field %q: %v", key, value)
+		}
 	}
 }
 
@@ -189,8 +198,8 @@ func TestARefusalIsLoggedOncePerExhaustion(t *testing.T) {
 		{Allowed: false, Limit: 10, RetryAfter: 41 * time.Second, ResetAfter: 19 * time.Millisecond},
 		{Allowed: false, Limit: 10, RetryAfter: 42 * time.Second, ResetAfter: 20 * time.Millisecond},
 	}}
-	var logs bytes.Buffer
-	srv := newServerWithLogger(t, testsupport.FakeDatabase{}, testsupport.StubService{}, limiter, slog.New(slog.NewTextHandler(&logs, nil)))
+	core, logs := observer.New(zapcore.InfoLevel)
+	srv := newServerWithLogger(t, testsupport.FakeDatabase{}, testsupport.StubService{}, limiter, zap.New(core))
 	client := chatv1connect.NewChatServiceClient(srv.Client(), srv.URL)
 
 	refuse := func() {
@@ -203,17 +212,19 @@ func TestARefusalIsLoggedOncePerExhaustion(t *testing.T) {
 
 	refuse()
 	refuse()
-	if got := strings.Count(logs.String(), "rate limit refused"); got != 1 {
-		t.Errorf("refusal log lines = %d, want exactly one: %s", got, logs.String())
+	if got := logs.FilterMessage("rate limit refused").Len(); got != 1 {
+		t.Errorf("refusal log lines = %d, want exactly one", got)
 	}
-	if strings.Contains(logs.String(), "owner-1") {
-		t.Errorf("the log carries the raw owner id: %s", logs.String())
+	for _, entry := range logs.FilterMessage("rate limit refused").All() {
+		if owner, _ := entry.ContextMap()["owner"].(string); strings.Contains(owner, "owner-1") {
+			t.Errorf("the log carries the raw owner id: %s", owner)
+		}
 	}
 
 	time.Sleep(30 * time.Millisecond)
 	refuse()
-	if got := strings.Count(logs.String(), "rate limit refused"); got != 2 {
-		t.Errorf("refusal log lines = %d, want one for the fresh exhaustion: %s", got, logs.String())
+	if got := logs.FilterMessage("rate limit refused").Len(); got != 2 {
+		t.Errorf("refusal log lines = %d, want one for the fresh exhaustion", got)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
+	"go.uber.org/zap"
 )
 
 type acquireCall struct {
@@ -56,7 +57,7 @@ func quickPolicy() lock.Policy {
 
 func TestExecuteRunsUnderTheLockAndReleasesIt(t *testing.T) {
 	locker := &fakeLocker{}
-	got, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), func(context.Context) (string, error) {
+	got, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), zap.NewNop(), func(context.Context) (string, error) {
 		return "value", nil
 	})
 	if err != nil || got != "value" {
@@ -73,7 +74,7 @@ func TestExecuteRunsUnderTheLockAndReleasesIt(t *testing.T) {
 func TestExecuteRetriesAContendedLock(t *testing.T) {
 	locker := &fakeLocker{acquireErrs: []error{lock.ErrLockHeld}}
 	called := 0
-	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), func(context.Context) (int, error) {
+	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), zap.NewNop(), func(context.Context) (int, error) {
 		called++
 		return called, nil
 	})
@@ -91,7 +92,7 @@ func TestExecuteRetriesAContendedLock(t *testing.T) {
 func TestExecuteFailsOpenOnALockerFault(t *testing.T) {
 	locker := &fakeLocker{acquireErrs: []error{errors.New("redis is down")}}
 	called := false
-	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), func(context.Context) (int, error) {
+	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), zap.NewNop(), func(context.Context) (int, error) {
 		called = true
 		return 7, nil
 	})
@@ -109,7 +110,7 @@ func TestExecuteFailsOpenAfterExhaustingRetries(t *testing.T) {
 	policy := quickPolicy()
 	policy.MaxAttempts = 3
 	called := false
-	if _, err := lock.Execute(context.Background(), locker, "key", policy, func(context.Context) (int, error) {
+	if _, err := lock.Execute(context.Background(), locker, "key", policy, zap.NewNop(), func(context.Context) (int, error) {
 		called = true
 		return 0, nil
 	}); err != nil {
@@ -123,7 +124,7 @@ func TestExecuteFailsOpenAfterExhaustingRetries(t *testing.T) {
 func TestExecuteReleasesWhenTheWorkFails(t *testing.T) {
 	locker := &fakeLocker{}
 	want := errors.New("source failed")
-	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), func(context.Context) (int, error) {
+	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), zap.NewNop(), func(context.Context) (int, error) {
 		return 0, want
 	})
 	if !errors.Is(err, want) {
@@ -136,7 +137,7 @@ func TestExecuteReleasesWhenTheWorkFails(t *testing.T) {
 
 func TestExecuteAbsorbsAReleaseFault(t *testing.T) {
 	locker := &fakeLocker{releaseErr: errors.New("unlock failed")}
-	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), func(context.Context) (int, error) {
+	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), zap.NewNop(), func(context.Context) (int, error) {
 		return 1, nil
 	})
 	if err != nil {
@@ -149,7 +150,7 @@ func TestExecuteStopsOnAnAlreadyCancelledContext(t *testing.T) {
 	cancel()
 	locker := &fakeLocker{}
 	called := false
-	_, err := lock.Execute(ctx, locker, "key", quickPolicy(), func(context.Context) (int, error) {
+	_, err := lock.Execute(ctx, locker, "key", quickPolicy(), zap.NewNop(), func(context.Context) (int, error) {
 		called = true
 		return 0, nil
 	})
@@ -162,7 +163,7 @@ func TestExecuteStopsWhenTheContextIsCancelledDuringRetry(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	locker := &fakeLocker{acquireErrs: []error{lock.ErrLockHeld}, onAcquire: cancel}
 	called := false
-	_, err := lock.Execute(ctx, locker, "key", quickPolicy(), func(context.Context) (int, error) {
+	_, err := lock.Execute(ctx, locker, "key", quickPolicy(), zap.NewNop(), func(context.Context) (int, error) {
 		called = true
 		return 0, nil
 	})
@@ -174,7 +175,7 @@ func TestExecuteStopsWhenTheContextIsCancelledDuringRetry(t *testing.T) {
 func TestExecuteFailsOpenOnAFaultDuringRetry(t *testing.T) {
 	locker := &fakeLocker{acquireErrs: []error{lock.ErrLockHeld, errors.New("redis is down")}}
 	called := false
-	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), func(context.Context) (int, error) {
+	_, err := lock.Execute(context.Background(), locker, "key", quickPolicy(), zap.NewNop(), func(context.Context) (int, error) {
 		called = true
 		return 1, nil
 	})
@@ -189,7 +190,7 @@ func TestExecuteToleratesAZeroDelayPolicy(t *testing.T) {
 	policy.BaseDelay = 0
 	policy.MaxDelay = 0
 	called := false
-	_, err := lock.Execute(context.Background(), locker, "key", policy, func(context.Context) (int, error) {
+	_, err := lock.Execute(context.Background(), locker, "key", policy, zap.NewNop(), func(context.Context) (int, error) {
 		called = true
 		return 1, nil
 	})

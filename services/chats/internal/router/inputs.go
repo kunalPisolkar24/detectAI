@@ -1,7 +1,7 @@
 package router
 
 import (
-	"log/slog"
+	"go.uber.org/zap"
 
 	ratelimit "github.com/kunalPisolkar24/detectAI/services/chats/internal/handlers/interceptors/ratelimit"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/limiter"
@@ -16,6 +16,6 @@ type Dependencies struct {
 	APIKey      string
 	RateLimiter limiter.Limiter
 	Limits      ratelimit.Limits
-	Logger      *slog.Logger
+	Logger      *zap.Logger
 	Telemetry   observability.Telemetry
 }

@@ -2,7 +2,7 @@ package services_test
 
 import (
 	"context"
-	"log/slog"
+	"go.uber.org/zap"
 	"testing"
 	"time"
 
@@ -61,11 +61,11 @@ func newDegradedService(t *testing.T) *chatservice.ChatService {
 		t.Fatalf("chatrepo.New: %v", err)
 	}
 
-	plane, drain, err := setup.New(ctx, "redis://127.0.0.1:1")
+	plane, drain, err := setup.New(ctx, "redis://127.0.0.1:1", zap.NewNop())
 	if err != nil {
 		t.Fatalf("setup.New: %v", err)
 	}
 	t.Cleanup(func() { _ = drain(context.Background()) })
 
-	return chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: plane.Entries, Locker: plane.Locker, Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: slog.New(slog.DiscardHandler), Telemetry: observability.NullTelemetry{}})
+	return chatservice.NewChatService(chatservice.Dependencies{Repo: repo, Cache: plane.Entries, Locker: plane.Locker, Flights: coalescer.NewFlightGroup(), Policy: lock.NewPolicy(10 * time.Second), Logger: zap.NewNop(), Telemetry: observability.NullTelemetry{}})
 }

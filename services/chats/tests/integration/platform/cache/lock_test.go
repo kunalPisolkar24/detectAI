@@ -12,6 +12,7 @@ import (
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/keys"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/lock"
+	"go.uber.org/zap"
 )
 
 func TestAcquireIsMutuallyExclusive(t *testing.T) {
@@ -92,7 +93,7 @@ func TestExecuteSerializesConcurrentFills(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := lock.Execute(ctx, locker, key, lock.NewPolicy(time.Minute), func(context.Context) (int, error) {
+			_, err := lock.Execute(ctx, locker, key, lock.NewPolicy(time.Minute), zap.NewNop(), func(context.Context) (int, error) {
 				if filled.Load() {
 					return 1, nil
 				}

@@ -1,7 +1,7 @@
 package chat
 
 import (
-	"log/slog"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
@@ -17,11 +17,14 @@ type ChatService struct {
 	locker    lock.Locker
 	flights   coalescer.Coalescer
 	policy    lock.Policy
-	logger    *slog.Logger
+	logger    *zap.Logger
 	telemetry observability.Telemetry
 }
 
 func NewChatService(deps Dependencies) *ChatService {
+	if deps.Logger == nil {
+		deps.Logger = zap.NewNop()
+	}
 	return &ChatService{
 		repo: deps.Repo, cache: deps.Cache, locker: deps.Locker, flights: deps.Flights,
 		policy: deps.Policy, logger: deps.Logger, telemetry: deps.Telemetry,

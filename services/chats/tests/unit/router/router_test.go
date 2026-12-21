@@ -2,7 +2,6 @@ package router_test
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"connectrpc.com/grpchealth"
 	"connectrpc.com/grpcreflect"
+	"go.uber.org/zap"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 
@@ -35,10 +35,10 @@ func newServer(t *testing.T, database db.Database, service testsupport.StubServi
 
 func newServerWithLimiter(t *testing.T, database db.Database, service testsupport.StubService, rateLimiter limiter.Limiter) *httptest.Server {
 	t.Helper()
-	return newServerWithLogger(t, database, service, rateLimiter, slog.Default())
+	return newServerWithLogger(t, database, service, rateLimiter, zap.NewNop())
 }
 
-func newServerWithLogger(t *testing.T, database db.Database, service testsupport.StubService, rateLimiter limiter.Limiter, logger *slog.Logger) *httptest.Server {
+func newServerWithLogger(t *testing.T, database db.Database, service testsupport.StubService, rateLimiter limiter.Limiter, logger *zap.Logger) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(router.New(router.Dependencies{Database: database, Service: service, APIKey: testAPIKey, RateLimiter: rateLimiter, Limits: ratelimit.Limits{Read: 600, Create: 10, Write: 60}, Logger: logger, Telemetry: observability.NullTelemetry{}}))
 	t.Cleanup(srv.Close)
@@ -54,7 +54,7 @@ func newH2CServer(t *testing.T, database db.Database, service testsupport.StubSe
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
 
-	srv := httptest.NewUnstartedServer(router.New(router.Dependencies{Database: database, Service: service, APIKey: testAPIKey, RateLimiter: testsupport.AllowAllLimiter{}, Limits: ratelimit.Limits{Read: 600, Create: 10, Write: 60}, Logger: slog.Default(), Telemetry: observability.NullTelemetry{}}))
+	srv := httptest.NewUnstartedServer(router.New(router.Dependencies{Database: database, Service: service, APIKey: testAPIKey, RateLimiter: testsupport.AllowAllLimiter{}, Limits: ratelimit.Limits{Read: 600, Create: 10, Write: 60}, Logger: zap.NewNop(), Telemetry: observability.NullTelemetry{}}))
 	srv.Config.Protocols = protocols
 	srv.Start()
 	t.Cleanup(srv.Close)

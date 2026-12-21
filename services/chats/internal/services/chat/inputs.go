@@ -1,7 +1,7 @@
 package chat
 
 import (
-	"log/slog"
+	"go.uber.org/zap"
 
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/coalescer"
 	"github.com/kunalPisolkar24/detectAI/services/chats/internal/platform/cache/entries"
@@ -16,6 +16,6 @@ type Dependencies struct {
 	Locker    lock.Locker
 	Flights   coalescer.Coalescer
 	Policy    lock.Policy
-	Logger    *slog.Logger
+	Logger    *zap.Logger
 	Telemetry observability.Telemetry
 }

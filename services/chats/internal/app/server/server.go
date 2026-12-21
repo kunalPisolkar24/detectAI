@@ -8,9 +8,11 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"go.uber.org/zap"
 )
 
-func Run(srv *http.Server, drain time.Duration) error {
+func Run(srv *http.Server, drain time.Duration, logger *zap.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -26,5 +28,5 @@ func Run(srv *http.Server, drain time.Duration) error {
 		return err
 	case <-ctx.Done():
 	}
-	return Shutdown(srv, drain)
+	return Shutdown(srv, drain, logger)
 }
