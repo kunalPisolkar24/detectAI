@@ -135,6 +135,34 @@ def test_lifespan_wires_state_and_flushes_on_exit(
     asyncio.run(exercise())
 
 
+def test_lifespan_configures_logging_from_the_settings(
+    monkeypatch: pytest.MonkeyPatch, settings: _SettingsFactory
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def capture(level: Any, service: str = "", version: str = "", environment: str = "") -> None:
+        captured.update(level=level, service=service, version=version, environment=environment)
+
+    monkeypatch.setattr(boot, "resolve_settings", lambda flick: settings())
+    monkeypatch.setattr(boot, "configure_logging", capture)
+    monkeypatch.setattr(boot, "build_observability_service", lambda *_: SpyObservability())
+    monkeypatch.setattr(boot, "build_processing", lambda *_: object())
+    app = FastAPI()
+
+    async def exercise() -> None:
+        async with boot.lifespan(app):
+            pass
+
+    asyncio.run(exercise())
+
+    assert captured == {
+        "level": "info",
+        "service": "document-parser",
+        "version": "dev",
+        "environment": "dev",
+    }
+
+
 def test_lifespan_flushes_when_a_later_wiring_step_fails(
     monkeypatch: pytest.MonkeyPatch, settings: _SettingsFactory
 ) -> None:

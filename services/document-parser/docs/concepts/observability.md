@@ -27,13 +27,15 @@ graph TB
 |--------|---------|--------|
 | Traces | auto-instrumented FastAPI request span + child `extraction` span (`mime_type`, `document_size_bytes`) | OTLP/HTTP, gzip, batch processor, 5 s export timeout, parent-based ratio sampler (`OTEL_TRACE_SAMPLE_RATIO`, default 1.0) |
 | Metrics | six instruments below | OTLP/HTTP, gzip, 15 s periodic cadence, delta temporality (counters and histogram) |
-| Logs | root-logger records via an OTel handler (uvicorn loggers set `propagate=False`, stdout only) | OTLP/HTTP, gzip, batch processor, 5 s export timeout |
+| Logs | structlog JSON on stdout always; on a wired boot an OTel handler unwraps the event dict to body and attributes (uvicorn loggers: JSON stdout, `propagate=False`) | OTLP/HTTP, gzip, batch processor, 5 s export timeout |
 
 Auth: `api-key: <NEW_RELIC_LICENSE_KEY>` header on every exporter. One shared resource for all signals: `service.name`, `service.version` (unset → `dev`), `deployment.environment` and `deployment.environment.name` (both = plane, `dev`/`prod`). Providers are injected into the service; OTel globals are never touched.
 
 ## Metric inventory
 
-Names are contracts — dashboards query them by name. Defined in `app/observability/constants.py`.
+Names are contracts — dashboards query them by name. Defined in `app/observability/otel/constants.py`.
+
+Logs on stdout are JSON in both realizations (`app/observability/logger.py`, structlog over stdlib transport): `time`, `level`, `logger`, `msg`, plus `service`/`version`/`environment` once settings resolve, `trace_id`/`span_id` inside a span, and `stacktrace` on exceptions, gated by `LOG_LEVEL`. `app/main.py` configures at INFO with blank identity before settings resolve; the lifespan re-configures with the resolved level and identity. The wired `LogsAdapter` handler unwraps structlog records — event text is the OTLP body, remaining fields become attributes — while plain stdlib records pass through untouched. Uvicorn's loggers get the same JSON stdout handler and stay off the OTel path.
 
 | Instrument | Type | Attributes | Counts |
 |------------|------|------------|--------|
@@ -97,21 +99,24 @@ graph LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant R as the route handler
-    participant P as the processing service
+    participant R as Route handler
+    participant P as Processing service
     participant O as ObservabilityService
     participant T as TracesAdapter
     participant M as MetricsAdapter
     participant L as LogsAdapter
 
-    R->>O: track_request() — the transport bracket opens
-    O-->>M: in_flight_requests +1
+    R->>O: track_request() - transport bracket opens
+    O-->>M: in_flight_requests increments
     P->>O: track_extraction(mime, size)
-    O-->>T: the extraction span opens with its attributes
+    O-->>T: extraction span opens with attributes
     P->>O: record_extraction(mime, ok, seconds)
-    O-->>M: parsed_documents_total +1 and one duration sample
-    R-->>O: brackets close on return — gauge -1, span ends
-    note over T,M,L: at shutdown the drain is traces then metrics then logs — each flush guarded, idempotent, 5 s capped
+    O-->>M: parsed_documents_total increments, duration recorded
+    P-->>O: track_extraction() exits - span ends
+    R-->>O: track_request() exits - gauge decrements
+    O->>T: shutdown - flush traces
+    O->>M: shutdown - flush metrics
+    O->>L: shutdown - flush logs
 ```
 
 ## Components
@@ -173,7 +178,7 @@ classDiagram
     }
     note for TracesAdapter "batched spans on a parent-based trace-ratio sampler, 5 s flush cap"
     note for MetricsAdapter "a periodic reader on a 15 s export cadence, delta temporality"
-    note for LogsAdapter "a handler rides the root logger; uvicorn's loggers stay stdout-only"
+    note for LogsAdapter "handler unwraps structlog records; uvicorn stays off the OTel path"
 ```
 
 ```mermaid

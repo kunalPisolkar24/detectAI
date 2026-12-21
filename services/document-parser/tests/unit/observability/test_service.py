@@ -14,7 +14,7 @@ from app.observability.inputs import (
     RecordExtractionInput,
     TrackExtractionInput,
 )
-from app.observability.service import ObservabilityService
+from app.observability.otel.service import ObservabilityService
 from app.observability.types import ExtractionOutcome, RejectionReason
 from tests.unit.observability.memory import (
     MemoryLogExporter,

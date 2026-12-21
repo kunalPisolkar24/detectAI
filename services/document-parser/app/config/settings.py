@@ -29,6 +29,7 @@ from ..processing.validation.constants import (
 )
 from .constants import (
     API_KEY_MIN_LENGTH,
+    DEFAULT_LOG_LEVEL,
     DEFAULT_OTEL_SERVICE_NAME,
     NEW_RELIC_LICENSE_KEY_MIN_LENGTH,
 )
@@ -103,6 +104,10 @@ class Settings(BaseModel):
     otel_service_version: str | None = None
     otel_trace_sample_ratio: float = 1.0
 
+    # LOG_LEVEL gates every log sink; an unknown level fails the boot rather
+    # than silently logging at the wrong verbosity.
+    log_level: str = DEFAULT_LOG_LEVEL
+
     @field_validator(
         "upload_limit_bytes",
         "max_pdf_pages",
@@ -164,6 +169,27 @@ class Settings(BaseModel):
                 "(the ingest license key, tools/secrets.py's floor)"
             )
         return self
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _known_log_level(cls, value: object) -> str:
+        if value is None:
+            return DEFAULT_LOG_LEVEL
+        if not isinstance(value, str):
+            raise TypeError(
+                "LOG_LEVEL must be one of debug, info, warn, error, critical"
+            )
+        normalized = value.strip().lower()
+        if not normalized:
+            return DEFAULT_LOG_LEVEL
+        if normalized == "warn":
+            normalized = "warning"
+        if normalized not in ("debug", "info", "warning", "error", "critical"):
+            raise ValueError(
+                "LOG_LEVEL must be one of debug, info, warn, error, critical; "
+                f"got {value!r}"
+            )
+        return normalized
 
     @field_validator("otel_trace_sample_ratio")
     @classmethod

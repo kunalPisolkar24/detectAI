@@ -1,6 +1,7 @@
-"""Logs adapter: one LoggerProvider over the root logger; uvicorn's loggers stay stdout-only."""
+"""Logs adapter: one LoggerProvider over the root logger; uvicorn's loggers stay off the OTel path."""
 
 import logging
+from typing import Any
 
 from opentelemetry.instrumentation.logging.handler import LoggingHandler
 from opentelemetry.sdk._logs import LoggerProvider
@@ -13,6 +14,31 @@ from opentelemetry.sdk.resources import Resource
 from .constants import FLUSH_TIMEOUT_MILLIS
 
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+_SKIPPED_EVENT_FIELDS = ("event", "level", "logger", "time")
+
+
+class _UnwrappingLoggingHandler(LoggingHandler):
+    """A structlog-wrapped record carries its event dict as ``msg``; the stock
+    handler would emit that dict's repr as the body and leak ``_logger`` /
+    ``_name`` as attributes. Unwrap it: event text is the body, the remaining
+    fields become log attributes, the exception becomes a stacktrace attribute.
+    Plain stdlib records pass through untouched."""
+
+    def _translate(self, record: logging.LogRecord) -> Any:
+        if not isinstance(record.msg, dict):
+            return super()._translate(record)
+        event_dict = record.msg
+        unwrapped = logging.makeLogRecord(dict(record.__dict__))
+        unwrapped.msg = event_dict.get("event", "")
+        unwrapped.args = ()
+        unwrapped.__dict__.pop("_logger", None)
+        unwrapped.__dict__.pop("_name", None)
+        for key, value in event_dict.items():
+            if key in _SKIPPED_EVENT_FIELDS:
+                continue
+            attribute = "exception.stacktrace" if key == "exception" else key
+            unwrapped.__dict__[attribute] = value
+        return super()._translate(unwrapped)
 
 
 class LogsAdapter:
@@ -33,7 +59,7 @@ class LogsAdapter:
             self._log_exporter, export_timeout_millis=FLUSH_TIMEOUT_MILLIS
         )
         provider.add_log_record_processor(processor)
-        handler = LoggingHandler(logger_provider=provider, log_code_attributes=True)
+        handler = _UnwrappingLoggingHandler(logger_provider=provider, log_code_attributes=True)
         logging.getLogger().addHandler(handler)
         for name in _UVICORN_LOGGERS:
             logging.getLogger(name).propagate = False

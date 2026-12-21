@@ -55,12 +55,13 @@ Clients use `AWS_REGION` from the process env and boto3's default credential cha
 | `OTEL_SERVICE_NAME` | resource `service.name` | `document-parser` | — |
 | `OTEL_SERVICE_VERSION` | resource `service.version` | unset → `dev` | — |
 | `OTEL_TRACE_SAMPLE_RATIO` | trace sampling | 1.0 | **boot fails** outside (0, 1] |
+| `LOG_LEVEL` | base log level for every sink: `debug`, `info`, `warn`, `error`, `critical` | `info` | **boot fails** on an unknown value; blank = `info` |
 | `AWS_REGION` | prod plane only: boto3 region | — | **boot fails** on prod if unset |
 | `PORT` | compose host port (not read by the app) | 8000 | compose-only |
 | `DOTENV_PATH` | dev file path override (not a `Settings` field) | `infra/environments/.env` | explicit missing file fails boot |
 | `SECRET_RECOVERY_WINDOW` | Orbit seeding only, real-AWS plane: 0 or 7–30 days | 30 | emulator plane ignores it (forced 0) |
 
-Numeric bounds and budget fail closed: unreadable or non-positive → default, boot continues. `API_KEY`, cleaning knobs, sample ratio, and the OTel gate fail the boot.
+Numeric bounds and budget fail closed: unreadable or non-positive → default, boot continues. `API_KEY`, cleaning knobs, sample ratio, `LOG_LEVEL`, and the OTel gate fail the boot.
 
 ## Boot resolution
 
@@ -158,7 +159,7 @@ classDiagram
     note for AWSClientFactory "region from AWS_REGION; clients injected, never global"
 ```
 
-`Settings` has 17 fields — the table rows down to `OTEL_TRACE_SAMPLE_RATIO`. Bounds/budget coerce via before-validators (fail closed); cleaning knobs and sample ratio validate ranges; the OTel gate is a model-level check.
+`Settings` has 18 fields — the table rows down to `LOG_LEVEL`. Bounds/budget coerce via before-validators (fail closed); cleaning knobs and sample ratio validate ranges; `LOG_LEVEL` normalizes its name (`warn` → `warning`, blank → `info`); the OTel gate is a model-level check.
 
 ```mermaid
 classDiagram
@@ -180,6 +181,7 @@ classDiagram
         +otel_service_name: str
         +otel_service_version: str
         +otel_trace_sample_ratio: float
+        +log_level: str
         +from_provider(provider)$ Settings
     }
     note for Settings "a blank endpoint counts as unset: the OTel gate lives in this field alone"

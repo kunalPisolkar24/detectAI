@@ -8,7 +8,8 @@ from .inputs import (
 )
 from .interfaces import Observability
 from .null import NullObservability
-from .service import ObservabilityService, build_observability_service
+from .otel.boot import build_observability_service
+from .otel.service import ObservabilityService
 from .types import ExtractionOutcome, RejectionReason
 
 __all__ = [

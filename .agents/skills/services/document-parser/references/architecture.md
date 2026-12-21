@@ -25,11 +25,12 @@ Use this file to decide where new code belongs and what boot must do. Read the c
 1. Read the deployment flick from the environment.
 2. Resolve `Settings` once from the selected config plane.
 3. Store the settings in `app.state.settings`.
-4. Build observability from a `BuildObservabilityInput`.
-5. Store observability in `app.state.observability`.
-6. Build the processing service from the settings and store the service in `app.state.document_processing_service`.
-7. Yield to serving.
-8. In a `finally` block, call `observability.shutdown()` if step 4 produced an observability object.
+4. Configure the JSON logger (`observability/logger.py`) from the settings: level plus service/version/environment identity.
+5. Build observability from a `BuildObservabilityInput`.
+6. Store observability in `app.state.observability`.
+7. Build the processing service from the settings and store the service in `app.state.document_processing_service`.
+8. Yield to serving.
+9. In a `finally` block, call `observability.shutdown()` if step 5 produced an observability object.
 
 Do not move step 2 into a request handler. Do not re-resolve settings per request. Do not build a second processing service per request.
 

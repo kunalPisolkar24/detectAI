@@ -1,16 +1,16 @@
 """x-api-key guard at the HTTP edge: constant-time compare, generic refusal."""
 
-import logging
 import secrets
 from collections.abc import Awaitable, Callable
 
+import structlog
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .constants import API_KEY_HEADER, PROTECTED_PATHS, REJECT_DETAIL
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 def credential_matches(expected: str, candidate: str | None) -> bool:
@@ -32,9 +32,9 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
             candidate = request.headers.get(API_KEY_HEADER)
             if not credential_matches(request.app.state.settings.api_key, candidate):
                 logger.warning(
-                    "authentication rejected on %s: %s key",
-                    request.url.path,
-                    "missing" if candidate is None else "invalid",
+                    "authentication rejected",
+                    path=request.url.path,
+                    reason="missing" if candidate is None else "invalid",
                 )
                 return JSONResponse(status_code=401, content={"detail": REJECT_DETAIL})
         return await call_next(request)

@@ -15,7 +15,7 @@ One request enters. Extracted text or a typed refusal exits. The service holds n
 - `truncated` is true only when the returned text is incomplete: the output cap cut the text, or a PDF page was skipped unreadable.
 - Config resolves once in the lifespan and freezes in `app.state`. A config change requires a restart.
 - `x-api-key` is the only credential carrier. Missing and invalid keys return the identical 401 response.
-- Instrument names in `observability/constants.py` are external contracts. Dashboards query the names.
+- Instrument names in `observability/otel/constants.py` are external contracts. Dashboards query the names.
 - The service implements no 429 response and no 503 shedding.
 - Scale means more instances. Do not add a worker pool, an executor, or a queue.
 

@@ -55,12 +55,15 @@ def test_rejection_is_logged_without_echoing_the_candidate(
     with caplog.at_level(logging.WARNING):
         client.post("/api/v1/extract", headers={"x-api-key": attempted})
 
-    rejection_logs = [
-        record.getMessage() for record in caplog.records if "authentication rejected" in record.getMessage()
+    rejection_records = [
+        record for record in caplog.records if "authentication rejected" in record.getMessage()
     ]
-    assert rejection_logs
-    assert all("invalid key" in message for message in rejection_logs)
-    assert attempted not in "\n".join(rejection_logs)
+    assert rejection_records
+    assert all(
+        isinstance(record.msg, dict) and record.msg.get("reason") == "invalid"
+        for record in rejection_records
+    )
+    assert attempted not in "\n".join(record.getMessage() for record in rejection_records)
 
 
 def test_probe_routes_stay_open_through_the_live_app(client: TestClient) -> None:

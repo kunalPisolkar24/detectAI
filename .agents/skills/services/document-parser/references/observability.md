@@ -7,7 +7,7 @@ Use this file for telemetry changes. One env var selects the realization. Unset 
 - `build_observability_service` returns `NullObservability` when `otel_exporter_otlp_endpoint` is `None`.
 - A wired boot requires the New Relic ingest license key. `Settings` enforces the 16-character floor. The build function raises `RuntimeError` when the key is `None` despite a set endpoint.
 - Build one shared `Resource` per process. Stamp `service.name`, `service.version` (the settings value or `"dev"`), and both deployment-environment labels: `deployment.environment` and `deployment.environment.name` carry the same flick value. Dashboards filter on the stamped labels.
-- Inject each exporter into the matching adapter constructor. Set gzip compression on every exporter. Send the license key in the `api-key` header. Build each URL as the endpoint plus the signal path from `observability/constants.py`.
+- Inject each exporter into the matching adapter constructor. Set gzip compression on every exporter. Send the license key in the `api-key` header. Build each URL as the endpoint plus the signal path from `observability/otel/constants.py`.
 
 ## Adapters
 
@@ -26,15 +26,16 @@ Use this file for telemetry changes. One env var selects the realization. Unset 
 
 ## Contracts
 
-- Instrument names, the span name, and attribute keys live in `observability/constants.py`. Treat every value in that file as an external contract. Change a value only with the dashboard and alert change in the `iac-observability` stack.
+- Instrument names, the span name, and attribute keys live in `observability/otel/constants.py`. Treat every value in that file as an external contract. Change a value only with the dashboard and alert change in the `iac-observability` stack. The wired realization (boot, service, constants, OTLP shaping, resource) lives in `observability/otel/`; the seam, null realization, and adapters stay at `observability/` level, mirroring chats.
 - `RejectionReason` and `ExtractionOutcome` values in `observability/types.py` land in metric attributes. Rename a value only with the queries that read the value.
 
 ## Logs
 
-- `app/main.py` configures stdlib logging to stdout at INFO before app construction. The null realization leaves logs on stdout.
-- The wired `LogsAdapter` adds one `LoggingHandler` to the root logger with code attributes. The adapter sets `propagate=False` on the uvicorn loggers. Uvicorn access and error logs stay on stdout.
-- Use `logging.getLogger(__name__)` per module. Log with %-args. Never log a secret value. Never log extracted text.
-- Log boot facts at info level in the lifespan: the config plane name and the observability realization type.
+- `app/main.py` installs the JSON logger (`observability/logger.py`: structlog over stdlib transport, stdlib `JSONRenderer`) at INFO with blank identity before app construction; the lifespan re-configures with `settings.log_level` and the service/version/environment identity after Settings resolve. Both realizations log JSON to stdout; re-configure replaces the marked handler, never stacks or clears foreign handlers.
+- Stdout fields: `time`, `level`, `logger`, `msg`, identity fields when known, `trace_id`/`span_id` inside a valid span, `stacktrace` on exceptions. Plain stdlib records (uvicorn, third-party) render through the same foreign pre-chain.
+- The wired `LogsAdapter` handler unwraps structlog records: the event text is the OTLP body, remaining fields become attributes, and `exception` becomes `exception.stacktrace`; plain stdlib records pass through. The adapter sets `propagate=False` on the uvicorn loggers, and `configure_logging` gives them the JSON stdout handler — uvicorn logs are JSON on stdout and never reach OTLP.
+- Use `structlog.get_logger(__name__)` per module. Log an event string plus keyword fields, never %-args, and never a reserved stdlib `LogRecord` key as a field name. Never log a secret value. Never log extracted text.
+- Log boot facts at info level in the lifespan as events with fields: the config plane (`plane`) and the observability realization type (`realization`).
 
 ## Shutdown
 

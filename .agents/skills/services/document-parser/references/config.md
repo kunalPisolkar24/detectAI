@@ -35,6 +35,7 @@ Boot-stop failures:
 - `OTEL_EXPORTER_OTLP_ENDPOINT` set with `NEW_RELIC_LICENSE_KEY` missing or shorter than 16 characters. A blank endpoint normalizes to `None` and counts as unset.
 - A cleaning ratio outside the strict range in `settings.py`, or `repetition_min_pages` below 2. A deletion rule never loosens silently.
 - `otel_trace_sample_ratio` outside `(0, 1]`.
+- `LOG_LEVEL` naming anything other than `debug`, `info`, `warn`, `error`, or `critical` (blank counts as `info`; `warn` normalizes to `warning`).
 
 Fail-closed-to-default behaviour:
 
@@ -53,6 +54,7 @@ Defaults, single-sourced in `constants.py` files and consumed by `Settings`:
 | `API_KEY_MIN_LENGTH` | 16 |
 | `NEW_RELIC_LICENSE_KEY_MIN_LENGTH` | 16 |
 | `OTEL_SERVICE_NAME` | `document-parser` |
+| `LOG_LEVEL` | `info` |
 
 ## Secrets stack operations
 

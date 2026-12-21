@@ -4,6 +4,7 @@ bootstrap environment read decides region. No network, no boot — credentials
 ride boto3's default chain, injected by the deployment, never the app.
 """
 
+import io
 import json
 import sys
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from app.config import ConfigFactory, ProdConfig
 from app.config.errors import ConfigFetchError
 from app.config.factories.aws_client_factory import AWSClientFactory
 from app.config.provider import DevConfig
+from app.observability.logger import configure_logging
 
 
 def test_prod_wiring_builds_both_aws_planes_secrets_first(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -56,6 +58,8 @@ def test_a_garbage_flick_warns_and_boots_the_dev_plane(
 ) -> None:
     import logging
 
+    # structlog rides stdlib transport only once configured, as main.py does at import.
+    configure_logging(stream=io.StringIO())
     with caplog.at_level(logging.WARNING):
         ConfigFactory.create("staging")
     assert any("neither dev nor prod" in record.getMessage() for record in caplog.records)

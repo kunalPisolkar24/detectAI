@@ -321,3 +321,34 @@ def test_the_sample_ratio_dials_a_partial_push() -> None:
     )
 
     assert settings.otel_trace_sample_ratio == 0.25
+
+
+@pytest.mark.parametrize(
+    ("seeded", "expected"),
+    [
+        ("DEBUG", "debug"),
+        ("Info", "info"),
+        ("warn", "warning"),
+        ("WARNING", "warning"),
+        ("error", "error"),
+        ("critical", "critical"),
+        ("", "info"),
+        ("  ", "info"),
+    ],
+)
+def test_the_log_level_normalizes(seeded: str, expected: str) -> None:
+    settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20, "LOG_LEVEL": seeded}))
+
+    assert settings.log_level == expected
+
+
+def test_the_log_level_defaults_to_info() -> None:
+    settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20}))
+
+    assert settings.log_level == "info"
+
+
+@pytest.mark.parametrize("seeded", ["bogus", "verbose", "1"])
+def test_an_unknown_log_level_fails_the_boot(seeded: str) -> None:
+    with pytest.raises(ValidationError, match="LOG_LEVEL"):
+        Settings.from_provider(StubProvider({"API_KEY": "a" * 20, "LOG_LEVEL": seeded}))
