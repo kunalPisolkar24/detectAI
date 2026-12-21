@@ -187,6 +187,19 @@ describe("usePaymentAddressCard", () => {
     },
   )
 
+  it("refetch re-runs the subscription query through the wrapped refetch", async () => {
+    const { result } = render(() => usePaymentAddressCard())
+    await waitFor(() => expect(result.current.address).not.toBeNull())
+    expect(mocks.fetchAuthedJson).toHaveBeenCalledTimes(1)
+
+    mocks.fetchAuthedJson.mockResolvedValue({
+      subscription: subscription({ address: { ...billingAddress, city: "Decatur" } }),
+    })
+    act(() => result.current.refetch())
+    await waitFor(() => expect(mocks.fetchAuthedJson).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(result.current.lines[1]).toContain("Decatur"))
+  })
+
   it("shows no lines and cannot update without an address", async () => {
     mocks.fetchAuthedJson.mockResolvedValue({ subscription: subscription({ address: null }) })
     const { result } = render(() => usePaymentAddressCard())
