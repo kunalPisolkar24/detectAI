@@ -45,6 +45,9 @@ jobs:
       - name: Verify Code
         run: go vet ./...
 
+      - name: Run Race Detector
+        run: make test-race
+
       - name: Run Tests & Enforce Coverage
         run: make coverage-check
 

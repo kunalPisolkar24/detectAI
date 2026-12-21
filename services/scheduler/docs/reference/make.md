@@ -41,6 +41,7 @@ Compose reads `infra/environments/.env` via `env_file: ../environments/.env`, ma
 |--------|--------------|
 | `make test` | `go test ./...` (the whole module; unit tree only — no integration/load suites exist) |
 | `make test-unit` | `go test ./tests/unit/...` |
+| `make test-race` | `go test -race -count=1 ./...` (full suite under the race detector; CI QA step, separate from the coverage run) |
 | `make coverage` | unit coverage of `./internal/...` (`-coverpkg`), prints total |
 | `make coverage-unit` | alias of `coverage` |
 | `make coverage-html` | `coverage.html` from the unit run |
