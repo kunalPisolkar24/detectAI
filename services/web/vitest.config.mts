@@ -97,6 +97,7 @@ export default defineConfig({
         "**/constants.ts",
         "**/index.ts",
         "**/__tests__/**",
+        "**/__mocks__/**",
       ],
       thresholds: {
         statements: 95,

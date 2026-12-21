@@ -38,29 +38,7 @@ vi.mock("@/features/chat/services/analysis/extract-document", () => ({
   extractDocument: vi.fn(),
 }))
 
-vi.mock("framer-motion", async () => {
-  const React = await import("react")
-  const strip = (props: Record<string, unknown>) => {
-    const rest: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(props)) {
-      if (!["initial", "animate", "whileInView", "viewport", "transition", "layoutId"].includes(k)) {
-        rest[k] = v
-      }
-    }
-    return rest
-  }
-  const make = (tag: string) => {
-    function MotionTag(props: Record<string, unknown>) {
-      return React.createElement(tag, strip(props), props.children as React.ReactNode)
-    }
-    MotionTag.displayName = `MotionTag(${tag})`
-    return MotionTag
-  }
-  return {
-    m: { div: make("div"), span: make("span") },
-    useReducedMotion: () => false,
-  }
-})
+vi.mock("framer-motion")
 
 vi.mock("@/components/ui/message-scroller", async () => {
   const React = await import("react")

@@ -2,12 +2,12 @@ import { createRef } from "react"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { framerMockState } from "framer-motion"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { ChatSummary } from "@/lib/users/types"
 
 const h = vi.hoisted(() => ({
-  asideProps: [] as Record<string, unknown>[],
   sheetProps: null as Record<string, unknown> | null,
   footerProps: null as Record<string, unknown> | null,
   history: {
@@ -39,27 +39,7 @@ const h = vi.hoisted(() => ({
   },
 }))
 
-vi.mock("framer-motion", async () => {
-  const React = await import("react")
-  const strip = (props: Record<string, unknown>) => {
-    const rest: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(props)) {
-      if (!["initial", "animate", "transition"].includes(k)) rest[k] = v
-    }
-    return rest
-  }
-  return {
-    m: {
-      aside: (props: Record<string, unknown>) => {
-        h.asideProps.push(props)
-        return React.createElement("aside", strip(props), props.children as React.ReactNode)
-      },
-      div: (props: Record<string, unknown>) =>
-        React.createElement("div", strip(props), props.children as React.ReactNode),
-    },
-    useReducedMotion: () => false,
-  }
-})
+vi.mock("framer-motion")
 
 vi.mock("@/features/chat/hooks/layout/sidebar/use-sidebar-history", () => ({
   useSidebarHistory: () => h.history,
@@ -161,7 +141,7 @@ function renderWithTooltip(ui: React.ReactNode) {
 }
 
 beforeEach(() => {
-  h.asideProps = []
+  framerMockState.asideProps = []
   h.sheetProps = null
   h.footerProps = null
   h.history.chats = []
@@ -367,7 +347,7 @@ describe("SidebarHistory facade states (hook mocked)", () => {
 describe("Sidebar and MobileSidebar facades (hooks mocked)", () => {
   it("Sidebar open animates to open width, header toggle and new-chat wired", async () => {
     renderWithTooltip(<Sidebar />)
-    expect(h.asideProps[0].animate).toEqual({ width: 260 })
+    expect(framerMockState.asideProps[0].animate).toEqual({ width: 260 })
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }))
     expect(h.sidebar.toggle).toHaveBeenCalledTimes(1)
     await userEvent.click(screen.getByRole("button", { name: /New Chat/ }))
@@ -378,7 +358,7 @@ describe("Sidebar and MobileSidebar facades (hooks mocked)", () => {
     h.sidebar.isOpen = false
     h.sidebar.collapsed = true
     renderWithTooltip(<Sidebar />)
-    expect(h.asideProps[0].animate).toEqual({ width: 60 })
+    expect(framerMockState.asideProps[0].animate).toEqual({ width: 60 })
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument()
   })
 

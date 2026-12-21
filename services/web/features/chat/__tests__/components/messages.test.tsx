@@ -1,35 +1,9 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { framerMockState } from "framer-motion"
 
-const h = vi.hoisted(() => ({ reducedMotion: false }))
-
-vi.mock("framer-motion", async () => {
-  const React = await import("react")
-  const strip = (props: Record<string, unknown>) => {
-    const rest: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(props)) {
-      if (!["initial", "animate", "whileInView", "viewport", "transition", "layoutId"].includes(k)) {
-        rest[k] = v
-      }
-    }
-    return rest
-  }
-  const make = (tag: string) => {
-    function MotionTag(props: Record<string, unknown>) {
-      return React.createElement(tag, strip(props), props.children as React.ReactNode)
-    }
-    MotionTag.displayName = `MotionTag(${tag})`
-    return MotionTag
-  }
-  return {
-    m: { div: make("div"), span: make("span"), aside: make("aside") },
-    useReducedMotion: () => h.reducedMotion,
-    LazyMotion: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-    domMax: {},
-  }
-})
+vi.mock("framer-motion")
 
 import { ChatEmptyState } from "@/features/chat/components/chat-empty-state/chat-empty-state"
 import { EMPTY_STATE_SUBTITLE, FEATURES, MODELS } from "@/features/chat/components/chat-empty-state/constants"
@@ -56,7 +30,7 @@ const analysis: AnalysisResult = {
 }
 
 beforeEach(() => {
-  h.reducedMotion = false
+  framerMockState.reducedMotion = false
 })
 
 describe("MessageItem dispatch by role/status", () => {
@@ -153,7 +127,7 @@ describe("UserMessageBubble", () => {
   it("renders content under both motion preferences", () => {
     const { rerender } = render(<UserMessageBubble content="motion ok" />)
     expect(screen.getByText("motion ok")).toBeInTheDocument()
-    h.reducedMotion = true
+    framerMockState.reducedMotion = true
     rerender(<UserMessageBubble content="reduced ok" />)
     expect(screen.getByText("reduced ok")).toBeInTheDocument()
   })
@@ -165,7 +139,7 @@ describe("AnalysisProgress pieces", () => {
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25")
     rerender(<ProgressMeter processedChunks={0} totalChunks={0} />)
     expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow")
-    h.reducedMotion = true
+    framerMockState.reducedMotion = true
     rerender(<ProgressMeter processedChunks={2} totalChunks={0} />)
     expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow")
   })
@@ -236,7 +210,7 @@ describe("AnalysisResult pieces", () => {
   it("AnalysisResultView renders card plus highlight panel; reduced motion branch", () => {
     render(<AnalysisResultView result={analysis} sourceText="before AI segment after" />)
     expect(screen.getByText("Passage Breakdown")).toBeInTheDocument()
-    h.reducedMotion = true
+    framerMockState.reducedMotion = true
     render(<AnalysisResultView result={analysis} sourceText="" />)
     expect(screen.getAllByText("Flare").length).toBeGreaterThan(0)
   })

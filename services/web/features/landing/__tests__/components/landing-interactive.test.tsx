@@ -3,49 +3,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Sparkles } from "lucide-react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { framerMockState } from "framer-motion"
 
-const h = vi.hoisted(() => ({
-  inView: true,
-  scrollCallback: null as ((latest: number) => void) | null,
-  motionProps: [] as Record<string, unknown>[],
-}))
-
-vi.mock("framer-motion", async () => {
-  const React = await import("react")
-  const strip = (props: Record<string, unknown>) => {
-    const rest: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(props)) {
-      if (!["initial", "animate", "whileInView", "viewport", "transition", "layoutId"].includes(k)) {
-        rest[k] = v
-      }
-    }
-    return rest
-  }
-  const make = (tag: string) => {
-    function MotionTag(props: Record<string, unknown>) {
-      h.motionProps.push(props)
-      return React.createElement(tag, strip(props), props.children as React.ReactNode)
-    }
-    MotionTag.displayName = `MotionTag(${tag})`
-    return MotionTag
-  }
-  return {
-    m: { div: make("div"), span: make("span") },
-    useReducedMotion: () => false,
-    useInView: () => h.inView,
-    useScroll: () => ({ scrollY: { description: "fake-scroll-y" } }),
-    useMotionValueEvent: (
-      _value: unknown,
-      _event: string,
-      cb: (latest: number) => void,
-    ) => {
-      h.scrollCallback = cb
-    },
-    LazyMotion: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, children),
-    domMax: {},
-  }
-})
+vi.mock("framer-motion")
 
 vi.mock("@/components/ui/theme-toggle", async () => {
   const React = await import("react")
@@ -78,9 +38,9 @@ const sparkPlan = PRICING_PLANS[0]
 const featuredPlan = PRICING_PLANS.find((p) => p.featured) ?? PRICING_PLANS[1]
 
 beforeEach(() => {
-  h.inView = true
-  h.scrollCallback = null
-  h.motionProps = []
+  framerMockState.inView = true
+  framerMockState.scrollCallback = null
+  framerMockState.motionProps = []
 })
 
 describe("SegmentedControl and BillingToggle", () => {
@@ -307,12 +267,12 @@ describe("Navigation", () => {
     render(<Navigation />)
     const header = document.querySelector("header") as HTMLElement
     expect(header.className).toContain("border-transparent")
-    expect(h.scrollCallback).not.toBeNull()
-    act(() => h.scrollCallback?.(5))
+    expect(framerMockState.scrollCallback).not.toBeNull()
+    act(() => framerMockState.scrollCallback?.(5))
     expect(header.className).toContain("border-transparent")
-    act(() => h.scrollCallback?.(30))
+    act(() => framerMockState.scrollCallback?.(30))
     expect(header.className).toContain("shadow-sm")
-    act(() => h.scrollCallback?.(0))
+    act(() => framerMockState.scrollCallback?.(0))
     expect(header.className).toContain("border-transparent")
     expect(screen.getByText("Detect AI")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Log in/ })).toBeInTheDocument()
@@ -342,37 +302,37 @@ describe("Navigation", () => {
 
 describe("hero visualizer", () => {
   it("VisualizerWord color tiers by index and active/inactive animation props", () => {
-    h.motionProps = []
+    framerMockState.motionProps = []
     const { rerender } = render(<VisualizerWord word="alpha" index={0} active />)
     expect(screen.getByText("alpha")).toBeInTheDocument()
-    expect(h.motionProps[0].className).toContain("text-blue-600")
-    expect(h.motionProps[0].animate).toEqual({ opacity: 1 })
+    expect(framerMockState.motionProps[0].className).toContain("text-blue-600")
+    expect(framerMockState.motionProps[0].animate).toEqual({ opacity: 1 })
 
-    h.motionProps = []
+    framerMockState.motionProps = []
     rerender(<VisualizerWord word="beta" index={7} active={false} />)
-    expect(h.motionProps.at(-1)?.className).toContain("text-purple-600")
-    expect(h.motionProps.at(-1)?.animate).toEqual({ opacity: 0.3 })
-    expect(h.motionProps.at(-1)?.transition).toEqual({ duration: 0 })
+    expect(framerMockState.motionProps.at(-1)?.className).toContain("text-purple-600")
+    expect(framerMockState.motionProps.at(-1)?.animate).toEqual({ opacity: 0.3 })
+    expect(framerMockState.motionProps.at(-1)?.transition).toEqual({ duration: 0 })
 
-    h.motionProps = []
+    framerMockState.motionProps = []
     rerender(<VisualizerWord word="gamma" index={1} />)
-    expect(h.motionProps.at(-1)?.className).toContain("text-foreground")
-    expect(h.motionProps.at(-1)?.transition).toMatchObject({ repeat: Infinity, repeatType: "reverse" })
+    expect(framerMockState.motionProps.at(-1)?.className).toContain("text-foreground")
+    expect(framerMockState.motionProps.at(-1)?.transition).toMatchObject({ repeat: Infinity, repeatType: "reverse" })
   })
 
   it("VisualizerProgress active fills infinitely, inactive sits at 0, default is active", () => {
-    h.motionProps = []
+    framerMockState.motionProps = []
     const { rerender } = render(<VisualizerProgress active={false} />)
-    expect(h.motionProps[0].animate).toEqual({ width: "0%" })
-    expect(h.motionProps[0].transition).toEqual({ duration: 0 })
+    expect(framerMockState.motionProps[0].animate).toEqual({ width: "0%" })
+    expect(framerMockState.motionProps[0].transition).toEqual({ duration: 0 })
     rerender(<VisualizerProgress />)
-    expect(h.motionProps.at(-1)?.animate).toEqual({ width: "100%" })
-    expect(h.motionProps.at(-1)?.transition).toMatchObject({ duration: 3, repeat: Infinity })
+    expect(framerMockState.motionProps.at(-1)?.animate).toEqual({ width: "100%" })
+    expect(framerMockState.motionProps.at(-1)?.transition).toMatchObject({ duration: 3, repeat: Infinity })
   })
 
   it("visualizer renders words, status copy, and processing indicator tied to in-view state", () => {
-    h.inView = true
-    h.motionProps = []
+    framerMockState.inView = true
+    framerMockState.motionProps = []
     const { rerender } = render(<TextDetectionVisualizer />)
     expect(screen.getByText(VISUALIZER_TEXT)).toBeInTheDocument()
     expect(screen.getByText("AI Detection in Progress")).toBeInTheDocument()
@@ -380,10 +340,10 @@ describe("hero visualizer", () => {
     expect(screen.getByText("Processing...")).toBeInTheDocument()
     expect(screen.getAllByText(words[0]).length).toBeGreaterThan(0)
 
-    h.inView = false
-    h.motionProps = []
+    framerMockState.inView = false
+    framerMockState.motionProps = []
     rerender(<TextDetectionVisualizer key="inactive" />)
-    const processingProps = h.motionProps.find((p) => p.children === "Processing...")
+    const processingProps = framerMockState.motionProps.find((p) => p.children === "Processing...")
     expect(processingProps?.animate).toEqual({ opacity: 0.5 })
     expect(processingProps?.transition).toEqual({ duration: 0 })
   })

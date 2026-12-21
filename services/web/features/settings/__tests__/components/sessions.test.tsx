@@ -25,29 +25,14 @@ vi.mock("@/features/settings/hooks/sessions/use-session-list", () => ({
   useSessionList: () => h.sessionList,
 }))
 
-function passthroughFactory(React: typeof import("react")) {
-  return (tag: string) => {
-    function Passthrough(props: Record<string, unknown>) {
-      const { children, ...rest } = props
-      const domProps: Record<string, unknown> = {}
-      for (const [k, v] of Object.entries(rest)) {
-        if (!["render"].includes(k)) domProps[k] = v
-      }
-      return React.createElement(tag, domProps, children as React.ReactNode)
-    }
-    Passthrough.displayName = `Passthrough(${tag})`
-    return Passthrough
-  }
-}
-
 vi.mock("@/components/ui/alert-dialog", async () => {
   const React = await import("react")
-  const passthrough = passthroughFactory(React)
+  const { passthroughFactory, renderChildMock } = await import("@/__tests__/support/mock-factories")
+  const passthrough = passthroughFactory()
   return {
     AlertDialog: ({ children }: { children: React.ReactNode }) =>
       React.createElement(React.Fragment, null, children),
-    AlertDialogTrigger: ({ render: r }: { render: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, r),
+    AlertDialogTrigger: renderChildMock,
     AlertDialogContent: passthrough("div"),
     AlertDialogHeader: passthrough("div"),
     AlertDialogFooter: passthrough("div"),
@@ -67,24 +52,18 @@ vi.mock("@/components/ui/alert-dialog", async () => {
 
 vi.mock("@/components/ui/drawer", async () => {
   const React = await import("react")
-  const passthrough = passthroughFactory(React)
+  const { drawerCloseMock, passthroughFactory, renderChildMock } = await import("@/__tests__/support/mock-factories")
+  const passthrough = passthroughFactory()
   return {
     Drawer: ({ children }: { children: React.ReactNode }) =>
       React.createElement(React.Fragment, null, children),
-    DrawerTrigger: ({ render: r }: { render: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, r),
+    DrawerTrigger: renderChildMock,
     DrawerContent: passthrough("div"),
     DrawerHeader: passthrough("div"),
     DrawerFooter: passthrough("div"),
     DrawerTitle: passthrough("h2"),
     DrawerDescription: passthrough("p"),
-    DrawerClose: (props: Record<string, unknown>) => {
-      const r = props.render as React.ReactNode
-      if (React.isValidElement(r)) {
-        return React.cloneElement(r as React.ReactElement, {}, props.children as React.ReactNode)
-      }
-      return React.createElement("button", null, props.children as React.ReactNode)
-    },
+    DrawerClose: drawerCloseMock,
   }
 })
 

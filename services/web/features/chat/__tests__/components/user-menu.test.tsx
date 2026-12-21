@@ -49,25 +49,14 @@ vi.mock("@/components/ui/dropdown-menu", async () => {
 
 vi.mock("@/components/ui/drawer", async () => {
   const React = await import("react")
-  const passthrough = (tag: string) => {
-    function Passthrough(props: Record<string, unknown>) {
-      const { children, style } = props
-      return React.createElement(
-        tag,
-        style ? { style: style as React.CSSProperties } : undefined,
-        children as React.ReactNode,
-      )
-    }
-    Passthrough.displayName = `Passthrough(${tag})`
-    return Passthrough
-  }
+  const { passthroughFactory, renderChildMock } = await import("@/__tests__/support/mock-factories")
+  const passthrough = passthroughFactory()
   return {
     Drawer: (props: Record<string, unknown>) => {
       h.drawerProps = props
       return React.createElement(React.Fragment, null, props.children as React.ReactNode)
     },
-    DrawerTrigger: ({ render: r }: { render: React.ReactNode }) =>
-      React.createElement(React.Fragment, null, r),
+    DrawerTrigger: renderChildMock,
     DrawerContent: passthrough("div"),
     DrawerHeader: passthrough("div"),
     DrawerTitle: passthrough("h2"),

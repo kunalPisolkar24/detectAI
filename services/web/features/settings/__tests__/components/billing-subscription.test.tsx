@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { framerMockState } from "framer-motion"
 
 const h = vi.hoisted(() => ({
   isMobile: false,
-  motionDivProps: [] as Record<string, unknown>[],
   calendarProps: null as Record<string, unknown> | null,
   dialogProps: null as Record<string, unknown> | null,
   drawerProps: null as Record<string, unknown> | null,
@@ -12,22 +12,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => h.isMobile }))
 
-vi.mock("framer-motion", async () => {
-  const React = await import("react")
-  return {
-    m: {
-      div: (props: Record<string, unknown>) => {
-        h.motionDivProps.push(props)
-        const rest: Record<string, unknown> = {}
-        for (const [k, v] of Object.entries(props)) {
-          if (!["initial", "animate", "transition"].includes(k)) rest[k] = v
-        }
-        return React.createElement("div", rest, props.children as React.ReactNode)
-      },
-    },
-    useReducedMotion: () => false,
-  }
-})
+vi.mock("framer-motion")
 
 vi.mock("@/components/ui/popover", async () => {
   const React = await import("react")
@@ -69,24 +54,10 @@ vi.mock("@/components/ui/calendar", async () => {
   }
 })
 
-function dialogPassthrough(React: typeof import("react")) {
-  return (tag: string) => {
-    function Passthrough(props: Record<string, unknown>) {
-      const { children, ...rest } = props
-      const domProps: Record<string, unknown> = {}
-      for (const [k, v] of Object.entries(rest)) {
-        if (!["render", "showCloseButton", "showSwipeHandle"].includes(k)) domProps[k] = v
-      }
-      return React.createElement(tag, domProps, children as React.ReactNode)
-    }
-    Passthrough.displayName = `Passthrough(${tag})`
-    return Passthrough
-  }
-}
-
 vi.mock("@/components/ui/dialog", async () => {
   const React = await import("react")
-  const passthrough = dialogPassthrough(React)
+  const { passthroughFactory } = await import("@/__tests__/support/mock-factories")
+  const passthrough = passthroughFactory()
   return {
     Dialog: (props: Record<string, unknown>) => {
       h.dialogProps = props
@@ -102,7 +73,8 @@ vi.mock("@/components/ui/dialog", async () => {
 
 vi.mock("@/components/ui/drawer", async () => {
   const React = await import("react")
-  const passthrough = dialogPassthrough(React)
+  const { passthroughFactory } = await import("@/__tests__/support/mock-factories")
+  const passthrough = passthroughFactory()
   return {
     Drawer: (props: Record<string, unknown>) => {
       h.drawerProps = props
@@ -182,7 +154,7 @@ function fakeDialog(over: Partial<UseManageSubscriptionDialogReturn> = {}): UseM
 
 beforeEach(() => {
   h.isMobile = false
-  h.motionDivProps = []
+  framerMockState.motionDivProps = []
   h.calendarProps = null
   h.dialogProps = null
   h.drawerProps = null
@@ -201,10 +173,10 @@ describe("UsageStats", () => {
 
   it("near-limit usage fills destructively; premium shows infinity and no bar", () => {
     const { rerender } = render(<UsageStats usage={{ ...freeUsage, dailyCount: 19, dailyLimit: 20, remaining: 1 }} />)
-    expect(h.motionDivProps[0].className).toContain("bg-destructive")
-    expect(h.motionDivProps[0].animate).toEqual({ width: "95%" })
+    expect(framerMockState.motionDivProps[0].className).toContain("bg-destructive")
+    expect(framerMockState.motionDivProps[0].animate).toEqual({ width: "95%" })
 
-    h.motionDivProps = []
+    framerMockState.motionDivProps = []
     rerender(<UsageStats usage={premiumUsage} />)
     expect(screen.queryByRole("progressbar", { name: "Daily usage" })).toBeNull()
     expect(screen.getByText("3")).toBeInTheDocument()
@@ -212,7 +184,7 @@ describe("UsageStats", () => {
 
   it("zero daily limit yields 0 percent fill without crashing", () => {
     render(<UsageStats usage={{ ...freeUsage, dailyLimit: 0, dailyCount: 0, remaining: 0 }} />)
-    expect(h.motionDivProps[0].animate).toEqual({ width: "0%" })
+    expect(framerMockState.motionDivProps[0].animate).toEqual({ width: "0%" })
   })
 })
 

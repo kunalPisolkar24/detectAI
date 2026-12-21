@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
+import { framerMockState } from "framer-motion"
 
 const h = vi.hoisted(() => ({
   themeProps: null as Record<string, unknown> | null,
   sessionProps: null as Record<string, unknown> | null,
-  lazyProps: null as Record<string, unknown> | null,
 }))
 
 vi.mock("next-themes", async () => {
@@ -32,25 +32,7 @@ vi.mock("next-auth/react", async () => {
   }
 })
 
-vi.mock("framer-motion", async () => {
-  const React = await import("react")
-  return {
-    LazyMotion: (props: Record<string, unknown>) => {
-      h.lazyProps = props
-      return React.createElement(React.Fragment, null, props.children as React.ReactNode)
-    },
-    domMax: { name: "domMax-stub" },
-    domAnimation: { name: "domAnimation-stub" },
-    m: new Proxy(
-      {},
-      {
-        get: () =>
-          (props: Record<string, unknown>) =>
-            React.createElement("div", props),
-      },
-    ),
-  }
-})
+vi.mock("framer-motion")
 
 import { MotionProvider } from "@/providers/motion-provider"
 import { QueryProvider } from "@/providers/query-provider"
@@ -116,7 +98,7 @@ describe("providers", () => {
       </MotionProvider>,
     )
     expect(screen.getByText("motion-child")).toBeInTheDocument()
-    const features = h.lazyProps?.features as () => Promise<unknown>
+    const features = framerMockState.lazyProps?.features as () => Promise<unknown>
     expect(typeof features).toBe("function")
     await expect(features()).resolves.toBeDefined()
   })

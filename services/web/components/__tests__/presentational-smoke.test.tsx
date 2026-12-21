@@ -4,24 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { Star } from "lucide-react"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("framer-motion", async () => {
-  const React = await import("react")
-  const strip = (props: Record<string, unknown>) => {
-    const rest: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(props)) {
-      if (!["initial", "animate", "transition", "layoutId"].includes(k)) rest[k] = v
-    }
-    return rest
-  }
-  return {
-    m: {
-      span: (props: Record<string, unknown>) =>
-        React.createElement("span", strip(props), props.children as React.ReactNode),
-      div: (props: Record<string, unknown>) =>
-        React.createElement("div", strip(props), props.children as React.ReactNode),
-    },
-  }
-})
+vi.mock("framer-motion")
 
 import { BrandLogo } from "@/components/ui/brand-logo"
 import { BulletList } from "@/components/ui/bullet-list"
