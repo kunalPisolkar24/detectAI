@@ -3,8 +3,13 @@ import type { Telemetry } from "./interfaces"
 import { NullTelemetry } from "./null"
 import type { ObservabilityInputs } from "./otel/inputs"
 
+type BootObservabilityInputs = Omit<ObservabilityInputs, "endpoint" | "licenseKey"> & {
+  endpoint?: string
+  licenseKey?: string
+}
+
 let active: Telemetry = new NullTelemetry()
-let booted = false
+let bootPromise: Promise<Telemetry> | null = null
 let signalsRegistered = false
 
 export function getTelemetry(): Telemetry {
@@ -27,15 +32,7 @@ function registerSignalHandlers(telemetry: Telemetry): void {
 // One env var selects the realization: a blank endpoint means NullTelemetry
 // with zero SDK objects and identical call sites. The wired build is loaded
 // dynamically so the null path never touches the SDK.
-export async function bootObservability(
-  inputs: Omit<ObservabilityInputs, "endpoint" | "licenseKey"> & {
-    endpoint?: string
-    licenseKey?: string
-  },
-): Promise<Telemetry> {
-  if (booted) return active
-  booted = true
-
+async function doBoot(inputs: BootObservabilityInputs): Promise<Telemetry> {
   setLogLevel(inputs.logLevel)
   const log = getLogger({ module: "observability" })
 
@@ -62,4 +59,14 @@ export async function bootObservability(
   active = boot({ ...inputs, endpoint: inputs.endpoint, licenseKey: inputs.licenseKey })
   registerSignalHandlers(active)
   return active
+}
+
+export function bootObservability(inputs: BootObservabilityInputs): Promise<Telemetry> {
+  if (!bootPromise) {
+    bootPromise = doBoot(inputs).catch((error: unknown) => {
+      bootPromise = null
+      throw error
+    })
+  }
+  return bootPromise
 }

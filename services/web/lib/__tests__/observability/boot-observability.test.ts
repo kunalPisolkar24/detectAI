@@ -65,20 +65,59 @@ describe("bootObservability", () => {
     expect(mocks.info).not.toHaveBeenCalled()
   })
 
-  it("endpoint with missing license throws and later calls return cached null telemetry", async () => {
+  it("endpoint with missing license throws, and a later call with a valid license retries the boot", async () => {
+    const fake = { shutdown: vi.fn(async () => undefined) }
+    mocks.boot.mockReturnValue(fake)
     const { bootObservability, getTelemetry } = await load()
     await expect(
       bootObservability({ ...baseInputs, endpoint: "https://otlp.example.com" }),
     ).rejects.toThrow(/NEW_RELIC_LICENSE_KEY must be at least 16 characters/)
-    // booted flag was set before the throw: retry returns cached active telemetry
+    expect(mocks.boot).not.toHaveBeenCalled()
+    expect(getTelemetry().constructor.name).toBe("NullTelemetry")
+
     const second = await bootObservability({
       ...baseInputs,
       endpoint: "https://otlp.example.com",
       licenseKey: "1234567890abcdef",
     })
-    expect(second).toBe(getTelemetry())
-    expect(second.constructor.name).toBe("NullTelemetry")
-    expect(mocks.boot).not.toHaveBeenCalled()
+    expect(second).toBe(fake)
+    expect(getTelemetry()).toBe(fake)
+    expect(mocks.boot).toHaveBeenCalledTimes(1)
+  })
+
+  it("a failed boot attempt does not poison later retries", async () => {
+    const fake = { shutdown: vi.fn(async () => undefined) }
+    mocks.boot
+      .mockImplementationOnce(() => {
+        throw new Error("boot exploded")
+      })
+      .mockReturnValue(fake)
+    const { bootObservability } = await load()
+    const inputs = {
+      ...baseInputs,
+      endpoint: "https://otlp.example.com",
+      licenseKey: "1234567890abcdef",
+    }
+    await expect(bootObservability(inputs)).rejects.toThrow("boot exploded")
+    await expect(bootObservability(inputs)).resolves.toBe(fake)
+    expect(mocks.boot).toHaveBeenCalledTimes(2)
+  })
+
+  it("concurrent calls share a single in-flight boot", async () => {
+    const fake = { shutdown: vi.fn(async () => undefined) }
+    mocks.boot.mockReturnValue(fake)
+    const { bootObservability } = await load()
+    const inputs = {
+      ...baseInputs,
+      endpoint: "https://otlp.example.com",
+      licenseKey: "1234567890abcdef",
+    }
+    const first = bootObservability(inputs)
+    const second = bootObservability(inputs)
+    expect(first).toBe(second)
+    await expect(first).resolves.toBe(fake)
+    await expect(second).resolves.toBe(fake)
+    expect(mocks.boot).toHaveBeenCalledTimes(1)
   })
 
   it("endpoint with short license throws", async () => {
