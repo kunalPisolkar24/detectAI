@@ -1,332 +1,127 @@
-# Load Testing
+# Load + e2e testing
 
-This document explains how to run load tests for the Chats service. Load tests help you understand how the service performs under different levels of traffic.
+k6 suites for the chats service. One `infra/environments/.env.load` (copy the template
+`infra/environments/.env.load.example`) drives both commands; the tests only send traffic
+and assert responses — the service under test is responsible for its own
+observability.
 
-## What is Load Testing?
+## Commands
 
-Load testing simulates real-world traffic to:
-- **Find performance limits** - How much traffic can the service handle?
-- **Identify bottlenecks** - What slows down under pressure?
-- **Verify reliability** - Does the service stay stable during high traffic?
-- **Plan capacity** - How many users can the service support?
+| Command | What it does |
+|---|---|
+| `make load-test` | Provisions the container rig (`infra/compose/compose.load.yml`: chats + k6 on an isolated network, no service host ports) and runs the scenario against it; `db-up` and `cache-up` bring the local mongo and redis into shape first |
+| `make load-e2e` | Runs the k6 container only (`run --rm --no-deps`) against whatever `infra/environments/.env.load`'s `API_URL` names — `make run`, a docker stack, prod |
+| `make load-down` | Removes the rig and any e2e-run leftovers |
 
-## Quick Start
+Everything is configured in `infra/environments/.env.load` — `SCENARIO` included: edit the
+file's `SCENARIO` line to pick the script, edit its other lines to change any
+knob, then rerun. There are no CLI or shell overrides; compose injects the
+file wholesale into the k6 container, so one edit re-arms the runner, while
+the service plane keeps booting from `infra/environments/.env` exactly as `make up` boots
+it. The file defines only what k6 needs — mongo and redis are never part of
+the rig: the local stacks stay external on `db-up` and `cache-up`'s terms, and
+the service reaches them over the host gateway on whatever `infra/environments/.env` says.
 
-### Run Your First Test
+`API_KEY` spans both files by nature: the service authenticates with
+`infra/environments/.env`'s value and k6 presents `.env.load`'s — they must match. The
+defaults agree; an edited target needs its mirrored half in `.env.load`.
 
-```bash
-# Navigate to the chats service
-cd services/chats
+The rig boots the dev plane (`ENV_TYPE=dev`) and talks to the local redis
+without a token, so the rig never reaches for the secrets plane.
 
-# Run a quick smoke test (1 user for 10 seconds)
-make load-test SCENARIO=smoke VUS=1 DURATION=10s
+## The wire
+
+`PROTOCOL` selects the transport; the helpers, checks, and thresholds are the
+same in both modes. Edit it in `infra/environments/.env.load` — compose injects that file
+into k6, so shell overrides have no effect.
+
+- `http` (default): the Connect protocol over HTTP. A unary call is
+  `POST {base_url}/chats.v1.ChatService/{Procedure}` with
+  `Content-Type: application/json`, `Connect-Protocol-Version: 1`,
+  `x-api-key`, and `x-user-id`.
+- `grpc`: native gRPC over h2c (HTTP/2, no TLS). k6 connects to `API_URL`
+  (`host:port`, scheme optional; `https://` selects TLS for e2e targets) with
+  server reflection enabled, so no `.proto` files are needed and the service
+  stays a Connect handler — its handler accepts gRPC based on `Content-Type`.
+  gRPC status codes are mapped to the HTTP statuses and Connect code names the
+  checks assert. Auth rides as `x-api-key` / `x-user-id` metadata.
+
+The owner of every chat is the `x-user-id` header (or metadata), not a request
+field. A refused call answers with the Connect code's HTTP status and a
+`{"code": "...", "message": "..."}` body in `http` mode, or the equivalent
+gRPC status in `grpc` mode:
+
+| Guard | Status | Code |
+|---|---|---|
+| missing or wrong `x-api-key`, missing `x-user-id` | 401 | `unauthenticated` |
+| empty or over-long content, malformed cursor, analysis without a state | 400 | `invalid_argument` |
+| unknown chat, another owner's chat | 404 | `not_found` |
+| burst budget spent | 429 | `resource_exhausted` |
+
+Both health probes (`/api/v1/health` and `/api/v1/ready`) stay on HTTP in both
+modes — they are service probes, not RPC traffic, and the gRPC reflector only
+advertises `ChatService`. Both modes emit the same custom metrics with a `protocol` tag;
+`grpc` mode additionally emits k6's built-in `grpc_req_duration`. Both commands
+propagate the selected mode, so a rig run is h2c end-to-end while `load-e2e`
+negotiates TLS only when `API_URL` uses `https://`.
+
+## Scenarios
+
+| Scenario | File | What it is | Pass criteria |
+|---|---|---|---|
+| `smoke` | `scenarios/smoke.js` | 1 VU, 1 iteration: health, one full chat lifecycle, the rejection matrix, then the burst budget | every request asserts its exact answer |
+| `load` | `scenarios/load.js` | `ramping-arrival-rate`, shaped by the file's `STAGES`: a light ramp (`5s:1,10s:2,5s:0`), a spike (`10s:10,30s:20,10s:0`), or a flat marathon (`4h:2`) | `p95 < 250ms`, `p99 < 500ms`, success `>= 99%` |
+
+The smoke's lifecycle is the contract in one pass: create a chat, write a
+message, read it back through the chat and through the history, list the
+owner's chats, rename, read the new title, delete, and then prove the chat is
+gone from all three reads. The rejection matrix maps the route's guards one to
+one — a missing key, a wrong key, and a missing user id (401), an empty and
+an over-long content (400), an unknown chat and another owner's chat (404), a
+malformed cursor, and an analysis message without a state (400). Every row
+runs on its own owner so one guard's traffic never spends another's budget.
+
+The load run's shape is data, not a script: edit `STAGES` to go from a short
+ramp to a spike to an overnight soak, and loosen the budget trio for heavier
+shapes, then put the values back. Readiness is sampled every 10th arrival; a
+`503` is recorded as backpressure, not a failure.
+
+## The workload
+
+One arrival is one self-contained conversation: the chat is created, one
+weighted workflow runs against it, and the chat is deleted again — so the
+datastore stays the size it was. The workflows are the read path (chat, its
+history, the owner's sidebar), the write path (two messages and the history
+that carries them), and the lifecycle path (a message, a rename, and the reads
+that must see both). Their weights are the `CHATS_LOAD_MIX_*` knobs.
+
+The burst budgets are counted per owner per minute: the create scope allows
+`RATE_LIMIT_CREATE_MAX` creates and the write scope `RATE_LIMIT_WRITE_MAX`
+writes. The run therefore draws its owner from a wide pool
+(`CHATS_LOAD_OWNERS`, default 4096) in a global round robin, so the budget
+holds as long as the pool covers the arrival rate:
+
+```
+owners >= 60 x (arrivals per second) / RATE_LIMIT_CREATE_MAX
 ```
 
-### Run Different Test Types
-
-```bash
-# Smoke test - Quick sanity check
-make load-test SCENARIO=smoke VUS=1 DURATION=10s
-
-# Load test - Realistic traffic
-make load-test SCENARIO=load VUS=10 DURATION=2m RPS=50
-
-# Stress test - Find the breaking point
-make load-test SCENARIO=stress VUS=50 DURATION=5m
-
-# Soak test - Long-running stability
-make load-test SCENARIO=soak VUS=5 DURATION=10m
-```
-
-### Stop Tests
-
-```bash
-# Stop all test containers
-make load-down
-```
-
-## Test Types
-
-| Test | What It Does | When to Use |
-|------|--------------|-------------|
-| **Smoke** | Quick check with 1 user | Before deploying to production |
-| **Load** | Realistic traffic with multiple users | Verifying performance requirements |
-| **Stress** | Push the service to its limits | Finding breaking points |
-| **Soak** | Run for extended time | Catching memory leaks or slow issues |
-
-## Test Scenarios Explained
-
-### Smoke Test
-
-**Purpose:** Verify the service works correctly with minimal traffic.
-
-**What it does:**
-1. Creates a new chat
-2. Saves a message
-3. Retrieves chat history
-4. Lists user chats
-
-**When to run:** Before every deployment
-
-```bash
-make load-test SCENARIO=smoke VUS=1 DURATION=10s
-```
-
-**Expected results:**
-- 100% success rate
-- All checks pass
-- Response times under 100ms
-
-### Load Test
-
-**Purpose:** Verify the service handles realistic traffic.
-
-**What it does:**
-1. Ramps up to 10 virtual users
-2. Maintains steady traffic for 2 minutes
-3. Creates chats and saves multiple messages
-4. Retrieves history and lists chats
-
-**When to run:** Before major releases or after changes
-
-```bash
-make load-test SCENARIO=load VUS=10 DURATION=2m RPS=50
-```
-
-**Expected results:**
-- 99%+ success rate
-- 95% of requests under 100ms
-- 99% of requests under 250ms
-
-### Stress Test
-
-**Purpose:** Find the service's breaking point.
-
-**What it does:**
-1. Gradually increases traffic to maximum
-2. Maintains high traffic for several minutes
-3. Creates chats and saves messages rapidly
-
-**When to run:** When planning for growth or finding limits
-
-```bash
-make load-test SCENARIO=stress VUS=50 DURATION=5m
-```
-
-**What to watch for:**
-- Response times increasing
-- Errors appearing
-- Stream lag growing
-- DLQ messages increasing
-
-### Soak Test
-
-**Purpose:** Catch long-running issues like memory leaks.
-
-**What it does:**
-1. Runs with moderate traffic for 10 minutes
-2. Creates and retrieves messages continuously
-3. Tests database and cache stability
-
-**When to run:** Overnight or before major events
-
-```bash
-make load-test SCENARIO=soak VUS=5 DURATION=10m
-```
-
-**What to watch for:**
-- Memory usage growing
-- Response times degrading
-- Database connections failing
-
-## How Load Tests Work
-
-### Architecture
-
-```mermaid
-graph TB
-    subgraph "Load Test Environment"
-        K6[k6 Test Runner]
-        Service[Chat Service]
-        Worker[Chat Worker]
-        Mongo[(MongoDB)]
-        Redis[(Redis)]
-    end
-    
-    K6 -->|gRPC Calls| Service
-    Service -->|Write| Redis
-    Service -->|Read| Mongo
-    Redis -->|Stream| Worker
-    Worker -->|Save| Mongo
-```
-
-The load test runs in an isolated environment with its own databases, so it doesn't affect your development or production systems.
-
-### Test Flow
-
-```mermaid
-sequenceDiagram
-    participant K6 as k6 Test
-    participant Service as Chat Service
-    participant Worker as Worker
-    participant DB as Database
-    
-    K6->>Service: Create Chat
-    Service-->>K6: Chat ID
-    K6->>Service: Save Message
-    Service->>Service: Add to Stream
-    Service-->>K6: Message ID
-    K6->>Service: Get History
-    Service->>DB: Query Messages
-    Service-->>K6: Messages
-    K6->>Service: List Chats
-    Service-->>K6: Chat List
-    Note over K6: Record metrics
-```
-
-## Configuration
-
-### Environment Variables
-
-You can customize test behavior with environment variables:
-
-| Variable | What It Does | Default |
-|----------|--------------|---------|
-| `VUS` | Number of virtual users | Depends on scenario |
-| `DURATION` | How long to run | Depends on scenario |
-| `RPS` | Requests per second (0 = unlimited) | 0 |
-| `CHAT_SERVICE_TIMEOUT` | Connection timeout | 5s |
-| `RPC_TIMEOUT_MS` | Per-request timeout | 2000ms |
-
-### Scenario Defaults
-
-| Scenario | Virtual Users | Duration |
-|----------|---------------|----------|
-| `smoke` | 1 | 10 seconds |
-| `load` | 10 | 2 minutes |
-| `stress` | 50 | 5 minutes |
-| `soak` | 5 | 10 minutes |
-
-### Custom Settings
-
-```bash
-# Override default settings
-make load-test SCENARIO=load VUS=20 DURATION=5m RPS=100
-
-# Run with specific thresholds
-THRESHOLD_SUCCESS_RATE=0.95 make load-test SCENARIO=load
-```
-
-## Interpreting Results
-
-### Success Rate
-
-| Rate | Meaning |
-|------|---------|
-| 100% | Perfect - all requests succeeded |
-| 99%+ | Good - minor issues, acceptable for most cases |
-| 95-99% | Warning - investigate failures |
-| <95% | Critical - service has problems |
-
-### Response Times
-
-| Metric | Good | Warning | Critical |
-|--------|------|---------|----------|
-| p50 (median) | <50ms | 50-100ms | >100ms |
-| p95 | <100ms | 100-200ms | >200ms |
-| p99 | <250ms | 250-500ms | >500ms |
-
-### Common Issues
-
-**High response times:**
-- Check database performance
-- Verify cache is working
-- Look at worker processing speed
-
-**Failed requests:**
-- Check service logs
-- Verify database connectivity
-- Look at stream errors
-
-**Stream lag growing:**
-- Worker can't keep up
-- Database is slow
-- Too many messages at once
-
-## Running Tests
-
-### Prerequisites
-
-- Docker and Docker Compose
-- Make (optional, for convenience commands)
-
-### Step-by-Step
-
-1. **Navigate to the chats service:**
-   ```bash
-   cd services/chats
-   ```
-
-2. **Run a smoke test first:**
-   ```bash
-   make load-test SCENARIO=smoke VUS=1 DURATION=10s
-   ```
-
-3. **If smoke passes, run load test:**
-   ```bash
-   make load-test SCENARIO=load VUS=10 DURATION=2m RPS=50
-   ```
-
-4. **Check the results:**
-   - Look for success rate
-   - Check response times
-   - Verify all checks passed
-
-5. **Clean up:**
-   ```bash
-   make load-down
-   ```
-
-### Without Make
-
-```bash
-# Run directly with Docker Compose
-SCENARIO=smoke VUS=1 DURATION=10s \
-  docker compose -f infra/compose.load.yml up \
-  --build --abort-on-container-exit --exit-code-from k6
-
-# Clean up
-docker compose -f infra/compose.load.yml down -v --remove-orphans
-```
-
-## Troubleshooting
-
-### "Connection refused"
-
-- Wait for services to start (health checks take time)
-- Check if Docker is running
-- Verify no port conflicts
-
-### "Tests are slow"
-
-- Check Docker resources (CPU, memory)
-- Verify network connectivity
-- Look at container logs
-
-### "High error rate"
-
-- Check service logs for errors
-- Verify database is healthy
-- Look at stream lag metrics
-
-### "Tests fail to start"
-
-- Verify Docker Compose file exists
-- Check for syntax errors
-- Ensure sufficient disk space
-
-## Related Documentation
-
-- [Testing Overview](../../docs/testing/overview.md) - All testing types
-- [Configuration](../../docs/getting-started/configuration.md) - Service settings
-- [Observability](../../docs/operations/observability.md) - Monitor during tests
+A run that outgrows its pool is refused with a 429 and says so: the refusal is
+counted separately (`chats_load_rate_limited`) and fails the run, because a
+load test that measures the limiter measures nothing. Raise the pool, or raise
+the target's own limits, when that happens.
+
+## Knobs
+
+Each knob is one env key read by its consumer with a built-in default
+(`lib/config.js`): `PROTOCOL` picks `http` or `grpc`, `STAGES` and `MAX_VUS`
+shape the run, `CHATS_LOAD_OWNERS`
+sizes the owner spread, the `CHATS_LOAD_MIX_*` trio and
+`CHATS_LOAD_DELETE_RATE` shape the workload, `CHATS_LOAD_CONTENT_BYTES` sizes
+the written payload, `CHATS_LOAD_CREATE_LIMIT` mirrors the target's
+`RATE_LIMIT_CREATE_MAX` for the smoke's budget row, `API_URL`/`API_KEY` aim
+and arm the runner, and the `CHATS_LOAD_P95_MS`/`P99_MS`/`MIN_SUCCESS_RATE`
+trio carries the budget. See `infra/environments/.env.load.example` for the full list.
+
+Threshold breaches make k6 exit non-zero, and both commands propagate that
+to the shell (`docker compose run` returns the k6 container's exit code) — a
+green run is exit 0.

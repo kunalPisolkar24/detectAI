@@ -1,9 +1,16 @@
 .env
+!infra/environments/.env.example
+.env.load
+!infra/environments/.env.load.example
+tests/load/assets/
 venv/
 .venv/
-
-models/
+/models/
 .cache/
+proto/*_pb2.py
+proto/*_pb2_grpc.py
+proto/inference/*_pb2.py
+proto/inference/*_pb2_grpc.py
 
 __pycache__/
 *.py[cod]
@@ -11,12 +18,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-
-src/generated/
+.coverage
+htmlcov/
 
 .vscode/
 .idea/
 .DS_Store
-*.swp
-
-.coverage

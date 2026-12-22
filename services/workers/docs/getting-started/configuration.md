@@ -1,233 +1,225 @@
 # Configuration
 
-This document explains how to configure the Workers service for `ENV_TYPE=dev` (local compose) and `ENV_TYPE=prod` (AWS).
+Resolved once at boot from one plane, then frozen. A config change needs a restart (service) or a new cold start (Lambda).
 
-## How Configuration Works
+## The plane flick
 
-Each worker loads its own config schema that extends a shared base. All configuration is validated with Zod at startup — invalid config causes an immediate exit with a clear error.
+`ENV_TYPE` selects the plane:
+
+| `ENV_TYPE` | Plane |
+|------------|-------|
+| `dev` (default when unset) | developer plane (below) |
+| `prod` | AWS plane (below) |
+| anything else | **boot fails** |
+
+## Developer plane (dev)
+
+`DevSource` merges two sources, **process environment winning** over the file:
+
+- File: `infra/environments/.env`, relative to the working directory the process starts in (run from `services/workers/`). Created by `make env` from the committed template; compose feeds the same file to containers via `env_file`. There is no override env var for the path — boot always passes the default (`filepath.Join("infra", "environments", ".env")` in `internal/config/adapters/dotenv.go`).
+- Process environment — so containers and test runs can supply everything with no file.
+
+A missing default file is an empty plane (values must then come from the environment); a malformed line fails the boot; an explicitly named missing file also fails (only tests use that path). Blank `KEY=` entries are dropped; last assignment wins. The file is parsed in memory once — nothing writes `os.environ`.
+
+Note the split: `make run` also sources the file into the shell (and repaints three URLs to `localhost`), so under `make run` process env and file agree; a bare `go run` relies on the code path alone.
+
+Telemetry in dev: the template sets `OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp.eu01.nr-data.net` with a dummy license key, so `make env` boots **wired** OTel (exports fail silently batch-wise; nothing fails ingestion). Comment the endpoint out (or blank it) to run dark — [Observability](../concepts/observability.md).
+
+## Prod plane (prod)
+
+`ProdSource` fetches two disjoint AWS sources once at boot; process env and dotenv never reach it:
+
+- **Secrets Manager** — JSON blob `detectai/workers/secrets` (`USERS_API_KEY`, `NEW_RELIC_LICENSE_KEY`)
+- **SSM** — plain `String` parameters under `/detectai/workers/` (see [Secrets](../guides/secrets.md) for the key split, declared in repo-root `orbit.yaml`, component `workers-secrets`)
+
+A key present in **both** sources fails the boot. `AWS_REGION` is the one bootstrap variable the prod factory demands (it builds the AWS clients; it is never a `Config` field, and credentials/endpoint overrides stay ambient SDK concerns — see table at the end). CLI credentials chain stays ambient. A key seeded after boot stays invisible until restart. In Lambda this all happens once at cold start (`newCore`); a boot failure makes every invocation return the error (`failedHandler`).
+
+## Every key
+
+Unknown keys are ignored. `USERS_BASE_URL`, `USERS_API_KEY`, and `PAYMENTS_QUEUE_URL` have no safe default — absence stops the boot in every plane.
+
+| Key | What it controls | Default | Bad value behavior |
+|-----|------------------|---------|--------------------|
+| `ENV_TYPE` | plane selection | `dev` | **boot fails** |
+| `PORT` | probe listen port (service mode) | 8096 | **boot fails** outside 1–65535 |
+| `DRAIN_TIMEOUT` | graceful HTTP drain on SIGINT/SIGTERM | 5s | **boot fails** on malformed or ≤0 |
+| `USERS_BASE_URL` | users service base URL | — | **boot fails** unless http(s) URL |
+| `USERS_API_KEY` | `x-api-key` on every ingest call; must equal users `API_KEY` | — | **boot fails** unless trimmed value ≥ 16 chars |
+| `PADDLE_ENVIRONMENT` | environment stamped on every ingest request | `sandbox` | blank keeps default; anything else but `sandbox`/`production` → **boot fails**. Not seeded by `workers-secrets` in `orbit.yaml`, so the prod plane always resolves `sandbox` today — see [Secrets](../guides/secrets.md) |
+| `PAYMENTS_QUEUE_URL` | queue the dev poller long-polls (mandatory even in Lambda, where it is unused) | — | **boot fails** unless http(s) URL |
+| `PAYMENTS_QUEUE_ARN` | Lambda routing key (registry lookup per batch) | unset | never validated; blank → registry holds no route → every Lambda batch returns all records as failures |
+| `AWS_ENDPOINT_URL_SQS` | SQS endpoint override (local emulator) | unset → region default | **boot fails** unless http(s) URL |
+| `POLL_WAIT` | long-poll wait per receive | 20s | **boot fails** on malformed/≤0, and above 20s (the SQS ceiling) |
+| `POLL_BATCH_SIZE` | max messages per receive | 10 | malformed or outside 1–10 → **silently falls back to 10** |
+| `INGEST_TIMEOUT` | per-message deadline around `Handle` | 30s | **boot fails** on malformed or ≤0 |
+| `LOG_LEVEL` | zap log level (`debug`, `info`, `warn`, `error`) | `info` | blank keeps default; anything else → **boot fails** |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | observability gate | unset → nothing emitted | set without a ≥16-char license key → **boot fails** |
+| `NEW_RELIC_LICENSE_KEY` | ingest key, sent as `api-key` header | unset | demanded only when the endpoint is set |
+| `OTEL_SERVICE_NAME` | resource name on all signals | `workers` | falls back to default |
+| `OTEL_SERVICE_VERSION` | resource version | `dev` | falls back to default |
+| `OTEL_TRACE_SAMPLE_RATIO` | trace sample fraction, `(0, 1]` | 1.0 | **boot fails** (NaN rejected) |
+
+Fail-fast: `PORT`, `DRAIN_TIMEOUT`, `USERS_BASE_URL`, `USERS_API_KEY`, `PADDLE_ENVIRONMENT`, `PAYMENTS_QUEUE_URL`, `AWS_ENDPOINT_URL_SQS` (when set), `POLL_WAIT`, `INGEST_TIMEOUT`, `LOG_LEVEL` (when set to a non-blank value), and the OTel gate/ratio. Fallback-to-default: `POLL_BATCH_SIZE` (any invalid input), `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`, blank `PADDLE_ENVIRONMENT`, blank `LOG_LEVEL`.
+
+URL normalization: `USERS_BASE_URL`, `PAYMENTS_QUEUE_URL`, `AWS_ENDPOINT_URL_SQS` are parsed as http(s), host required, trailing `/` trimmed.
+
+## How a boot resolves
 
 ```mermaid
-graph LR
-    ENV[Environment Variables] --> Base[Base Schema]
-    ENV --> Worker[Worker Schema]
-    Base --> Validated[Validated Config]
-    Worker --> Validated
-    Validated --> App[Worker App]
+graph TB
+    START(["start: boot"]) --> FLICK{"ENV_TYPE?"}
+    FLICK -->|"dev (default)"| DEV["dev plane:<br/>process env wins over infra/environments/.env"]
+    FLICK -->|"prod"| PROD["prod plane:<br/>secrets blob + SSM tree, fetched once"]
+    FLICK -->|"anything else"| DIE["boot fails: unknown flick"]
+    DEV --> RESOLVE{"Resolve field by field"}
+    PROD --> RESOLVE
+    RESOLVE -->|"bad port, short credential, malformed URL,<br/>malformed duration, POLL_WAIT > 20s,<br/>bad environment / ratio / OTel gate"| FAIL["boot fails fast:<br/>named ConfigError"]
+    RESOLVE -->|"invalid POLL_BATCH_SIZE,<br/>blank service name/version"| DEF["safe default wins"]
+    RESOLVE -->|"every value legal"| READY["frozen for the<br/>process lifetime"]
+    DIE --> END(["end"])
+    FAIL --> END
+    DEF --> READY
+    READY --> END
 ```
 
-* **ENV_TYPE=dev** — loads `.env` file from `infra/` directory (or `infra/.env.example` as fallback), applies dev defaults, validates.
-* **ENV_TYPE=prod** — loads secrets from AWS Secrets Manager and parameters from SSM, validates with strict prod checks.
+## Config shapes
 
-Precedence: Shell environment > `.env` file > Dev defaults.
+`Load`, `DeploymentFlick`, `Resolve` are package-level functions; the factory is a type.
 
-## Env Type
-
-| Var | Default | Required | Notes |
-|---|---|---|---|
-| `ENV_TYPE` | `dev` | no | Canonical switch. `dev` = local docker-compose with `.env`; `prod` = AWS Secrets Manager + SSM. Must be `dev` or `prod`. |
-
-## Base Configuration (All Workers)
-
-These variables are shared by all three workers:
-
-### Required
-
-| Var | Default | Required | Notes |
-|---|---|---|---|
-| `DATABASE_URL` | `postgresql://user:password@postgres-users:5432/detect_ai` | yes | Primary PostgreSQL connection string |
-| `REDIS_URL` | `redis://:user_cache_password@redis-users:6379` | yes | Redis connection string for user cache + dedup |
-
-### Optional
-
-| Var | Default | Required | Notes |
-|---|---|---|---|
-| `ENV_TYPE` | `dev` | no | `dev` or `prod` |
-| `DATABASE_URL_REPLICA` | same as `DATABASE_URL` | no | Read replica endpoint. In dev, equals primary. In Aurora, use reader endpoint. |
-| `REDIS_PASSWORD` | (extracted from URL) | no | Password for Redis. Extracted from `REDIS_URL` if empty. |
-| `RABBITMQ_URL` | `amqp://guest:guest@rabbitmq:5672/` | no | RabbitMQ connection. Required in prod for payments + analytics workers. |
-| `RABBITMQ_PREFETCH` | `1` | no | How many unacked messages per consumer (1-1000) |
-| `INFRA_REQUEUE_DELAY_MS` | `5000` | no | Delay before infra-requeue when DB is down (0-60000) |
-| `PORT` | `7777` | no | Health server port. Each worker overrides this in compose. |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | (empty) | no | OpenTelemetry collector URL. Empty disables tracing. |
-| `OTEL_SERVICE_NAME` | (worker-specific) | no | Service name for traces |
-
-## Payments Worker Configuration
-
-Extends the base schema with Paddle and events-redis settings:
-
-| Var | Default | Required | Notes |
-|---|---|---|---|
-| `PADDLE_API_KEY` | (none) | yes | Paddle API key for cancel requests |
-| `PADDLE_ENVIRONMENT` | `sandbox` | no (prod: yes) | `sandbox` or `production` |
-| `EVENT_REDIS_URL` | `redis://:events_password@redis-events:6379` | yes | Separate Redis for Paddle event dedup (`paddle:evt:*`, `payment:event:ts:*`) |
-| `EVENT_REDIS_PASSWORD` | (extracted from URL) | no | Password for events Redis |
-| `RABBITMQ_URL` | (from base) | prod: yes | Required in prod |
-
-Load-tested guidance (payments only): default `RABBITMQ_PREFETCH` is `10`, which
-sustains ~120rps with zero DLQ/retries on a single worker with the default pool,
-while `1` tops out at ~60rps with unbounded queue growth. Ordering and idempotency
-are enforced by the DB row lock and dedup stores, not by `prefetch=1`, so the
-higher default does not weaken consistency. Override per deploy via environment
-(`RABBITMQ_PREFETCH=20 make worker-up WORKER=payments`, also tested clean) and
-verify with
-`make load-test WORKER=payments VUS=40 DURATION=60s RPS=120 RABBITMQ_PREFETCH=10`.
-Analytics keeps the base default `1` until separately tested.
-
-Single-box follow-up (3-minute runs, one worker): with `POOL_MAX=10` (env-only,
-default stays `5`) the same worker drains ~150rps clean with zero DLQ/retries;
-past ~150–160rps it backlogs no matter the prefetch (pool contention past 10
-slots just inflates latency). Scale replicas beyond that; see PR #303 for the
-full matrix.
-
-## Analytics Worker Configuration
-
-Uses only the base schema. No additional variables needed.
-
-| Var | Default | Required | Notes |
-|---|---|---|---|
-| `RABBITMQ_URL` | (from base) | prod: yes | Required in prod |
-
-## Cron Worker Configuration
-
-Extends the base schema with cron-specific tuning:
-
-| Var | Default | Required | Notes |
-|---|---|---|---|
-| `CRON_CHECK_INTERVAL_MS` | `900000` (15 min) | no | How often to check for expired subscriptions (min 5000) |
-| `CRON_BATCH_SIZE` | `100` | no | Max subscriptions to sweep per iteration (1-1000) |
-
-## Health Server Ports
-
-Each worker has a default health server port. Override via environment variables when running side by side:
-
-| Worker | Default Port | Override Var |
-|--------|-------------|--------------|
-| Payments | `7003` | `WORKER_PAYMENTS_PORT` |
-| Analytics | `7001` | `WORKER_ANALYTICS_PORT` |
-| Cron | `7002` | `WORKER_CRON_PORT` |
-
-## Dependency Matrix
-
-Each worker needs a specific set of datastores. The Makefile handles this automatically:
-
-| Worker | PostgreSQL | Redis (users) | Redis (events) | RabbitMQ |
-|--------|-----------|---------------|----------------|----------|
-| Payments | Yes | Yes | Yes | Yes |
-| Analytics | Yes | Yes | No | Yes |
-| Cron | Yes | Yes | No | No |
-
-## Environment Examples
-
-### Local Development (ENV_TYPE=dev)
-
-```bash
-ENV_TYPE=dev
-DATABASE_URL=postgresql://user:password@localhost:5432/detect_ai
-REDIS_URL=redis://:user_cache_password@localhost:6379
-RABBITMQ_URL=amqp://guest:guest@localhost:5672/
-LOG_LEVEL=debug
+```mermaid
+classDiagram
+    class Load {
+        <<function>>
+    }
+    class DeploymentFlick {
+        <<function>>
+    }
+    class ConfigFactory {
+        +Create(flick)
+    }
+    class Source {
+        <<interface>>
+        +Get(key)
+    }
+    class Resolve {
+        <<function>>
+    }
+    class Config
+    Load --> DeploymentFlick : reads the flick
+    Load --> ConfigFactory : Create selects the plane
+    Load --> Resolve : Resolve over the source
+    ConfigFactory ..> Source : hands the one plane back
+    Resolve ..> Config : field by field, frozen for the process
+    note for DeploymentFlick "unset resolves to dev - an unknown flick never serves"
+    note for ConfigFactory "dev builds DotEnv + DevSource - prod goes through the AWSClientFactory pair"
+    note for Resolve "Get never errors - an absent key is a normal result, parsing owns the verdict per field"
 ```
 
-### Docker Compose (dev)
+### Planes and adapters
 
-`infra/.env.example` provides working defaults. Run with no env file:
-
-```bash
-make worker-up WORKER=payments
+```mermaid
+classDiagram
+    class Source {
+        <<interface>>
+        +Get(key)
+    }
+    class DevSource {
+        -values: map
+        +Get(key)
+    }
+    class ProdSource {
+        -values: map
+        +Get(key)
+    }
+    class Plane {
+        <<interface>>
+        +Fetch()
+    }
+    class DotEnvAdapter {
+        -values: map
+        +Fetch()
+    }
+    class SecretsManagerAdapter {
+        -client
+        -name: string
+        +Fetch()
+    }
+    class ParameterStoreAdapter {
+        -client
+        +Fetch()
+    }
+    class AWSClientFactory {
+        -base: aws.Config
+        +NewSecretsManagerAdapter()
+        +NewParameterStoreAdapter()
+    }
+    Source <|.. DevSource
+    Source <|.. ProdSource
+    Plane <|.. SecretsManagerAdapter
+    Plane <|.. ParameterStoreAdapter
+    DevSource o--> DotEnvAdapter : process env wins over the file
+    ProdSource o--> SecretsManagerAdapter : secrets blob first
+    ProdSource o--> ParameterStoreAdapter : the SSM tree completes
+    AWSClientFactory ..> SecretsManagerAdapter : clients stay method-local
+    AWSClientFactory ..> ParameterStoreAdapter
+    note for DevSource "the file parses once in memory - nothing ever writes os.environ"
+    note for ProdSource "one fetch per plane at boot - a key in both AWS sources fails the boot, an env stray cannot leak in"
+    note for SecretsManagerAdapter "one GetSecretValue on detectai/workers/secrets - a JSON object of string values, non-strings refused"
+    note for ParameterStoreAdapter "paged GetParametersByPath under /detectai/workers/ - plain String only, SecureString refused"
+    note for DotEnvAdapter "default path infra/environments/.env - missing default is an empty plane, malformed fails"
+    note for AWSClientFactory "the region resolves once from AWS_REGION - credentials stay ambient"
 ```
 
-The compose files pass canonical vars with empty defaults (`${VAR:-}`):
+### Typed fields and the one error
 
-```yaml
-ENV_TYPE: ${ENV_TYPE:-dev}
-DATABASE_URL: ${DATABASE_URL:-}
-REDIS_URL: ${REDIS_URL:-}
-RABBITMQ_URL: ${RABBITMQ_URL:-}
+```mermaid
+classDiagram
+    class Resolve {
+        <<function>>
+    }
+    class Config {
+        +Port: int
+        +DrainTimeout: Duration
+        +UsersBaseURL: string
+        +UsersAPIKey: string
+        +PaddleEnvironment: string
+        +PaymentsQueueURL: string
+        +PaymentsQueueARN: string
+        +SQSEndpoint: string
+        +PollWait: Duration
+        +PollBatchSize: int
+        +IngestTimeout: Duration
+        +OTelEndpoint: string
+        +NewRelicKey: string
+        +OTelName: string
+        +OTelVersion: string
+        +OTelSampleRatio: float64
+        +LogLevel: string
+    }
+    class ConfigError {
+        -cause: error
+        +Error()
+        +Unwrap()
+    }
+    Resolve ..> Config : field by field
+    Resolve ..> ConfigError : the flick, the factory and Resolve wrap here - nowhere else
+    note for Config "defaults - 8096, 5s drain, sandbox, 20s poll wait, batch 10, 30s ingest, workers, dev, ratio 1"
+    note for Config "the observability gate lives in OTelEndpoint alone - blank disables, set demands NewRelicKey"
+    note for ConfigError "errors.Is reaches the cause through Unwrap - the boot logs one typed error and exits"
 ```
 
-### Production (AWS)
+## Bootstrap variables (not Config fields)
 
-```bash
-ENV_TYPE=prod
-AWS_REGION=ap-south-1
-# DATABASE_URL and REDIS_URL come from AWS Secrets Manager:
-#   detectai/workers/secrets
-# RABBITMQ_URL comes from detectai/mq/urls
-# Optional SSM params at /detectai/workers/*
-```
+Consumed by the AWS SDK / factories, never by `Resolve`. They ship in the template so `make run` sourcing and compose `env_file` carry them:
 
-### Floci Local Prod Test
+| Key | Role |
+|-----|------|
+| `AWS_REGION` | region every AWS client is built against; missing/empty fails the prod boot in the factory (the SDK default chain applies in dev service mode) |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` | credential trio, SDK default chain |
+| `AWS_ENDPOINT_URL_SECRETS_MANAGER` / `AWS_ENDPOINT_URL_SSM` | SDK endpoint overrides — point at floci (`host.docker.internal:4566`) locally; unset → region default. Note `make run` does **not** repaint these two to `localhost`; only `AWS_ENDPOINT_URL_SQS` is repainted |
 
-```bash
-ENV_TYPE=prod AWS_REGION=ap-south-1 AWS_ENDPOINT_URL=http://host.docker.internal:4566 \
-  make worker-up WORKER=payments
-# Seed Floci: detectai/mq/urls, detectai/workers/secrets + SSM /detectai/workers/*
-```
+`SECRET_RECOVERY_WINDOW` also ships in the template (commented). `Resolve` never reads it — Orbit's seeder validation does (`TF_VAR_secret_recovery_window`).
 
-## Configuration Validation
+## See also
 
-Failed validation causes the worker to exit immediately with a descriptive error.
-
-| Error | Cause | Fix |
-|-------|-------|-----|
-| `DATABASE_URL is required` | Missing PostgreSQL connection | Set `DATABASE_URL` |
-| `REDIS_URL must be a valid redis:// or rediss:// URL` | Bad Redis URL | Use `redis://host:port` or `rediss://host:port` |
-| `RABBITMQ_URL is required in prod` | Missing RabbitMQ in prod | Set `RABBITMQ_URL` in prod |
-| `PADDLE_API_KEY is required` | Missing Paddle key (payments) | Set `PADDLE_API_KEY` |
-| `PADDLE_ENVIRONMENT is required in prod` | Missing Paddle env in prod | Set `PADDLE_ENVIRONMENT=production` |
-| `RABBITMQ_URL must be a valid URL` | Bad RabbitMQ URL | Use `amqp://user:pass@host:port/` |
-| `CRON_CHECK_INTERVAL_MS must be >= 5000` | Interval too short | Set to 5000 or higher |
-| `CRON_BATCH_SIZE must be <= 1000` | Batch too large | Set to 1000 or lower |
-| `PORT must be 1-65535` | Invalid port number | Use a valid port |
-
-## Viewing Current Configuration
-
-The worker logs its config at startup (without secrets):
-
-```json
-{"level":"info","message":"Payments config loaded","service":"Payments","timestamp":"..."}
-```
-
-Metrics: `http://localhost:<PORT>/metrics` (default ports: 7001/7002/7003).
-
-## Developer Workflow
-
-The service includes a Makefile with common commands:
-
-| Command | What It Does |
-|---------|--------------|
-| `make worker-up WORKER=X` | Start a worker + its datastores |
-| `make worker-down WORKER=X` | Stop the stack (keep volumes) |
-| `make worker-down-v WORKER=X` | Stop the stack and remove volumes |
-| `make worker-logs WORKER=X` | Stream worker logs |
-| `make worker-ps WORKER=X` | Show stack containers |
-| `make worker-build WORKER=X` | Build the worker image |
-| `make worker-config WORKER=X` | Render the compose config |
-| `make dev-payments` | Start payments in watch mode (local Bun) |
-| `make dev-analytics` | Start analytics in watch mode (local Bun) |
-| `make dev-cron` | Start cron in watch mode (local Bun) |
-| `make test` | Run unit tests |
-| `make test-integration` | Run integration tests |
-
-## Troubleshooting
-
-**Service won't start?**
-- Check `DATABASE_URL` and `REDIS_URL` are set and valid.
-- In `prod`, secrets must come from AWS — not dev defaults.
-- Look for validation errors in logs (worker exits immediately).
-
-**Connection refused?**
-- Ensure databases are running (`make worker-ps WORKER=X`).
-- Check `RABBITMQ_URL` for payments/analytics workers.
-- Verify ports are not already in use.
-
-**Config validation fails?**
-- Check the error message — it tells you exactly which variable is wrong.
-- In `prod`, ensure AWS Secrets Manager and SSM are seeded.
-
-## Related Documentation
-
-- [Architecture](../concepts/architecture.md) — How components connect
-- [Message Flows](../concepts/message-flows.md) — How events are processed
-- [Health](../operations/health.md) — How to check if configuration is working
-- [Observability](../operations/observability.md) — Monitor configuration impact
+- [Secrets](../guides/secrets.md) · [Quick Start](quickstart.md)

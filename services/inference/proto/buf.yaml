@@ -1,0 +1,14 @@
+version: v2
+
+modules:
+  - path: .
+
+lint:
+  use:
+    - STANDARD
+  # Both exceptions are deliberate: the proto/inference directory (no
+  # inference/v1 nesting) and Detect returning the shared DetectionResult
+  # entity — same exceptions services/chats carries.
+  except:
+    - PACKAGE_DIRECTORY_MATCH
+    - RPC_RESPONSE_STANDARD_NAME

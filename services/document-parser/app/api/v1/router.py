@@ -1,6 +1,10 @@
-from fastapi import APIRouter
-from app.api.v1.endpoints import extract, health
+"""Version 1 of the HTTP route surface."""
 
-router = APIRouter()
-router.include_router(extract.router, tags=["extraction"])
-router.include_router(health.router, tags=["system"])
+from fastapi import APIRouter
+
+from .routes.extract import router as extract_router
+from .routes.probes import router as probes_router
+
+v1_router = APIRouter(prefix="/v1")
+v1_router.include_router(probes_router)
+v1_router.include_router(extract_router)

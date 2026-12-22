@@ -1,166 +1,100 @@
 # Inference
 
-Stateless Python gRPC service that runs dual ONNX models (Spark TF-IDF + Flare BERT) via batching proxy and chunked document analysis. No DB — JWT/`x-api-key` auth, server-streaming progress, health watchtower and per-model isolation.
+Stateless gRPC service: submitted text in, AI-vs-human verdict out — one answer (`Detect`, unary) or a streamed document analysis (`AnalyzeDocument`, server-streaming). No database, no queue, no session state; each request is self-contained.
 
-## Overview
+Boot resolves config, pulls enabled models (ONNX = the model file format) at pinned revisions, loads them offline, and warms them up — all before the port binds. A boot failure at any step kills the process.
 
-Stateless service exposing `AIService` (`protos/ai_service.proto`) with `Detect` (unary) and `AnalyzeDocument` (server-streaming `started` → `progress` → `final`). Handles `50k` char input, `256` token chunks with `192` stride, `10k` global token cap, via `ThreadPool` batching and weighted aggregation. Isolated `spark-pool`/`flare-pool` executors prevent slow-model starvation.
+## Run
 
-```text
-POST gRPC  Detect(text, model_id)          -> PredictResponse
-POST gRPC  AnalyzeDocument(text, model_id) -> stream AnalyzeDocumentEvent
+```sh
+make install   # poetry install
+make env       # create infra/environments/.env from the template if missing
+make run       # poetry run python -m app.main
 ```
 
-## Packages
+Server port: `GRPC_PORT` (default `50051`). First boot on a cold cache downloads the model artifacts.
 
-| Package | Purpose |
-|---|---|
-| `grpcio`, `grpcio-tools`, `grpcio-health-checking`, `protobuf` | gRPC server, health, codegen |
-| `onnxruntime` / `onnxruntime-gpu` | ONNX inference (CPU base, GPU via `compose.gpu.yml`) |
-| `transformers`, `huggingface-hub`, `tokenizers` | Flare BERT tokenizer + HF download |
-| `scikit-learn`, `scipy`, `numpy` | Spark TF-IDF vectorizer |
-| `pydantic`, `pydantic-settings` | Typed config + validation |
-| `prometheus-client` | Metrics (`:8333`) |
-| `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `opentelemetry-instrumentation-grpc` | Tracing |
-| `structlog` | JSON structured logging |
-| `PyJWT`, `circuitbreaker` | JWT auth, resilience |
-| `pytest`, `pytest-asyncio`, `pytest-cov`, `coverage`, `ruff` | Tests/lint |
+Full steps, including the template edits a first boot needs: [Quick Start](docs/getting-started/quickstart.md).
 
-See `pyproject.toml` for full list.
+Health (no key needed):
 
-## Architecture
-
-```mermaid
-graph LR
-    Client --> GRPC[GRPCServer :50051]
-    GRPC --> Auth[AuthInterceptor]
-    Auth --> Mon[MonitoringInterceptor]
-    Mon --> Svc[AIService Servicer]
-    Svc --> DAS[DocumentAnalysisService]
-    DAS --> Prep[TextPreparationPipeline]
-    Prep --> Planner[ChunkPlanner spark/flare]
-    DAS --> Disp[ConcurrencyDispatcher max_inflight 8]
-    Disp --> BP_S[BatchingProxy spark]
-    Disp --> BP_F[BatchingProxy flare]
-    BP_S --> Eng_S[SparkEngine ONNX]
-    BP_F --> Eng_F[FlareEngine ONNX]
-    Eng_S --> Loader[HuggingFaceLoader cache]
-    Eng_F --> Loader
-    GRPC --> Health[HealthMonitor watchtower 5s]
-    Health --> Metrics[Prometheus :8333]
+```sh
+grpcurl -plaintext localhost:50051 grpc.health.v1.Health/Check
 ```
 
-Per-model isolation prevents slow-model starvation; see [Architecture](docs/concepts/architecture.md) for ports, startup DAG and class view.
+`Check` returns `SERVING` for `''` and `inference.v1.InferenceService`, `NOT_FOUND` for any other service name. Dev also registers reflection (`grpc.reflection.v1alpha.ServerReflection`, open like health):
 
-## Configuration
-
-```ini
-ENV_TYPE=dev  # dev = compose .env, prod = AWS Secrets Manager + SSM
-# required
-API_KEY=dev-secret-key-16chars-at-least   # >=16 chars (prod: detectai/inference/secrets)
-# optional (defaults, see docs/getting-started/configuration.md for full reference)
-GRPC_PORT=50051
-METRICS_PORT=8333
-BATCH_SIZE=32
-BATCH_TIMEOUT=0.05
-MAX_TEXT_CHARS=50000
-CHUNK_TOKEN_LIMIT=256
-CHUNK_TOKEN_STRIDE=192
-INFERENCE_PROVIDERS=CPUExecutionProvider
-# HF_TOKEN=hf_...  # optional, for private HF repos (prod: same secret)
+```sh
+grpcurl -plaintext localhost:50051 list
 ```
-
-See `infra/.env.example` and `docs/getting-started/configuration.md` for all vars and validation rules.
-
-## API
-
-```text
-gRPC  AIService/Detect              (PredictRequest)  -> PredictResponse
-gRPC  AIService/AnalyzeDocument      (AnalyzeDocumentRequest) -> stream AnalyzeDocumentEvent
-gRPC  grpc.health.v1.Health/Check    -> SERVING / NOT_SERVING
-GET   :8333/metrics                  -> Prometheus
-```
-
-`model_id` is `spark|flare` case-insensitive, truncated to `64`, default `spark`. See `docs/components/api.md` for full proto and status codes (`OK`, `INVALID_ARGUMENT`, `RESOURCE_EXHAUSTED`, `UNAUTHENTICATED` etc).
-
-## Observability
-
-Logs are JSON to stdout. Tracing is OTel if an OTLP endpoint is set. Metrics at GET /metrics for Prometheus.
-
-Metrics configured:
-
-- gRPC requests total — counts every request by method, code and model
-- gRPC auth failures — counts rejected requests by method and reason
-- Batch queue size and batch processing time — track batching health
-- Document chunks processed and failed — track per-chunk success
-
-Alerts configured:
-
-- Inference down — service not up for more than 2 minutes
-- High error rate — error rate above 5% for 5 minutes
-- Queue full — engine queue full for more than 1 minute
-
-See `docs/operations/observability.md` for full metric list and PromQL.
-
-## Testing
-
-All test commands are wrapped with `make` — check `Makefile` for details.
-
-```bash
-# Generate gRPC code from proto
-make proto
-
-# Run unit tests
-make test
-
-# Run tests with coverage report
-make test-coverage
-
-# Run integration tests
-make test-integration
-```
-
-See `docs/testing/overview.md` and `load/README.md` for load scenarios.
-
-## Docker
-
-All Docker commands are wrapped with `make` for simplicity.
-
-```bash
-# Build the inference image
-make inference-build
-
-# Start the service locally on CPU (default)
-make inference-up
-
-# Start with GPU acceleration (uses CUDA)
-make inference-up GPU=1
-
-# View live logs and running containers
-make inference-logs
-make inference-ps
-
-# Stop the service
-make inference-down
-```
-
-See `docs/concepts/architecture.md` for compose files and `infra/` details.
 
 ## Documentation
 
-| Guide | What |
-|---|---|
-| [Quick Start](docs/getting-started/quickstart.md) | Get the service running in minutes |
-| [Architecture](docs/concepts/architecture.md) | How the service is built and why |
-| [Request Flows](docs/concepts/request-flows.md) | How requests move through the system |
-| [Chunking](docs/concepts/chunking.md) | How text is split into chunks |
-| [Batching](docs/concepts/batching.md) | How requests are batched for efficiency |
-| [API Reference](docs/components/api.md) | How to call the service |
-| [Authentication](docs/components/auth.md) | How authentication works |
-| [Models](docs/components/models.md) | How ML models are loaded and used |
-| [Health](docs/components/health.md) | Health checks and monitoring |
-| [Configuration](docs/getting-started/configuration.md) | All settings and how to configure them |
-| [Observability](docs/operations/observability.md) | Metrics, logs, and alerts |
-| [Testing](docs/testing/overview.md) | How to test the service |
+| Document | Contents |
+| --- | --- |
+| [Quick Start](docs/getting-started/quickstart.md) | boot, health check, first calls, reflection |
+| [Configuration](docs/getting-started/configuration.md) | every env key, dev/prod planes, numeric bounds |
+| [Architecture](docs/concepts/architecture.md) | parts, seams, boot wiring, per-model runtimes |
+| [Request flow](docs/concepts/request-flow.md) | auth, admission, streaming, errors, draining |
+| [Analysis pipeline](docs/concepts/pipeline.md) | tokenize once, aligned cuts, scoring, aggregation |
+| [Models and artifacts](docs/concepts/models.md) | pull, revision check, load, warmup, CPU/GPU |
+| [Observability](docs/concepts/observability.md) | traces, metrics, logs, shutdown |
+| [Testing](docs/guides/testing.md) | unit, integration, load suites |
+| [Secrets](docs/guides/secrets.md) | Orbit-seeded config planes |
+| [RPC API](docs/reference/rpc-api.md) | contract fields, stream events, error codes |
+| [Make targets](docs/reference/make.md) | every Makefile target |
 
-Full index: [docs/README.md](docs/README.md).
+Design record: [specification/](specification/README.md). Load rig manual: [tests/load/README.md](tests/load/README.md).
+
+## Request path
+
+```mermaid
+graph LR
+    START(["start: a gRPC call"]) --> AUTH{"x-api-key valid?<br/>(health, dev reflection open)"}
+    AUTH -->|"no"| DENY["UNAUTHENTICATED"] --> END(["end: denied"])
+    AUTH -->|"yes"| MODEL{"model served here?"}
+    MODEL -->|"no"| BAD1["INVALID_ARGUMENT"] --> END
+    MODEL -->|"yes"| ADMIT{"permit free, not draining?"}
+    ADMIT -->|"no"| SHED["RESOURCE_EXHAUSTED"] --> END
+    ADMIT -->|"yes"| PREP["prepare: admission check, tokenize once, cut"]
+    PREP -->|"blank / over-limit"| BAD2["INVALID_ARGUMENT"] --> END
+    PREP --> SCORE["score chunks in batches"]
+    SCORE --> AGG["aggregate, render the verdict"]
+    AGG --> OK(["end: DetectionResult, or the event stream"])
+```
+
+Config resolves once at boot. Observability only observes the other parts; neither serves a request directly.
+
+## Project structure
+
+```
+services/inference/
+  app/                  live code
+    main.py             process entry point
+    boot/               run glue; assembly/ (build), serving/ (gRPC server, lifecycle)
+    handlers/           gRPC servicer, wire mapper, error mapping, auth interceptor
+    config/             typed Settings, dev/prod planes
+    inference/          analysis use case, preprocessing, engine, aggregation
+    models/             artifact pull and load
+    observability/      OpenTelemetry seam, exporters, instruments
+  proto/                inference.v1 contract and generated stubs
+  infra/                Compose stacks and env templates
+  mk/                   Makefile fragments
+  tests/                unit, integration, and k6 load suites
+  specification/        design record
+  docs/                 these docs, except this README
+```
+
+## Quick reference
+
+| Fact | Value |
+| --- | --- |
+| Port | `50051` (`GRPC_PORT`) |
+| Contract | `inference.v1.InferenceService`, `proto/inference/inference_service.proto` |
+| Methods | `Detect` (unary), `AnalyzeDocument` (server-streaming) |
+| Auth | `x-api-key` metadata matching `API_KEY`; health and dev reflection open |
+| Models | `spark` (default), `flare`; `ENABLED_MODELS` chooses per process |
+| Confidence | 0–100 percentages on the wire |
+| Text bound | `1,000,000` characters (`MAX_TEXT_CHARS`), rejected never truncated |
+
+Tests: `make test-unit`, `make test-integration`, `make test-cov` (95% gate).

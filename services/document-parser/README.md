@@ -1,148 +1,110 @@
 # Document Parser
 
-Stateless Python service that extracts clean text from PDF, DOCX and TXT via ThreadPool and returns normalized output. No DB — MIME-sniff validation with temp-file isolation and timeout.
+Stateless FastAPI service: PDF, DOCX, or TXT upload in, extracted text (JSON) out. No database, queue, or cache.
 
-## Overview
+- `POST /api/v1/extract` — requires `x-api-key` header.
+- `GET /api/v1/health`, `GET /api/v1/ready` — open probes.
 
-Stateless service handling `POST /api/v1/extract` (multipart `file` + `python-magic` sniff) with `10 MiB` limit, `30s` timeout, `1M` char cap and `1000` page / `100 MB` uncompressed guards, via `ThreadPoolExecutor` with pool-aware readiness.
+## Run locally
 
-## Packages
-
-| Package | Purpose |
-|---|---|
-| `fastapi`, `uvicorn`, `gunicorn` | HTTP server |
-| `pymupdf` | PDF extraction |
-| `python-docx`, `python-magic` | DOCX / MIME sniff |
-| `pydantic-settings` | Config |
-| `prometheus-client` | Metrics |
-| `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `opentelemetry-instrumentation-fastapi` | Tracing |
-| `python-multipart` | Multipart |
-| `httpx`, `pytest`, `pytest-cov`, `pytest-mock` | Tests |
-| `ruff` | Lint |
-
-See `pyproject.toml` for full list.
-
-## Architecture
-
-```mermaid
-graph LR
-    Client --> DP[Document Parser]
-    DP --> Pool[(ThreadPool)]
-    Pool --> PDF[PyMuPDF]
-    Pool --> DOCX[python-docx]
-    Pool --> TXT[TXT]
-    PDF --> Cleaner[TextCleaner]
-    DOCX --> Cleaner
-    TXT --> Cleaner
-    Cleaner --> Resp[ExtractionResponse]
+```sh
+make install
+make env   # creates infra/environments/.env from .env.example if missing
 ```
 
-Pool-aware readiness (`busy < max` and `queued < 50`). See [Architecture](docs/01-architecture.md) for sequence and class view.
+Edit `API_KEY` in `infra/environments/.env` (minimum 16 characters), then:
 
-## Configuration
-
-```ini
-MAX_UPLOAD_SIZE_BYTES=10485760        # optional, 10 MiB
-MAX_TEXT_LENGTH=1000000               # optional, 1M chars
-MAX_PDF_PAGES=1000                    # optional
-MAX_DOCX_UNCOMPRESSED_BYTES=104857600 # optional, 100 MB
-EXTRACTION_TIMEOUT_SECONDS=30.0       # optional
-READINESS_MAX_QUEUE_DEPTH=50          # optional
-WORKER_THREADS=4                      # optional, cpu_count fallback
-PORT=8000                             # optional
-OTEL_EXPORTER_OTLP_ENDPOINT=          # optional, disables tracing
+```sh
+make run   # uvicorn --reload on :8000
 ```
 
-See `docs/08-configuration.md` for full reference.
+The dev plane reads `infra/environments/.env` by default (`DOTENV_PATH` overrides it). Docker passes the same file as container env. See [Configuration](docs/getting-started/configuration.md).
 
-## API
-
-```text
-GET  /api/v1/health          -> 200 {"status":"ok"} | 503 {"status":"unavailable"}
-GET  /api/v1/ready           -> 200 {"status":"ready"} | 503 {"status":"not_ready"}
-GET  /api/v1/metrics         -> Prometheus
-POST /api/v1/extract         (multipart file) -> 200 ExtractionResponse | 413 415 422 504
+```sh
+curl http://localhost:8000/api/v1/health   # {"status":"ok"}
+curl http://localhost:8000/api/v1/ready    # {"status":"ready"}
+curl -X POST http://localhost:8000/api/v1/extract \
+  -H "x-api-key: <API_KEY>" \
+  -F "file=@./a-document.pdf"
+# {"filename":"a-document.pdf","content_type":"application/pdf",
+#  "text_length":15234,"text":"…","truncated":false}
 ```
-
-See `docs/09-api.md` for request flow and error codes.
-
-## Observability
-
-Logs are JSON to stdout. Tracing is OTel if an OTLP endpoint is set. Metrics at GET /api/v1/metrics for Prometheus.
-
-Metrics configured:
-
-- HTTP requests total — counts every request by method, route and status code
-- HTTP request duration — measures how long each request takes
-- Parsed documents total — counts extractions by mime type and status
-- Extraction failures — counts failures by mime type and error type
-- Rejected uploads — counts rejections by reason (too_large, unsupported_type)
-- Extraction pool — gauges active threads, queue depth and max workers
-
-Alerts configured:
-
-- Parser down — parser not up for more than 2 minutes
-- High error rate — error rate above 5% for 10 minutes
-- High latency — p95 request latency above 2 seconds for 10 minutes
-- Extraction failures — more than 0.1 failures per second for 10 minutes
-- High rejection rate — more than 1 rejection per second for 15 minutes
-- Pool saturation — pool saturated and queue depth >10 for 10 minutes
-
-See `docs/10-observability.md` for PromQL.
-
-## Testing
-
-All test commands are wrapped with `make` — check `Makefile` for details.
-
-```bash
-# Run unit tests
-make test
-
-# Run tests with coverage report
-make test-coverage
-
-# Run integration tests
-make test-integration
-
-# Run load tests
-make load-test
-```
-
-See `docs/11-testing.md` and `load/README.md` for scenarios.
 
 ## Docker
 
-All Docker commands are wrapped with `make` for simplicity.
-
-```bash
-# Build the parser image
-make parser-build
-
-# Start the service
-make parser-up
-
-# View live logs and running containers
-make parser-logs
-make parser-ps
-
-# Stop and clean up
-make parser-down
-make parser-down-v
+```sh
+make build
+PORT=8000 make up   # shell PORT wins over the env file
+make down
 ```
 
-## Documentation
+## Test and load
 
-| Guide | What |
-|---|---|
-| [Quick Start](docs/getting-started/quickstart.md) | Get running in minutes |
-| [Configuration](docs/getting-started/configuration.md) | Full env reference |
-| [Architecture](docs/concepts/architecture.md) | How the service is built and why |
-| [Extraction Strategies](docs/concepts/extraction-strategies.md) | How PDF, DOCX, TXT are parsed |
-| [Text Cleaning](docs/concepts/text-cleaning.md) | How raw text is cleaned |
-| [API Reference](docs/components/api.md) | Endpoints, curl examples |
-| [Validation](docs/components/validation.md) | MIME sniff, size limits, error codes |
-| [Health Checks](docs/components/health.md) | Health and readiness probes |
-| [Observability](docs/operations/observability.md) | Metrics, alerts, dashboards |
-| [Testing](docs/testing/overview.md) | Unit, integration, load |
+```sh
+make test        # unit + integration, 95% coverage gate
+make typecheck   # basedpyright over app/ and tests/
+make load-env    # creates infra/environments/.env.load if missing
+make load-fixtures && make load-test   # container rig: parser + k6, isolated network
+make load-e2e    # k6 only, against API_URL in .env.load
+make load-down
+```
 
-Full index: [docs/README.md](docs/README.md).
+`make help` prints the full command index. Load scenarios, corpus, and thresholds: [tests/load/README.md](tests/load/README.md) and [Testing](docs/guides/testing.md).
+
+## Request path
+
+```mermaid
+graph LR
+    START(["start"]) --> REQ["multipart upload<br/>+ x-api-key"]
+
+    subgraph PIPE["one request through the pipeline"]
+        API["routes + middlewares + handlers<br/>guard · bracket · bounded read · multipart part"] --> PROC["processing<br/>DocumentProcessingService"]
+        PROC --> VAL["validation<br/>magic sniff · bounds"]
+        VAL --> EXT["extraction<br/>deadline · strategy · cleaning · cap"]
+    end
+
+    REQ --> API
+    EXT --> RES["200: text + metadata"] --> END(["end"])
+    PIPE -.->|"typed error verdicts<br/>401 · 413 · 415 · 422 · 504"| END
+    CFG["config<br/>boot only"] -.->|resolves settings| PIPE
+    OBS["observability<br/>signals out"] -.->|instruments| PIPE
+```
+
+Config resolves once at boot. Observability only emits signals. The key guard runs before the telemetry bracket, so 401s are not recorded.
+
+## Docs
+
+| Doc | Read it for |
+|-----|-------------|
+| [Quick Start](docs/getting-started/quickstart.md) | install → run → first request |
+| [Configuration](docs/getting-started/configuration.md) | config planes, every env key, defaults, fail-fast rules |
+| [Architecture](docs/concepts/architecture.md) | module map, request lifecycle, boot model |
+| [Validation](docs/concepts/validation.md) | admission gate: sniffing, container checks, bounds |
+| [Extraction](docs/concepts/extraction.md) | strategies, deadline, cleaning, output cap |
+| [Observability](docs/concepts/observability.md) | OTel gate, signals, metric inventory |
+| [HTTP API](docs/reference/http-api.md) | endpoints, payloads, status codes |
+| [Make Commands](docs/reference/make.md) | every make target |
+| [Testing](docs/guides/testing.md) | unit, integration, and k6 load suites |
+| [Secrets](docs/guides/secrets.md) | where `API_KEY` lives, resolves, and is checked |
+| [Infrastructure](docs/guides/infrastructure.md) | provisioning the AWS secrets/SSM planes via Orbit |
+
+Design history: [specification/](specification/).
+
+## Project structure
+
+```text
+services/document-parser/
+├── app/                    the service
+│   ├── main.py             FastAPI app: mounts the versioned router
+│   ├── boot/               lifespan + wiring: config, pipeline, shutdown flush
+│   ├── api/                pure versioned routes (v1/routes)
+│   ├── middlewares/        key guard and request telemetry
+│   ├── handlers/           controllers and their helpers
+│   ├── processing/         DocumentProcessingService: validation + extraction
+│   ├── config/             config planes, typed settings, factories
+│   └── observability/      OTel facade: traces, metrics, logs
+├── infra/                  env files (environments/) and compose files
+├── tests/                  unit + integration + load (k6)
+├── specification/          design history
+└── docs/                   this documentation
+```
