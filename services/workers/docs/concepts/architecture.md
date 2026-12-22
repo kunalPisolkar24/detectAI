@@ -1,336 +1,183 @@
 # Architecture
 
-This document explains how the Workers service is structured and why it's designed this way.
+One SQS message in, one users call out — or a deliberate drop, or a failure left queued. Start with [Quick Start](../getting-started/quickstart.md) if nothing is running. Message handling: [Consumers and Mapping](consumers-and-mapping.md).
 
-## Overview
+## What this service is
 
-The Workers service is a TypeScript/Bun application that handles background processing for the DetectAI platform. It runs as **three independent worker processes**, each handling a specific domain:
+Stateless queue consumer. No database, no cache, no dedup store, no business rules: each consumer maps one message to one downstream call and discards the verdict, so a duplicate still acks. Redelivery is the retry mechanism; sequential order is the FIFO mechanism.
+
+## Module map
+
+```text
+internal/
+├── app/boot/          composition root for both modes: config → observability → usersclient → consumers → registry; Lambda handler; lifecycle drain
+├── app/server/        serve until SIGINT/SIGTERM, drain in-flight requests
+├── router/            gin engine (probes only), otelgin wired when telemetry is live
+├── handlers/probes/   GET /health, GET /ready — answer 200, check nothing
+├── consumers/
+│   ├── contracts/     Consumer interface + normalized Message (no transport types cross)
+│   ├── payments/      the one consumer: attribute mapping, drop rules
+│   └── registry.go    queue ARN → consumer (Lambda routing)
+├── platform/
+│   ├── queue/         dev-plane transport: Poller + SQSQueue (receive/delete)
+│   ├── processor/     sequential batch runner, per-message timeout, failed ids out
+│   ├── usersclient/   the one outbound seam: Connect JSON, x-api-key, error typing
+│   └── observability/ Telemetry seam; otel/ = wired build, adapters/ = signal providers
+└── config/            typed Config + Resolve · dev/prod planes · fail-fast (adapters/, factories/, planes/)
+```
+
+Dependencies point inward: consumers face `contracts.Message` and the users client only — never SQS types. The poller and the Lambda handler both feed the same `processor.Process`.
+
+## The seams
+
+```mermaid
+classDiagram
+    class Consumer {
+        <<interface>>
+        +Name()
+        +Handle(ctx, msg)
+    }
+    class Payments {
+        -client
+        -environment: string
+        +Handle(ctx, msg)
+    }
+    class Registry {
+        -byARN: map
+        +Lookup(arn)
+    }
+    class Queue {
+        <<interface>>
+        +Receive(ctx, batchSize, wait)
+        +DeleteBatch(ctx, msgs)
+    }
+    class SQSQueue {
+        -client
+        -url: string
+    }
+    class SQSClient {
+        <<interface>>
+        +ReceiveMessage(ctx, params)
+        +DeleteMessageBatch(ctx, params)
+    }
+    class Telemetry {
+        <<interface>>
+        +TrackJob(ctx, job)
+        +RecordJob(job, status, duration)
+        +RecordFailure(job, reason)
+        +RecordDownstream(procedure, code, duration)
+        +Flush(ctx)
+        +Shutdown(ctx)
+    }
+    Consumer <|.. Payments
+    Registry o--> Consumer : route per queue ARN
+    Queue <|.. SQSQueue
+    SQSQueue o--> SQSClient
+    note for Consumer "one method does the work - transports normalize into contracts.Message before this seam"
+    note for Registry "blank ARNs and nil consumers never register - an unset PAYMENTS_QUEUE_ARN means no route"
+    note for Queue "the dev-plane surface only - Lambda never polls, the event source mapping owns delivery"
+    note for Telemetry "no OTel import crosses this seam - instruments and vocabulary live in observability"
+```
+
+## Boot wiring — both modes share one core
+
+`internal/app/boot.newCore` is the single composition point: observability (`BootObservability`, zap JSON logger + OTel gate) → `usersclient.New` → `payments.NewPayments(client, cfg.PaddleEnvironment, logger)` → `consumers.NewRegistry({cfg.PaymentsQueueARN: payments})`. The two entrypoints differ only in what they do with the core:
+
+```mermaid
+classDiagram
+    class main {
+        <<package>>
+        +main()
+    }
+    class boot {
+        <<package>>
+        +Run()
+        +LambdaHandler()
+        +IsLambdaEnvironment()
+    }
+    class config {
+        <<package>>
+        +Load()
+        +DeploymentFlick()
+    }
+    class core {
+        <<package>>
+        +Registry
+        +Payments
+        +Obs
+    }
+    class poller {
+        <<package>>
+        +Run(ctx)
+    }
+    class server {
+        <<package>>
+        +Run(server, drain)
+    }
+    main --> boot : AWS_LAMBDA_RUNTIME_API set?
+    boot --> config : Load names the Config
+    boot --> core : newCore, once
+    boot --> poller : service mode only
+    boot --> server : service mode only
+    note for main "set - lambda.Start(LambdaHandler()) - unset - boot.Run() or log.Fatal"
+    note for boot "Lambda passes a nil lifecycle - no shutdown drain, telemetry flushes per invocation instead"
+    note for poller "one goroutine per configured queue - today exactly one, bound to PaymentsQueueURL"
+    note for core "service mode creates a 10s boot context for newCore (the composition itself is in-process and does not consume it) - the poller context is cancelled when the HTTP server returns"
+```
+
+## Service mode
+
+`boot.Run`: flick → `config.Load` → `newCore` → start pollers → `server.Run` serves the probe surface until SIGINT/SIGTERM, then drains HTTP within `DRAIN_TIMEOUT`. Deferred on return, in LIFO order: pollers cancelled, boot context cancelled, lifecycle drained (observability shutdown under a 15 s budget). A receive failure never exits the process — the poller logs, backs off 2 s, and retries; even an unreachable queue leaves the probes answering 200.
 
 ```mermaid
 graph LR
-    Paddle[Paddle Webhooks] --> Payments[Payments Worker]
-    Web[Web App] --> Analytics[Analytics Worker]
-    Scheduler[Interval Timer] --> Cron[Cron Worker]
-    
-    Payments --> PG[(PostgreSQL)]
-    Payments --> Redis[(Redis Users)]
-    Payments --> Events[(Redis Events)]
-    Payments --> RMQ[RabbitMQ]
-    
-    Analytics --> PG
-    Analytics --> Redis
-    Analytics --> RMQ
-    
-    Cron --> PG
-    Cron --> Redis
+    START(["start: cmd/workers, no AWS_LAMBDA_RUNTIME_API"]) --> FLICK["resolve the plane flick"]
+    FLICK --> LOAD["config.Load — the typed Config"]
+    LOAD -->|"config error"| DIE["log.Fatal: named ConfigError"]
+    LOAD --> CORE["newCore: observability,<br/>usersclient, payments, registry"]
+    CORE --> POLL["start pollers<br/>(one goroutine per queue)"]
+    POLL --> SERVE["probes serve :PORT"]
+    SERVE --> SIG["SIGINT/SIGTERM"]
+    SIG --> DRAIN["drain HTTP within<br/>DRAIN_TIMEOUT (5s default)"]
+    DRAIN --> STOP["cancel pollers,<br/>drain observability (15s budget)"]
+    STOP --> END(["end: process exits"])
+    DIE --> END
 ```
 
-**Why three separate workers?**
-- Each worker has different dependencies (cron doesn't need RabbitMQ)
-- Each can be scaled independently
-- Failures in one don't affect the others
-- Each runs in its own isolated Docker Compose stack
+## Lambda mode
 
-## How the Code is Organized
-
-The service uses **clean architecture** (also called "ports and adapters"). This means:
-
-- **Business logic** is in the center (the "hexagon")
-- **External systems** (databases, caches, APIs) connect through "ports"
-- Each external system has an "adapter" that connects it to the business logic
-
-```mermaid
-graph TB
-    subgraph "Business Logic (modules/)"
-        Payments[Payments Module]
-        Analytics[Analytics Module]
-        Cron[Cron Module]
-        User[User Module]
-    end
-    
-    subgraph "Ports (Interfaces)"
-        IUserRepo[IUserRepository]
-        ICache[Cache Keys]
-        IHealth[Health Checks]
-    end
-    
-    subgraph "Adapters (Infrastructure)"
-        Prisma[Prisma PostgreSQL]
-        Redis[Redis Client]
-        RabbitMQ[RabbitMQ Worker]
-        Paddle[Paddle Client]
-    end
-    
-    Payments --> IUserRepo
-    Analytics --> IUserRepo
-    Cron --> IUserRepo
-    IUserRepo --> Prisma
-    ICache --> Redis
-    Payments --> Paddle
-    Payments --> RabbitMQ
-    Analytics --> RabbitMQ
-```
-
-**Why this pattern?**
-- Easy to test (can swap real databases with fakes)
-- Easy to change external systems (swap PostgreSQL for another DB)
-- Business logic stays clean and focused
-
-## Project Structure
-
-```
-workers/
-├── src/
-│   ├── cmd/                          # Entry points (one per worker)
-│   │   ├── payments/                 # Payments worker
-│   │   │   ├── index.ts              # Bootstrap and main loop
-│   │   │   └── config.ts             # Paddle + events-redis config
-│   │   ├── analytics/                # Analytics worker
-│   │   │   ├── index.ts              # Bootstrap and main loop
-│   │   │   └── config.ts             # Analytics config
-│   │   └── cron/                     # Cron worker
-│   │       ├── index.ts              # Bootstrap and main loop
-│   │       └── config.ts             # Cron config
-│   ├── modules/                      # Business logic
-│   │   ├── payments/
-│   │   │   ├── domain/               # State machine, error types
-│   │   │   ├── application/
-│   │   │   │   ├── services/         # PaymentService (event dispatcher)
-│   │   │   │   └── handlers/         # SubscriptionUpdated, Canceled, UserCancel
-│   │   │   └── infrastructure/       # PaddleClient
-│   │   ├── analytics/
-│   │   │   ├── application/services/ # AnalyticsService
-│   │   │   └── infrastructure/       # UsageEventDeduplicator
-│   │   ├── cron/
-│   │   │   └── application/services/ # SubscriptionSweeper, UsageResetter
-│   │   └── user/
-│   │       ├── domain/               # IUserRepository interface
-│   │       └── infrastructure/       # PrismaUserRepository
-│   └── shared/                       # Shared infrastructure
-│       ├── bootstrap/                # Worker app helpers
-│       ├── cache/                    # Redis client, keys, invalidation, dedup
-│       ├── config/                   # Zod schemas, AWS loader
-│       ├── database/                 # Prisma clients (primary + replica)
-│       ├── errors/                   # AppError, isRetryableError
-│       ├── health/                   # Health checks
-│       ├── http/                     # WorkerServer (Bun HTTP)
-│       ├── logging/                  # PII-redacting structured logger
-│       ├── messaging/                # RabbitMQWorker, topology
-│       ├── monitoring/               # prom-client metrics
-│       ├── retry/                    # Exponential backoff, jitter
-│       ├── tracing/                  # OpenTelemetry
-│       └── utils/                    # withTimeout, abortableSleep
-├── prisma/
-│   ├── schema.prisma                 # Database models
-│   └── migrations/                   # Schema migrations
-├── infra/                            # Docker Compose per worker
-│   ├── compose.payments.yml
-│   ├── compose.analytics.yml
-│   ├── compose.cron.yml
-│   └── compose.migrate.yml
-├── Dockerfile
-├── Makefile
-└── package.json
-```
-
-## Data Model
-
-The Workers service uses PostgreSQL with the following models:
-
-```mermaid
-erDiagram
-    USER ||--o| SUBSCRIPTION : "has"
-    USER ||--o| USAGE : "has"
-    USER ||--o{ ACCOUNT : "has"
-    USER ||--o{ SESSION : "has"
-    SUBSCRIPTION {
-        string id PK "CUID"
-        string userId UK "References User"
-        string paddleSubscriptionId UK "Paddle subscription ID"
-        string paddlePlanId "Paddle plan ID"
-        SubscriptionStatus status "ACTIVE, CANCELED, etc."
-        DateTime endsAt "Expiration timestamp"
-        boolean cancellationScheduled "Deferred cancel flag"
-        DateTime eventTimestamp "Last webhook timestamp"
-    }
-    USAGE {
-        string id PK "CUID"
-        string userId UK "References User"
-        int apiCallCountDaily "Resets at midnight UTC"
-        DateTime lastApiCallReset "Last reset timestamp"
-        int apiCallCountTotal "Lifetime count"
-    }
-    USER {
-        string id PK "CUID"
-        string email UK "User email"
-        string paddleCustomerId UK "Paddle customer ID"
-    }
-    PROCESSED_WEBHOOK {
-        string eventId PK "Paddle event ID"
-        string eventType "Event type"
-        DateTime receivedAt "When processed"
-    }
-```
-
-### Key Models
-
-#### `User`
-Stores user accounts. The Workers service reads user data for cache invalidation and subscription lookups.
-
-#### `Subscription`
-Tracks subscription lifecycle. This is the primary model modified by the Payments and Cron workers.
-
-| Field | Description |
-|-------|-------------|
-| `status` | Current subscription state (`ACTIVE`, `CANCELED`, `PAST_DUE`, `PAUSED`, `TRIALING`) |
-| `endsAt` | When the subscription expires (swept by Cron worker) |
-| `cancellationScheduled` | Whether a cancellation is deferred to period end |
-| `eventTimestamp` | Last Paddle event timestamp (stale-event detection) |
-
-**Indexes:** `(status, endsAt)` for sweep queries, `(eventTimestamp)` for stale event filtering.
-
-#### `Usage`
-Daily and total API call counters. The Analytics worker atomically increments these.
-
-| Field | Description |
-|-------|-------------|
-| `apiCallCountDaily` | Current day's API calls (resets at midnight UTC) |
-| `apiCallCountTotal` | Lifetime API call count |
-
-#### `ProcessedWebhook`
-Permanent ledger of processed Paddle event IDs. Used for idempotency (90-day replay window).
-
-### Subscription Status State Machine
-
-The Payments worker enforces valid status transitions:
-
-```mermaid
-stateDiagram-v2
-    [*] --> NULL
-    NULL --> TRIALING
-    NULL --> ACTIVE
-    
-    TRIALING --> ACTIVE
-    TRIALING --> CANCELED
-    TRIALING --> PAST_DUE
-    
-    ACTIVE --> ACTIVE
-    ACTIVE --> CANCELED
-    ACTIVE --> PAST_DUE
-    ACTIVE --> PAUSED
-    
-    PAUSED --> ACTIVE
-    PAUSED --> CANCELED
-    
-    PAST_DUE --> ACTIVE
-    PAST_DUE --> CANCELED
-    
-    CANCELED --> ACTIVE
-    CANCELED --> TRIALING
-```
-
-Invalid transitions throw `InvalidTransitionError` and send the event to the DLQ.
-
-## Cache Architecture
-
-The service uses two Redis instances with different purposes:
-
-```mermaid
-graph TB
-    subgraph "Redis Users (redis-users)"
-        Basic[user:basic:USER_ID]
-        Sub[user:sub:USER_ID]
-        Dedup[analytics:usage:event:EVENT_ID]
-    end
-    
-    subgraph "Redis Events (redis-events)"
-        PaddleEvt[paddle:evt:EVENT_ID]
-        PaymentTs[payment:event:ts:EVENT_ID]
-    end
-    
-    Web[Web App] --> Basic
-    Web --> Sub
-    Payments[Payments Worker] --> PaddleEvt
-    Payments --> PaymentTs
-    Analytics[Analytics Worker] --> Dedup
-```
-
-| Key Pattern | Purpose | TTL |
-|-------------|---------|-----|
-| `user:basic:USER_ID` | User profile cache | 1 hour |
-| `user:basic:email:HASH` | User lookup by email | 1 hour |
-| `user:sub:USER_ID` | Subscription status cache | 10 minutes |
-| `analytics:usage:event:EVENT_ID` | Usage event dedup | 7 days |
-| `paddle:evt:EVENT_ID` | Paddle event dedup | 7 days |
-| `payment:event:ts:EVENT_ID` | Paddle event ordering | 30 days |
-
-## Message Queue Architecture
-
-The Payments and Analytics workers consume from RabbitMQ quorum queues with built-in retry and dead-lettering:
+`boot.LambdaHandler` runs at cold start: flick → `config.Load` → `newCore` with a nil lifecycle. Any boot failure becomes a `failedHandler` that returns that error on every invocation. The returned handler, per invocation: empty batch → no-op; otherwise route on `Records[0].EventSourceARN` (unknown ARN → every record returned as a partial batch failure, logged, nil error); normalize records to `contracts.Message`; `processor.Process` under `TrackJob`; return failed ids as `SQSEventResponse.BatchItemFailures`. Telemetry flushes after every invocation (deferred) because the container stays warm and no shutdown follows. The event source mapping owns polling, deletion of successes, and redelivery of returned failures.
 
 ```mermaid
 graph LR
-    Publisher[Publisher] --> Q[Main Queue<br/>quorum]
-    Q --> Worker[Worker Consumer]
-    
-    Q -->|on failure| DLX[DLX Exchange]
-    DLX --> DLQ[Dead Letter Queue]
-    
-    Q -->|retryable error| RetryExchange[Retry Exchange]
-    RetryExchange --> RetryQ[Retry Queue<br/>TTL 5s]
-    RetryQ -->|TTL expires| Q
+    START(["start: cold start, AWS_LAMBDA_RUNTIME_API set"]) --> LOAD["config.Load + newCore, once"]
+    LOAD -->|"boot error"| FAILH["failedHandler —<br/>every invocation returns the error"]
+    LOAD -->|"ok"| WAIT["lambda.Start waits<br/>for SQS events"]
+    WAIT --> INV{"records?"}
+    INV -->|"none"| NOOP["empty response"]
+    INV -->|"some"| ROUTE{"Records[0] ARN<br/>registered?"}
+    ROUTE -->|"no"| ALLFAIL["all records as<br/>partial batch failures"]
+    ROUTE -->|"yes"| PROC["processor.Process<br/>sequential, per-message timeout"]
+    PROC --> RESP["failed ids as<br/>BatchItemFailures"]
+    NOOP --> FLUSH["Obs.Flush (deferred,<br/>warn on error)"]
+    ALLFAIL --> FLUSH
+    RESP --> FLUSH
+    FLUSH --> END(["end: invocation returns"])
+    FAILH --> END
 ```
 
-| Component | Purpose |
-|-----------|---------|
-| Main Queue | Quorum queue, durable, holds pending messages |
-| DLX Exchange | Direct exchange for dead-lettered messages |
-| Dead Letter Queue | Stores messages that exceeded retry limit |
-| Retry Exchange | Routes retryable messages to retry queue |
-| Retry Queue | TTL-based delay (5s), messages re-enter main queue after TTL |
+## Runtime model
 
-**Retry behavior:**
-- Max 5 retries per message
-- 5-second delay between retries (TTL on retry queue)
-- Non-retryable errors (`UserNotFoundError`, `MissingFieldError`, `InvalidTransitionError`) go directly to DLQ
-- DB unavailable = infra-requeue (nack with requeue, no retry burn, no DLQ)
+Sequential per batch, in delivery order — a failure never stops the batch, preserving per-group FIFO order. Per-message context timeout is `INGEST_TIMEOUT` (30 s default). No worker pool, no app-side retry loop, no parallelism: concurrency is goroutines across queues (service mode) or Lambda instances, never within a batch.
 
-## How a Worker Starts
+- **Probes check nothing.** `/health` and `/ready` always answer 200 once the process serves HTTP. Boot validation (config, credentials, URLs) already passed or the process never started.
+- **Config freezes at boot.** Service mode re-reads nothing; Lambda re-reads per cold start.
 
-Each worker follows the same startup pattern:
+## Probes
 
-```mermaid
-graph TB
-    Start[Worker Starts] --> Config[Load Configuration]
-    Config --> Tracing[Initialize OpenTelemetry]
-    Tracing --> Redis[Connect to Redis]
-    Redis --> Prisma[Connect to PostgreSQL]
-    Prisma --> Health[Start Health Server]
-    Health --> Bootstrap[Bootstrap Dependencies]
-    Bootstrap --> Consumer[Start RabbitMQ Consumer<br/>or Cron Loop]
-    Consumer --> Ready[Ready to Process]
-```
+| Path | Answer |
+|------|--------|
+| `GET /api/v1/health` | 200 `{"status":"ok"}` |
+| `GET /api/v1/ready` | 200 `{"status":"ready"}` |
 
-**Key startup behaviors:**
-1. Config is validated with Zod — invalid config exits immediately
-2. Dependencies are probed with retries (5 attempts, 2s backoff)
-3. Health server starts immediately (liveness = true, readiness = depends on deps)
-4. Worker enters degraded mode if deps aren't available (retries in background)
-5. Graceful shutdown on SIGINT/SIGTERM/SIGQUIT with 10s drain timeout
-
-## Why This Design?
-
-| Benefit | Explanation |
-|---------|-------------|
-| **Isolation** | Each worker runs independently, failures don't cascade |
-| **Scalability** | Scale payments independently from analytics |
-| **Testability** | Can test business logic without real databases |
-| **Flexibility** | Swap external systems without changing business logic |
-| **Reliability** | Quorum queues, idempotency, infra-requeue for resilience |
-| **Observability** | Structured logs, OpenTelemetry traces, Prometheus metrics |
-
-## Next Steps
-
-- [Message Flows](message-flows.md) - See how events are processed
-- [Configuration](../getting-started/configuration.md) - Learn about settings
-- [Payments Worker](../components/payments-worker.md) - Payment processing details
+Open endpoints (no auth), service mode only. The compose healthcheck runs `cmd/healthcheck`, which GETs `/api/v1/ready` on `127.0.0.1:$PORT` (3 s timeout, default port 8096).

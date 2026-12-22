@@ -1,184 +1,94 @@
 # Quick Start
 
-This guide will help you get a Workers service running quickly. We'll use the **Payments worker** as an example, but the process is the same for all three workers.
+`make env` → start ElasticMQ + users → `make run`, then one queued message. Service root: `services/workers/`. Probes verify the process without any downstream; ingestion needs both.
 
-## Prerequisites
+## Steps
 
-- Docker and Docker Compose
-- [Bun](https://bun.sh) (for local development)
+1. **Create the env file** (copies `infra/environments/.env.example` → `infra/environments/.env` if missing; never overwrites):
 
-## Running Locally with Docker
+   ```sh
+   make env
+   ```
 
-### Step 1: Start a Worker
+2. **Check the mandatory values** (template ships working local placeholders; replace anything real):
 
-Each worker runs in its own self-contained Docker Compose stack. Pick one:
+   | Key | Template value | Role |
+   |---|---|---|
+   | `USERS_API_KEY` | `local-dev-api-key-16-chars` | must equal the users service `API_KEY` |
+   | `USERS_BASE_URL` | `http://host.docker.internal:8090` | users service; `make run` repaints it to `localhost` |
+   | `PAYMENTS_QUEUE_URL` | `http://host.docker.internal:9324/000000000000/payment_events.fifo` | ElasticMQ queue |
+   | `PAYMENTS_QUEUE_ARN` | `arn:aws:sqs:ap-southeast-2:000000000000:payment_events.fifo` | Lambda routing key (unused by the dev poller) |
 
-```bash
-# Navigate to the workers service directory
-cd services/workers
+   Every key and its failure mode: [Configuration](configuration.md).
 
-# Start the Payments worker (with all its dependencies)
-make worker-up WORKER=payments
+3. **Start the ElasticMQ twin and users** (workers polls the queue and calls users; neither is needed for the probes to answer):
 
-# Or the Analytics worker
-make worker-up WORKER=analytics
+   ```sh
+   docker compose -f ../../iac/infra/docker/elasticmq/compose.yml up -d   # from services/workers/; SQS emulator :9324, UI :3001
+   ```
 
-# Or the Cron worker
-make worker-up WORKER=cron
+   Users: from `services/users/`, `make env && make run` (or its docker stack). Details: [Infrastructure](../guides/infrastructure.md).
+
+4. **Run** service mode on `:8096`:
+
+   ```sh
+   make run
+   ```
+
+5. **Verify the probes** (200 whenever the process serves HTTP — they check nothing, not even the queue):
+
+   ```sh
+   curl http://localhost:8096/api/v1/health   # {"status":"ok"}
+   curl http://localhost:8096/api/v1/ready    # {"status":"ready"}
+   ```
+
+6. **Verify end-to-end** — publish one FIFO message to the emulator (AWS CLI; group + dedup ids are mandatory on FIFO queues):
+
+   ```sh
+   aws --endpoint-url http://localhost:9324 sqs send-message \
+     --queue-url http://localhost:9324/000000000000/payment_events.fifo \
+     --message-body '{"event_id":"evt_quickstart","event_type":"ping","occurred_at":"2026-01-01T00:00:00Z","data":{}}' \
+     --message-attributes '{"event_id":{"DataType":"String","StringValue":"evt_quickstart"},"event_type":{"DataType":"String","StringValue":"ping"},"occurred_at":{"DataType":"String","StringValue":"2026-01-01T00:00:00Z"},"source":{"DataType":"String","StringValue":"paddle"}}' \
+     --message-group-id default \
+     --message-deduplication-id evt_quickstart
+   ```
+
+   The poller receives it, ingests it into users, and deletes it. Watch the `batch completed` log line (`succeeded:1, failed:0`).
+
+## First-run path
+
+```mermaid
+graph LR
+    START(["start"]) --> ENV["make env<br/>creates infra/environments/.env"]
+    ENV --> STACK["ElasticMQ :9324 + users :8090 up"]
+    STACK --> RUN["make run<br/>service mode on :8096"]
+    RUN --> PROBE["curl health + ready"]
+    PROBE --> MSG["send one FIFO message<br/>to payment_events.fifo"]
+    MSG --> INGEST["poller → processor →<br/>IngestEvent → delete"]
+    INGEST --> END(["end: stored in users, acked"])
 ```
 
-For example, `make worker-up WORKER=payments` starts:
-- **worker-payments** - The payments worker process
-- **postgres-users** - PostgreSQL database
-- **redis-users** - Redis cache (user data, dedup)
-- **redis-events** - Redis for Paddle event dedup (payments only)
-- **rabbitmq** - Message broker (payments + analytics only)
-- **db-migrate** - Runs Prisma migrations on startup
+## Docker instead
 
-### Step 2: Verify It's Running
-
-```bash
-# Check if the stack is healthy
-make worker-ps WORKER=payments
-
-# Test the readiness endpoint
-curl http://localhost:7003/ready
+```sh
+make docker-build
+make docker-up     # compose up --wait; healthcheck hits /api/v1/ready
+curl http://localhost:8096/api/v1/health
+make docker-down
 ```
 
-A healthy response looks like:
-```json
-{
-  "status": "ready",
-  "timestamp": "2024-09-10T12:00:00.000Z",
-  "checks": {
-    "db": true,
-    "redis": true,
-    "eventRedis": true,
-    "rabbitmq": true,
-    "poolWaiting": 0,
-    "poolPressured": false,
-    "isShuttingDown": false
-  }
-}
-```
+Compose reads `infra/environments/.env` via `env_file` (`host.docker.internal` URLs stay as-is inside the container). ElasticMQ and users are not in this compose file — start them separately.
 
-### Step 3: Try It Out
+## Handy commands
 
-The Payments worker processes messages from a RabbitMQ queue. You can send a test message:
+| Command | What it does |
+|---------|--------------|
+| `make help` | full command index |
+| `make test` | full Go suite |
+| `make coverage-check` | coverage gate (95%) |
+| `make docker-down` | stop the container |
 
-```bash
-# Publish a test Paddle webhook event to RabbitMQ
-# (This simulates a subscription.created event)
-docker exec rabbitmq rabbitmqadmin publish exchange=amq.default routing_key=payment_events \
-  payload='{"event_type":"subscription.created","event_id":"test-001","occurred_at":"2024-09-10T12:00:00Z","data":{"custom_data":{"userId":"user123"},"status":"active","subscription_id":"sub_abc","plan_id":"plan_xyz"}}'
-```
+## See also
 
-Check the worker logs to see it process the message:
-
-```bash
-make worker-logs WORKER=payments
-```
-
-## What Just Happened?
-
-1. **make worker-up** built the Docker image and started all services
-2. **Prisma migrations** ran automatically on startup
-3. The **worker** connected to RabbitMQ and started consuming from the `payment_events` queue
-4. The **health server** started on port 7003 (configurable via `WORKER_PAYMENTS_PORT`)
-
-## Running Locally with Bun
-
-For development with hot-reload, you can run workers directly with Bun:
-
-```bash
-# Make sure you have a PostgreSQL, Redis, and RabbitMQ running
-# You can start just the datastores:
-make worker-up WORKER=payments WITH_POSTGRES=0 WITH_REDIS=0 WITH_EVENTS=0 WITH_RABBITMQ=0
-
-# Then run the worker in watch mode:
-make dev-payments
-
-# Or for analytics:
-make dev-analytics
-
-# Or for cron:
-make dev-cron
-```
-
-## Stopping the Service
-
-```bash
-# Stop the stack (keeps volumes/data)
-make worker-down WORKER=payments
-
-# Stop and remove all data
-make worker-down-v WORKER=payments
-```
-
-## Running Multiple Workers Side by Side
-
-You can run multiple workers on the same machine. Each gets its own isolated stack:
-
-```bash
-# Terminal 1: Cron worker (owns PostgreSQL + Redis)
-make worker-up WORKER=cron
-
-# Terminal 2: Payments worker (reuses the datastores from cron)
-make worker-up WORKER=payments WITH_POSTGRES=0 WITH_REDIS=0 \
-  DATABASE_URL=postgresql://user:password@host.docker.internal:5432/detect_ai \
-  REDIS_URL=redis://:user_cache_password@host.docker.internal:6379
-```
-
-## Running Tests
-
-```bash
-# Unit tests (no Docker required)
-make test
-
-# Integration tests (requires Docker containers)
-make test-integration
-
-# Integration HA tests (requires Docker containers)
-make test-integration-ha
-```
-
-## Next Steps
-
-- [Configuration](configuration.md) - Customize settings for your environment
-- [Architecture](../concepts/architecture.md) - Understand how the service is built
-- [Message Flows](../concepts/message-flows.md) - See how events flow through workers
-
-## Troubleshooting
-
-### "Connection refused"
-
-Make sure Docker is running and the services are started:
-
-```bash
-make worker-ps WORKER=payments
-```
-
-### "Port already in use"
-
-Another process is using the port. Either stop it or override the port:
-
-```bash
-WORKER_PAYMENTS_PORT=7103 make worker-up WORKER=payments
-```
-
-### "Service not responding"
-
-Check the worker logs:
-
-```bash
-make worker-logs WORKER=payments
-```
-
-### Worker starts but readiness fails
-
-The worker boots in degraded mode and retries dependencies. Check:
-- PostgreSQL is running and accessible
-- Redis is running and accessible
-- RabbitMQ is running (payments + analytics only)
-
-Look for connection retry logs in the worker output.
+- [Configuration](configuration.md) — every key, defaults, fail-fast rules
+- [Architecture](../concepts/architecture.md) · [Queue and Users Contract](../reference/queue-and-users-contract.md)

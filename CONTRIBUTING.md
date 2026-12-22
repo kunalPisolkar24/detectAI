@@ -73,7 +73,7 @@ If an AI run is retried, it should:
 
 Since `dev` does not run CI, the author must provide evidence in the PR under `Testing`:
 
-- For `apps/web`: `pnpm lint`, `pnpm test:run`, `pnpm build` (with dummy env as in `service-web.yaml`).
+- For `services/web`: `pnpm lint`, `pnpm test:coverage` (95% coverage gate, as in `web.yaml`).
 - For services: relevant `make` targets, `pytest`, or `go test` as applicable, plus `docker build` if Dockerfile changed.
 - Describe manual verification steps.
 

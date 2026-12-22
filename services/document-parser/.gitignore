@@ -1,3 +1,5 @@
-__pycache__
+!infra/environments/.env.example
+# Committed template only — real .env.load files stay ignored (root .gitignore).
+!infra/environments/.env.load.example
 .coverage
-venv/
+htmlcov/

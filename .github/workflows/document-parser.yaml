@@ -1,0 +1,150 @@
+name: Document Parser
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - staging
+    paths:
+      - "services/document-parser/**"
+      - ".github/workflows/document-parser.yaml"
+  pull_request:
+    branches:
+      - main
+      - staging
+    paths:
+      - "services/document-parser/**"
+      - ".github/workflows/document-parser.yaml"
+
+env:
+  DOCKER_IMAGE_NAME: kunalpisolkar/detect-ai-file-processor
+  SERVICE_PATH: ./services/document-parser
+
+jobs:
+  quality-assurance:
+    name: Run Tests & Lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.SERVICE_PATH }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Install Dependencies
+        run: poetry install --no-interaction
+
+      - name: Lint with Ruff
+        run: poetry run ruff check . --select F,E --ignore E501
+
+      - name: Run Tests & Coverage
+        run: make test-cov
+
+  load-test-smoke:
+    name: Run Smoke Load Test
+    needs: quality-assurance
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.SERVICE_PATH }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Install Dependencies
+        run: poetry install --no-interaction
+
+      - name: Restore load fixtures
+        id: fixtures-cache
+        uses: actions/cache@v4
+        with:
+          path: services/document-parser/tests/load/assets
+          key: document-parser-fixtures-${{ runner.os }}-${{ hashFiles('services/document-parser/tests/load/generate.py', 'services/document-parser/tests/support/documents.py', 'services/document-parser/app/processing/**/*.py', 'services/document-parser/poetry.lock') }}
+
+      - name: Generate the load corpus (gitignored)
+        if: steps.fixtures-cache.outputs.cache-hit != 'true'
+        run: make load-fixtures
+
+      - name: Load rig env file
+        run: make load-env
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image for the smoke rig
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ env.SERVICE_PATH }}
+          file: ${{ env.SERVICE_PATH }}/Dockerfile
+          push: false
+          load: true
+          tags: ${{ env.DOCKER_IMAGE_NAME }}:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run smoke scenario (service + k6 containers)
+        run: |
+          docker compose -f infra/compose/compose.load.yml -f infra/compose/compose.ci.yml run --rm k6 run /load/scenarios/smoke.js
+
+      - name: Tear down the rig
+        if: always()
+        run: docker compose -f infra/compose/compose.load.yml -f infra/compose/compose.ci.yml down -v --remove-orphans
+
+  build-and-push:
+    name: Build & Push Docker Image
+    needs: [quality-assurance, load-test-smoke]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.DOCKER_IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and Push
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ env.SERVICE_PATH }}
+          file: ${{ env.SERVICE_PATH }}/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=${{ env.DOCKER_IMAGE_NAME }}:buildcache
+          cache-to: type=registry,ref=${{ env.DOCKER_IMAGE_NAME }}:buildcache,mode=max
