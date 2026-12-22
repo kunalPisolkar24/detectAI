@@ -64,7 +64,8 @@ Because the permit and the engine pool share a width, an admitted document never
 
 | Plane error | Wire status | Detail policy |
 | --- | --- | --- |
-| `InvalidDocument`, `UnknownModelError` | `INVALID_ARGUMENT` | caller's reason, capped at 500 chars |
+| `InvalidDocument` | `INVALID_ARGUMENT` | caller's reason, capped at 500 chars |
+| `UnknownModelError` | `FAILED_PRECONDITION` | caller's reason, capped at 500 chars |
 | `OverloadedError` | `RESOURCE_EXHAUSTED` | caller's reason, capped at 500 chars |
 | `ConfigError`, artifact/model errors | boot failure | process exits before serving |
 | `EngineError`, `PostprocessingError`, anything else | `INTERNAL` | generic `Internal Inference Error`; full trace in logs |

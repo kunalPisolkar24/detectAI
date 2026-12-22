@@ -48,7 +48,7 @@ These names are frozen: the dashboards and alerts in `observability/` depend on 
 
 ## Failure accounting
 
-The gRPC instrumentation marks only some statuses as failed, so the service marks the live span failed for every contract code — `UNAUTHENTICATED`, `INVALID_ARGUMENT`, `RESOURCE_EXHAUSTED`, `INTERNAL`, and `CANCELLED`. Without this the board's error share would miss most client-visible failures.
+The gRPC instrumentation marks only some statuses as failed, so the service marks the live span failed for every contract code — `UNAUTHENTICATED`, `INVALID_ARGUMENT`, `FAILED_PRECONDITION`, `RESOURCE_EXHAUSTED`, `INTERNAL`, and `CANCELLED`. Without this the board's error share would miss most client-visible failures.
 
 ## Resource and shutdown
 

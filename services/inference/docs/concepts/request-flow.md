@@ -83,7 +83,8 @@ sequenceDiagram
 | Cause | gRPC status | Detail |
 | --- | --- | --- |
 | Missing or wrong key | `UNAUTHENTICATED` | `Missing or invalid API key` |
-| Blank, over-limit, or unknown model | `INVALID_ARGUMENT` | the reason, capped at 500 chars |
+| Blank or over-limit text | `INVALID_ARGUMENT` | the reason, capped at 500 chars |
+| Unknown or unserved model | `FAILED_PRECONDITION` | the reason, capped at 500 chars |
 | Model at capacity (`MAX_CONCURRENT_BATCHES` permits in use) or service draining | `RESOURCE_EXHAUSTED` | the reason, capped at 500 chars |
 | Any other failure | `INTERNAL` | `Internal Inference Error` only |
 

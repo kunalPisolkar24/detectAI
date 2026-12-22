@@ -40,7 +40,8 @@ Both requests carry `text` and `model_id`. `DetectionResult` carries `model_id`,
 | Status | Cause | Detail |
 | --- | --- | --- |
 | `UNAUTHENTICATED` | missing or wrong `x-api-key` | `Missing or invalid API key` |
-| `INVALID_ARGUMENT` | blank/over-limit text, unknown model | reason, capped at 500 chars |
+| `INVALID_ARGUMENT` | blank/over-limit text | reason, capped at 500 chars |
+| `FAILED_PRECONDITION` | unknown or unserved model | reason, capped at 500 chars |
 | `RESOURCE_EXHAUSTED` | model at capacity or draining | reason, capped at 500 chars |
 | `INTERNAL` | any other failure | `Internal Inference Error` |
 

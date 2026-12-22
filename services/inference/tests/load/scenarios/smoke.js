@@ -70,7 +70,7 @@ export default async function () {
     { name: "wrong key", metadata: { "x-api-key": "wrong-key-at-least-16-chars" },
       expected: grpc.StatusUnauthenticated },
     { name: "blank text", text: "   ", expected: grpc.StatusInvalidArgument },
-    { name: "unknown model", modelId: "no-such-model", expected: grpc.StatusInvalidArgument },
+    { name: "unknown model", modelId: "no-such-model", expected: grpc.StatusFailedPrecondition },
   ];
   for (const testCase of negativeCases) {
     const tags = { scenario: "smoke", rpc: "Detect", case: testCase.name };
