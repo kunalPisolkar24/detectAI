@@ -134,10 +134,20 @@ jobs:
         run: docker compose -f infra/compose/compose.load.yml -f infra/compose/compose.ci.yml down -v --remove-orphans
 
   build-and-push:
-    name: Build & Push Docker Image
+    name: Build & Push Docker Image (${{ matrix.variant }})
     needs: [quality-assurance, load-test-smoke]
     runs-on: ubuntu-latest
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: gpu
+            target: gpu
+            suffix: ""
+          - variant: cpu
+            target: cpu
+            suffix: "-cpu"
 
     steps:
       - name: Checkout Repository
@@ -155,9 +165,9 @@ jobs:
         with:
           images: ${{ env.DOCKER_IMAGE_NAME }}
           tags: |
-            type=ref,event=branch
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=sha
+            type=ref,event=branch,suffix=${{ matrix.suffix }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }},suffix=${{ matrix.suffix }}
+            type=sha,suffix=${{ matrix.suffix }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -167,8 +177,11 @@ jobs:
         with:
           context: ${{ env.SERVICE_PATH }}
           file: ${{ env.SERVICE_PATH }}/Dockerfile
+          target: ${{ matrix.target }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=${{ env.DOCKER_IMAGE_NAME }}:buildcache
-          cache-to: type=registry,ref=${{ env.DOCKER_IMAGE_NAME }}:buildcache,mode=max
+          cache-from: |
+            type=registry,ref=${{ env.DOCKER_IMAGE_NAME }}:buildcache-${{ matrix.variant }}
+            type=registry,ref=${{ env.DOCKER_IMAGE_NAME }}:buildcache
+          cache-to: type=registry,ref=${{ env.DOCKER_IMAGE_NAME }}:buildcache-${{ matrix.variant }},mode=max
