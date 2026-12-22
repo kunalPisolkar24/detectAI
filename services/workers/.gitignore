@@ -1,38 +1,26 @@
-# dependencies (bun install)
-node_modules
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/workers
+/healthcheck
+/bootstrap
+/function.zip
 
-# output
-out
-dist
-*.tgz
+# Coverage and build artifacts
+*.test
+*.out
+/vendor/
 
-# code coverage
-coverage
-*.lcov
+# Coverage artifacts
+/coverage.out
+/coverage-unit.out
+/coverage.html
 
-# logs
-logs
-_.log
-report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
-
-# dotenv environment variable files
-.env
-.env.development.local
-.env.test.local
-.env.production.local
-.env.local
-
-# caches
-.eslintcache
-.cache
-*.tsbuildinfo
-
-# IntelliJ based IDEs
-.idea
-
-# Finder (MacOS) folder config
-.DS_Store
-
-generated/prisma
-
-bin/*
+# Local env
+infra/environments/.env
+!infra/environments/.env.example
+infra/environments/.env.load
+!infra/environments/.env.load.example

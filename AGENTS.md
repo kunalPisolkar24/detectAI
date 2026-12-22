@@ -6,15 +6,14 @@ Guidelines for AI and human contributors working in this repo.
 
 Monorepo. Stay inside the component you were asked to change.
 
-- `apps/web` — Next.js 15 frontend, BFF, auth, UI (`features/`, `lib/`, `infra/`)
-- `services/chats` — Go gRPC chat service (`internal/core`, `internal/adapters`)
-- `services/payments/gateway` — Go webhook gateway
+- `services/web` — Next.js 15 frontend, BFF, auth, UI (`features/`, `lib/`, `infra/`)
+- `services/chats` — Go chat service over ConnectRPC (`internal/models`, `internal/db`, `internal/repository`, `internal/cache`, `internal/services`, `internal/handlers`, `internal/router`)
+- `services/payment-webhook` — Go webhook gateway
 - `services/inference` — Python gRPC model serving (`src/domain`, `src/application`, `src/adapters`, `src/infrastructure`)
 - `services/document-parser` — Python FastAPI text extraction (`app/`)
 - `services/workers` — TypeScript background workers (`src/modules`, `src/shared`)
-- `e2e/` — cross-app load testing harness (k6; drives the per-service load scripts against a target environment)
-- `infra/terraform` — AWS infrastructure as code
-- `tools/` — one-off CLIs (`seed-secrets`)
+- `iac/infra/terraform` — AWS infrastructure as code (shared fabrics, observability and per-service config stacks live under `iac/`)
+- `orbit.yaml` (repo root) — declarative stack manifest driven by the external Orbit binary (`github.com/kunalPisolkar24/orbit`; install with `go install github.com/kunalPisolkar24/orbit/cmd/orbit@v0.1.0`): drives the `iac/` stacks — shared fabrics, per-service config planes, and observability
 
 Do not cross service boundaries or share code between services except through explicit APIs or contracts.
 
@@ -22,8 +21,8 @@ Do not cross service boundaries or share code between services except through ex
 
 Dependencies point inward only. Outer layers may depend on inner layers, never the reverse.
 
-- `apps/web`: UI components render only. Data access and external calls live in `lib/` or `infra/`. No SQL, Prisma, or `fetch` inside `components/` or `features/*/components`.
-- `services/chats`: `internal/core` holds business rules with no Mongo, Redis, or gRPC imports. All I/O lives in `internal/adapters`.
+- `services/web`: UI components render only. Data access and external calls live in `lib/` or `infra/`. No SQL, Prisma, or `fetch` inside `components/` or `features/*/components`.
+- `services/chats`: one directory per responsibility, each package declaring the contract it implements. `internal/models` holds the shared vocabulary — the document shapes, the enums, the sentinel errors, the limits, and the cursor codec. `internal/db` (the MongoDB connection), `internal/repository` (the MongoDB chat data access), `internal/cache` (Redis), `internal/handlers` (the ConnectRPC wire), and `internal/router` (the HTTP edge) each declare their contract beside the implementation, and `internal/services` holds the use cases and codes against those contracts.
 - `services/inference`: `domain` has no I/O. `application` holds use cases. `adapters` and `infrastructure` hold ONNX, HuggingFace, and transport code.
 - `services/workers`: one folder per bounded context under `src/modules`. Shared helpers go in `src/shared`.
 
@@ -50,7 +49,15 @@ Preferred patterns: Dependency Injection, Repository/Adapter, Factory, Strategy,
 
 ## Comments
 
-Write self-explanatory code. Add a comment only when the why is not obvious from the code. Never add commented-out code or restate the signature in a docstring.
+Default to no comments. Write code that doesn't need them: good names, small functions, clear types.
+
+Add a comment only if the code cannot be made self-explanatory and the *why* would otherwise be lost: non-obvious constraints, workarounds, gotchas, links to issues. Before writing one, try renaming or simplifying the code instead — if that fixes it, no comment.
+
+Never add: narration of what the code does, section-divider banners, hype or filler wording, TODOs, changelog/authorship notes, or commented-out code. Delete stale comments in code you touch.
+
+Docstrings only where a convention requires them (e.g. lint rules or public API docs), one line maximum. Never restate the signature.
+
+Keep `.env` files (`.env`, `.env.example`, and all `.env.*` variants) clean: bare variables, no explanatory comments per key. At most one short header line when usage is genuinely non-obvious; when in doubt, leave it out.
 
 ## Commits and Pull Requests
 

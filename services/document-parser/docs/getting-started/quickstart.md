@@ -1,189 +1,67 @@
 # Quick Start
 
-This guide will help you get the Document Parser service running quickly.
+Local run in four steps: install → env file → key → run. Python 3.14, Poetry-managed.
 
-## Prerequisites
-
-- Docker and Docker Compose
-- Python 3.11+ (for local development)
-
-## Running Locally
-
-### Step 1: Start the Service
-
-```bash
-# Navigate to the document-parser service directory
-cd services/document-parser
-
-# Start the service
-docker compose -f infra/compose.yml up -d --build
+```sh
+make install   # poetry install
+make env       # creates infra/environments/.env from .env.example if missing
 ```
 
-This starts:
-- **document-parser** - The API server on port 8000
+Edit `API_KEY` in `infra/environments/.env` — boot requires ≥ 16 characters. The example placeholder passes the floor; replace it anyway.
 
-### Step 2: Verify It's Running
+```sh
+make run
+```
 
-```bash
-# Check if the service is healthy
-docker compose -f infra/compose.yml ps
+`make run` reads `infra/environments/.env` by default (`DOTENV_PATH` overrides). Details: [Configuration](configuration.md).
 
-# Test the health endpoint
+## Verify, then extract
+
+```sh
 curl http://localhost:8000/api/v1/health
-```
-
-Expected response:
-```json
-{"status": "ok"}
-```
-
-### Step 3: Try It Out
-
-#### Extract Text from a PDF
-
-```bash
-curl -F file=@sample.pdf http://localhost:8000/api/v1/extract
-```
-
-Response:
-```json
-{
-  "text": "The extracted text content from your PDF...",
-  "truncated": false,
-  "filename": "sample.pdf",
-  "content_type": "application/pdf",
-  "text_length": 1234
-}
-```
-
-#### Extract Text from a DOCX
-
-```bash
-curl -F file=@sample.docx http://localhost:8000/api/v1/extract
-```
-
-Response:
-```json
-{
-  "text": "Content from your Word document...",
-  "truncated": false,
-  "filename": "sample.docx",
-  "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "text_length": 5678
-}
-```
-
-#### Extract Text from a TXT
-
-```bash
-curl -F file=@sample.txt http://localhost:8000/api/v1/extract
-```
-
-Response:
-```json
-{
-  "text": "Content from your text file...",
-  "truncated": false,
-  "filename": "sample.txt",
-  "content_type": "text/plain",
-  "text_length": 42
-}
-```
-
-## What Just Happened?
-
-1. You sent a file to the `/api/v1/extract` endpoint
-2. The service **sniffed the MIME type** using `python-magic` (reads first 4096 bytes)
-3. It checked the file **size** (must be under 10 MiB) and **format** (must be PDF, DOCX, or TXT)
-4. It picked the right **extraction strategy** for the file type
-5. The strategy extracted raw text from the document
-6. The text was **cleaned** (normalized whitespace, removed control characters, fixed hyphenated breaks)
-7. The cleaned text was returned to you
-
-## Checking Readiness
-
-The service also has a readiness endpoint that checks if the thread pool can handle new requests:
-
-```bash
+# {"status":"ok"}
 curl http://localhost:8000/api/v1/ready
+# {"status":"ready"}
+curl -X POST http://localhost:8000/api/v1/extract \
+  -H "x-api-key: my-secret-key-16-chars-min" \
+  -F "file=@./a-document.pdf"
+# 200: {"filename":"a-document.pdf","content_type":"application/pdf",
+#       "text_length":15234,"text":"…","truncated":false}
 ```
 
-Response when ready:
-```json
-{"status": "ready"}
+Probes need no key. Extract needs `x-api-key` — the only credential carrier. Full contract: [HTTP API](../reference/http-api.md).
+
+```mermaid
+graph LR
+    START(["start"]) --> INST["make install<br/>poetry dependencies"]
+    INST --> ENV["make env<br/>creates infra/environments/.env"]
+    ENV --> KEY["edit API_KEY<br/>minimum 16 characters"]
+    KEY --> RUN["make run<br/>uvicorn on :8000"]
+    RUN --> PROBE["curl health + ready"]
+    PROBE --> TRY["curl /api/v1/extract<br/>with a PDF, DOCX or TXT"]
+    TRY --> END(["end: text extracted"])
 ```
 
-Response when the thread pool is saturated:
-```json
-{"status": "not_ready"}
+## Docker instead
+
+Needs `infra/environments/.env` to exist (`make env` first) — compose passes it to the container as env.
+
+```sh
+make build
+PORT=8000 make up     # shell PORT wins over the env file's
+curl http://localhost:8000/api/v1/health
+make down
 ```
 
-## Next Steps
+No hot reload in Docker. Credential rules: [Secrets](../guides/secrets.md).
 
-- [Configuration](configuration.md) - Customize settings for your environment
-- [Architecture](../concepts/architecture.md) - Understand how the service is built
-- [API Reference](../components/api.md) - Complete API documentation
+## Handy commands
 
-## Troubleshooting
+| Command | Does |
+|---------|------|
+| `make help` | full command index |
+| `make test` | unit + integration |
+| `make logs` | follow docker logs |
+| `make down` | stop the docker stack |
 
-### "Connection refused"
-
-Make sure Docker is running and the services are started:
-```bash
-docker compose -f infra/compose.yml ps
-```
-
-### "Port already in use"
-
-Another process is using port 8000. Either stop it or change the port in configuration:
-```bash
-# Check what's using the port
-lsof -i :8000
-
-# Or use a different port
-PORT=8001 docker compose -f infra/compose.yml up -d
-```
-
-### "Service not responding"
-
-Check the logs:
-```bash
-docker compose -f infra/compose.yml logs document-parser
-```
-
-### "415 Unsupported Media Type"
-
-The file type is not supported. The service only accepts:
-- PDF (`application/pdf`)
-- DOCX (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`)
-- TXT (`text/plain`)
-
-### "413 Request Entity Too Large"
-
-The file is too big. Maximum upload size is 10 MiB. Check the file size:
-```bash
-ls -lh sample.pdf
-```
-
-## Running Tests
-
-```bash
-# Unit tests (no Docker)
-make test
-
-# Integration tests (requires Docker)
-make test-integration
-
-# Load tests (pick a scenario: smoke|load|stress|soak|negative|legacy)
-make load-test SCENARIO=smoke
-```
-
-## Stopping the Service
-
-```bash
-# Stop all services
-docker compose -f infra/compose.yml down
-
-# Stop and remove volumes
-docker compose -f infra/compose.yml down -v
-```
+Next: [Configuration](configuration.md) · [Testing](../guides/testing.md) · [HTTP API](../reference/http-api.md).

@@ -1,55 +1,46 @@
-# Stage 1: Builder
-FROM python:3.11-slim AS builder
+# Builder resolves dependencies into an in-project venv; poetry never ships.
+FROM python:3.14-slim AS builder
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+RUN pip install "poetry==2.5.1"
+
 WORKDIR /app
-
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN curl -sSL https://install.python-poetry.org | python3 -
-ENV PATH="/root/.local/bin:$PATH"
-
-RUN poetry self add poetry-plugin-export
-
 COPY pyproject.toml poetry.lock ./
+RUN poetry config virtualenvs.in-project true && \
+    poetry install --only main --no-interaction --no-ansi --no-root
+# The runtime serves files, not the installer tooling.
+RUN /app/.venv/bin/python -m pip uninstall -y pip || true
 
-RUN poetry export -f requirements.txt --output requirements.txt --without-hashes
+# Runtime carries venv + app only. The adapter binary is inert outside Lambda,
+# so this same image stays the compose image.
+FROM python:3.14-slim
 
-# Stage 2: Production
-FROM python:3.11-slim
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus-multiproc \
-    ENV_TYPE=prod
+    PATH="/app/.venv/bin:$PATH" \
+    AWS_LWA_PORT=8000 \
+    AWS_LWA_READINESS_CHECK_PATH=/api/v1/health
 
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc libpq-dev curl libmagic1 \
-    && rm -rf /var/lib/apt/lists/*
+# The user exists before the copies so --chown lands ownership without
+# a copy-up layer duplicating the venv.
+RUN useradd -m -r appuser
 
-COPY --from=builder /app/requirements.txt .
-
-RUN pip install -r requirements.txt
-
-COPY . .
-
-RUN mkdir -p /tmp/prometheus-multiproc \
-    && groupadd -r appgroup && useradd -r -g appgroup appuser \
-    && chown -R appuser:appgroup /tmp/prometheus-multiproc \
-    && chown -R appuser:appgroup /app
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 /lambda-adapter /opt/extensions/lambda-adapter
+COPY --from=builder --chown=appuser:appuser /app/.venv .venv
+COPY --chown=appuser:appuser app app
 
 USER appuser
 
+# Bytecode baked before the first cold start; runtime writing stays blocked.
+RUN python -m compileall -q /app/app /app/.venv
+
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8000/api/v1/health || exit 1
-
-CMD ["sh", "-ec", "rm -rf \"$PROMETHEUS_MULTIPROC_DIR\"/* && exec gunicorn -c gunicorn.conf.py app.main:app --workers \"${WORKERS:-4}\" --worker-class uvicorn.workers.UvicornWorker --bind \"0.0.0.0:${PORT:-8000}\" --access-logfile - --error-logfile -"]
+# 12 s grace = the 10 s budget plus slack; compose's stop_grace_period outlasts it.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "12"]

@@ -3,6 +3,10 @@
 .env.*
 **/.env
 **/.env.*
+!iac/infra/envs/.env.example
+!iac/infra/docker/mongo/.env.example
+!iac/infra/docker/redis/.env.example
+!iac/infra/docker/postgres/.env.example
 
 # Python
 .pytest_cache/
@@ -28,9 +32,14 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
-infra/terraform/backend.prod.hcl
-infra/observability/backend.prod.hcl
+iac/infra/terraform/backend.prod.hcl
+iac/observability/terraform/backend.prod.hcl
+services/document-parser/infra/terraform/backend.prod.hcl
+
+# Editor
+.vscode/
 
 # Local working docs (not for review)
 services/document-parser/diagrams/
-infra/terraform/.env.pg.floci
+services/document-parser/tests/load/assets/
+iac/infra/terraform/.env.pg.floci

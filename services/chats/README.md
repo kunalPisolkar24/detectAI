@@ -1,187 +1,102 @@
-# Chats Service
+# Chats
 
-A service that stores and retrieves chat conversations. It handles creating chats, saving messages, and retrieving chat history.
+Go/ConnectRPC chat store: chats and messages in MongoDB (source of truth), hot reads from a Redis overlay, OTel telemetry to New Relic when configured. Eight unary RPCs in, a stored resource or a typed Connect code out. No worker pool, no queue, no streaming.
 
-## What This Service Does
+Contract: [proto/](proto/) (`chats.v1`, eight RPCs). Design history: [specification/](specification/README.md).
 
-The Chats service is responsible for:
+## Run
 
-- **Storing chat sessions** - Creating and managing chat conversations
-- **Saving messages** - Storing user and assistant messages in each chat
-- **Retrieving history** - Fetching previous messages from a chat
-- **Managing users** - Ensuring users can only access their own chats
-
-## How It Works
-
-The service runs in two modes:
-
-1. **API mode** - Handles incoming requests from users
-2. **Worker mode** - Processes messages in the background
-
-When a user sends a message:
-1. The API receives the message and stores it temporarily
-2. A background worker picks up the message
-3. The worker saves it permanently to the database
-4. The message becomes available for retrieval
-
-## Quick Start
-
-### Prerequisites
-
-- Docker and Docker Compose
-- Go 1.21+ (for local development)
-
-### Running Locally
-
-```bash
-# Start the service with databases
-docker compose -f infra/compose.yml up -d --build
-
-# The gRPC API is available at localhost:50051
+```sh
+make env                # creates infra/environments/.env from the committed template
+make db-up cache-up     # local MongoDB + Redis (iac/infra/docker stacks)
+make run                # API on :8091 (H2C + HTTP/1.1), env values repainted to localhost
 ```
 
-### Basic Usage
+First boot: set `API_KEY` in `infra/environments/.env` to ≥ 16 chars. Full walkthrough: [Quick Start](docs/getting-started/quickstart.md).
 
-```bash
-# Create a new chat
-grpcurl -plaintext -d '{"user_id": "user123", "title": "My Chat"}' \
-  localhost:50051 chat.ChatService/CreateChat
+Verify (no credentials needed):
 
-# Save a message
-grpcurl -plaintext -d '{
-  "chat_id": "your-chat-id",
-  "user_id": "user123",
-  "role": "user",
-  "content": "Hello, world!"
-}' localhost:50051 chat.ChatService/SaveMessage
-
-# Get chat history
-grpcurl -plaintext -d '{"chat_id": "your-chat-id", "page": 1, "page_size": 20}' \
-  localhost:50051 chat.ChatService/GetChatHistory
+```sh
+curl http://localhost:8091/api/v1/health   # {"status":"ok"}
+curl http://localhost:8091/api/v1/ready    # {"status":"ready"} — pings MongoDB (2s budget)
 ```
 
-## Key Concepts
+First RPC (reflection mounted, no schema file):
 
-| Term | What It Means |
-|------|---------------|
-| **gRPC** | A way for applications to communicate (like REST, but faster) |
-| **Worker** | A background process that handles tasks without blocking the main service |
-| **Stream** | A buffer that holds messages temporarily before they're saved permanently |
-| **Cache** | Fast storage for frequently accessed data (recent messages) |
-| **DLQ** | Dead Letter Queue - stores messages that failed to process |
-| **Sharding** | Splitting a database collection across multiple servers for scalability |
-| **Mongos** | MongoDB's query router that directs queries to the correct shard |
-| **Hexagonal Architecture** | A design pattern that separates business logic from external systems |
-
-## Configuration
-
-The service uses `ENV_TYPE=dev|prod` (like `gateway` and `workers`). `dev` reads `.env` / compose env with sane defaults; `prod` pulls from AWS Secrets Manager (`detectai/docdb/urls` + `detectai/redis/chat/urls`) and SSM `/detectai/chat/` with strict validation (`internal/config/{config,provider,aws}.go`).
-
-```bash
-# dev (compose defaults, no AWS)
-ENV_TYPE=dev
-SERVICE_ROLE=api          # or 'worker'
-# MONGO_URI/Chats Redis default via dev defaults: mongodb://mongo-chat:27017 / redis-chat:6379
-
-# prod (AWS)
-ENV_TYPE=prod
-SERVICE_ROLE=api
-AWS_REGION=ap-south-1     # secrets/SSM fetched automatically, no MONGO_URI in env
-
-# optional tuning (both)
-MONGO_DATABASE=chat_db
-STREAM_PARTITION_COUNT=16
-BATCH_SIZE=50
-CACHE_TTL=24h
-LOG_LEVEL=info            # debug,info,warn,error
-OTEL_EXPORTER_OTLP_ENDPOINT= # http(s):// — empty disables
+```sh
+grpcurl -plaintext \
+  -H "x-api-key: local-dev-api-key-16-chars" \
+  -H "x-user-id: user-1" \
+  -d '{"initial_message":"hello"}' \
+  localhost:8091 chats.v1.ChatService/CreateChat
 ```
 
-See [Configuration](docs/getting-started/configuration.md) for the full table, Floci local prod, and validation errors.
+Docker: `make build && make up` (datastores via own verbs), `make down` to stop the service stack. Tests: `make test` (full Go suite; integration skips without Docker), `make vet`. Load: `make load-env && make load-test` (k6 rig; see [Testing](docs/guides/testing.md)). `make help` prints every target.
 
-## API Reference
+## The request path
 
-The service exposes a gRPC API with these methods:
+```mermaid
+graph LR
+    START(["start"]) --> REQ["ConnectRPC<br/>+ x-api-key · x-user-id"]
 
-| Method | Description |
-|--------|-------------|
-| `CreateChat` | Create a new chat session |
-| `GetChat` | Get a specific chat |
-| `GetUserChats` | List all chats for a user |
-| `RenameChat` | Change a chat's title |
-| `DeleteChat` | Delete a chat and its messages |
-| `SaveMessage` | Save a message to a chat |
-| `GetChatHistory` | Get messages from a chat |
+    subgraph PIPE["one RPC through the service"]
+        EDGE["router + interceptors<br/>telemetry · timeout · auth · rate limit"] --> CORE["services<br/>validate · cache read-through"]
+        CORE --> STORE["repository → MongoDB<br/>cache → Redis"]
+    end
 
-See [API Reference](docs/components/api.md) for detailed documentation.
+    REQ --> EDGE
+    STORE --> RES["200: a resource, or a typed code"] --> END(["end"])
+    PIPE -.->|"typed codes (see RPC API)"| END
+    CFG["config<br/>boot only"] -.->|resolves settings| PIPE
+    OBS["observability<br/>signals out"] -.->|instruments| PIPE
+```
+
+Config resolves once at boot and freezes; observability emits around the request path. Identity rides headers only (`x-api-key` authenticates, `x-user-id` is the owner); a missing chat and another owner's chat both answer `not_found`. Mongo writes first, Redis invalidation follows best-effort — a cache fault never fails an RPC.
 
 ## Documentation
 
-| Guide | What You'll Learn |
-|-------|-------------------|
-| [Quick Start](docs/getting-started/quickstart.md) | Get the service running |
-| [Architecture](docs/concepts/architecture.md) | How the service is structured |
-| [Request Flows](docs/concepts/request-flows.md) | How requests are processed |
-| [Configuration](docs/getting-started/configuration.md) | All configuration options |
-| [API Reference](docs/components/api.md) | Complete API documentation |
-| [Validation](docs/components/validation.md) | Input validation rules |
-| [Caching](docs/concepts/caching.md) | How caching works |
-| [Streaming](docs/components/streaming.md) | How messages flow through the system |
-| [Worker](docs/components/worker.md) | Background processing details |
-| [Health](docs/operations/health.md) | Health checks and monitoring |
-| [Observability](docs/operations/observability.md) | Metrics and monitoring |
-| [Testing](docs/testing/overview.md) | How to test the service |
-| [Sharded Cluster Tests](docs/testing/sharded.md) | MongoDB sharding test guide |
+| Document | What it covers |
+|----------|----------------|
+| [Quick Start](docs/getting-started/quickstart.md) | install, configure, run, first RPC |
+| [Configuration](docs/getting-started/configuration.md) | dev/prod planes, every env key, fail-fast rules |
+| [Architecture](docs/concepts/architecture.md) | module map, boot/shutdown lifecycle |
+| [Request Flow](docs/concepts/request-flow.md) | interceptors, auth, rate limiting, validation |
+| [Cache](docs/concepts/cache.md) | keys, TTLs, invalidation, fail-open semantics |
+| [Data Model](docs/concepts/data-model.md) | collections, indexes, keyset cursor, analysis state machine |
+| [Observability](docs/concepts/observability.md) | OTel gate, nine instruments, recording sites |
+| [RPC API](docs/reference/rpc-api.md) | the eight RPCs, headers, codes, pagination, rate limits |
+| [Make Commands](docs/reference/make.md) | every make target |
+| [Secrets](docs/guides/secrets.md) | credential split, Orbit provisioning verbs |
+| [Testing](docs/guides/testing.md) | unit, integration, load layers |
 
-## Development
+## Project structure
 
-### Running Tests
-
-```bash
-# Unit tests (no Docker required)
-make test
-
-# Integration tests (requires Docker)
-make test-integration
-
-# Sharded cluster tests (requires Docker, ~60-90s per test)
-make test-sharded
-
-# Load tests
-make load-test SCENARIO=smoke VUS=1 DURATION=10s
-```
-
-### Project Structure
-
-```
-chats/
-├── api/proto/          # gRPC protocol definitions
+```text
+services/chats/
+├── cmd/api                  entry point (calls internal/app/boot.Run)
+├── cmd/healthcheck          container readiness probe (/api/v1/ready)
 ├── internal/
-│   ├── config/         # Configuration
-│   ├── core/
-│   │   ├── domain/     # Business objects
-│   │   ├── ports/      # Interfaces
-│   │   └── usecase/    # Business logic
-│   ├── adapters/       # External system connections
-│   └── mocks/          # Test mocks
-├── tests/              # Test files
-└── docs/               # Documentation
+│   ├── app/boot             composition root, lifecycle, wiring
+│   ├── app/server           HTTP server, SIGINT/SIGTERM drain
+│   ├── router               gin engine: probes, grpchealth, reflection, Connect handler
+│   ├── handlers/            chat RPCs + mapper, probes, apierrors, interceptors/
+│   ├── services/            Service contract; chat/ use cases, cache-aside
+│   ├── repository/chat/     MongoDB access, keyset cursor, indexes
+│   ├── platform/            db · cache (client/keys/store/entries/limiter/lock/coalescer/setup) · observability
+│   ├── config/              typed Config, Resolve, dev/prod planes
+│   └── models/              sentinel errors; chat/ shapes, enums, limits, cursor codec
+├── proto/chats/             chats.v1 .proto contract + generated Go
+├── infra/                   compose/ stacks, environments/ env templates
+├── tests/                   unit + integration + load (k6)
+├── specification/           design history — cite, do not extend
+└── docs/                    this documentation
 ```
 
-## Troubleshooting
+## Quick reference
 
-**Service won't start?**
-- Check that MongoDB and Redis are running
-- Verify `MONGO_URI` and `CHAT_REDIS_ADDR` are correct
-
-**Messages not saving?**
-- Check if the worker is running (`SERVICE_ROLE=worker`)
-- Look at logs for stream errors
-
-**Can't connect to the API?**
-- Ensure the service is listening on the correct port (`GRPC_PORT=:50051`)
-- Check firewall rules
-
-## Contributing
-
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) for guidelines.
+```sh
+make env && make db-up cache-up && make run   # local dev
+make build && make up                         # docker
+make test                                     # full go suite
+make load-env && make load-test               # k6 load rig
+```
