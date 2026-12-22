@@ -16,7 +16,7 @@ Dev file plane, in detail (`app/config/adapters/dotenv.py`):
 - Default path: `infra/environments/.env`, anchored at the service root (`parents[3]` of the adapter module), never your working directory. `make env` creates it from `infra/environments/.env.example`; Compose injects the same file as `env_file`.
 - `DOTENV_PATH` in the process env overrides the path. A missing explicit path fails the boot; a missing default file is an empty plane (process env only).
 
-`infra/environments/.env.example` is the dev template. Its `FLARE/SPARK_MODEL_REPO` and `*_REVISION` values are placeholders — delete those lines to use the pinned defaults in `app/config/constants.py`. Seeded-plane provisioning: [Secrets](../guides/secrets.md). Full resolution rules: [specification/references/config.md](../../specification/references/config.md).
+`infra/environments/.env.example` is the dev template. It omits the `FLARE/SPARK_MODEL_REPO`, `*_REVISION`, and `*_DIR` keys, so the pinned defaults in `app/config/constants.py` apply; set them only to override a pin. Seeded-plane provisioning: [Secrets](../guides/secrets.md). Full resolution rules: [specification/references/config.md](../../specification/references/config.md).
 
 ## Knobs by group
 
@@ -51,8 +51,8 @@ Dev file plane, in detail (`app/config/adapters/dotenv.py`):
 
 | Env key | Default | Meaning |
 | --- | --- | --- |
-| `INFERENCE_BATCH_SIZE` | `8` | widest call the engine accepts |
-| `FLARE_BATCH_SIZE` / `SPARK_BATCH_SIZE` | unset | per-model override of the global width |
+| `FLARE_BATCH_SIZE` | `2` | widest call the flare engine accepts; unusable values fall back to `2` |
+| `SPARK_BATCH_SIZE` | `4` | widest call the spark engine accepts; unusable values fall back to `4` |
 | `MAX_CONCURRENT_BATCHES` | `2` | engine pool width **and** per-model admission permit |
 | `ORT_INTRA_OP_THREADS` | `0` | `0` leaves ONNX Runtime's default |
 

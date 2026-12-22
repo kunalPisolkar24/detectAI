@@ -36,9 +36,12 @@ CHUNK_TOKEN_LIMIT_DEFAULT = 512
 # chunk's model input; 0 is no overlap.
 CHUNK_TOKEN_OVERLAP_DEFAULT = 0
 
-# The batch width default: the widest call the engine accepts. The CPU-safe
-# value until the GPU sweep measures the real one.
-INFERENCE_BATCH_SIZE_DEFAULT = 8
+# The per-model batch width defaults: the widest call each engine accepts.
+# Flare's fp32 build is the expensive one to warm and score on CPU, so its
+# default sits below spark's; both are CPU-safe until the GPU sweep measures
+# the real ones.
+FLARE_BATCH_SIZE_DEFAULT = 2
+SPARK_BATCH_SIZE_DEFAULT = 4
 
 # The engine pool's width per model: how many forward passes a model may run
 # at once. It is the model's admission too - a permit wider than the pool

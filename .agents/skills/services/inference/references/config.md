@@ -64,7 +64,7 @@ Defaults, single-sourced in `app/config/constants.py` and `app/config/settings.p
 | `MAX_TEXT_CHARS` | 1000000 |
 | `CHUNK_TOKEN_LIMIT` | 512 |
 | `CHUNK_TOKEN_OVERLAP` | 0 |
-| `INFERENCE_BATCH_SIZE` | 8 |
+| `FLARE_BATCH_SIZE` / `SPARK_BATCH_SIZE` | 2 / 4 |
 | `MAX_CONCURRENT_BATCHES` | 2 |
 | `MAX_INFLIGHT_REQUESTS` | 8 |
 | Per-model sequence ceiling | 512 |

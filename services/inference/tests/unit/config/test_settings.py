@@ -15,15 +15,16 @@ from app.config.settings import (
     AI_DETECTION_THRESHOLD_DEFAULT,
     CHUNK_TOKEN_LIMIT_DEFAULT,
     CHUNK_TOKEN_OVERLAP_DEFAULT,
+    FLARE_BATCH_SIZE_DEFAULT,
     FLARE_MODEL_DIR,
     FLARE_MODEL_REPO,
     FLARE_MODEL_REVISION,
-    INFERENCE_BATCH_SIZE_DEFAULT,
     MAX_CONCURRENT_BATCHES_DEFAULT,
     MAX_INFLIGHT_REQUESTS_DEFAULT,
     MAX_TEXT_CHARS_DEFAULT,
     MODEL_KEYS,
     MODEL_MAX_SEQUENCE_LENGTH_DEFAULT,
+    SPARK_BATCH_SIZE_DEFAULT,
     SPARK_MODEL_DIR,
     SPARK_MODEL_REPO,
     SPARK_MODEL_REVISION,
@@ -84,7 +85,6 @@ _SERVER_KNOBS: dict[str, object] = {
     "max_text_chars": MAX_TEXT_CHARS_DEFAULT,
     "chunk_token_limit": CHUNK_TOKEN_LIMIT_DEFAULT,
     "chunk_token_overlap": CHUNK_TOKEN_OVERLAP_DEFAULT,
-    "inference_batch_size": INFERENCE_BATCH_SIZE_DEFAULT,
     "max_concurrent_batches": MAX_CONCURRENT_BATCHES_DEFAULT,
     "max_inflight_requests": MAX_INFLIGHT_REQUESTS_DEFAULT,
     "ai_detection_threshold": AI_DETECTION_THRESHOLD_DEFAULT,
@@ -108,7 +108,6 @@ def test_the_server_knobs_read_plain_seeds_from_the_string_plane() -> None:
                 "MAX_TEXT_CHARS": "2000000",
                 "CHUNK_TOKEN_LIMIT": "256",
                 "CHUNK_TOKEN_OVERLAP": "64",
-                "INFERENCE_BATCH_SIZE": "16",
                 "AI_DETECTION_THRESHOLD": "0.75",
             }
         )
@@ -118,7 +117,6 @@ def test_the_server_knobs_read_plain_seeds_from_the_string_plane() -> None:
     assert settings.max_text_chars == 2_000_000
     assert settings.chunk_token_limit == 256
     assert settings.chunk_token_overlap == 64
-    assert settings.inference_batch_size == 16
     assert settings.ai_detection_threshold == 0.75
 
 
@@ -140,10 +138,6 @@ def test_the_server_knobs_read_plain_seeds_from_the_string_plane() -> None:
         ("chunk_token_overlap", "not a number"),
         ("chunk_token_overlap", "-1"),
         ("chunk_token_overlap", "1.5"),
-        ("inference_batch_size", "not a number"),
-        ("inference_batch_size", "-1"),
-        ("inference_batch_size", "0"),
-        ("inference_batch_size", "1.5"),
         ("max_concurrent_batches", "not a number"),
         ("max_concurrent_batches", "-1"),
         ("max_concurrent_batches", "0"),
@@ -208,54 +202,63 @@ def test_an_unknown_log_level_fails_the_boot(seeded: str) -> None:
         Settings.from_provider(StubProvider({"API_KEY": "a" * 20, "LOG_LEVEL": seeded}))
 
 
-# The batch knobs: the global width, a per-model override, and the rule that
-# resolves them. An unset override inherits the global width.
+# The batch knobs: one width per model, each fail-closed to its own default.
 
 
-def test_the_per_model_batch_overrides_are_unset_without_seeds() -> None:
+def test_the_per_model_batch_widths_hold_their_defaults_without_seeds() -> None:
     settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20}))
 
-    assert settings.flare_batch_size is None
-    assert settings.spark_batch_size is None
+    assert settings.flare_batch_size == FLARE_BATCH_SIZE_DEFAULT
+    assert settings.spark_batch_size == SPARK_BATCH_SIZE_DEFAULT
 
 
-def test_a_per_model_override_wins_over_the_global_width() -> None:
+def test_a_per_model_seed_sets_only_that_models_width() -> None:
     settings = Settings.from_provider(
         StubProvider(
             {
                 "API_KEY": "a" * 20,
-                "INFERENCE_BATCH_SIZE": "16",
                 "FLARE_BATCH_SIZE": "32",
+                "SPARK_BATCH_SIZE": "3",
             }
         )
     )
 
     assert settings.batch_size_for("flare") == 32
-    assert settings.batch_size_for("spark") == 16
+    assert settings.batch_size_for("spark") == 3
 
 
+@pytest.mark.parametrize(
+    ("env_key", "field", "default"),
+    [
+        ("FLARE_BATCH_SIZE", "flare_batch_size", FLARE_BATCH_SIZE_DEFAULT),
+        ("SPARK_BATCH_SIZE", "spark_batch_size", SPARK_BATCH_SIZE_DEFAULT),
+    ],
+)
 @pytest.mark.parametrize("seeded", ["", "not a number", "-1", "0", "1.5"])
-def test_an_unusable_per_model_override_falls_back_to_the_global_width(
+def test_an_unusable_per_model_seed_falls_back_to_its_default(
+    env_key: str,
+    field: str,
+    default: int,
     seeded: str,
 ) -> None:
     settings = Settings.from_provider(
         StubProvider(
             {
                 "API_KEY": "a" * 20,
-                "INFERENCE_BATCH_SIZE": "16",
-                "FLARE_BATCH_SIZE": seeded,
+                env_key: seeded,
             }
         )
     )
 
-    assert settings.flare_batch_size is None
-    assert settings.batch_size_for("flare") == 16
+    assert getattr(settings, field) == default
+    assert settings.batch_size_for(field.removesuffix("_batch_size")) == default
 
 
-def test_an_unknown_model_resolves_to_the_global_width() -> None:
+def test_an_unknown_model_has_no_batch_width() -> None:
     settings = Settings.from_provider(StubProvider({"API_KEY": "a" * 20}))
 
-    assert settings.batch_size_for("unknown") == INFERENCE_BATCH_SIZE_DEFAULT
+    with pytest.raises(KeyError, match="unknown"):
+        settings.batch_size_for("unknown")
 
 
 # The sequence ceilings: one per model, configured rather than guessed out of

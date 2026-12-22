@@ -18,4 +18,4 @@ class ModelSettings:
     revision: str
     artifact_dir: str
     max_sequence_length: int
-    batch_size: int | None
+    batch_size: int

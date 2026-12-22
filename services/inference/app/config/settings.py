@@ -19,17 +19,18 @@ from .constants import (
     CHUNK_TOKEN_OVERLAP_DEFAULT,
     DEFAULT_LOG_LEVEL,
     EXECUTION_PROVIDERS,
+    FLARE_BATCH_SIZE_DEFAULT,
     FLARE_MODEL_DIR,
     FLARE_MODEL_REPO,
     FLARE_MODEL_REVISION,
     GIT_SHA_PATTERN,
-    INFERENCE_BATCH_SIZE_DEFAULT,
     MAX_CONCURRENT_BATCHES_DEFAULT,
     MAX_INFLIGHT_REQUESTS_DEFAULT,
     MAX_TEXT_CHARS_DEFAULT,
     MODEL_KEYS,
     MODEL_MAX_SEQUENCE_LENGTH_DEFAULT,
     NEW_RELIC_LICENSE_KEY_MIN_LENGTH,
+    SPARK_BATCH_SIZE_DEFAULT,
     SPARK_MODEL_DIR,
     SPARK_MODEL_REPO,
     SPARK_MODEL_REVISION,
@@ -120,11 +121,9 @@ class Settings(BaseModel):
     # model input carries context its scored region does not. 0 = no overlap.
     chunk_token_overlap: int = CHUNK_TOKEN_OVERLAP_DEFAULT
 
-    # The batch width: the widest call the engine accepts, per model. The global
-    # knob is the fallback; a per-model override wins over it.
-    inference_batch_size: int = INFERENCE_BATCH_SIZE_DEFAULT
-    flare_batch_size: int | None = None
-    spark_batch_size: int | None = None
+    # The batch width per model: the widest call each engine accepts.
+    flare_batch_size: int = FLARE_BATCH_SIZE_DEFAULT
+    spark_batch_size: int = SPARK_BATCH_SIZE_DEFAULT
 
     # The engine pool's width per model: how many forward passes a model may
     # run at once. It is the model's admission too, so a saturated model sheds
@@ -223,20 +222,15 @@ class Settings(BaseModel):
             value, default=cls.model_fields["chunk_token_overlap"].default
         )
 
-    @field_validator("inference_batch_size", mode="before")
-    @classmethod
-    def _fail_closed_batch_size(cls, value: object) -> int:
-        return _positive_int_or_default(
-            value, default=cls.model_fields["inference_batch_size"].default
-        )
-
     @field_validator("flare_batch_size", "spark_batch_size", mode="before")
     @classmethod
-    def _fail_closed_model_batch_size(cls, value: object) -> int | None:
-        """An unusable override is no override: the global knob governs."""
-        if value is None:
-            return None
-        return _positive_int_or_default(value, default=0) or None
+    def _fail_closed_model_batch_size(cls, value: object, info: ValidationInfo) -> int:
+        default = (
+            FLARE_BATCH_SIZE_DEFAULT
+            if info.field_name == "flare_batch_size"
+            else SPARK_BATCH_SIZE_DEFAULT
+        )
+        return _positive_int_or_default(value, default=default)
 
     @field_validator(
         "flare_max_sequence_length", "spark_max_sequence_length", mode="before"
@@ -418,8 +412,5 @@ class Settings(BaseModel):
         }
 
     def batch_size_for(self, model_key: str) -> int:
-        """The widest call one model accepts: its own override, else the global knob."""
-        if model_key not in MODEL_KEYS:
-            return self.inference_batch_size
-        override = self.model_settings(model_key).batch_size
-        return override if override is not None else self.inference_batch_size
+        """The widest call one model accepts."""
+        return self.model_settings(model_key).batch_size

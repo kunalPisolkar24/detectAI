@@ -262,7 +262,7 @@ def _patch_build(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> dict[st
     monkeypatch.setattr(wiring, "build_observability_service", lambda build: wiring_obs)
     monkeypatch.setattr(wiring, "ensure_model_artifacts", lambda s: artifacts)
     monkeypatch.setattr(wiring, "load_models", lambda s, a: loaded)
-    monkeypatch.setattr(wiring, "build_runtimes", lambda s, l: runtimes)
+    monkeypatch.setattr(wiring, "build_runtimes", lambda s, loaded: runtimes)
     return {"runtimes": runtimes, "obs": obs}
 
 

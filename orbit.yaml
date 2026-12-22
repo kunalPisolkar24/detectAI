@@ -420,14 +420,13 @@ layers:
           - type: ssm_parameters
             name: /${project}/inference/
             attributes:
-              optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO]
+              optional_keys: [OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, OTEL_SERVICE_VERSION, OTEL_TRACE_SAMPLE_RATIO, FLARE_MODEL_REPO, FLARE_MODEL_REVISION, FLARE_MODEL_DIR, SPARK_MODEL_REPO, SPARK_MODEL_REVISION, SPARK_MODEL_DIR]
               keys:
                 - GRPC_PORT
                 - LOG_LEVEL
                 - MAX_TEXT_CHARS
                 - CHUNK_TOKEN_LIMIT
                 - CHUNK_TOKEN_OVERLAP
-                - INFERENCE_BATCH_SIZE
                 - MAX_CONCURRENT_BATCHES
                 - MAX_INFLIGHT_REQUESTS
                 - FLARE_BATCH_SIZE
