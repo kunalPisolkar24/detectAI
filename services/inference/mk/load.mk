@@ -36,7 +36,7 @@ load-env:
 	@test -f $(LOAD_ENV_FILE) || cp $(LOAD_ENV_EXAMPLE) $(LOAD_ENV_FILE)
 	@echo "$(LOAD_ENV_FILE) ready (edit it to configure load + e2e runs)"
 
-load-fixtures:
+load-fixtures: proto
 	poetry run python -m tests.load.generate
 
 load-test: | load-check
